@@ -2,6 +2,10 @@ MIT License
 
 Copyright (c) 2026 The CompilerServer.jl authors
 
+Parts of this package come from the reactive compiler in the fork levy/julia
+of Julia, which is under the MIT license of Julia
+(https://julialang.org/license).
+
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights

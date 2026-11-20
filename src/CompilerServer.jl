@@ -7,4 +7,6 @@ that the edit makes invalid.
 """
 module CompilerServer
 
+include("SourceDiff.jl")
+
 end
