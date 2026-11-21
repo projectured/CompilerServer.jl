@@ -108,4 +108,40 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             popfirst!(LOAD_PATH)
         end
     end
+    @testset "compile apart, and install in a new process" begin
+        # One process compiles `ApartApp.run(::Int)` and the code that it calls
+        # into one object. Other processes run the function: with no install,
+        # with the install, and with the install after a callee got another body.
+        dir = mktempdir()
+        script = joinpath(dir, "apart.jl")
+        write(script, """
+            using CompilerServer, ApartApp
+            const CS = CompilerServer
+            mode, file = ARGS
+            mi = Base.method_instance(Tuple{typeof(ApartApp.run), Int})
+            if mode == "write"
+                r = CS.compile_apart([mi]; file)
+                print(r.objects, " ", r.keyless)
+                exit()
+            end
+            # The check of the edges must take out the old code of each caller.
+            mode == "edited" && @eval ApartApp scale(x; by = 2, plus = 1) = by * x + plus + 100
+            r = mode == "fresh" ? nothing : Base.invokelatest(CS.install_apart, file)
+            ci = CS.apart_cached(mi, Base.get_world_counter())
+            has_code = ci !== nothing && getfield(ci, :invoke, :acquire) != C_NULL
+            print(repr(Base.invokelatest(ApartApp.run, 5)), "|", has_code, "|", r === nothing ? 0 : r.blocked)
+            """)
+        separator = Sys.iswindows() ? ';' : ':'
+        env = copy(ENV)
+        env["JULIA_LOAD_PATH"] = join([PACKAGES, dirname(dirname(pathof(CompilerServer))), "@stdlib"], separator)
+        child(mode) = split(readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no --pkgimages=no $script $mode $(joinpath(dir, "store"))`, env)), "|")
+        @test child("write") == ["1 0"]
+        fresh = child("fresh")
+        @test fresh[2] == "false"
+        # The code of the object, before the first call, with the same result.
+        @test child("install") == [fresh[1], "true", "0"]
+        edited = child("edited")
+        @test edited[2] == "false"
+        @test occursin(", 116, ", edited[1])
+    end
 end

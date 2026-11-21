@@ -17,5 +17,6 @@ include("driver.jl")
 include("cli.jl")
 include("oracle.jl")
 include("check.jl")
+include("apart.jl")
 
 end
