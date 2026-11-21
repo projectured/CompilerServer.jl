@@ -2,7 +2,17 @@ name = "CompilerServer"
 uuid = "b9f42e07-4c72-477d-b783-e20d04cdfd76"
 version = "0.1.0"
 
+[deps]
+Libdl = "8f399da3-3557-5675-b5ff-fb832c97cbdb"
+PackageCompiler = "9b87118b-4619-50d2-8e1e-99f35a4d4d9d"
+SHA = "ea8e919c-243c-51af-8825-aaa63cd721ce"
+TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
+
 [compat]
+Libdl = "1.11.0"
+PackageCompiler = "2.4.5"
+SHA = "1.13.0"
+TOML = "1.0.3"
 julia = "1.15"
 
 [extras]

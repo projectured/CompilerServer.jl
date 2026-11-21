@@ -13,5 +13,7 @@ include("loader.jl")
 include("child.jl")
 include("replay.jl")
 include("server.jl")
+include("driver.jl")
+include("cli.jl")
 
 end
