@@ -1,12 +1,14 @@
-# The measurement of a package file whose code comes from parts, on
-# ProjecturedKernel: the stock writer and the writer with parts write its
-# package file, with the code of its recorded list
-# (`package/ProjecturedKernel/precompile/projectured.txt`). The gate times each
-# write, counts the functions that each writer compiles with LLVM, and times
-# the precompile loop of the list in a process that loads each file.
+# The measurement of the package file of ProjecturedKernel from parts: a whole
+# build writes each function of the file as a part into a store, and a rebuild
+# after an edit takes the parts that still hold. Each write is compared with the
+# stock writer on the same sources: its time, the functions that the writer
+# compiles itself with LLVM, the parts that it keeps and the new ones, and the
+# compile time of the precompile loop of the recorded list
+# (`package/ProjecturedKernel/precompile/projectured.txt`) in a process that
+# loads the file.
 #
 #   julia --project=<CompilerServer.jl> test/gates/parts_kernel.jl <work dir> <projectured-julia checkout>
-using CompilerServer
+using CompilerServer, Serialization
 const CS = CompilerServer
 
 function signatures(list)
@@ -24,74 +26,34 @@ function signatures(list)
     return sigs
 end
 
-# The parts of each function that the package file can hold: the code of the
-# list, and each specialization of a method of the kernel.
-function compile_parts(store, list)
-    mis = Core.MethodInstance[]
-    for sig in signatures(list)
-        mi = try
-            Base.method_instance(sig)
-        catch
-            nothing
-        end
-        mi isa Core.MethodInstance && push!(mis, mi)
-    end
-    seen = Set{Module}()
-    function visit(mod)
-        mod in seen && return
-        push!(seen, mod)
-        for name in names(mod; all = true)
-            isdefined(mod, name) || continue
-            f = getglobal(mod, name)
-            if f isa Module
-                parentmodule(f) === mod && f !== mod && visit(f)
-            elseif f isa Union{Function, DataType, UnionAll} && parentmodule(f) === mod
-                for m in methods(f), mi in Base.specializations(m)
-                    Base.isdispatchtuple(mi.specTypes) && push!(mis, mi)
-                end
-            end
-        end
-    end
-    visit(ProjecturedKernel)
-    t = @elapsed r = CS.compile_apart(unique(mis); file = store)
-    println("COMPILE in ", round(t; digits = 1), " s: ", (parts = r.parts, in_system_image = r.in_system_image,
-            calls = r.calls, keyless = r.keyless, infer_seconds = round(r.infer_seconds; digits = 1),
-            emit_seconds = round(r.emit_seconds; digits = 1)))
-end
-
 function run_list(list)
     sigs = signatures(list)
     Base.cumulative_compile_timing(true)
     before = Base.cumulative_compile_time_ns()[1]
-    wall = @elapsed for sig in sigs
+    for sig in sigs
         precompile(sig)
     end
-    after = Base.cumulative_compile_time_ns()[1]
-    println("RUN precompile of ", length(sigs), " signatures: ", round(wall; digits = 2), " s of wall time, ",
-            round((after - before) / 1e9; digits = 2), " s of compile time")
+    return round((Base.cumulative_compile_time_ns()[1] - before) / 1e9; digits = 2)
 end
 
 function child(mode, store, list)
-    if mode == "compile"
-        @eval using ProjecturedKernel
-        Base.invokelatest(compile_parts, store, list)
-    elseif mode == "plain" || mode == "parts"
+    if mode == "plain" || mode == "parts"
         pkg = Base.identify_package("ProjecturedKernel")
         t = @elapsed mode == "plain" ? Base.compilecache(pkg) : CS.compilecache_with_parts(pkg, store)
         folder = joinpath(DEPOT_PATH[1], "compiled", "v$(VERSION.major).$(VERSION.minor)", "ProjecturedKernel")
         image = only(filter(endswith(".so"), readdir(folder; join = true)))
-        symbols = readlines(`nm $image`)
-        compiled = count(l -> occursin(r" [tT] julia_", l), symbols)
-        parts = count(l -> occursin(r" [tT] japart_", l), symbols)
-        println("WRITE ", mode, " in ", round(t; digits = 1), " s: ", compiled, " functions compiled, ",
-                parts, " symbols of parts, ", filesize(image), " bytes")
+        compiled = count(l -> occursin(r" [tT] julia_", l), readlines(`nm $image`))
+        w = mode == "parts" ? open(deserialize, store * ".last") : (held = 0, new = 0, emit_seconds = 0.0, reasons = Dict())
+        print(round(t; digits = 1), " s, ", compiled, " functions compiled by the writer, ", w.held, " parts kept, ",
+              w.new, " new parts (", round(w.emit_seconds; digits = 1), " s of emission), ", filesize(image), " bytes",
+              isempty(w.reasons) ? "" : string(", ", collect(w.reasons)))
     else
         @eval using ProjecturedKernel
-        Base.invokelatest(run_list, list)
+        print(Base.invokelatest(run_list, list), " s of compile time in the precompile loop")
     end
 end
 
-if ARGS[1] in ("compile", "plain", "parts", "run")
+if ARGS[1] in ("plain", "parts", "run")
     child(ARGS[1], ARGS[2], ARGS[3])
     exit(0)
 end
@@ -105,19 +67,45 @@ kernel = joinpath(clone, "package", "ProjecturedKernel")
 list = joinpath(kernel, "precompile", "projectured.txt")
 store = joinpath(work, "store")
 separator = Sys.iswindows() ? ';' : ':'
-function run_child(mode, depot; flags = ``)
+load_path = join(["@", dirname(dirname(pathof(CompilerServer))), "@stdlib"], separator)
+count_depots = Ref(0)
+function run_child(mode)
+    depot = mkpath(joinpath(work, "depot-$(count_depots[] += 1)"))
     env = copy(ENV)
-    env["JULIA_LOAD_PATH"] = join(["@", dirname(dirname(pathof(CompilerServer))), "@stdlib"], separator)
+    env["JULIA_LOAD_PATH"] = load_path
     env["JULIA_DEPOT_PATH"] = join([depot, DEPOT_PATH...], separator)
-    return readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no --project=$kernel $flags $(@__FILE__) $mode $store $list`, env))
+    write_result = readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no --project=$kernel $(@__FILE__) $mode $store $list`, env))
+    run_result = readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no --project=$kernel $(@__FILE__) run $store $list`, env))
+    return string(write_result, "; ", run_result)
 end
-plain_depot = mkpath(joinpath(work, "plain-depot"))
-parts_depot = mkpath(joinpath(work, "parts-depot"))
 env = copy(ENV)
-env["JULIA_LOAD_PATH"] = join(["@", dirname(dirname(pathof(CompilerServer))), "@stdlib"], separator)
+env["JULIA_LOAD_PATH"] = load_path
 run(setenv(`$(Base.julia_cmd()) --startup-file=no --project=$kernel -e 'import Pkg; Pkg.instantiate()'`, env))
-println(run_child("plain", plain_depot))
-println(run_child("run", plain_depot))
-println(run_child("compile", parts_depot; flags = `--pkgimages=no`))
-println(run_child("parts", parts_depot))
-println(run_child("run", parts_depot))
+
+println("WHOLE plain: ", run_child("plain"))
+println("WHOLE parts: ", run_child("parts"))
+base_store = read(store)
+
+# The edits, each from the sources of the whole build and its store.
+file = joinpath(clone, "source", "kernel", "reference", "ReferencePatternString.jl")
+source = read(file, String)
+edits = [
+    "comment" => ("    # whose widened body is unresolvable under a trimmed build.\n" =>
+                  "    # whose widened body is unresolvable under a trimmed build (row 4).\n"),
+    "code" => ("\"unbalanced brackets in pattern string: \$text\"" =>
+               "\"unbalanced brackets in the pattern string: \$text\""),
+    "shift" => ("# Split a trailing `[…]` off a component, honouring escapes.\n" =>
+                "# A component of a pattern.\n# Split a trailing `[…]` off a component, honouring escapes.\n"),
+]
+for (name, change) in edits
+    changed = replace(source, change)
+    changed == source && error("the edit $name does not apply")
+    write(file, changed)
+    write(store, base_store)
+    try
+        println("EDIT $name plain: ", run_child("plain"))
+        println("EDIT $name parts: ", run_child("parts"))
+    finally
+        write(file, source)
+    end
+end

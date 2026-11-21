@@ -254,6 +254,10 @@ function apart_key(@nospecialize(v), globals = IdDict{Any, Tuple{Tuple, Symbol, 
         return ApartKey(:value, v)
     elseif v isa Function && isdefined(typeof(v), :instance)
         return ApartKey(:value, v)
+    elseif v === Core.methodtable
+        # The method table of the edges of a dynamic call: the key that the map
+        # of the constants gives, also with no map.
+        return ApartKey(:global, (:Core,), :methodtable, ())
     elseif haskey(globals, v)
         return ApartKey(:global, globals[v]...)
     elseif haskey(roots, v)
@@ -605,22 +609,55 @@ function compile_apart(mis::Vector{Core.MethodInstance}; file::String)
     world = Base.get_world_counter()
     t_globals = @elapsed globals = apart_globals()
     t_infer = @elapsed codeinfos = C.typeinf_ext_toplevel(Any[mis...], UInt[world], C.TRIM_NO, false)[1]
-    # The list holds each code instance with its source; it can also hold the
-    # aliases of C-callable functions, which a part does not take.
-    pairs = [Any[codeinfos[i], codeinfos[i + 1]] for i in 1:2:length(codeinfos) if codeinfos[i] isa Core.CodeInstance]
+    pairs = apart_pairs(codeinfos)
     cis = Any[p[1] for p in pairs]
     names = Any[apart_part_name(ci) for ci in cis]
-    # The list can hold two code instances of one method instance: one part
-    # serves both, and a call to either links to it. A function of the system
-    # image, which the settings of the store fix, gets no part: a call to it
-    # links to the code that each process has, by a short record.
+    kept, existing = apart_choose_parts(pairs, names)
+    r = apart_emit_parts(pairs[kept], names[kept], cis, names, globals)
+    t_round_trip = @elapsed changed = apart_check_store!(r.parts, existing)
+    apart_write_store(file, (settings = apart_settings(), globals = r.reads.globals, types = r.types,
+                             parts = r.parts, existing = existing))
+    return (parts = length(r.parts), in_system_image = length(existing), calls = sum(p -> length(p.calls), r.parts; init = 0),
+            round_trip_changes = changed, slots = sum(p -> length(p.keys), r.parts; init = 0),
+            keyless = sum(p -> count(isnothing, p.keys), r.parts; init = 0),
+            blocked = count(p -> any(isnothing, p.keys), r.parts), keyless_types = r.keyless_types,
+            root_keys = r.root_keys, bytes = sum(p -> length(p.object), r.parts; init = 0),
+            globals_read = length(r.reads.globals), types_recorded = length(r.types),
+            infer_seconds = t_infer, emit_seconds = r.emit_seconds, globals_seconds = t_globals,
+            keys_seconds = r.keys_seconds, reads_seconds = r.reads_seconds, round_trip_seconds = t_round_trip)
+end
+
+# The code instances of a list of code (as the bridge of the compiler answers
+# it), each with its source. The list can also hold the aliases of C-callable
+# functions, as one item each, which a part does not take.
+function apart_pairs(codeinfos::Vector{Any})
+    pairs = Any[]
+    i = 1
+    while i <= length(codeinfos)
+        if codeinfos[i] isa Core.CodeInstance
+            push!(pairs, Any[codeinfos[i], codeinfos[i + 1]])
+            i += 2
+        else
+            i += 1
+        end
+    end
+    return pairs
+end
+
+# The indexes of the code instances that get a part, and the records of the
+# functions of the system image. The list can hold two code instances of one
+# method instance: one part serves both, and a call to either links to it. A
+# function of the system image, which the settings of the store fix, gets no
+# part: a call to it links to the code that each process has, by a short record.
+function apart_choose_parts(pairs, names)
+    C = Base.Compiler
     first_of = Dict{String, Int}()
     kept = Int[]
     existing = Any[]
     for k in eachindex(names)
         haskey(first_of, names[k]) && continue
         first_of[names[k]] = k
-        ci = cis[k]::Core.CodeInstance
+        ci = pairs[k][1]::Core.CodeInstance
         if apart_in_system_image(ci)
             mi = C.get_ci_mi(ci)
             push!(existing, (name = names[k], types = mi.specTypes, sig = apart_method_ref(mi.def), rettype = ci.rettype))
@@ -628,9 +665,23 @@ function compile_apart(mis::Vector{Core.MethodInstance}; file::String)
             push!(kept, k)
         end
     end
-    emitted = Vector{Any}(undef, length(kept))
-    t_emit = @elapsed for (i, k) in enumerate(kept)
-        emitted[i] = ccall(apart_codegen(:jl_emit_object), Any, (Any, Any), pairs[k], Core.svec(names[k], cis, names))
+    return kept, existing
+end
+
+"""
+    apart_emit_parts(pairs, own, cis, names, globals; reads, types, seen)
+
+Compile the code instance and source of each `pairs[k]` into an object of its
+own with the name `own[k]`, with the names `names` of the code instances `cis`
+for its calls, and make the record of each part. `reads`, `types` and `seen` are
+the tables of the records, which can already hold others. Answer the parts, the
+Julia objects of the slots of each part, the tables and the times.
+"""
+function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
+                          types = Dict{String, Vector{String}}(), seen = IdDict{Core.TypeName, Nothing}())
+    emitted = Vector{Any}(undef, length(pairs))
+    t_emit = @elapsed for k in eachindex(pairs)
+        emitted[k] = ccall(apart_codegen(:jl_emit_object), Any, (Any, Any), pairs[k], Core.svec(own[k], cis, names))
     end
     # The objects with no key of a global look for a root of a definition.
     t_keys = @elapsed begin
@@ -640,10 +691,8 @@ function compile_apart(mis::Vector{Core.MethodInstance}; file::String)
         end
         roots = apart_roots(targets)
     end
-    reads = ApartReads()
-    types = Dict{String, Vector{String}}()
-    seen = IdDict{Core.TypeName, Nothing}()
     parts = Any[]
+    slot_objects = Any[]
     keyless_types = Dict{String, Int}()
     t_reads = 0.0
     for k in eachindex(emitted)
@@ -660,31 +709,37 @@ function compile_apart(mis::Vector{Core.MethodInstance}; file::String)
                 apart_record_types!(types, seen, (e.types, e.sig, e.rettype, e.exctype, e.const_key, e.edges))
             end
         end
-        push!(parts, (name = names[kept[k]], object = Vector{UInt8}(object), keys = keys, entries = entries,
+        push!(parts, (name = own[k], object = Vector{UInt8}(object), keys = keys, entries = entries,
                       calls = Tuple{String, Int32}[(String(c[3]), Int32(c[2])) for c in calls]))
+        push!(slot_objects, Any[slots...])
     end
-    t_round_trip = @elapsed begin
-        changed = apart_check_round_trip!(parts)
-        # A record of the system image whose types do not read back goes: a call
-        # to that function does not link, and its caller compiles with the JIT.
-        io = IOBuffer()
-        serialize(io, existing)
-        seekstart(io)
-        back = deserialize(io)
-        before = length(existing)
-        existing = Any[x for (x, y) in zip(existing, back) if apart_same(x.types, y.types) && apart_same(x.sig, y.sig)]
-        changed += before - length(existing)
-    end
-    open(io -> serialize(io, (settings = apart_settings(), globals = reads.globals, types = types, parts = parts,
-                              existing = existing)), file, "w")
-    return (parts = length(parts), in_system_image = length(existing), calls = sum(p -> length(p.calls), parts; init = 0),
-            round_trip_changes = changed, slots = sum(p -> length(p.keys), parts; init = 0),
-            keyless = sum(p -> count(isnothing, p.keys), parts; init = 0),
-            blocked = count(p -> any(isnothing, p.keys), parts), keyless_types = keyless_types,
-            root_keys = length(roots), bytes = sum(p -> length(p.object), parts; init = 0),
-            globals_read = length(reads.globals), types_recorded = length(types),
-            infer_seconds = t_infer, emit_seconds = t_emit, globals_seconds = t_globals, keys_seconds = t_keys,
-            reads_seconds = t_reads, round_trip_seconds = t_round_trip)
+    return (parts = parts, slot_objects = slot_objects, reads = reads, types = types, seen = seen,
+            keyless_types = keyless_types, root_keys = length(roots),
+            emit_seconds = t_emit, keys_seconds = t_keys, reads_seconds = t_reads)
+end
+
+# Read the parts and the records of the system image back from a stream, and
+# take out what does not read back the same. Answer the count of changes.
+function apart_check_store!(parts, existing)
+    changed = apart_check_round_trip!(parts)
+    # A record of the system image whose types do not read back goes: a call to
+    # that function does not link, and its caller compiles with the JIT.
+    io = IOBuffer()
+    serialize(io, existing)
+    seekstart(io)
+    back = deserialize(io)
+    before = length(existing)
+    keep = [apart_same(x.types, y.types) && apart_same(x.sig, y.sig) for (x, y) in zip(existing, back)]
+    keepat!(existing, keep)
+    return changed + before - length(existing)
+end
+
+# Write a store: to a file beside it first, so that a reader never sees half of one.
+function apart_write_store(file::String, store)
+    temporary = file * ".writing"
+    open(io -> serialize(io, store), temporary, "w")
+    mv(temporary, file; force = true)
+    return file
 end
 
 # Whether the part `y` of a key or a record, read back from a stream, is the

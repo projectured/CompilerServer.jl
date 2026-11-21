@@ -187,9 +187,10 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         end
     end
     @testset "a package file with its code from parts" begin
-        # A process compiles each specialization of the methods of WriteApp
-        # into parts; the writer of the package file takes their code and
-        # compiles none of them; a fresh process loads the file and runs it.
+        # A whole build of the package file of WriteApp compiles each function
+        # as a part into a store, and the writer compiles none of them; a later
+        # build takes the parts that still hold, and compiles only the others
+        # as new parts. A fresh process loads each file and runs it.
         dir = mktempdir()
         store = joinpath(dir, "store")
         depot = mkpath(joinpath(dir, "depot"))
@@ -199,23 +200,14 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         source = read(file, String)
         script = joinpath(dir, "write.jl")
         write(script, """
-            using CompilerServer
+            using CompilerServer, Serialization
             const CS = CompilerServer
             mode, store = ARGS
-            if mode == "compile"
-                @eval using WriteApp
-                mis = Core.MethodInstance[]
-                for name in names(WriteApp; all = true)
-                    f = getglobal(WriteApp, name)
-                    f isa Union{Function, Type} && parentmodule(f) === WriteApp || continue
-                    for m in methods(f), mi in Base.specializations(m)
-                        Base.isdispatchtuple(mi.specTypes) && push!(mis, mi)
-                    end
-                end
-                print(CS.compile_apart(mis; file = store).parts)
-            elseif mode == "write"
+            if mode == "write"
                 CS.compilecache_with_parts(Base.identify_package("WriteApp"), store)
-                print(only(filter(endswith(".so"), readdir(joinpath(DEPOT_PATH[1], "compiled", "v\$(VERSION.major).\$(VERSION.minor)", "WriteApp"); join = true))))
+                w = open(deserialize, store * ".last")
+                image = only(filter(endswith(".so"), readdir(joinpath(DEPOT_PATH[1], "compiled", "v\$(VERSION.major).\$(VERSION.minor)", "WriteApp"); join = true)))
+                print(image, "|", w.held, "|", w.new)
             else
                 @eval using WriteApp
                 mi = Base.method_instance(Tuple{typeof(WriteApp.main), Int})
@@ -224,28 +216,29 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             end
             """)
         separator = Sys.iswindows() ? ';' : ':'
-        function child(mode, flags = ``)
+        function child(mode)
             env = copy(ENV)
             env["JULIA_LOAD_PATH"] = join([packages, dirname(dirname(pathof(CompilerServer))), "@stdlib"], separator)
             env["JULIA_DEPOT_PATH"] = join([depot, DEPOT_PATH...], separator)
-            return readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no $flags $script $mode $store`, env))
+            return split(readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no $script $mode $store`, env)), "|")
         end
         # The names of the functions of WriteApp that the writer compiled itself.
         compiled(image) = filter(l -> occursin(r" julia_(main|norm1|scaled|counted|Point)", l), readlines(`nm $image`))
-        @test parse(Int, child("compile", `--pkgimages=no`)) > 3
-        image = child("write")
+        image, held, new = child("write")
         @test isempty(compiled(image))
+        @test held == "0" && parse(Int, new) >= 3
         @test any(l -> occursin("japart_", l), readlines(`nm $image`))
-        @test child("run") == "(15, 15, 1, 2, \"WriteApp.Point{Int64}(5, -10)\", 0, [1, 4, 9, 16, 25])|true"
-        # Another value of a constant at the write: the parts that read it do
-        # not serve, and the writer compiles their functions.
+        @test child("run") == ["(15, 15, 1, 2, \"WriteApp.Point{Int64}(5, -10)\", 0, [1, 4, 9, 16, 25])", "true"]
+        # Another value of a constant: the parts that read it do not hold, and
+        # the build compiles them again as parts; the others serve.
         rm(depot; recursive = true)
         mkpath(depot)
         write(file, replace(source, "const SCALE = 3" => "const SCALE = 5"))
         try
-            image = child("write")
-            @test any(l -> occursin(r" julia_(main|scaled)", l), compiled(image))
-            @test startswith(child("run"), "(15, 25, 1, 2,")
+            image, held, new2 = child("write")
+            @test isempty(compiled(image))
+            @test parse(Int, held) > 0 && parse(Int, new2) < parse(Int, new)
+            @test startswith(child("run")[1], "(15, 25, 1, 2,")
         finally
             write(file, source)
         end
