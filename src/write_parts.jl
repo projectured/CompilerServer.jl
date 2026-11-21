@@ -1,7 +1,7 @@
 # The writer of package files takes code from parts (step C of the plan): the
 # writer compiles only the functions whose part does not hold in its process,
 # and takes the machine code of each other one from its part of a store
-# (`jl_set_code_parts` of the branch `pr-compile-apart`).
+# (`jl_set_code_parts` of the branch `pr-code-from-parts`).
 #
 # The parts reach the writer by a hook at the exit of the process that writes
 # the package file: Julia runs the hooks of `atexit` before it writes its
