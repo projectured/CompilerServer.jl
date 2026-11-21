@@ -179,7 +179,9 @@ Facts that the link needs and that the design did not name:
 3. The key of an object of A that B names: the key of step B (method by place
    and source, type by name and definition, binding by module and name). What
    B can name is open: types, functions, bindings, methods, method instances,
-   code instances, modules, constants.
+   code instances, modules, constants. A `Core.BindingPartition` of A has no
+   key yet: a LinkB with an `IdDict` constant keyed by a `Ref` constant of LinkA
+   names one, and the link stops with an error and writes no file.
 4. The object ids. Two writes of the same sources give other ids, so no link
    can give the bytes of a whole build in them, unless the ids come from
    content. A hash table of B whose key is a mutable object of A goes wrong
