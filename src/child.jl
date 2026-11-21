@@ -2458,9 +2458,9 @@ end
 
 # Count every method instance that the trace made. Print each one only
 # after an edit; only the cone of an edit is compared with the delta.
-# This is the last step of an apply, in a child and in a server, and a child
-# writes its image at its exit: so the roots of the methods lose their dead
-# code here (`rc_drop_dead_roots!`).
+# This is the last step of an apply. On stock Julia no image follows, so the
+# roots of the methods keep their dead code (`rc_drop_dead_roots!` is for the
+# write of an image).
 function rc_report_new(state)
     new = Core.MethodInstance[]
     t_scan = @elapsed rc_each_instance(mi -> mi in state.before || push!(new, mi))
@@ -2471,8 +2471,6 @@ function rc_report_new(state)
     end
     println("rc: new ", length(new), " method instances after the trace, scan ",
             round(t_scan, digits = 2), " s")
-    dropped = rc_drop_dead_roots!()
-    dropped == 0 || println("rc: ", dropped, " roots of methods held dead code and are empty now")
 end
 
 # ── the warm-up ─────────────────────────────────────────────────────────────

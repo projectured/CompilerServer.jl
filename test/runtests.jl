@@ -59,4 +59,38 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         CS.rc_warm()
         @test CS.RC_WARMED[]
     end
+
+    @testset "an apply, with a trial in a process of its own" begin
+        # The package lives in a folder of its own: the edit writes its files.
+        packages = mktempdir()
+        cp(joinpath(PACKAGES, "ApplyApp"), joinpath(packages, "ApplyApp"))
+        root = joinpath(packages, "ApplyApp", "src", "ApplyApp.jl")
+        store = mktempdir()
+        old_copy = joinpath(store, "ApplyApp.jl")
+        cp(root, old_copy)
+        # A changed function, and a changed macro, whose user is a candidate of the trial.
+        write(root, replace(read(root, String), "r^2" => "r^3", "\$k * x" => "\$k * x + 1"))
+        spec = joinpath(store, "spec.toml")
+        q(x) = repr(x)
+        write(spec, """
+            old_files = [$(q(root))]
+            old_roots = [""]
+            old_copies = [$(q(old_copy))]
+            files = [$(q(root))]
+            roots = [""]
+            old_reads = $(q(joinpath(store, "reads-old.txt")))
+            reads_out = $(q(joinpath(store, "reads.txt")))
+            refusal_out = $(q(joinpath(store, "refusal.txt")))
+            """)
+        pushfirst!(LOAD_PATH, packages)
+        try
+            CS.rc_apply_request(spec)
+            app = Base.root_module(Base.identify_package("ApplyApp"))
+            @test Base.invokelatest(app.area, 2) == 8
+            @test Base.invokelatest(app.triple, 2) == 7
+            @test !isfile(joinpath(store, "refusal.txt"))
+        finally
+            popfirst!(LOAD_PATH)
+        end
+    end
 end

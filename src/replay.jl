@@ -20,7 +20,7 @@
 #     evaluated at once, as a change, so the candidates after it see its new
 #     result. A whole build gives an item the code that it loads before the
 #     item, and the trial gives it the same.
-# The trial runs in a fork of the process (`rc_in_fork`). It writes the items
+# The trial runs in a process of its own (`rc_in_process`). It writes the items
 # that differ, and the process applies the edit with those items among its
 # changes (`rc_replay!`). Nothing that the trial evaluates stays in the
 # process: no second effect of an initializer, no type of a closure, no
@@ -350,12 +350,12 @@ end
 # The methods that an evaluation of the trial defined: the filter of
 # `jl_method_def` records each one.
 const RC_DEFINED = Method[]
-rc_record_method(method::Method) = (push!(RC_DEFINED, method); false)
+rc_record_method(method::Method, ::UInt) = (push!(RC_DEFINED, method); false)
 
 # The filter of an `eval` statement of the trial: each method is recorded, and
 # a method of the same code is kept, as in the apply, so a statement that
 # defines what the table holds changes nothing.
-rc_record_and_keep_method(method::Method) = (push!(RC_DEFINED, method); rc_method_filter(method))
+rc_record_and_keep_method(method::Method, world::UInt) = (push!(RC_DEFINED, method); rc_method_filter(method, world))
 
 # Print the result of `evaluate`, a function of a printer. An evaluation that
 # throws has the print of the type of its exception: an item that threw before
@@ -988,7 +988,7 @@ function rc_check_again!(evaluation::RcEvaluation, again::Vector{Tuple{Int, Stri
     append!(checks, rc_edited_checks(evaluation))
     isempty(checks) && return nothing
     sort!(checks; by = check -> rc_order(order, check.home))
-    report = rc_in_fork(log) do io
+    report = rc_in_process(log) do io
         rc_with_empty_task_storage(() -> rc_again_check!(io, evaluation, checks))
     end
     if report === nothing
@@ -1042,50 +1042,100 @@ end
 # streams, so the streams of Julia are redirected, and the descriptors with
 # them. The fork leaves through `_exit`, so it never comes back into the
 # caller.
-function rc_in_fork(produce, output::String)
-    pipe = zeros(Cint, 2)
-    ccall(:pipe, Cint, (Ptr{Cint},), pipe) == 0 || error("rc: pipe: ", Libc.strerror())
-    flush(stdout)
-    flush(stderr)
-    pid = ccall((:jl_reactive_fork, "libjulia-codegen"), Cint, ())
-    if pid == 0
-        status = 1
-        try
-            ccall(:close, Cint, (Cint,), pipe[1])
-            log = open(output, "w")
-            redirect_stdout(log)
-            redirect_stderr(log)
-            try
-                io = IOBuffer()
-                produce(io)
-                rc_write_all(pipe[2], String(take!(io)))
-                status = 0
-            catch e
-                showerror(log, e, catch_backtrace())
-            finally
-                flush(log)
-            end
-        catch
+# ── a check in a process of its own ───────────────────────────────────────
+
+# The trial and the checks of the replay change the program, so each one runs
+# in a process of its own, which ends after its answer. Stock Julia supports no
+# fork of a Julia process (D7), so the process is a new one. It loads the
+# program of the request from the stored copies, runs the same apply up to the
+# same check, writes the answer, and exits. The apply changes nothing in the
+# program before its checks end, so the new process reaches the state that the
+# server has at that check. A check before it in the same apply takes the
+# answer that the server got.
+
+# The request of the apply that runs now, and the answers of its checks so far.
+const RC_REQUEST = Ref{Union{Nothing, String}}(nothing)
+const RC_ANSWERS = Union{Nothing, String}[]
+
+# In the process of a check: the index of the check that it answers, the
+# answers of the checks before it, and the file of its answer.
+struct RcCheckProcess
+    target::Int
+    answers::Vector{Union{Nothing, String}}
+    answer::String
+end
+const RC_CHECK_PROCESS = Ref{Union{Nothing, RcCheckProcess}}(nothing)
+
+# Run `produce(io)`, a check of the apply, in a process of its own, and answer
+# what it wrote to `io`, or `nothing` when the process failed. What the check
+# prints goes to the file `output`.
+function rc_in_process(produce, output::String)
+    index = length(RC_ANSWERS) + 1
+    check = RC_CHECK_PROCESS[]
+    check === nothing || return rc_answer_check(produce, output, index, check)
+    request = RC_REQUEST[]
+    request === nothing && error("CompilerServer: a check outside an apply")
+    dir = mktempdir()
+    try
+        for (i, answer) in enumerate(RC_ANSWERS)
+            answer === nothing || write(joinpath(dir, "answer-$i"), answer)
         end
-        ccall(:_exit, Cvoid, (Cint,), status)
+        answer_file = joinpath(dir, "answer")
+        env = copy(ENV)
+        env["JULIA_LOAD_PATH"] = join(LOAD_PATH, Sys.iswindows() ? ';' : ':')
+        env["JULIA_DEPOT_PATH"] = join(DEPOT_PATH, Sys.iswindows() ? ';' : ':')
+        script = "using CompilerServer; CompilerServer.rc_check_main(ARGS)"
+        cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(something(Base.active_project(), "@.")) -e $script
+               $request $index $dir $answer_file`
+        ok = success(pipeline(setenv(cmd, env); stdout = devnull, stderr = devnull))
+        answer = ok && isfile(answer_file) ? read(answer_file, String) : nothing
+        push!(RC_ANSWERS, answer)
+        return answer
+    finally
+        rm(dir; recursive = true, force = true)
     end
-    ccall(:close, Cint, (Cint,), pipe[2])
-    if pid < 0
-        ccall(:close, Cint, (Cint,), pipe[1])
-        return nothing
+end
+
+# In the process of a check: give a check before the target the answer of the
+# server, and answer the target check, write it, and end the process.
+function rc_answer_check(produce, output::String, index::Int, check::RcCheckProcess)
+    if index < check.target
+        answer = check.answers[index]
+        push!(RC_ANSWERS, answer)
+        return answer
     end
-    data = UInt8[]
-    chunk = Vector{UInt8}(undef, 1 << 16)
-    while true
-        count = ccall(:read, Cssize_t, (Cint, Ptr{UInt8}, Csize_t), pipe[1], chunk, length(chunk))
-        count < 0 && Libc.errno() == Libc.EINTR && continue
-        count > 0 || break
-        append!(data, view(chunk, 1:count))
+    status = 1
+    try
+        log = open(output, "w")
+        redirect_stdout(log)
+        redirect_stderr(log)
+        try
+            io = IOBuffer()
+            produce(io)
+            write(check.answer, take!(io))
+            status = 0
+        catch e
+            showerror(log, e, catch_backtrace())
+        finally
+            flush(log)
+        end
+    catch
     end
-    ccall(:close, Cint, (Cint,), pipe[1])
-    status = Ref{Cint}(0)
-    ccall(:waitpid, Cint, (Cint, Ptr{Cint}, Cint), pid, status, 0)
-    return status[] == 0 ? String(data) : nothing
+    exit(status)
+end
+
+# The entry of the process of a check: `request index dir answer`.
+function rc_check_main(args::Vector{String})
+    request, index, dir, answer = args[1], parse(Int, args[2]), args[3], args[4]
+    answers = Union{Nothing, String}[]
+    for i in 1:(index - 1)
+        file = joinpath(dir, "answer-$i")
+        push!(answers, isfile(file) ? read(file, String) : nothing)
+    end
+    RC_CHECK_PROCESS[] = RcCheckProcess(index, answers, answer)
+    rc_apply_request(request; keep_ledger = false)
+    # The apply ended before the check: there is no answer.
+    exit(2)
 end
 
 # Run the trial of the apply in a fork, and add to the queue of `evaluation`
@@ -1101,7 +1151,7 @@ function rc_replay!(evaluation::RcEvaluation, log::String)
     t0 = time()
     stopped = nothing
     candidates = rc_candidates(evaluation.items, evaluation.queue.order)
-    report = rc_in_fork(io -> rc_trial!(io, evaluation, candidates), log)
+    report = rc_in_process(io -> rc_trial!(io, evaluation, candidates), log)
     report === nothing && return string("the trial ended with no answer, see ", log)
     again = Tuple{Int, String}[]
     for line in split(report, '\n'; keepempty = false)

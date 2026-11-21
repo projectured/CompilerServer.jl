@@ -12,5 +12,6 @@ include("runtime.jl")
 include("loader.jl")
 include("child.jl")
 include("replay.jl")
+include("server.jl")
 
 end
