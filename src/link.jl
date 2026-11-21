@@ -370,16 +370,47 @@ function link_differences(a::AbstractString, b::AbstractString)
     return classes
 end
 
+# The places of the low half of the build id and of the hash in the object of a
+# module (`jl_module_t`), from a module of this process.
+function link_module_offsets()
+    m = Base
+    lo = UInt64(Base.module_build_id(m) & typemax(UInt64))
+    h = UInt64(objectid(m))
+    GC.@preserve m begin
+        p = Ptr{UInt64}(pointer_from_objref(m))
+        words = [unsafe_load(p, k) for k in 1:64]
+    end
+    at(x) = 8 * (only(findall(==(x), words)) - 1)
+    return at(lo), at(h)
+end
+
 """
     link_build_id!(ji, so, lo)
 
 Our writer's choice from content: the low half of the build id of the package
-of `ji` becomes `lo` in each place of the file, and both files get new
-checksums. Two writes of the same sources then differ in no build id.
+of `ji` becomes `lo` in each place of the file, the low half of the build id of
+each of its submodules becomes a hash of `lo` and of the hash of the submodule,
+and both files get new checksums. Two writes of the same sources then differ in
+no build id. A submodule has its build id only in the object of its module,
+which has the same type tag as the object of the top module.
 """
 function link_build_id!(ji::String, so::String, lo::UInt64)
     f = read_package_file(ji)
     b = f.bytes
+    lo_at, hash_at = link_module_offsets()
+    starts = [f.datastart + pos + 8 for pos in f.gctags]
+    inside(st) = st + max(lo_at, hash_at) + 8 <= f.dataend
+    top = findfirst(st -> inside(st) && link_u64(b, st + lo_at) == f.build_id_lo, starts)
+    submodules = 0
+    if top !== nothing
+        tag = link_u64(b, starts[top] - 8)
+        for st in starts
+            st != starts[top] && inside(st) && link_u64(b, st - 8) == tag || continue
+            sub = UInt64(hash((lo, link_u64(b, st + hash_at))))
+            link_put!(b, st + lo_at, sub == 0 ? one(UInt64) : sub)
+            submodules += 1
+        end
+    end
     old = reinterpret(UInt8, [f.build_id_lo])
     new = reinterpret(UInt8, [lo])
     places = findall(old, b)
@@ -387,5 +418,5 @@ function link_build_id!(ji::String, so::String, lo::UInt64)
         copyto!(b, first(p), new)
     end
     link_finish!(ji, so, b, f)
-    return length(places)
+    return length(places) + submodules
 end
