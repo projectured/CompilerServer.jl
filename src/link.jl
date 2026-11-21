@@ -346,6 +346,31 @@ function link_finish!(ji::String, so::String, b::Vector{UInt8}, f::PackageFile)
 end
 
 """
+    link_differences(a, b) -> Dict{String, Int} or nothing
+
+The words in which the package files `a` and `b` differ, by their place: the
+checksum of the header, another word of the header, the object id that the
+writer puts before each mutable object (`jl_object_id`), the record of the
+slots, the record of the functions, the checksums at the end, and any other
+word. `nothing` when the files have other sizes.
+"""
+function link_differences(a::AbstractString, b::AbstractString)
+    fa, fb = read_package_file(a), read_package_file(b)
+    length(fa.bytes) == length(fb.bytes) || return nothing
+    tags = Set(fa.gctags)
+    classes = Dict{String, Int}()
+    for w in unique(i - 1 - (i - 1) % 8 for i in eachindex(fa.bytes) if fa.bytes[i] != fb.bytes[i])
+        class = w < fa.datastart ? (w <= fa.checksum_at < w + 8 ? "header checksum" : "header") :
+                w >= fa.dataend ? "end checksums" :
+                (w - fa.datastart + 8) in tags ? "object ids" :
+                fa.gvars_at <= w < fa.gvars_at + 8fa.ngvars ? "slot record" :
+                fa.fptrs_at <= w < fa.fptrs_at + 8fa.nfptrs ? "function record" : "other"
+        classes[class] = get(classes, class, 0) + 1
+    end
+    return classes
+end
+
+"""
     link_build_id!(ji, so, lo)
 
 Our writer's choice from content: the low half of the build id of the package

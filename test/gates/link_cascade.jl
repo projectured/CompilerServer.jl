@@ -118,23 +118,10 @@ end
 compiled(depot, pkg) = joinpath(depot, "compiled", "v$(VERSION.major).$(VERSION.minor)", pkg)
 differing(a, b) = filesize(a) == filesize(b) ? count(i -> i[1] != i[2], zip(read(a), read(b))) : -1
 
-# The words in which two package files of the same size differ, by their place:
-# the checksum of the header, the object id that the writer puts before each
-# mutable object (`jl_object_id`), the record of the slots, the record of the
-# functions, the checksums at the end, and any other word.
+# The words in which two package files differ, by their place.
 function differing_words(a, b)
-    fa, fb = CS.read_package_file(a), CS.read_package_file(b)
-    length(fa.bytes) == length(fb.bytes) || return "files of other sizes"
-    tags = Set(fa.gctags)
-    classes = Dict{String, Int}()
-    for w in unique(i - 1 - (i - 1) % 8 for i in eachindex(fa.bytes) if fa.bytes[i] != fb.bytes[i])
-        class = w < fa.datastart ? (w <= fa.checksum_at < w + 8 ? "header checksum" : "header") :
-                w >= fa.dataend ? "end checksums" :
-                (w - fa.datastart + 8) in tags ? "object ids" :
-                fa.gvars_at <= w < fa.gvars_at + 8fa.ngvars ? "slot record" :
-                fa.fptrs_at <= w < fa.fptrs_at + 8fa.nfptrs ? "function record" : "other"
-        classes[class] = get(classes, class, 0) + 1
-    end
+    classes = CS.link_differences(a, b)
+    classes === nothing && return "files of other sizes"
     return isempty(classes) ? "none" : join(("$v $k" for (k, v) in sort!(collect(classes); by = last, rev = true)), ", ")
 end
 
