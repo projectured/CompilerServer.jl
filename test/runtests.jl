@@ -186,4 +186,68 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             end
         end
     end
+    @testset "a package file with its code from parts" begin
+        # A process compiles each specialization of the methods of WriteApp
+        # into parts; the writer of the package file takes their code and
+        # compiles none of them; a fresh process loads the file and runs it.
+        dir = mktempdir()
+        store = joinpath(dir, "store")
+        depot = mkpath(joinpath(dir, "depot"))
+        packages = mktempdir()
+        cp(joinpath(PACKAGES, "WriteApp"), joinpath(packages, "WriteApp"))
+        file = joinpath(packages, "WriteApp", "src", "WriteApp.jl")
+        source = read(file, String)
+        script = joinpath(dir, "write.jl")
+        write(script, """
+            using CompilerServer
+            const CS = CompilerServer
+            mode, store = ARGS
+            if mode == "compile"
+                @eval using WriteApp
+                mis = Core.MethodInstance[]
+                for name in names(WriteApp; all = true)
+                    f = getglobal(WriteApp, name)
+                    f isa Union{Function, Type} && parentmodule(f) === WriteApp || continue
+                    for m in methods(f), mi in Base.specializations(m)
+                        Base.isdispatchtuple(mi.specTypes) && push!(mis, mi)
+                    end
+                end
+                print(CS.compile_apart(mis; file = store).parts)
+            elseif mode == "write"
+                CS.compilecache_with_parts(Base.identify_package("WriteApp"), store)
+                print(only(filter(endswith(".so"), readdir(joinpath(DEPOT_PATH[1], "compiled", "v\$(VERSION.major).\$(VERSION.minor)", "WriteApp"); join = true))))
+            else
+                @eval using WriteApp
+                mi = Base.method_instance(Tuple{typeof(WriteApp.main), Int})
+                ci = CS.apart_cached(mi, Base.get_world_counter())
+                print(repr(Base.invokelatest(WriteApp.main, 5)), "|", ci !== nothing && getfield(ci, :invoke, :acquire) != C_NULL)
+            end
+            """)
+        separator = Sys.iswindows() ? ';' : ':'
+        function child(mode, flags = ``)
+            env = copy(ENV)
+            env["JULIA_LOAD_PATH"] = join([packages, dirname(dirname(pathof(CompilerServer))), "@stdlib"], separator)
+            env["JULIA_DEPOT_PATH"] = join([depot, DEPOT_PATH...], separator)
+            return readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no $flags $script $mode $store`, env))
+        end
+        # The names of the functions of WriteApp that the writer compiled itself.
+        compiled(image) = filter(l -> occursin(r" julia_(main|norm1|scaled|counted|Point)", l), readlines(`nm $image`))
+        @test parse(Int, child("compile", `--pkgimages=no`)) > 3
+        image = child("write")
+        @test isempty(compiled(image))
+        @test any(l -> occursin("japart_", l), readlines(`nm $image`))
+        @test child("run") == "(15, 15, 1, 2, \"WriteApp.Point{Int64}(5, -10)\", 0, [1, 4, 9, 16, 25])|true"
+        # Another value of a constant at the write: the parts that read it do
+        # not serve, and the writer compiles their functions.
+        rm(depot; recursive = true)
+        mkpath(depot)
+        write(file, replace(source, "const SCALE = 3" => "const SCALE = 5"))
+        try
+            image = child("write")
+            @test any(l -> occursin(r" julia_(main|scaled)", l), compiled(image))
+            @test startswith(child("run"), "(15, 25, 1, 2,")
+        finally
+            write(file, source)
+        end
+    end
 end

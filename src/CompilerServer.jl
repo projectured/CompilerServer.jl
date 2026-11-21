@@ -18,5 +18,6 @@ include("cli.jl")
 include("oracle.jl")
 include("check.jl")
 include("apart.jl")
+include("write_parts.jl")
 
 end

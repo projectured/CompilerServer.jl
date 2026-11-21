@@ -4,6 +4,21 @@
 # Julia that has no such function raises an error at the call.
 
 using Serialization
+using Libdl
+
+# The address of a function of the code generator of Julia, by its name. In
+# code from a package file, a `ccall` of a `jl_` name with no library looks in
+# `libjulia-internal`, which holds only the fallback of such a function; the
+# name lives in `libjulia`, which the process has loaded.
+const APART_LIBJULIA = Ref{Ptr{Cvoid}}(C_NULL)
+
+function apart_codegen(name::Symbol)
+    if APART_LIBJULIA[] == C_NULL
+        path = Libdl.dllist()[findfirst(p -> occursin(r"^libjulia(-debug)?\.(so|dylib|dll)", basename(p)), Libdl.dllist())]
+        APART_LIBJULIA[] = Libdl.dlopen(path)
+    end
+    return Libdl.dlsym(APART_LIBJULIA[], name)
+end
 
 # The constants of the loaded modules that are not plain bits, and the parts of
 # them that can not change, by the object: the module path, the name, and the
@@ -615,7 +630,7 @@ function compile_apart(mis::Vector{Core.MethodInstance}; file::String)
     end
     emitted = Vector{Any}(undef, length(kept))
     t_emit = @elapsed for (i, k) in enumerate(kept)
-        emitted[i] = ccall(:jl_emit_object, Any, (Any, Any), pairs[k], Core.svec(names[k], cis, names))
+        emitted[i] = ccall(apart_codegen(:jl_emit_object), Any, (Any, Any), pairs[k], Core.svec(names[k], cis, names))
     end
     # The objects with no key of a global look for a root of a definition.
     t_keys = @elapsed begin
@@ -1022,7 +1037,7 @@ function install_apart(file::String; explain::Bool = false)
         counts[:existing] = length(externals)
     end
     t_install = @elapsed n = isempty(objects) ? 0 :
-        ccall(:jl_install_objects, Cint, (Any, Any, Any), objects, functions,
+        ccall(apart_codegen(:jl_install_objects), Cint, (Any, Any, Any), objects, functions,
               Any[Core.svec(name, addr) for (name, addr) in externals])
     n > 0 && (counts[:installed] = n)
     compile_seconds = (Base.cumulative_compile_time_ns()[1] - compile_before) / 1e9
