@@ -8,5 +8,9 @@ that the edit makes invalid.
 module CompilerServer
 
 include("SourceDiff.jl")
+include("runtime.jl")
+include("loader.jl")
+include("child.jl")
+include("replay.jl")
 
 end
