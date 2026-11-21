@@ -1,81 +1,80 @@
-# The design of compile apart from load (step B)
+# Compile apart from load (step B)
 
-Status: a design for Step 9 of the plan `compiler-server-on-julia-master.md`
-(in `contrib/reactive-compiler/plan/pending/` of the branch `merged-next` of
-`levy/julia`). Nothing of it is built. The places refer to Julia master
-`2aa7c9fd5b`.
+Status: built on the branch `pr-compile-apart` of `levy/julia` (off Julia master
+`2aa7c9fd5b`) and in `src/apart.jl`. The plan is Step 9 of
+`compiler-server-on-julia-master.md` (in `contrib/reactive-compiler/plan/pending/`
+of the branch `merged-next`).
 
 ## The goal
 
-A process compiles a list of method instances to a relocatable object, with no
-install of the result in its own caches. A store keeps the object with a table
-of what it needs and what it read. Another process, later, installs the object:
-its JIT links it, binds its slots to the objects of that process, and sets the
-code of the code instances. No LLVM runs in that process.
+A process compiles a list of method instances to relocatable objects, with no
+install of the result in its own caches. A store keeps the objects with a record
+of what each one needs and what it read. Another process, later, installs the
+objects: its JIT links them, binds their slots to the objects of that process,
+and sets the code of the code instances. No inference and no LLVM run in that
+process.
 
-## What master has
+## The parts
 
-| part | where | what it does |
-| --- | --- | --- |
-| inference apart | `Compiler/src/typeinfer.jl:2380` | `typeinf_ext_toplevel` infers with an `InferenceParams` that names a `cache_owner`; `--trim` uses the owner `:trim`, so its results stay apart from the native cache |
-| code generation apart | `src/aotcompile.cpp:1072` | `jl_emit_native` emits the code of a list of inferred code instances into an LLVM module; GPUCompiler.jl uses it |
-| the tables of the emitted code | `src/aotcompile.cpp:179, 229, 261, 279` | `jl_get_function_id`, `jl_get_llvm_gvs` (the Julia object of each global slot), `jl_get_llvm_external_fns` (the callees in other images), `jl_get_llvm_module` |
-| the JIT from outside | `src/llvm_api.cpp:37-96` | `JLJITGetJuliaOJIT`, `JLJITCreateJITDylib`, `JLJITAddObjectFile`, `JLJITAddLLVMIRModule`, `JLJITJDLookup`, `JLJITMangleAndIntern` |
-| an object into the JIT | `src/jitlayers.cpp:2167` | `JuliaOJIT::addObjectFile` |
-| code instances into the JIT | `src/gf.c:4517` | `jl_add_codeinsts_to_jit` compiles their sources with LLVM |
-| the code of a code instance | `src/julia_internal.h:829` | `jl_read_codeinst_invoke` reads `invoke` and `specptr`; nothing sets them from outside |
+Each function of the store is a part: an object of its own. A call of a part to
+another function of the store is a symbol, which the link resolves, as a direct
+call between the parts of a stock image is. A function of the system image gets
+no part, only a record: a call to it links to the code that each process has,
+because the settings of the store fix the system image.
 
-## The gaps
+## What Julia gives
 
-1. **No entry point turns inferred code into an optimized object.** Only the
-   writer of an image runs the optimization pipeline and emits objects, and it
-   adds the data of the image and the tables of an image to them.
-2. **Nothing records what the generated code read.** The external functions
-   give the callees, but not their calling conventions, and nothing gives the
-   type layouts, the code generation parameters or the target.
-3. **Nothing sets the code of a code instance to linked code.** A tool can link
-   an object into the JIT, but it can not make a code instance call it.
+1. **`jl_emit_object(codeinfos, parts)`** (`src/aotcompile.cpp`). It emits the
+   inferred code of a list of code instances as `jl_emit_native` does, in the
+   form of an image (each reference to a Julia object goes through a slot),
+   runs the optimization pipeline of the image writer, and answers one
+   relocatable object. `parts` is a table of names: a function of a code
+   instance of the table gets its name, and a call to one that the object does
+   not compile stays a declaration of that name. The answer gives the Julia
+   object of each slot, the symbols of each code instance, and the calls to
+   other parts with their calling conventions.
+2. **`jl_install_objects(objects, functions, externals)`** (`src/jitlayers.cpp`).
+   It links the objects into one `JITDylib`, defines each name of `externals` as
+   code that the process has, fills the slots of each object, and sets the
+   `invoke` and `specptr` of each code instance with `jl_publish_compiled_ci`.
+   No LLVM runs.
 
-## The pull request, in three parts
+The test in Julia's tree (`test/compile_apart.jl`) compiles two functions as two
+parts with a call between them, installs them in a new process, calls them, and
+checks that no compile ran.
 
-1. **`jl_emit_object`.** It takes the inferred code of a list of code
-   instances, emits it as `jl_emit_native` does in the form of an image (each
-   reference to a Julia object goes through a slot), runs the optimization
-   pipeline of the image writer, and answers one relocatable object with a
-   table: the symbols of each code instance (`invoke`, `specptr`, the flags of
-   its calling convention), the Julia object of each slot, and each callee.
-   Size: a part of the image writer, without the data of the image.
-2. **The reads of the generated code.** The table also holds, for each code
-   instance, the callees with their calling conventions, the types whose layout
-   the code uses, the code generation parameters and the target. A tool keys
-   the object by the hash of these reads and of the inferred code.
-3. **`jl_install_object`.** It takes the object and its table: it links the
-   object into a `JITDylib` with `JuliaOJIT::addObjectFile`, defines each slot
-   symbol as the address of the object of this process that the table names,
-   looks up the symbols of each code instance, and sets its `invoke` and
-   `specptr` with the release order that the JIT uses. No LLVM runs.
+## What the package records
 
-The test in Julia's tree: a process compiles a function apart and writes the
-object and its table; a new process defines the same method, installs the
-object, calls the function, and checks that no LLVM ran
-(`Base.cumulative_compile_time_ns` stays the same).
+`compile_apart` writes, for each part, the object, a key for the Julia object of
+each slot, the calls to other parts, and the record of its function: the types
+of its method instance, a key of its method, the results of its inference, the
+keys of its edges, and the globals that the sources of its method and of the
+methods of its edges read. The store also holds the settings of the build and
+the definitions of the types that the keys and the records name.
 
-## What CompilerServer.jl does with it
+- A key of a method holds its signature, its place, and a hash of its
+  uncompressed source: the compressed source holds the build id of its cache
+  file.
+- A key of a type resolves by name, so the definition of each type must be the
+  same in the process of the install.
+- The compile reads its store back, and takes out what does not read back the
+  same: on master, `Serialization` breaks a type with the type variable of a
+  struct.
 
-The server compiles the code instances that an edit made invalid with
-`jl_emit_object`, and keeps each object in its store by the key of its reads. A
-session that starts installs the objects of the store for the code instances
-that it loads, and compiles nothing that the store holds. Until the pull request
-exists, a prototype in the package can do parts 2 and 3 with `ccall` into the C
-API of the JIT and of LLVM (LLVM.jl may not support the LLVM 23 of master), but
-part 1 needs the change in Julia.
+## What the install checks
+
+`install_apart` makes the code instance of each part from its record, with no
+inference, and checks the edges with the check of the loader
+(`scan_new_code!`). A part links when its record holds in this process, its code
+instance is valid, its slots resolve, and each function that it calls is a part
+that links or code of the process with the same calling convention. Code of
+another build, CPU or settings installs nowhere.
 
 ## Open questions
 
-1. Must the object of a code instance hold its callees that the same batch
-   compiled, or must each code instance be an object of its own? One object for
-   each code instance gives the finest store and the most links.
-2. A slot of a type that the new process does not have yet: the install must
-   refuse the object, or define the type first. A refusal is the safe start.
-3. The install must not race with the JIT of the same code instance: it must
-   take the lock that `jl_add_codeinsts_to_jit` takes.
+1. The install does not take the lock that `jl_add_codeinsts_to_jit` takes. The
+   compare-and-swap of `jl_publish_compiled_ci` keeps the code of a JIT compile
+   that came first.
+2. The parts compile one after the other. They are independent, so a whole
+   build can compile them on all threads.
+3. Not covered yet: overlay method tables and opaque closures.
