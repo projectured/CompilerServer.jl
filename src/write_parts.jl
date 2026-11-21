@@ -64,6 +64,17 @@ function apart_set_provider(store::String)
     return nothing
 end
 
+# Whether two keys of edges name the same dependency. An edge to a code
+# instance and an edge to its method instance are the same: the check of the
+# loader and the backedges take the method instance of a code instance edge.
+function apart_same_edge(@nospecialize(x), @nospecialize(y))
+    (x === nothing || y === nothing) && return false
+    if x isa ApartKey && y isa ApartKey && x.kind in (:ci, :mi) && y.kind in (:ci, :mi)
+        return apart_same(x.a, y.a) && apart_same(x.b, y.b)
+    end
+    return apart_same(x, y)
+end
+
 """
     apart_parts_table(store, codeinfos) -> svec or nothing
 
@@ -119,9 +130,9 @@ function apart_parts_table(file::String, codeinfos::Vector{Any})
         apart_same_return(ci.rettype, e.rettype) || (refuse(:return_type); continue)
         edges = isdefined(ci, :edges) ? ci.edges : Core.svec()
         if !(length(edges) == length(e.edges) &&
-             all(i -> e.edges[i] !== nothing && apart_same(e.edges[i], apart_key(edges[i], globals)), eachindex(edges)))
-            first_other = findfirst(i -> i > length(edges) || i > length(e.edges) || e.edges[i] === nothing ||
-                                         !apart_same(e.edges[i], apart_key(edges[i], globals)), 1:max(length(edges), length(e.edges)))
+             all(i -> apart_same_edge(e.edges[i], apart_key(edges[i], globals)), eachindex(edges)))
+            first_other = findfirst(i -> i > length(edges) || i > length(e.edges) ||
+                                         !apart_same_edge(e.edges[i], apart_key(edges[i], globals)), 1:max(length(edges), length(e.edges)))
             @debug "CompilerServer: other edges in the writer" mi length(edges) length(e.edges) first_other record = get(e.edges, first_other, nothing) writer = (first_other !== nothing && first_other <= length(edges) ? edges[first_other] : nothing)
             refuse(:edges)
             continue

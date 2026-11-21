@@ -25,7 +25,7 @@ function compile_parts(store)
                 f = getglobal(mod, name)
                 if f isa Module
                     parentmodule(f) === mod && f !== mod && visit(f)
-                elseif f isa Union{Function, Type} && parentmodule(f) === mod
+                elseif f isa Union{Function, DataType, UnionAll} && parentmodule(f) === mod
                     for m in methods(f), mi in Base.specializations(m)
                         Base.isdispatchtuple(mi.specTypes) && push!(mis, mi)
                     end
