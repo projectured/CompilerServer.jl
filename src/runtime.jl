@@ -73,9 +73,9 @@ function rc_methods_defined(from::UInt, to::UInt)
     return sort!(found; by = rc_world_of)
 end
 
-# A mark before each form of the body of each module block in `e`, with the
-# place of the form. When `includes` is true, a top-level `include` call of a
-# module body loads with marks too (`rc_include_marked`).
+# A mark before each form of the body of each module block in `e`, also of a
+# module under a docstring, with the place of the form. When `includes` is true, a top-level `include` call loads
+# with marks too (`rc_include_marked`), also one with a `mapexpr` function.
 function rc_with_marks(e, includes::Bool)
     e = rc_marked_include(e, includes)
     e isa Expr || return e
@@ -93,17 +93,29 @@ function rc_with_marks(e, includes::Bool)
         return Expr(:module, e.args[1], e.args[2], Expr(:block, body...))
     elseif e.head === :toplevel
         return Expr(:toplevel, Any[rc_with_marks(a, includes) for a in e.args]...)
+    elseif e.head === :macrocall
+        # A module under a docstring is an argument of `@doc`.
+        return Expr(:macrocall, Any[a isa Expr && a.head === :module ? rc_with_marks(a, includes) : a for a in e.args]...)
     end
     return e
 end
 
-# An `include(path)` form of a module body, as a call that loads the file with
-# marks. Each other form stays.
+# Each `include(path)` and `include(mapexpr, path)` call of the top-level form
+# `form`, as a call that loads the file with marks. A call inside the body of a
+# function, of a macro, of an anonymous function or of a quote stays: it runs
+# later, when no load runs. Each other form stays.
 function rc_marked_include(form, includes::Bool)
-    includes && form isa Expr && form.head === :call && !isempty(form.args) &&
-        form.args[1] === :include && length(form.args) == 2 || return form
-    return Expr(:call, GlobalRef(@__MODULE__, :rc_include_marked), Expr(:macrocall, Symbol("@__MODULE__"), nothing),
-                form.args[2])
+    includes || return form
+    form isa Expr || return form
+    form.head in (:function, :macro, :->, :quote, :module) && return form
+    form.head === :(=) && form.args[1] isa Expr && form.args[1].head in (:call, :where) && return form
+    if form.head === :call && !isempty(form.args) && form.args[1] === :include && length(form.args) in (2, 3)
+        here = Expr(:macrocall, Symbol("@__MODULE__"), nothing)
+        marked = GlobalRef(@__MODULE__, :rc_include_marked)
+        args = Any[rc_marked_include(a, includes) for a in form.args[2:end]]
+        return length(args) == 1 ? Expr(:call, marked, here, args[1]) : Expr(:call, marked, here, args[2], args[1])
+    end
+    return Expr(form.head, Any[rc_marked_include(a, includes) for a in form.args]...)
 end
 
 # Evaluate `e` in `mod`, as the loader of a file does, with the place `file`

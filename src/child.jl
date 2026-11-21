@@ -1320,8 +1320,14 @@ function rc_refuse_stock_removals!(refusals, names::Vector{RcNameRemoval})
         if removal.how === :used
             push!(refusals, string(removal.id, " ", removal.where, ": a `using` leaves its module, which stock Julia can not take back"))
         elseif removal.how in (:bound, :imported)
-            mod = rc_module_or_nothing(removal.path)
-            mod === nothing || !rc_used_module_exports(mod, removal.name) ||
+            # Only a name that the module holds in the form of the removal
+            # leaves by `Base.delete_binding` (`rc_remove_name!`).
+            # The check runs in the world of the newest definitions, as the
+            # removal itself does (`rc_delete_removals!`).
+            mod = Base.invokelatest(rc_module_or_nothing, removal.path)
+            mod === nothing && continue
+            Base.invokelatest(rc_holds_name, mod, removal) &&
+                Base.invokelatest(rc_used_module_exports, mod, removal.name) &&
                 push!(refusals, string(removal.id, " ", removal.where, ": ", removal.name,
                                        " leaves its module, and a used module exports it"))
         end

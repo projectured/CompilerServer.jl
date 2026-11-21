@@ -21,11 +21,27 @@ function rc_include_path(path::AbstractString)
     return previous === nothing ? abspath(path) : normpath(joinpath(dirname(previous), path))
 end
 
+# The files that a load included and that have no stored copy, each with the
+# print of its text: they are no tracked source, so a change of one of them is
+# a change of an input, which a rebuild does not apply.
+const RC_UNTRACKED_INCLUDES = Dict{String, String}()
+
+rc_text_print(text::AbstractString) = string(hash(text); base = 16)
+
+# The files of `RC_UNTRACKED_INCLUDES` whose text is not the text that the load
+# read.
+rc_changed_untracked_includes() =
+    sort!(String[path for (path, print) in RC_UNTRACKED_INCLUDES
+                 if !isfile(path) || rc_text_print(read(path, String)) != print])
+
 # Include the file `path` into `mod` with marks: the text of its stored copy
-# when it has one, under its real path.
-function rc_include_marked(mod::Module, path::AbstractString)
+# when it has one, under its real path. `mapexpr` takes each expression of the
+# file before its evaluation, as for `include(mapexpr, path)`.
+function rc_include_marked(mod::Module, path::AbstractString, mapexpr = identity)
     path = rc_include_path(path)
-    text = read(get(RC_COPY_OF[], path, path), String)
+    copy = get(RC_COPY_OF[], path, nothing)
+    text = read(something(copy, path), String)
+    copy === nothing && (RC_UNTRACKED_INCLUDES[path] = rc_text_print(text))
     storage = task_local_storage()
     previous = get(storage, :SOURCE_PATH, nothing)
     storage[:SOURCE_PATH] = path
@@ -39,7 +55,7 @@ function rc_include_marked(mod::Module, path::AbstractString)
                 line = e.line
                 continue
             end
-            result = rc_marked_eval(mod, file, line, e; includes = true)
+            result = rc_marked_eval(mod, file, line, mapexpr(e); includes = true)
         end
         return result
     finally
@@ -77,16 +93,41 @@ function rc_load_package(pkg::Base.PkgId, copy_of::Dict{String, String})
     return loaded
 end
 
+# The tracked packages of the files `files` with their module paths `roots`, in
+# an order in which each one comes after the tracked packages that it depends
+# on: the root file of a package has the empty module path, and the project
+# file of the package beside its `src` folder names its dependencies.
+function rc_tracked_packages(files::Vector{String}, roots::Vector{Vector{Symbol}})
+    root_of = Dict{String, String}()
+    for (i, file) in enumerate(files)
+        isempty(roots[i]) && (root_of[splitext(basename(file))[1]] = file)
+    end
+    order = String[]
+    visiting = Set{String}()
+    function visit(name)
+        (name in order || name in visiting) && return
+        push!(visiting, name)
+        project = joinpath(dirname(dirname(root_of[name])), "Project.toml")
+        if isfile(project)
+            for dependency in keys(get(Base.parsed_toml(project), "deps", Dict{String, Any}()))
+                haskey(root_of, dependency) && visit(dependency)
+            end
+        end
+        push!(order, name)
+    end
+    foreach(visit, sort!(collect(keys(root_of))))
+    return [name => root_of[name] for name in order]
+end
+
 # Load each tracked package of the files `files`, with their module paths
-# `roots` and their stored copies `copies`: the root file of a package has the
-# empty module path, and its name is the name of the package. A package that
-# is loaded already stays.
+# `roots` and their stored copies `copies`, after the tracked packages that it
+# depends on: a package that a tracked package uses must load from its copies
+# too, else its `using` loads it from its cache file, whose methods have no
+# place. A package that is loaded already stays.
 function rc_load_tracked(files::Vector{String}, roots::Vector{Vector{Symbol}}, copies::Vector{String})
     copy_of = Dict{String, String}(zip(files, copies))
     loaded = Module[]
-    for (i, file) in enumerate(files)
-        isempty(roots[i]) || continue
-        name = splitext(basename(file))[1]
+    for (name, file) in rc_tracked_packages(files, roots)
         pkg = Base.identify_package(name)
         pkg === nothing && error("CompilerServer: no package ", name, " in the environment for ", file)
         if Base.root_module_exists(pkg)

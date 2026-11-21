@@ -1,5 +1,5 @@
 # The gate of the driver: build, status and watch on HazardApp.
-# julia --project=<CompilerServer.jl> test/gates/build_status_watch.jl <work dir> <folder of HazardApp>
+# julia --project=<CompilerServer.jl> test/gates/build_status_watch.jl <work dir> [<folder of HazardApp>]   (default: test/fixtures/m6_hazard)
 using CompilerServer
 const CS = CompilerServer
 
@@ -7,7 +7,7 @@ work = ARGS[1]
 rm(work; recursive = true, force = true)
 mkpath(work)
 # The folder that holds `HazardApp` and `workload.jl`.
-tool = ARGS[2]
+tool = get(ARGS, 2, joinpath(@__DIR__, "..", "fixtures", "m6_hazard"))
 pkg = joinpath(work, "HazardApp")
 cp(joinpath(tool, "HazardApp"), pkg)
 workload = joinpath(work, "workload.jl")

@@ -55,6 +55,21 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         end
     end
 
+    @testset "a module under a docstring, with marks" begin
+        pushfirst!(LOAD_PATH, PACKAGES)
+        try
+            root = joinpath(PACKAGES, "DocApp", "src", "DocApp.jl")
+            part = joinpath(PACKAGES, "DocApp", "src", "part.jl")
+            app = only(CS.rc_load_tracked([root, part], [Symbol[], [:DocApp]], [root, part]))
+            m = only(methods(app.part))
+            # The include in the body of the documented module is marked, so the
+            # method has the place of its own file.
+            @test (CS.rc_toplevel_file(m), CS.rc_toplevel_line(m)) == (Symbol(part), 1)
+        finally
+            popfirst!(LOAD_PATH)
+        end
+    end
+
     @testset "the warm-up and the filter after the fact" begin
         CS.rc_warm()
         @test CS.RC_WARMED[]

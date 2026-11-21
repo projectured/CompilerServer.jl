@@ -15,5 +15,7 @@ include("replay.jl")
 include("server.jl")
 include("driver.jl")
 include("cli.jl")
+include("oracle.jl")
+include("check.jl")
 
 end
