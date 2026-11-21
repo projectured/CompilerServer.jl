@@ -250,7 +250,7 @@ function apart_key(@nospecialize(v), globals = IdDict{Any, Tuple{Tuple, Symbol, 
         return ApartKey(:binding, fullname(ref.mod), ref.name, apart_binding_print(ref.mod, ref.name))
     elseif v isa Module
         return ApartKey(:module, fullname(v))
-    elseif v isa Union{Symbol, String, Type} || isbits(v)
+    elseif v isa Union{Symbol, String, Type} || isbits(v) && !apart_holds_address(typeof(v))
         return ApartKey(:value, v)
     elseif v isa Function && isdefined(typeof(v), :instance)
         return ApartKey(:value, v)
@@ -415,7 +415,12 @@ end
 # constant or the declared type of a global.
 function apart_binding_print(mod::Module, name::Symbol)
     isdefinedglobal(mod, name) || return "undefined"
-    owner = join(fullname(Base.binding_module(mod, name)), ".")
+    # An implicit import that more than one module offers has no owner.
+    owner = try
+        join(fullname(Base.binding_module(mod, name)), ".")
+    catch
+        return "ambiguous"
+    end
     isconst(mod, name) && return string(owner, " const ", apart_value_string(getglobal(mod, name)))
     return string(owner, " global ", apart_type_string(Core.get_binding_type(mod, name)))
 end
@@ -600,9 +605,9 @@ end
 
 Infer each method instance of `mis` and the code that it calls, compile each
 function into an object of its own (a part), and write the parts with their
-records to `file`. A call of a part to another function of the store is a
-symbol that the install links, as a direct call between the parts of a stock
-image is. Answer the counts and the times.
+records to the store folder `file`. A call of a part to another function of the
+store is a symbol that the install links, as a direct call between the parts of
+a stock image is. Answer the counts and the times.
 """
 function compile_apart(mis::Vector{Core.MethodInstance}; file::String)
     C = Base.Compiler
@@ -613,18 +618,25 @@ function compile_apart(mis::Vector{Core.MethodInstance}; file::String)
     cis = Any[p[1] for p in pairs]
     names = Any[apart_part_name(ci) for ci in cis]
     kept, existing = apart_choose_parts(pairs, names)
-    r = apart_emit_parts(pairs[kept], names[kept], cis, names, globals)
-    t_round_trip = @elapsed changed = apart_check_store!(r.parts, existing)
-    apart_write_store(file, (settings = apart_settings(), globals = r.reads.globals, types = r.types,
-                             parts = r.parts, existing = existing))
+    # Each part goes to its files in the store as soon as it is made.
+    changed = Ref(0)
+    t_round_trip = Ref(0.0)
+    sink = function (part)
+        t_round_trip[] += @elapsed changed[] += apart_store_part!(file, part)
+        return apart_part_summary(file, part)
+    end
+    r = apart_emit_parts(pairs[kept], names[kept], cis, names, globals; sink)
+    t_round_trip[] += @elapsed changed[] += apart_check_existing!(existing)
+    apart_write_index(file, (settings = apart_settings(), types = r.types, existing = existing,
+                             names = String[p.name for p in r.parts]))
     return (parts = length(r.parts), in_system_image = length(existing), calls = sum(p -> length(p.calls), r.parts; init = 0),
-            round_trip_changes = changed, slots = sum(p -> length(p.keys), r.parts; init = 0),
-            keyless = sum(p -> count(isnothing, p.keys), r.parts; init = 0),
-            blocked = count(p -> any(isnothing, p.keys), r.parts), keyless_types = r.keyless_types,
-            root_keys = r.root_keys, bytes = sum(p -> length(p.object), r.parts; init = 0),
+            round_trip_changes = changed[], slots = sum(p -> p.slots, r.parts; init = 0),
+            keyless = sum(p -> p.keyless, r.parts; init = 0),
+            blocked = count(p -> p.keyless > 0, r.parts), keyless_types = r.keyless_types,
+            root_keys = r.root_keys, bytes = sum(p -> p.bytes, r.parts; init = 0),
             globals_read = length(r.reads.globals), types_recorded = length(r.types),
             infer_seconds = t_infer, emit_seconds = r.emit_seconds, globals_seconds = t_globals,
-            keys_seconds = r.keys_seconds, reads_seconds = r.reads_seconds, round_trip_seconds = t_round_trip)
+            keys_seconds = r.keys_seconds, reads_seconds = r.reads_seconds, round_trip_seconds = t_round_trip[])
 end
 
 # The code instances of a list of code (as the bridge of the compiler answers
@@ -669,77 +681,101 @@ function apart_choose_parts(pairs, names)
 end
 
 """
-    apart_emit_parts(pairs, own, cis, names, globals; reads, types, seen)
+    apart_emit_parts(pairs, own, cis, names, globals; reads, types, seen, sink, batch)
 
 Compile the code instance and source of each `pairs[k]` into an object of its
 own with the name `own[k]`, with the names `names` of the code instances `cis`
-for its calls, and make the record of each part. `reads`, `types` and `seen` are
-the tables of the records, which can already hold others. Answer the parts, the
-Julia objects of the slots of each part, the tables and the times.
+for its calls, and make the record of each part, with the globals that its code
+reads by value. `reads`, `types` and `seen` are the tables of the records, which
+can already hold others. The work goes in batches of `batch` parts: the roots of
+the definitions are looked up once for each batch. With a `sink`, each part goes
+to `sink(part)` as soon as it is made, and the answer keeps what the sink answers
+in place of the part, so no object stays in memory. Answer the parts, the Julia
+objects of the slots of each part, the tables and the times.
 """
 function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
-                          types = Dict{String, Vector{String}}(), seen = IdDict{Core.TypeName, Nothing}())
-    emitted = Vector{Any}(undef, length(pairs))
-    t_emit = @elapsed for k in eachindex(pairs)
-        emitted[k] = ccall(apart_codegen(:jl_emit_object), Any, (Any, Any), pairs[k], Core.svec(own[k], cis, names))
-    end
-    # The objects with no key of a global look for a root of a definition.
-    t_keys = @elapsed begin
-        targets = IdDict{Any, Nothing}()
-        for o in emitted, v in o[2]
-            apart_key(v, globals) === nothing && (targets[v] = nothing)
-        end
-        roots = apart_roots(targets)
-    end
+                          types = Dict{String, Vector{String}}(), seen = IdDict{Core.TypeName, Nothing}(),
+                          sink = nothing, batch::Int = 2000)
     parts = Any[]
     slot_objects = Any[]
     keyless_types = Dict{String, Int}()
-    t_reads = 0.0
-    for k in eachindex(emitted)
-        object, slots, functions, calls = emitted[k]
-        keys = Any[apart_key(v, globals, roots) for v in slots]
-        for (key, v) in zip(keys, slots)
-            key === nothing && (keyless_types[string(typeof(v))] = get(keyless_types, string(typeof(v)), 0) + 1)
+    root_keys = 0
+    t_emit = t_keys = t_reads = 0.0
+    for range in Iterators.partition(eachindex(pairs), batch)
+        emitted = Vector{Any}(undef, length(range))
+        t_emit += @elapsed for (j, k) in enumerate(range)
+            emitted[j] = ccall(apart_codegen(:jl_emit_object), Any, (Any, Any), pairs[k], Core.svec(own[k], cis, names))
         end
-        entries = Any[]
-        t_reads += @elapsed begin
-            entries = Any[apart_entry(f, globals, roots, reads) for f in functions]
-            apart_record_types!(types, seen, keys)
-            for e in entries
-                apart_record_types!(types, seen, (e.types, e.sig, e.rettype, e.exctype, e.const_key, e.edges))
+        # The objects with no key of a global look for a root of a definition.
+        t_keys += @elapsed begin
+            targets = IdDict{Any, Nothing}()
+            for o in emitted, v in o[2]
+                apart_key(v, globals) === nothing && (targets[v] = nothing)
             end
+            roots = apart_roots(targets)
         end
-        push!(parts, (name = own[k], object = Vector{UInt8}(object), keys = keys, entries = entries,
-                      calls = Tuple{String, Int32}[(String(c[3]), Int32(c[2])) for c in calls]))
-        push!(slot_objects, Any[slots...])
+        root_keys += length(roots)
+        for (j, k) in enumerate(range)
+            object, slots, functions, calls = emitted[j]
+            emitted[j] = nothing
+            keys = Any[apart_key(v, globals, roots) for v in slots]
+            for (key, v) in zip(keys, slots)
+                key === nothing && (keyless_types[string(typeof(v))] = get(keyless_types, string(typeof(v)), 0) + 1)
+            end
+            entries = Any[]
+            t_reads += @elapsed begin
+                for f in functions
+                    e = apart_entry(f, globals, roots, reads)
+                    push!(entries, merge(e, (globals = Tuple{Tuple, Symbol, String}[reads.globals[i] for i in e.globals],)))
+                end
+                apart_record_types!(types, seen, keys)
+                for e in entries
+                    apart_record_types!(types, seen, (e.types, e.sig, e.rettype, e.exctype, e.const_key, e.edges))
+                end
+            end
+            part = (name = own[k], object = Vector{UInt8}(object), keys = keys, entries = entries,
+                    calls = Tuple{String, Int32}[(String(c[3]), Int32(c[2])) for c in calls])
+            push!(parts, sink === nothing ? part : sink(part))
+            push!(slot_objects, Any[slots...])
+        end
     end
     return (parts = parts, slot_objects = slot_objects, reads = reads, types = types, seen = seen,
-            keyless_types = keyless_types, root_keys = length(roots),
+            keyless_types = keyless_types, root_keys = root_keys,
             emit_seconds = t_emit, keys_seconds = t_keys, reads_seconds = t_reads)
 end
 
-# Read the parts and the records of the system image back from a stream, and
-# take out what does not read back the same. Answer the count of changes.
-function apart_check_store!(parts, existing)
-    changed = apart_check_round_trip!(parts)
-    # A record of the system image whose types do not read back goes: a call to
-    # that function does not link, and its caller compiles with the JIT.
-    io = IOBuffer()
-    serialize(io, existing)
-    seekstart(io)
-    back = deserialize(io)
-    before = length(existing)
-    keep = [apart_same(x.types, y.types) && apart_same(x.sig, y.sig) for (x, y) in zip(existing, back)]
-    keepat!(existing, keep)
-    return changed + before - length(existing)
+# Whether a value of the plain bits type `T` holds an address: an address is one
+# of a process, so a value with one has no key.
+apart_holds_address(@nospecialize(T)) = T <: Union{Ptr, Cstring, Cwstring} ||
+    T isa DataType && any(i -> apart_holds_address(fieldtype(T, i)), 1:fieldcount(T))
+
+# `x` written to a stream and read back, as `Some`, or `nothing` when a stream
+# can not hold `x` or `x` does not read back (a type of an anonymous module).
+function apart_round_trip(@nospecialize(x))
+    try
+        io = IOBuffer()
+        serialize(io, x)
+        seekstart(io)
+        return Some{Any}(deserialize(io))
+    catch
+        return nothing
+    end
 end
 
-# Write a store: to a file beside it first, so that a reader never sees half of one.
-function apart_write_store(file::String, store)
-    temporary = file * ".writing"
-    open(io -> serialize(io, store), temporary, "w")
-    mv(temporary, file; force = true)
-    return file
+# Read the records of the code of other images back from a stream, and take out
+# each one whose types do not read back: a call to that function does not link,
+# and its caller compiles with the JIT. Answer the count of the records taken out.
+function apart_check_existing!(existing)
+    before = length(existing)
+    back = apart_round_trip(existing)
+    if back === nothing
+        keepat!(existing, Bool[apart_round_trip(x) !== nothing for x in existing])
+        back = apart_round_trip(existing)
+    end
+    back = something(back::Some{Any})
+    keep = [apart_same(x.types, y.types) && apart_same(x.sig, y.sig) for (x, y) in zip(existing, back)]
+    keepat!(existing, keep)
+    return before - length(existing)
 end
 
 # Whether the part `y` of a key or a record, read back from a stream, is the
@@ -759,49 +795,57 @@ function apart_same(@nospecialize(x), @nospecialize(y))
     return isequal(x, y)
 end
 
-# Read the parts back from a stream, and take out what does not read back the
-# same: such a key becomes no key, and such a record goes, so its code instance
-# compiles with the JIT. Answer the count of changes.
-function apart_check_round_trip!(parts)
-    io = IOBuffer()
-    serialize(io, parts)
-    seekstart(io)
-    back = deserialize(io)
+# Read the record of a part back from a stream, and take out what does not read
+# back the same: such a key becomes no key, and such an entry goes, so its code
+# instance compiles with the JIT. A key or an entry that a stream can not hold or
+# read back goes first. Answer the count of the changes and the bytes of the
+# record that a store holds.
+function apart_check_record!(p)
     changed = 0
-    for (p, q) in zip(parts, back)
+    back = apart_round_trip(p)
+    if back === nothing
         for i in eachindex(p.keys)
-            p.keys[i] === nothing || apart_same(p.keys[i], q.keys[i]) || (p.keys[i] = nothing; changed += 1)
+            p.keys[i] === nothing || apart_round_trip(p.keys[i]) !== nothing || (p.keys[i] = nothing; changed += 1)
         end
-        keep = trues(length(p.entries))
-        for (j, (e, f)) in enumerate(zip(p.entries, q.entries))
-            if !all(field -> apart_same(getfield(e, field), getfield(f, field)), (:types, :sig, :const_key))
+        keep = Bool[apart_round_trip(e) !== nothing for e in p.entries]
+        changed += count(!, keep)
+        keepat!(p.entries, keep)
+        back = apart_round_trip(p)
+        back === nothing && error("the record of the part $(p.name) does not read back from a stream")
+    end
+    q = something(back::Some{Any})
+    for i in eachindex(p.keys)
+        p.keys[i] === nothing || apart_same(p.keys[i], q.keys[i]) || (p.keys[i] = nothing; changed += 1)
+    end
+    keep = trues(length(p.entries))
+    for (j, (e, f)) in enumerate(zip(p.entries, q.entries))
+        if !all(field -> apart_same(getfield(e, field), getfield(f, field)), (:types, :sig, :const_key))
+            keep[j] = false
+            changed += 1
+            continue
+        end
+        # A return type that returns a box widens to `Any`: the code returns a
+        # box either way, and the inference of a caller is only less exact.
+        # Inference can give a type with a free type variable, which never
+        # reads back equal.
+        for field in (:rettype, :exctype)
+            apart_same(getfield(e, field), getfield(f, field)) && continue
+            if apart_boxed(getfield(e, field)) && e.const_flags == 0
+                p.entries[j] = merge(p.entries[j], NamedTuple{(field,)}((Any,)))
+                e = p.entries[j]
+                changed += 1
+            else
                 keep[j] = false
                 changed += 1
-                continue
-            end
-            # A return type that returns a box widens to `Any`: the code returns a
-            # box either way, and the inference of a caller is only less exact.
-            # Inference can give a type with a free type variable, which never
-            # reads back equal.
-            for field in (:rettype, :exctype)
-                apart_same(getfield(e, field), getfield(f, field)) && continue
-                if apart_boxed(getfield(e, field)) && e.const_flags == 0
-                    p.entries[j] = merge(p.entries[j], NamedTuple{(field,)}((Any,)))
-                    e = p.entries[j]
-                    changed += 1
-                else
-                    keep[j] = false
-                    changed += 1
-                end
-            end
-            keep[j] || continue
-            for i in eachindex(e.edges)
-                e.edges[i] === nothing || apart_same(e.edges[i], f.edges[i]) || (e.edges[i] = nothing; changed += 1)
             end
         end
-        keepat!(p.entries, keep)
+        keep[j] || continue
+        for i in eachindex(e.edges)
+            e.edges[i] === nothing || apart_same(e.edges[i], f.edges[i]) || (e.edges[i] = nothing; changed += 1)
+        end
     end
-    return changed
+    keepat!(p.entries, keep)
+    return changed, apart_serialized(p)
 end
 
 # The record of a function of an object: the types of its method instance, the
@@ -900,12 +944,15 @@ the record of invalidations of the check.
 function install_apart(file::String; explain::Bool = false)
     C = Base.Compiler
     R = C.ReinferUtils
-    t_read = @elapsed store = open(deserialize, file)
-    parts = store.parts
+    t_read = @elapsed begin
+        store = apart_read_index(file)
+        parts = store === nothing ? Any[] : Any[apart_read_record(file, name) for name in store.names]
+    end
     world = Base.get_world_counter()
     counts = Dict(:linked => 0, :existing => 0, :not_linked => 0, :blocked => 0, :installed => 0,
                   :had_code => 0, :cached => 0, :made => 0, :valid => 0, :keyless => 0, :less_exact => 0,
                   :edge_keyless => 0, :changed_types => 0, :changed_globals => 0)
+    store === nothing && return (; parts = 0, counts..., refused = [:no_store])
     # Code for another build, CPU or settings installs nowhere.
     settings = apart_settings()
     other_settings = [k for k in keys(settings) if get(store.settings, k, nothing) != settings[k]]
@@ -918,15 +965,8 @@ function install_apart(file::String; explain::Bool = false)
     Base.cumulative_compile_timing(true)
     compile_before = Base.cumulative_compile_time_ns()[1]
     memo = IdDict{Core.TypeName, Bool}()
-    global_holds = Vector{Union{Nothing, Bool}}(nothing, length(store.globals))
-    function holds(i)
-        if global_holds[i] === nothing
-            path, name, print = store.globals[i]
-            mod = apart_module(path)
-            global_holds[i] = mod isa Module && apart_binding_print(mod, name) == print
-        end
-        return global_holds[i]::Bool
-    end
+    global_memo = Dict{Tuple{Tuple, Symbol}, Bool}()
+    holds(read) = apart_global_holds(global_memo, read)
     made = IdDict{Core.MethodInstance, Core.CodeInstance}()
     # For each part: the code instance that gets its code, or the code instance
     # whose code a call to the part links to.
@@ -1078,7 +1118,7 @@ function install_apart(file::String; explain::Bool = false)
                 continue
             end
             part = parts[k]
-            push!(objects, Core.svec(part.object, part.name, slots[k]))
+            push!(objects, Core.svec(read(apart_object_file(file, part.name)), part.name, slots[k]))
             counts[:linked] += 1
             for (name, api) in part.calls
                 j = get(index, name, 0)

@@ -43,7 +43,7 @@ function child(mode, store, list)
         folder = joinpath(DEPOT_PATH[1], "compiled", "v$(VERSION.major).$(VERSION.minor)", "ProjecturedKernel")
         image = only(filter(endswith(".so"), readdir(folder; join = true)))
         compiled = count(l -> occursin(r" [tT] julia_", l), readlines(`nm $image`))
-        w = mode == "parts" ? open(deserialize, store * ".last") : (held = 0, new = 0, emit_seconds = 0.0, reasons = Dict())
+        w = mode == "parts" ? CS.apart_read_last(store) : (held = 0, new = 0, emit_seconds = 0.0, reasons = Dict())
         print(round(t; digits = 1), " s, ", compiled, " functions compiled by the writer, ", w.held, " parts kept, ",
               w.new, " new parts (", round(w.emit_seconds; digits = 1), " s of emission), ", filesize(image), " bytes",
               isempty(w.reasons) ? "" : string(", ", collect(w.reasons)))
@@ -84,7 +84,8 @@ run(setenv(`$(Base.julia_cmd()) --startup-file=no --project=$kernel -e 'import P
 
 println("WHOLE plain: ", run_child("plain"))
 println("WHOLE parts: ", run_child("parts"))
-base_store = read(store)
+base_store = joinpath(work, "base-store")
+cp(store, base_store; force = true)
 
 # The edits, each from the sources of the whole build and its store.
 file = joinpath(clone, "source", "kernel", "reference", "ReferencePatternString.jl")
@@ -101,7 +102,8 @@ for (name, change) in edits
     changed = replace(source, change)
     changed == source && error("the edit $name does not apply")
     write(file, changed)
-    write(store, base_store)
+    rm(store; recursive = true, force = true)
+    cp(base_store, store)
     try
         println("EDIT $name plain: ", run_child("plain"))
         println("EDIT $name parts: ", run_child("parts"))

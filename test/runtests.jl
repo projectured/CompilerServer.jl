@@ -136,9 +136,11 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             mode == "edited" && @eval ApartApp scale(x; by = 2, plus = 1) = by * x + plus + 100
             # A store of another build of Julia.
             if mode == "tampered"
-                old = open(deserialize, file)
-                file = file * ".tampered"
-                open(io -> serialize(io, (settings = merge(old.settings, (commit = "another",)), parts = old.parts)), file, "w")
+                tampered = file * ".tampered"
+                cp(file, tampered; force = true)
+                index = CS.apart_read_index(tampered)
+                CS.apart_write_index(tampered, merge(index, (settings = merge(index.settings, (commit = "another",)),)))
+                file = tampered
             end
             r = mode == "fresh" ? nothing : Base.invokelatest(CS.install_apart, file)
             ci = CS.apart_cached(mi, Base.get_world_counter())
@@ -205,7 +207,7 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             mode, store = ARGS
             if mode == "write"
                 CS.compilecache_with_parts(Base.identify_package("WriteApp"), store)
-                w = open(deserialize, store * ".last")
+                w = CS.apart_read_last(store)
                 image = only(filter(endswith(".so"), readdir(joinpath(DEPOT_PATH[1], "compiled", "v\$(VERSION.major).\$(VERSION.minor)", "WriteApp"); join = true)))
                 print(image, "|", w.held, "|", w.new)
             else

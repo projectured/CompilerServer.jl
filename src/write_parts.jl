@@ -16,8 +16,11 @@
 const APART_PROVIDER = Ref{Any}(nothing)
 const APART_TABLE = Ref{Any}(nothing)
 
+# The provider of a writer: its store, and whether the writer writes a system
+# image, which can not call the code of another image.
 struct ApartProvider
     store::String
+    system_image::Bool
 end
 
 function (provider::ApartProvider)(codeinfos::Vector{Any})
@@ -25,9 +28,23 @@ function (provider::ApartProvider)(codeinfos::Vector{Any})
     # takes the code that its inference marks as new.
     ccall(:jl_set_newly_inferred, Cvoid, (Any,), nothing)
     try
-        t = @elapsed APART_TABLE[] = Base.invokelatest(apart_parts_for_writer, provider.store, codeinfos)
-        @debug "CompilerServer: the provider" seconds = t
+        t = @elapsed APART_TABLE[] = Base.invokelatest(apart_parts_for_writer, provider.store, codeinfos,
+                                                       provider.system_image)
+        # The work of the provider is garbage now, and the writer allocates its
+        # own memory next, with no collection of the garbage before it.
+        GC.gc(true)
+        @debug "CompilerServer: the provider" seconds = t live_bytes = Base.gc_live_bytes() maxrss = Sys.maxrss()
         return APART_TABLE[]
+    catch err
+        # The writer compiles each function itself when it gets no table; the
+        # writer can not show the error, so the provider shows it.
+        print(stderr, "CompilerServer: the provider of the parts failed: ")
+        showerror(stderr, err, catch_backtrace())
+        println(stderr)
+        APART_TABLE[] = nothing
+        # The writer now compiles each function: give it the memory of the work.
+        GC.gc(true)
+        return nothing
     finally
         ccall(:jl_set_newly_inferred, Cvoid, (Any,), Base.newly_inferred)
     end
@@ -58,10 +75,39 @@ function compilecache_with_parts(pkg::Base.PkgId, store::String; kwargs...)
     end
 end
 
+"""
+    create_sysimage_with_parts(packages, store::String; sysimage_build_args = ``, kwargs...)
+
+Build a system image as `PackageCompiler.create_sysimage(packages; kwargs...)`
+does, with the machine code of each function whose part of `store` holds in the
+build process. A whole build, with no store, compiles each function of the image
+as a part and writes the store. The build process loads CompilerServer before the
+packages, so the image holds CompilerServer and the packages that it needs.
+`kwargs` must give a `cpu_target` with one target: the parts have one.
+"""
+function create_sysimage_with_parts(packages, store::String; sysimage_build_args::Cmd = ``, kwargs...)
+    prelude = tempname() * ".jl"
+    server = Base.PkgId(CompilerServer)
+    write(prelude, """
+        let t = time_ns()
+            pushfirst!(LOAD_PATH, $(repr(dirname(dirname(pathof(CompilerServer))))))
+            server = Base.require(Base.PkgId(Base.UUID($(repr(string(server.uuid)))), $(repr(server.name))))
+            popfirst!(LOAD_PATH)
+            Base.invokelatest(Base.invokelatest(getproperty, server, :apart_set_provider), $(repr(abspath(store))), true)
+            @debug "CompilerServer: the prelude" seconds = (time_ns() - t) / 1e9 _module = server
+        end
+        """)
+    try
+        return PackageCompiler.create_sysimage(packages; sysimage_build_args = `$sysimage_build_args -L $prelude`, kwargs...)
+    finally
+        rm(prelude; force = true)
+    end
+end
+
 # In the process of the writer, before the package loads: the writer calls the
 # provider of `store` when it chooses its code.
-function apart_set_provider(store::String)
-    APART_PROVIDER[] = ApartProvider(store)
+function apart_set_provider(store::String, system_image::Bool = false)
+    APART_PROVIDER[] = ApartProvider(store, system_image)
     ccall(apart_codegen(:jl_set_code_parts), Cvoid, (Any,), APART_PROVIDER[])
     return nothing
 end
@@ -78,72 +124,87 @@ function apart_same_edge(@nospecialize(x), @nospecialize(y))
 end
 
 """
-    apart_parts_for_writer(store, codeinfos) -> svec
+    apart_parts_for_writer(store, codeinfos, system_image = false) -> svec
 
 The table of the parts for the code `codeinfos` that the writer takes, for
-`jl_set_code_parts`, and the new store in the file `store`.
+`jl_set_code_parts`, and the new store in the folder `store`.
 
 A part of the old store serves when its function is in `codeinfos` under the
 same name, its record holds here, the code instance of `codeinfos` has the
 edges of the record, and its slots resolve. Each other function of `codeinfos`
 that has no code of another image compiles as a new part, from the code
 instance and the source of the writer. So a whole build, with no old store,
-compiles each function as a part, and the writer compiles none.
+compiles each function as a part, and the writer compiles none. For a system
+image, the code of another image compiles as a part too: a system image can not
+call the code of another image.
 
 The new store holds the parts that served and the new ones. A call of a part to
 a function that no part of the table defines names the code of this image for
-it, the code of another image, or a call through `jl_invoke`.
+it, the code of another image, or a call through `jl_invoke`. The table names
+the file of the object of each part, which the writer reads when it writes the
+image: no object stays in memory.
 """
-function apart_parts_for_writer(file::String, codeinfos::Vector{Any})
+function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_image::Bool = false)
     C = Base.Compiler
     world = Base.get_world_counter()
     pairs = apart_pairs(codeinfos)
-    taken = IdDict{Core.MethodInstance, Any}()
-    for p in pairs
-        taken[C.get_ci_mi(p[1])] = p
+    # The code that the writer takes, by the name of its part, in the order of the
+    # list: a method instance can have two code instances here, with other return
+    # types, so other names and other functions. A name can stand for more than
+    # one code instance of the list; they have the same function.
+    taken = Dict{String, Any}()
+    cis_of = Dict{String, Vector{Any}}()
+    order = String[]
+    t_names = @elapsed for p in pairs
+        name = apart_part_name(p[1])
+        if !haskey(taken, name)
+            taken[name] = p
+            push!(order, name)
+        end
+        push!(get!(Vector{Any}, cis_of, name), p[1])
     end
-    t_read = @elapsed old = isfile(file) ? open(deserialize, file) : nothing
+    t_read = @elapsed old = apart_read_index(store)
     settings = apart_settings()
     if old !== nothing && !all(k -> get(old.settings, k, nothing) == settings[k], keys(settings))
         old = nothing
     end
     reasons = Dict{Symbol, Int}()
+    # The tables of the new store: the types of the parts that serve, recorded
+    # again here, and of the new ones.
+    reads = ApartReads()
+    types = Dict{String, Vector{String}}()
+    seen = IdDict{Core.TypeName, Nothing}()
     # The edges of the parts that serve name method instances, types and
     # bindings: their check needs no map of the constants, and an edge to a
     # constant object then has no key, so its part does not serve.
     no_globals = IdDict{Any, Tuple{Tuple, Symbol, Tuple}}()
-    t_held = @elapsed held = old === nothing ? Any[] : apart_held_parts(old, taken, no_globals, reasons)
-    held_mis = IdDict{Core.MethodInstance, Nothing}(mi => nothing for (_, mi, _) in held)
+    t_held = @elapsed held = old === nothing ? Any[] :
+        apart_held_parts(store, old, taken, no_globals, reasons, types, seen)
+    held_names = Set{String}(h.part.name for h in held)
     # The new parts: each function of the file with no part that serves, and no
     # code of another image, which the writer calls as it calls other images.
-    new_mis = Any[mi for mi in keys(taken) if !haskey(held_mis, mi) && !apart_from_image(taken[mi][1])]
-    t_globals = @elapsed globals = isempty(new_mis) ? no_globals : apart_globals()
+    new_names = String[name for name in order if !(name in held_names) && (system_image || !apart_from_image(taken[name][1]))]
+    t_globals = @elapsed globals = isempty(new_names) ? no_globals : apart_globals()
     # The names of all code that a new part can call: the closure of inference.
-    t_infer = @elapsed closure = isempty(new_mis) ? Any[] :
-        apart_pairs(C.typeinf_ext_toplevel(Any[new_mis...], UInt[world], C.TRIM_NO, false)[1])
+    # Each callee of a system image is in the list of the writer.
+    t_infer = @elapsed closure = isempty(new_names) || system_image ? Any[] :
+        apart_pairs(C.typeinf_ext_toplevel(Any[unique(C.get_ci_mi(taken[n][1]) for n in new_names)...],
+                                           UInt[world], C.TRIM_NO, false)[1])
     cis = Any[p[1] for p in pairs]
     append!(cis, Any[p[1] for p in closure])
-    t_names = @elapsed names = Any[apart_part_name(ci) for ci in cis]
-    # The tables of the new store: the parts that serve keep their records, with
-    # the indexes of the new tables, and their types recorded again here.
-    reads = ApartReads()
-    types = Dict{String, Vector{String}}()
-    seen = IdDict{Core.TypeName, Nothing}()
-    stored = Any[]
-    t_rebase = @elapsed for (k, _, _) in held
-        part = old.parts[k]
-        entries = Any[merge(e, (globals = Int[apart_global_index!(reads, old.globals[i]) for i in e.globals],))
-                      for e in part.entries]
-        apart_record_types!(types, seen, part.keys)
-        for e in entries
-            apart_record_types!(types, seen, (e.types, e.sig, e.rettype, e.exctype, e.const_key, e.edges))
-        end
-        push!(stored, merge(part, (entries = entries,)))
-    end
+    closure = nothing
+    t_names += @elapsed names = Any[apart_part_name(ci) for ci in cis]
     t_table = time_ns()
-    emit_pairs = Any[taken[mi] for mi in new_mis]
-    r = apart_emit_parts(emit_pairs, Any[apart_part_name(p[1]) for p in emit_pairs], cis, names, globals;
-                         reads, types, seen)
+    emit_pairs = Any[taken[n] for n in new_names]
+    # Each new part goes to its files in the store as soon as it is made.
+    changed = Ref(0)
+    t_store = Ref(0.0)
+    sink = function (part)
+        t_store[] += @elapsed changed[] += apart_store_part!(store, part)
+        return apart_part_summary(store, part)
+    end
+    r = apart_emit_parts(emit_pairs, Any[new_names...], cis, names, globals; reads, types, seen, sink)
+    emit_pairs = nothing
     # The table of the writer: each part that serves and each new one.
     by_name = Dict{String, Any}()
     for (ci, name) in zip(cis, names)
@@ -158,25 +219,25 @@ function apart_parts_for_writer(file::String, codeinfos::Vector{Any})
         return apart_value(ApartKey(:mi, x.types, x.sig))
     end
     candidates = Any[]
-    for (i, (k, mi, slots)) in enumerate(held)
-        push!(candidates, (part = stored[i], mi = mi, slots = slots))
+    for h in held
+        push!(candidates, h)
     end
     for (i, part) in enumerate(r.parts)
-        push!(candidates, (part = part, mi = new_mis[i], slots = r.slot_objects[i]))
+        push!(candidates, (part = part, mi = C.get_ci_mi(taken[new_names[i]][1]), slots = r.slot_objects[i]))
     end
     defined = Set{String}(c.part.name for c in candidates)
     # A part whose call reaches no method instance does not link, and the
     # names that it defines then need aliases too.
     linked = trues(length(candidates))
-    changed = true
-    while changed
-        changed = false
+    again = true
+    while again
+        again = false
         for (i, c) in enumerate(candidates)
             linked[i] || continue
             all(((name, api),) -> name in defined || callee(name) isa Core.MethodInstance, c.part.calls) && continue
             linked[i] = false
             delete!(defined, c.part.name)
-            changed = true
+            again = true
         end
     end
     functions = Any[]
@@ -191,21 +252,22 @@ function apart_parts_for_writer(file::String, codeinfos::Vector{Any})
             other = ci isa Core.CodeInstance && getfield(ci, :invoke, :acquire) != C_NULL ? ci : nothing
             aliases[name] = Core.svec(mi, api, name, other)
         end
-        push!(objects, Core.svec(c.part.object, c.part.name, c.slots))
-        for e in c.part.entries
+        push!(objects, Core.svec(c.part.path, c.part.name, c.slots))
+        # The table names each code instance of the list that the part serves.
+        for e in c.part.entries, ci in cis_of[c.part.name]
             e.api == APART_INVOKE_CONST && continue
-            push!(functions, Core.svec(c.mi, e.api, e.invoke, e.specptr))
+            push!(functions, Core.svec(ci, e.api, e.invoke, e.specptr))
         end
     end
     table = Core.svec(functions, objects, Any[values(aliases)...])
-    t_table = (time_ns() - t_table) / 1e9 - r.emit_seconds - r.keys_seconds - r.reads_seconds
+    t_table = (time_ns() - t_table) / 1e9 - r.emit_seconds - r.keys_seconds - r.reads_seconds - t_store[]
     t_existing = time_ns()
     # The new store. The records of the system image and of other images serve
     # the calls of a later build.
     existing = Any[]
     seen_names = Set{String}()
     for (ci, name) in zip(cis, names)
-        apart_from_image(ci) && C.get_ci_mi(ci).def isa Method && !(name in seen_names) || continue
+        !system_image && apart_from_image(ci) && C.get_ci_mi(ci).def isa Method && !(name in seen_names) || continue
         push!(seen_names, name)
         mi = C.get_ci_mi(ci)
         push!(existing, (name = name, types = mi.specTypes, sig = apart_method_ref(mi.def), rettype = ci.rettype))
@@ -214,14 +276,15 @@ function apart_parts_for_writer(file::String, codeinfos::Vector{Any})
         x.name in seen_names || (push!(existing, x); push!(seen_names, x.name))
     end
     t_existing = (time_ns() - t_existing) / 1e9
-    t_check = @elapsed apart_check_store!(r.parts, existing)
-    t_write = @elapsed apart_write_store(file, (settings = settings, globals = reads.globals, types = types,
-                                                parts = vcat(stored, r.parts), existing = existing))
-    # The counts of this write, beside the store: plain data, which a process
-    # can read with no package of the store loaded.
-    apart_write_store(file * ".last", (held = length(held), new = length(r.parts), linked = count(linked),
-                                       emit_seconds = r.emit_seconds, reasons = reasons))
-    @debug "CompilerServer: the parts that the writer takes" functions = length(taken) held = length(held) new = length(r.parts) linked = count(linked) aliases = length(aliases) reasons = collect(reasons) held_seconds = t_held infer_seconds = t_infer emit_seconds = r.emit_seconds check_seconds = t_check globals_seconds = t_globals read_seconds = t_read write_seconds = t_write names_seconds = t_names rebase_seconds = t_rebase table_seconds = t_table existing_seconds = t_existing records_seconds = r.keys_seconds + r.reads_seconds
+    t_check = @elapsed changed[] += apart_check_existing!(existing)
+    t_write = @elapsed apart_write_index(store, (settings = settings, types = types, existing = existing,
+                                                 names = String[c.part.name for c in candidates]))
+    # The counts of this write: plain data, which a process can read with no
+    # package of the store loaded.
+    apart_write_file(apart_last_file(store),
+                     apart_serialized((held = length(held), new = length(r.parts), linked = count(linked),
+                                       emit_seconds = r.emit_seconds, reasons = reasons, round_trip_changes = changed[])))
+    @debug "CompilerServer: the parts that the writer takes" functions = length(taken) held = length(held) new = length(r.parts) linked = count(linked) aliases = length(aliases) reasons = collect(reasons) held_seconds = t_held infer_seconds = t_infer emit_seconds = r.emit_seconds store_seconds = t_store[] check_seconds = t_check globals_seconds = t_globals read_seconds = t_read write_seconds = t_write names_seconds = t_names table_seconds = t_table existing_seconds = t_existing records_seconds = r.keys_seconds + r.reads_seconds
     return table
 end
 
@@ -229,49 +292,43 @@ end
 apart_from_image(ci::Core.CodeInstance) =
     getfield(ci, :flags, :acquire) & 0b0100 != 0 && getfield(ci, :invoke, :acquire) != C_NULL
 
-# The index of the global `(path, name, print)` in the table of `reads`.
-function apart_global_index!(reads::ApartReads, read::Tuple)
-    path, name, print = read
-    return get!(reads.index, (path, name)) do
-        push!(reads.globals, (path, name, print))
-        length(reads.globals)
-    end
-end
-
-# The parts of the old store `store` that serve for the code instances `taken`
-# that the writer takes: each as (index, method instance, Julia objects of its
-# slots). `reasons` counts why the others do not serve.
-function apart_held_parts(@nospecialize(store), taken::IdDict{Core.MethodInstance, Any}, globals, reasons)
+# The parts of the old store `store` (with its index `index`) that serve for the
+# code instances `taken` that the writer takes, by the names of their parts: each
+# as (the summary of the part, its method instance, the Julia objects of its
+# slots). The records are read one
+# at a time, and the types of each part that serves go into `types`. `reasons`
+# counts why the others do not serve.
+function apart_held_parts(store::String, index::NamedTuple, taken::Dict{String, Any}, globals, reasons,
+                          types::Dict{String, Vector{String}}, seen::IdDict{Core.TypeName, Nothing})
     memo = IdDict{Core.TypeName, Bool}()
-    global_holds = Vector{Union{Nothing, Bool}}(nothing, length(store.globals))
-    function holds(i)
-        if global_holds[i] === nothing
-            path, name, print = store.globals[i]
-            mod = apart_module(path)
-            global_holds[i] = mod isa Module && apart_binding_print(mod, name) == print
-        end
-        return global_holds[i]::Bool
-    end
+    global_memo = Dict{Tuple{Tuple, Symbol}, Bool}()
+    holds(read) = apart_global_holds(global_memo, read)
     refuse(reason) = (reasons[reason] = get(reasons, reason, 0) + 1; nothing)
     made = IdDict{Core.MethodInstance, Core.CodeInstance}()
     held = Any[]
-    for (k, part) in enumerate(store.parts)
+    for name in index.names
+        part = try
+            apart_read_record(store, name)
+        catch
+            refuse(:unreadable)
+            continue
+        end
         isempty(part.entries) && continue
         e = part.entries[1]
         e.sig === nothing && continue
-        apart_types_hold(store.types, memo, (e.types, e.sig, e.rettype, e.exctype, e.const_key, e.edges)) ||
+        apart_types_hold(index.types, memo, (e.types, e.sig, e.rettype, e.exctype, e.const_key, e.edges)) ||
             (refuse(:types); continue)
-        all(key -> key === nothing || apart_types_hold(store.types, memo, key), part.keys) || (refuse(:slot_types); continue)
+        all(key -> key === nothing || apart_types_hold(index.types, memo, key), part.keys) || (refuse(:slot_types); continue)
         all(holds, e.globals) || (refuse(:globals); continue)
         mi = apart_value(ApartKey(:mi, e.types, e.sig))
         mi isa Core.MethodInstance || (refuse(:method); continue)
         # The code instance that the writer takes must be the one that the
-        # record describes: the same name, so the same return type, and the
-        # same edges.
-        pair = get(taken, mi, nothing)
+        # record describes: the same name, so the same method instance and the
+        # same return type, and the same edges.
+        pair = get(taken, name, nothing)
         pair === nothing && (refuse(:not_in_the_file); continue)
         ci = pair[1]::Core.CodeInstance
-        apart_part_name(ci) == part.name || (refuse(:return_type); continue)
+        Base.Compiler.get_ci_mi(ci) === mi || (refuse(:method); continue)
         edges = isdefined(ci, :edges) ? ci.edges : Core.svec()
         if !(length(edges) == length(e.edges) && all(i -> apart_same_edge(e.edges[i], apart_key(edges[i], globals)), eachindex(edges)))
             if get(reasons, :edges, 0) < 4
@@ -282,10 +339,16 @@ function apart_held_parts(@nospecialize(store), taken::IdDict{Core.MethodInstanc
             refuse(:edges)
             continue
         end
+        isfile(apart_object_file(store, name)) || (refuse(:no_object); continue)
         resolved = Any[key === nothing ? nothing : apart_slot(key, made) for key in part.keys]
         any(i -> part.keys[i] === nothing || resolved[i] === nothing && part.keys[i].kind !== :value, eachindex(resolved)) &&
             (refuse(:slots); continue)
-        push!(held, (k, mi, resolved))
+        apart_record_types!(types, seen, part.keys)
+        for e in part.entries
+            apart_record_types!(types, seen, (e.types, e.sig, e.rettype, e.exctype, e.const_key, e.edges))
+        end
+        summary = apart_part_summary(store, part; bytes = filesize(apart_object_file(store, name)))
+        push!(held, (part = summary, mi = mi, slots = resolved))
     end
     return held
 end
@@ -294,10 +357,11 @@ end
 # file of this package: code that the writer process infers before the provider
 # switches the tracking off would become code of the new file.
 precompile(Tuple{ApartProvider, Vector{Any}})
-precompile(apart_set_provider, (String,))
-precompile(apart_parts_for_writer, (String, Vector{Any}))
-precompile(apart_held_parts, (Any, IdDict{Core.MethodInstance, Any}, IdDict{Any, Tuple{Tuple, Symbol, Tuple}}, Dict{Symbol, Int}))
-precompile(apart_check_store!, (Vector{Any}, Vector{Any}))
+precompile(apart_set_provider, (String, Bool))
+precompile(apart_parts_for_writer, (String, Vector{Any}, Bool))
+precompile(apart_held_parts, (String, NamedTuple, Dict{String, Any}, IdDict{Any, Tuple{Tuple, Symbol, Tuple}},
+                              Dict{Symbol, Int}, Dict{String, Vector{String}}, IdDict{Core.TypeName, Nothing}))
+precompile(apart_check_existing!, (Vector{Any},))
 precompile(apart_globals, ())
 precompile(apart_pairs, (Vector{Any},))
 precompile(apart_types_hold, (Dict{String, Vector{String}}, IdDict{Core.TypeName, Bool}, Any))

@@ -18,6 +18,7 @@ include("cli.jl")
 include("oracle.jl")
 include("check.jl")
 include("apart.jl")
+include("store.jl")
 include("write_parts.jl")
 include("link.jl")
 
