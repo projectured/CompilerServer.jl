@@ -2,8 +2,9 @@
 
 Status: a design for Step 11 of the plan `compiler-server-on-julia-master.md`
 (in `contrib/reactive-compiler/plan/pending/` of the branch `merged-next` of
-`levy/julia`). Nothing of it is built. The places refer to Julia master
-`2aa7c9fd5b`; `sd.c` is `src/staticdata.c`, `sdu.c` is `src/staticdata_utils.c`.
+`levy/julia`). The first prototype is built: `src/link.jl` and the gate
+`test/gates/link_cascade.jl`. The places refer to Julia master `2aa7c9fd5b`;
+`sd.c` is `src/staticdata.c`, `sdu.c` is `src/staticdata_utils.c`.
 
 ## The goal
 
@@ -59,16 +60,33 @@ the loader sets them. So no byte of a file depends on worlds.
 ## What makes two builds differ
 
 Two stock writes of WriteApp from the same sources differ in 2,110 of 47,258
-bytes of the `.ji` file and in 43 of 20,008 bytes of the `.so` file:
+bytes of the `.ji` file and in 43 of 20,008 bytes of the `.so` file. The
+prototype found these causes, word by word:
 
-- The random low half of the build id appears 68 times in the `.ji` file: in
-  the header, in the dump of the module, and as the key of the roots in the
-  compressed source of each method. The checksums follow from it.
-- Other sources of difference that a larger package shows: the counters of
-  generated names (`gs_ctr`, `symbol.c:134`; `Module.counter`, which names
-  closures), the order of a `Dict` or an `IdDict` keyed by mutable objects
-  (their hash is the address, `builtins.c:572`), and the mtimes and the
-  preferences in the header.
+- **The build id.** Its random low half appears 68 times in the `.ji` file of
+  WriteApp: in the header, in the dump of the module, and as the key of the
+  roots in the compressed source of each method.
+- **The object ids.** The writer puts `jl_object_id(v)` in the word before the
+  tag of each mutable object that is not a type, a type name, a string, a simple
+  vector or a module (`sd.c:1659-1671`). For a new object, this id is a hash of
+  its address in the writer process. The loader keeps the word, and
+  `jl_object_id` of an object of an image reads it (`builtins.c:572-574`). So
+  `objectid`, and each `IdDict` and `Dict` of the heap that a mutable object
+  keys, stay valid after the load. LinkB has 260 such words.
+- **Three tables in the order of addresses** (`aotcompile.cpp`): the function
+  table and its record (`ci_funcs`), the slot table and its record
+  (`global_targets`), and the link of the calls (`call_targets`), which makes
+  the thunks of external calls and their slots. Commit `f0a7bfd4b1` of the
+  branch `pr-linked-products` gives each of them the order of the module, which
+  is the order of emission.
+- **What follows from them:** the checksum of the heap in the header and in the
+  `.so` file, the two checksums at the end of the `.ji` file, and the GNU build
+  id note of the `.so` file. `lld --build-id` makes the note as the BLAKE3 hash
+  (20 bytes) of the BLAKE3 hashes of each MiB of the file, with the note set to
+  zeros.
+- Other sources that a larger package can show: the counters of generated
+  names (`gs_ctr`, `symbol.c:134`; `Module.counter`, which names closures), and
+  the mtimes and the preferences in the header.
 
 ## The parts
 
@@ -121,6 +139,34 @@ This needs part 1 of the pull request: a reader and a writer of the heap at
 the level of objects, pointers and tables. `sd.c:5001` asks for it: "TODO?:
 refactor to make it easier to create the package inspector".
 
+## The results of the first prototype
+
+The gate makes three edits of LinkA: no change, a new function at the end, and
+another body of a function that LinkB does not call. For each edit:
+
+- The link maps the 16 objects of LinkA that LinkB names. Each has a key, and
+  each key finds its object in the new LinkA. The new function moves 4 of them,
+  and the link changes 6 references.
+- The linked LinkB loads from the linked file and gives the same output.
+- The link takes about 0.65 s. A stock write of LinkB takes about 0.76 s. Both
+  include the start of a Julia process.
+- With one build id in both files, the linked file and a stock write of LinkB
+  on the new LinkA differ in 2,083 to 2,085 bytes of 64,515 of the `.ji` file,
+  and in 24 bytes of 18,560 of the `.so` file. These are the 260 object ids
+  and the checksums and the note that follow from them. With the object ids of
+  the stock write, both files are equal in each byte.
+
+Facts that the link needs and that the design did not name:
+
+- The heap of B holds the low half of the build id of A as the key of the roots
+  of the methods of A, in the compressed source of each code instance of B of a
+  method of A. The link replaces each such key.
+- A key of a value (an immutable object, such as the debug info of an inlined
+  callee) finds its object by `===` among the objects of the new A.
+- An object of an image that the loader made unique (a type) keeps the unique
+  object in its first word; a reader of a loaded image must not call a function
+  on it.
+
 ## Open questions
 
 1. The first prototype: the cascade by a link of references, before the
@@ -134,3 +180,8 @@ refactor to make it easier to create the package inspector".
    and source, type by name and definition, binding by module and name). What
    B can name is open: types, functions, bindings, methods, method instances,
    code instances, modules, constants.
+4. The object ids. Two writes of the same sources give other ids, so no link
+   can give the bytes of a whole build in them, unless the ids come from
+   content. A hash table of B whose key is a mutable object of A goes wrong
+   after a link of B, because the new A gives that object another id; a stock
+   cascade compiles B again.
