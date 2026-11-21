@@ -52,6 +52,14 @@ function child(mode, work, list)
         precompile(CS.install_apart, (String,))
         precompile(CS.apart_value, (CS.ApartKey,))
         precompile(CS.apart_cached, (Core.MethodInstance, UInt))
+        for (f, types) in ((CS.apart_types_hold, (Dict{String, Vector{String}}, IdDict{Core.TypeName, Bool}, Any)),
+                           (CS.apart_binding_print, (Module, Symbol)), (CS.apart_value_string, (Any, Int)),
+                           (CS.apart_type_string, (Any,)), (CS.apart_typename_print, (Core.TypeName,)),
+                           (CS.apart_method, (CS.ApartMethod, Any)), (CS.apart_source_hash, (Method,)),
+                           (CS.apart_hash_node, (Any, UInt)), (CS.apart_edge, (CS.ApartKey, IdDict{Core.MethodInstance, Core.CodeInstance}, UInt)),
+                           (CS.apart_slot, (CS.ApartKey, IdDict{Core.MethodInstance, Core.CodeInstance})))
+            precompile(f, types)
+        end
         r = Base.invokelatest(CS.install_apart, store)
         println("INSTALL ", r)
     end

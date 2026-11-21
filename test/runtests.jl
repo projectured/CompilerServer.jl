@@ -111,11 +111,18 @@ const PACKAGES = joinpath(@__DIR__, "packages")
     @testset "compile apart, and install in a new process" begin
         # One process compiles `ApartApp.run(::Int)` and the code that it calls
         # into one object. Other processes run the function: with no install,
-        # with the install, and with the install after a callee got another body.
+        # with the install, and with the install where the code of the store
+        # no longer fits.
         dir = mktempdir()
+        store = joinpath(dir, "store")
         script = joinpath(dir, "apart.jl")
+        # The package lives in a folder of its own: the cases below change its text.
+        packages = mktempdir()
+        cp(joinpath(PACKAGES, "ApartApp"), joinpath(packages, "ApartApp"))
+        file = joinpath(packages, "ApartApp", "src", "ApartApp.jl")
+        source = read(file, String)
         write(script, """
-            using CompilerServer, ApartApp
+            using CompilerServer, ApartApp, Serialization
             const CS = CompilerServer
             mode, file = ARGS
             mi = Base.method_instance(Tuple{typeof(ApartApp.run), Int})
@@ -124,24 +131,56 @@ const PACKAGES = joinpath(@__DIR__, "packages")
                 print(r.objects, " ", r.keyless)
                 exit()
             end
-            # The check of the edges must take out the old code of each caller.
+            # A callee with another body after the load: the check of the edges
+            # takes the old code of each caller out.
             mode == "edited" && @eval ApartApp scale(x; by = 2, plus = 1) = by * x + plus + 100
+            # A store of another build of Julia.
+            if mode == "tampered"
+                old = open(deserialize, file)
+                file = file * ".tampered"
+                open(io -> serialize(io, (settings = merge(old.settings, (commit = "another",)), parts = old.parts)), file, "w")
+            end
             r = mode == "fresh" ? nothing : Base.invokelatest(CS.install_apart, file)
             ci = CS.apart_cached(mi, Base.get_world_counter())
             has_code = ci !== nothing && getfield(ci, :invoke, :acquire) != C_NULL
-            print(repr(Base.invokelatest(ApartApp.run, 5)), "|", has_code, "|", r === nothing ? 0 : r.blocked)
+            counts = r === nothing ? "" : join((r.blocked, r.changed_types, r.changed_globals, join(r.refused, ",")), " ")
+            print(repr(Base.invokelatest(ApartApp.run, 5)), "|", has_code, "|", counts)
             """)
         separator = Sys.iswindows() ? ';' : ':'
-        env = copy(ENV)
-        env["JULIA_LOAD_PATH"] = join([PACKAGES, dirname(dirname(pathof(CompilerServer))), "@stdlib"], separator)
-        child(mode) = split(readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no --pkgimages=no $script $mode $(joinpath(dir, "store"))`, env)), "|")
+        function child(mode)
+            env = copy(ENV)
+            env["JULIA_LOAD_PATH"] = join([packages, dirname(dirname(pathof(CompilerServer))), "@stdlib"], separator)
+            return split(readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no --pkgimages=no $script $mode $store`, env)), "|")
+        end
         @test child("write") == ["1 0"]
         fresh = child("fresh")
         @test fresh[2] == "false"
         # The code of the object, before the first call, with the same result.
-        @test child("install") == [fresh[1], "true", "0"]
+        @test child("install") == [fresh[1], "true", "0 0 0 "]
         edited = child("edited")
         @test edited[2] == "false"
         @test occursin(", 116, ", edited[1])
+        @test child("tampered")[2:3] == ["false", "0 0 0 commit"]
+        # The process of the install loads other sources than the compile, at
+        # the same place: the record of what the code read must take the old
+        # code out.
+        for (change, count) in (("const LIMIT = 3" => "const LIMIT = 7", 3),
+                                ("a::T\n    b::T" => "b::T\n    a::T", 2),
+                                (":(x * 2)" => ":(x * 3)", 0),
+                                ("\"text/plain\"" => "\"text/html\"", 0))
+            changed = replace(source, change)
+            @test changed != source
+            write(file, changed)
+            try
+                expected = child("fresh")
+                @test expected[1] != fresh[1]
+                got = child("install")
+                @test got[1:2] == [expected[1], "false"]
+                # The count of the record that took the code out: 2 for a type, 3 for a global.
+                count == 0 || @test parse(Int, split(got[3])[count]) > 0
+            finally
+                write(file, source)
+            end
+        end
     end
 end

@@ -14,6 +14,12 @@ Pair2(a::T, b::T) where {T} = Pair2{T}(a, b)
 const NAMES = Set([:a, :b, :c])
 const TABLE = Dict(:one => 1, :two => 2)
 
+# Constants that inference folds into the code.
+const LIMIT = 3
+const ORIGIN = Pair2(1, 2)
+
+@generated twice(x) = :(x * 2)
+
 # Variables of a `let` block that a global function uses: lowering puts them in
 # the roots of the method.
 let count::Int = 0, seen::Vector{Symbol} = Symbol[]
@@ -38,9 +44,9 @@ function run(n::Int)
     p = Pair2(n, n + 1)
     q = Pair2{Any}(n, :x)
     r = (remember!(:a), remember!(:b), remember!(:a))
-    return (p.a + p.b, q.b, r, scale(n; by = 3), total(collect(1:n)), describe(p.a) * describe(q.a),
+    return (10 * p.a + p.b, q.b, r, scale(n; by = 3), total(collect(1:n)), describe(p.a) * describe(q.a),
             :a in NAMES && !(:z in NAMES), get(TABLE, :two, 0), string(MIME("text/plain")),
-            Base.TwicePrecision{Float64}(1.0, 0.5).lo)
+            Base.TwicePrecision{Float64}(1.0, 0.5).lo, min(n, LIMIT), ORIGIN.a, twice(n))
 end
 
 end
