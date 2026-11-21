@@ -3,15 +3,34 @@
 # and takes the machine code of each other one from its part of a store
 # (`jl_set_code_parts` of the branch `pr-code-from-parts`).
 #
-# The parts reach the writer by a hook at the exit of the process that writes
-# the package file: Julia runs the hooks of `atexit` before it writes its
-# output, and at that time the package is loaded, so its method instances
-# exist. A hook in the compiler itself can not serve: the writer calls it in
-# the world of the compiler, where a method of this package does not exist.
+# The writer calls a function of this package after the bridge of the compiler
+# has chosen the code of the package file, in the latest world: the function
+# gets that list, checks each part against the code instance of the list, and
+# answers the table of the parts. A wrap of the bridge itself can not serve:
+# the writer calls the bridge in the world of the compiler, where no method of
+# this package exists.
 
-# The table of the parts that the writer takes; it must live until the output
-# is written.
+# The function that the writer calls, with its store, and the table that it
+# answers: both must live until the output is written, because the writer
+# reads the Julia objects of the slots of the table then.
+const APART_PROVIDER = Ref{Any}(nothing)
 const APART_TABLE = Ref{Any}(nothing)
+
+struct ApartProvider
+    store::String
+end
+
+function (provider::ApartProvider)(codeinfos::Vector{Any})
+    # The work of this function is no code of the package file: the writer
+    # takes the code that its inference marks as new.
+    ccall(:jl_set_newly_inferred, Cvoid, (Any,), nothing)
+    try
+        APART_TABLE[] = Base.invokelatest(apart_parts_table, provider.store, codeinfos)
+        return APART_TABLE[]
+    finally
+        ccall(:jl_set_newly_inferred, Cvoid, (Any,), Base.newly_inferred)
+    end
+end
 
 """
     compilecache_with_parts(pkg::Base.PkgId, store::String; kwargs...)
@@ -23,11 +42,11 @@ must name an environment that has it. Answer the answer of `Base.compilecache`.
 """
 function compilecache_with_parts(pkg::Base.PkgId, store::String; kwargs...)
     prelude = tempname() * ".jl"
-    # `Main` of the writer is closed: the prelude makes no global in it.
+    # `Main` of the writer is closed: the prelude makes no global in it, and no
+    # closure, whose type would be a global.
     write(prelude, """
         let server = Base.require(Base.PkgId(Base.UUID($(repr(string(Base.PkgId(CompilerServer).uuid)))), "CompilerServer"))
-            # No closure: its type would be a new global of `Main`.
-            Base.invokelatest(Base.invokelatest(getproperty, server, :apart_parts_at_exit), $(repr(abspath(store))))
+            Base.invokelatest(Base.invokelatest(getproperty, server, :apart_set_provider), $(repr(abspath(store))))
         end
         """)
     try
@@ -37,34 +56,26 @@ function compilecache_with_parts(pkg::Base.PkgId, store::String; kwargs...)
     end
 end
 
-# In the process of the writer: give the writer the parts of `store` at exit.
-apart_parts_at_exit(store::String) = atexit(() -> apart_set_parts(store))
-
-function apart_set_parts(store::String)
-    # The work of the hook is no code of the package file.
-    ccall(:jl_set_newly_inferred, Cvoid, (Any,), nothing)
-    try
-        table = Base.invokelatest(apart_parts_table, store)
-        APART_TABLE[] = table
-        table === nothing || ccall(apart_codegen(:jl_set_code_parts), Cvoid, (Any,), table)
-    finally
-        ccall(:jl_set_newly_inferred, Cvoid, (Any,), Base.newly_inferred)
-    end
+# In the process of the writer, before the package loads: the writer calls the
+# provider of `store` when it chooses its code.
+function apart_set_provider(store::String)
+    APART_PROVIDER[] = ApartProvider(store)
+    ccall(apart_codegen(:jl_set_code_parts), Cvoid, (Any,), APART_PROVIDER[])
     return nothing
 end
 
 """
-    apart_parts_table(store) -> svec or nothing
+    apart_parts_table(store, codeinfos) -> svec or nothing
 
-The table of the parts of `store` that hold in this process, for
-`jl_set_code_parts`. A part holds when its record holds here, the code
-instance of this process for its function has a return type that fits, the
-edges of that code instance are the edges of the record, and its slots
-resolve. A call of a part to a function whose part does not hold names the
-code of this image for it, the code of another image, or a call through
-`jl_invoke`. Answer `nothing` for a store of another build, CPU or settings.
+The table of the parts of `store` for the code `codeinfos` that the writer
+takes, for `jl_set_code_parts`. A part holds when its function is in
+`codeinfos`, its record holds here, the code instance of `codeinfos` has a
+return type that fits and the edges of the record, and its slots resolve. A
+call of a part to a function whose part does not hold names the code of this
+image for it, the code of another image, or a call through `jl_invoke`. Answer
+`nothing` for a store of another build, CPU or settings.
 """
-function apart_parts_table(file::String)
+function apart_parts_table(file::String, codeinfos::Vector{Any})
     store = open(deserialize, file)
     settings = apart_settings()
     all(k -> get(store.settings, k, nothing) == settings[k], keys(settings)) || return nothing
@@ -82,6 +93,11 @@ function apart_parts_table(file::String)
         return global_holds[i]::Bool
     end
     made = IdDict{Core.MethodInstance, Core.CodeInstance}()
+    # The code instances that the writer takes, by method instance.
+    taken = IdDict{Core.MethodInstance, Core.CodeInstance}()
+    for item in codeinfos
+        item isa Core.CodeInstance && (taken[Base.Compiler.get_ci_mi(item)] = item)
+    end
     mis = Vector{Any}(nothing, length(parts))
     slots = Vector{Any}(nothing, length(parts))
     reasons = Dict{Symbol, Int}()
@@ -96,20 +112,20 @@ function apart_parts_table(file::String)
         all(holds, e.globals) || (refuse(:globals); continue)
         mi = apart_value(ApartKey(:mi, e.types, e.sig))
         mi isa Core.MethodInstance || (refuse(:method); continue)
-        # The code instance of this process must be the one that the record
-        # describes: the same return type, and the same edges.
-        ci = apart_cached(mi, world)
-        # A `precompile` statement only marks a method instance; the writer
-        # infers it later in this world. The same inference now gives the code
-        # instance that the record must describe, and the writer then finds it.
-        ci === nothing && (ci = Base.Compiler.typeinf_ext(Base.Compiler.NativeInterpreter(world), mi,
-                                                          Base.Compiler.SOURCE_MODE_NOT_REQUIRED))
-        ci isa Core.CodeInstance || (refuse(:no_code_instance); continue)
+        # The code instance that the writer takes must be the one that the
+        # record describes: the same return type, and the same edges.
+        ci = get(taken, mi, nothing)
+        ci isa Core.CodeInstance || (refuse(:not_in_the_file); continue)
         apart_same_return(ci.rettype, e.rettype) || (refuse(:return_type); continue)
         edges = isdefined(ci, :edges) ? ci.edges : Core.svec()
-        length(edges) == length(e.edges) &&
-            all(i -> e.edges[i] !== nothing && apart_same(e.edges[i], apart_key(edges[i], globals)), eachindex(edges)) ||
-            (refuse(:edges); continue)
+        if !(length(edges) == length(e.edges) &&
+             all(i -> e.edges[i] !== nothing && apart_same(e.edges[i], apart_key(edges[i], globals)), eachindex(edges)))
+            first_other = findfirst(i -> i > length(edges) || i > length(e.edges) || e.edges[i] === nothing ||
+                                         !apart_same(e.edges[i], apart_key(edges[i], globals)), 1:max(length(edges), length(e.edges)))
+            @debug "CompilerServer: other edges in the writer" mi length(edges) length(e.edges) first_other record = get(e.edges, first_other, nothing) writer = (first_other !== nothing && first_other <= length(edges) ? edges[first_other] : nothing)
+            refuse(:edges)
+            continue
+        end
         resolved = Any[key === nothing ? nothing : apart_slot(key, made) for key in part.keys]
         any(i -> part.keys[i] === nothing || resolved[i] === nothing && part.keys[i].kind !== :value, eachindex(resolved)) &&
             (refuse(:slots); continue)
@@ -172,3 +188,9 @@ function apart_parts_table(file::String)
     @debug "CompilerServer: the parts that the writer takes" parts = length(parts) functions = length(functions) objects = length(objects) aliases = length(aliases) reasons = collect(reasons)
     return Core.svec(functions, objects, Any[values(aliases)...])
 end
+
+# The provider runs in the process of the writer with its code from the package
+# file of this package: code that the writer process infers before the provider
+# switches the tracking off would become code of the new file.
+precompile(Tuple{ApartProvider, Vector{Any}})
+precompile(apart_set_provider, (String,))
