@@ -16,6 +16,20 @@ const EDITS = [
 
 cachefiles(pkg) = sort(readdir(joinpath(DEPOT_PATH[1], "compiled", "v$(VERSION.major).$(VERSION.minor)", pkg); join = true))
 
+# Whether the writer stores an object id before `x` (`sd.c:1659-1665`).
+has_object_id(@nospecialize(x)) = ismutable(x) && !(x isa Union{DataType, Core.TypeName, String, Core.SimpleVector, Module})
+
+# The object ids of the objects of LinkA that the file of LinkB names, by their offset.
+function object_ids(offsets)
+    A = Base.root_module(Base.identify_package("LinkA"))
+    ids = Dict{UInt64, UInt}()
+    for off in offsets
+        obj = ccall(:jl_image_object_at, Any, (Any, Csize_t), A, off)
+        has_object_id(obj) && (ids[off] = objectid(obj))
+    end
+    return ids
+end
+
 function child(mode, args)
     if mode == "write"
         Base.compilecache(Base.identify_package(args[1]))
@@ -23,16 +37,19 @@ function child(mode, args)
         @eval using LinkB
         keys = Base.invokelatest(CS.link_keys, only(filter(endswith(".ji"), cachefiles("LinkB"))), Base.identify_package("LinkA"))
         keyless = count(isnothing, values(keys))
-        open(io -> serialize(io, keys), args[1], "w")
+        open(io -> serialize(io, (keys, Base.invokelatest(object_ids, collect(Base.keys(keys))))), args[1], "w")
         print(length(keys), " objects of LinkA, ", keyless, " with no key")
     elseif mode == "offsets"
         @eval using LinkA
-        keys = open(deserialize, args[1])
+        keys, old_ids = open(deserialize, args[1])
         offsets, id = Base.invokelatest(CS.link_offsets, keys, Base.identify_package("LinkA"),
                                         only(filter(endswith(".ji"), cachefiles("LinkA"))))
         open(io -> serialize(io, (offsets, id)), args[2], "w")
         moved = count(((old, new),) -> new !== nothing && new != old, offsets)
-        print(count(isnothing, values(offsets)), " with no new offset, ", moved, " moved")
+        new_ids = Base.invokelatest(object_ids, [offsets[old] for old in Base.keys(old_ids) if offsets[old] !== nothing])
+        kept = count(old -> offsets[old] !== nothing && get(new_ids, offsets[old], nothing) == old_ids[old], Base.keys(old_ids))
+        print(count(isnothing, values(offsets)), " with no new offset, ", moved, " moved; ",
+              kept, " of ", length(old_ids), " objects with an object id keep it")
     elseif mode == "link"
         offsets, id = open(deserialize, args[1])
         ji = only(filter(endswith(".ji"), cachefiles("LinkB")))
@@ -57,6 +74,7 @@ if ARGS[1] in ("write", "keys", "offsets", "link", "run", "buildid")
 end
 
 work = abspath(ARGS[1])
+println("object ids: ", Base.JLOptions().deterministic_object_ids == 1 ? "deterministic" : "from addresses")
 rm(work; recursive = true, force = true)
 packages = mkpath(joinpath(work, "packages"))
 for pkg in ("LinkA", "LinkB")
@@ -150,6 +168,15 @@ for (name, (from, to)) in EDITS
                 ", .so ", differing(a_so, b_so), " of ", filesize(a_so))
         println("  words of the .ji that differ: ", differing_words(a_ji, b_ji))
         println("  bytes that differ with the object ids of the stock write: ", with_object_ids(a_ji, a_so, b_ji, b_so))
+        # A second whole build of LinkB on the new LinkA.
+        again = joinpath(work, "again-depot")
+        rm(again; recursive = true, force = true)
+        mkpath(dirname(compiled(again, "LinkA")))
+        cp(compiled(linked, "LinkA"), compiled(again, "LinkA"))
+        run_child(again, "write", "LinkB")
+        c_ji, c_so = split(run_child(again, "buildid"), "|")
+        println("  bytes that differ between two whole builds of LinkB: .ji ", differing(b_ji, c_ji),
+                ", .so ", differing(b_so, c_so), "; words of the .ji: ", differing_words(b_ji, c_ji))
     finally
         write(file, source)
     end
