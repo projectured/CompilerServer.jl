@@ -26,6 +26,41 @@ using CompilerServer
 const CS = CompilerServer
 const RUNS = 3
 
+# A line for each object of the heap of the package file of ProjecturedKernel, in
+# the order of the heap: its kind, and the types of a method or of an instance. An
+# object that the loader replaced has `0xba` bytes in its header.
+function describe(x)
+    x isa Core.MethodInstance && return "MI " * string(x.specTypes)
+    x isa Core.CodeInstance && return "CI " * string(Base.Compiler.get_ci_mi(x).specTypes)
+    x isa Method && return "Method " * string(x.sig)
+    x isa Core.Binding && return "Binding " * string(x.globalref)
+    x isa Module && return "Module " * string(x)
+    x isa DataType && return "DataType " * string(x)
+    x isa Core.TypeName && return "TypeName " * string(x.name)
+    return string(typeof(x))
+end
+function heap_order(ji)
+    f = CS.read_package_file(ji)
+    mod = Base.root_module(Base.identify_package("ProjecturedKernel"))
+    small = cglobal(:jl_small_typeof, Ptr{Cvoid})
+    lines = String[]
+    for pos in sort(f.gctags)
+        addr = ccall(:jl_image_object_at, Ptr{UInt64}, (Any, Csize_t), mod, (pos + 8) ÷ 8)
+        t = unsafe_load(addr - 8) & ~UInt64(15)
+        push!(lines, t == 0xbababababababab0 ? "replaced" : first(describe(unsafe_pointer_to_objref(Ptr{Cvoid}(addr))), 200))
+    end
+    return lines
+end
+
+if ARGS[1] == "order"
+    @eval using ProjecturedKernel
+    folder = joinpath(DEPOT_PATH[1], "compiled", "v$(VERSION.major).$(VERSION.minor)", "ProjecturedKernel")
+    ji = only(filter(endswith(".ji"), readdir(folder; join = true)))
+    Base.pkgorigins[Base.identify_package("ProjecturedKernel")].cachepath == ji || error("another file is loaded")
+    write(ARGS[2], join(Base.invokelatest(heap_order, ji), "\n"))
+    exit(0)
+end
+
 work, checkout = abspath(ARGS[1]), abspath(ARGS[2])
 rm(work; recursive = true, force = true)
 mkpath(work)
@@ -44,7 +79,10 @@ function write_kernel(option, k)
     env["JULIA_DEPOT_PATH"] = join([depot, DEPOT_PATH...], separator)
     out = readchomp(setenv(`$(Base.julia_cmd()) --deterministic-object-ids=$option --startup-file=no --project=$kernel $(@__FILE__) write`, env))
     t, rss, ji, so = split(out, "|")
-    return (seconds = parse(Float64, t), rss = parse(Int, rss), ji = String(ji), so = String(so))
+    order = joinpath(depot, "order.txt")
+    env["JULIA_LOAD_PATH"] = join(["@", dirname(dirname(pathof(CompilerServer))), "@stdlib"], separator)
+    run(setenv(`$(Base.julia_cmd()) --startup-file=no --project=$kernel $(@__FILE__) order $order`, env))
+    return (seconds = parse(Float64, t), rss = parse(Int, rss), ji = String(ji), so = String(so), order = readlines(order))
 end
 
 differing(a, b) = filesize(a) == filesize(b) ? count(i -> i[1] != i[2], zip(read(a), read(b))) : -1
@@ -70,5 +108,16 @@ for option in ("no", "yes")
     end
     println("option ", option, ", two whole builds: .ji ", differing(a.ji, b.ji), " bytes, .so ", differing(a.so, b.so),
             " bytes differ; words of the .ji: ", words(a.ji, b.ji))
+end
+# Where the order of the objects of two whole builds with the option differs.
+a, b = results["yes"][1].order, results["yes"][2].order
+k = findfirst(i -> i > length(b) || a[i] != b[i], eachindex(a))
+println("order of the objects of two whole builds with the option: ", length(a), " and ", length(b), " objects, ",
+        count(i -> i > length(b) || a[i] != b[i], eachindex(a)), " places differ",
+        k === nothing ? "" : string("; the first at object ", k, ":"))
+if k !== nothing
+    for i in max(1, k - 3):min(k + 6, length(a), length(b))
+        println("   ", i, (i == k ? " > " : "   "), a[i], "  |  ", b[i])
+    end
 end
 rm(clone; recursive = true, force = true)
