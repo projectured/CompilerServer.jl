@@ -34,6 +34,9 @@ A package file is a pair (`sd.c`, `sdu.c`, `base/loading.jl`):
   constant data, the symbols by name, the lists of relocations, the records of
   the slots and of the functions, the special roots, and the lists of the
   links to other images.
+- The writer can compress the heap with zstd (`sd.c:3832`). The default is no
+  compression. The reader of the prototype reads only a heap with no
+  compression.
 - The `.so` file holds the native code, the checksum of the heap
   (`jl_system_image_checksum`) and the tables of the shards.
 
@@ -137,7 +140,11 @@ from content (the build id at least), so that both go through the same writer.
 
 This needs part 1 of the pull request: a reader and a writer of the heap at
 the level of objects, pointers and tables. `sd.c:5001` asks for it: "TODO?:
-refactor to make it easier to create the package inspector".
+refactor to make it easier to create the package inspector". The loader
+already gives a part of it: with `completeinfo`, it gives the restored modules,
+the order of `__init__`, the internal methods, the methods that the file adds to
+other images, the new roots of methods of other images, and the sizes of seven
+sections (`sd.c:5092-5096`).
 
 ## The results of the first prototype
 
