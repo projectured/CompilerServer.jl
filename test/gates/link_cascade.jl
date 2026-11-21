@@ -30,8 +30,34 @@ function object_ids(offsets)
     return ids
 end
 
+# The object ids of all objects of LinkA with an object id, by the print of their
+# key; an object that the loader replaced has `0xba` bytes in its header.
+function all_object_ids()
+    A = Base.root_module(Base.identify_package("LinkA"))
+    f = CS.read_package_file(only(filter(endswith(".ji"), cachefiles("LinkA"))))
+    globals = CS.apart_globals()
+    small = cglobal(:jl_small_typeof, Ptr{Cvoid})
+    ids = Dict{String, UInt}()
+    keyless = Pair{String, UInt}[]
+    for pos in f.gctags
+        addr = ccall(:jl_image_object_at, Ptr{UInt64}, (Any, Csize_t), A, (pos + 8) ÷ 8)
+        t = unsafe_load(addr - 8) & ~UInt64(15)
+        t == 0xbababababababab0 && continue
+        t < 0x400 && (t = UInt64(unsafe_load(small, t ÷ 8 + 1)))
+        obj = unsafe_pointer_to_objref(Ptr{Cvoid}(addr))
+        has_object_id(obj) || continue
+        key = CS.apart_key(obj, globals)
+        key === nothing ? push!(keyless, string(typeof(obj)) => objectid(obj)) : (ids[repr(key)] = objectid(obj))
+    end
+    return ids, keyless
+end
+
 function child(mode, args)
-    if mode == "write"
+    if mode == "objectids"
+        @eval using LinkA
+        open(io -> serialize(io, Base.invokelatest(all_object_ids)), args[1], "w")
+        print("")
+    elseif mode == "write"
         Base.compilecache(Base.identify_package(args[1]))
     elseif mode == "keys"
         @eval using LinkB
@@ -68,7 +94,7 @@ function child(mode, args)
     end
 end
 
-if ARGS[1] in ("write", "keys", "offsets", "link", "run", "buildid")
+if ARGS[1] in ("write", "keys", "offsets", "link", "run", "buildid", "objectids")
     child(ARGS[1], ARGS[2:end])
     exit(0)
 end
@@ -141,6 +167,7 @@ for (name, (from, to)) in EDITS
     expected_old = split(run_child(old, "run"), "|")[1]
     keys = joinpath(work, "keys")
     println("  keys: ", run_child(old, "keys", keys))
+    run_child(old, "objectids", joinpath(work, "old-ids"))
     write(file, replace(source, from => to))
     try
         linked = joinpath(work, "linked-depot")
@@ -148,6 +175,15 @@ for (name, (from, to)) in EDITS
         run_child(linked, "write", "LinkA")
         offsets = joinpath(work, "offsets")
         println("  offsets: ", run_child(linked, "offsets", keys, offsets))
+        run_child(linked, "objectids", joinpath(work, "new-ids"))
+        (old_ids, old_keyless), (new_ids, new_keyless) = open.(deserialize, joinpath.(work, ("old-ids", "new-ids")))
+        both = intersect(Base.keys(old_ids), Base.keys(new_ids))
+        println("  all objects of LinkA with an object id: ", count(k -> old_ids[k] == new_ids[k], both), " of ", length(both),
+                " with the same key keep their id; ", length(old_ids) - length(both), " keys only before, ",
+                length(new_ids) - length(both), " only after")
+        kept_keyless = intersect(Set(last.(old_keyless)), Set(last.(new_keyless)))
+        println("  objects of LinkA with an object id and no key: ", length(kept_keyless), " of ", length(old_keyless),
+                " ids before are also after; ", length(new_keyless), " after; kinds ", unique(first.(new_keyless)))
         cp(compiled(old, "LinkB"), compiled(linked, "LinkB"))
         t = @elapsed result = run_child(linked, "link", offsets)
         println("  link: ", result, " in ", round(t; digits = 2), " s")
