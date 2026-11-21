@@ -565,69 +565,111 @@ function apart_types_hold(types::Dict{String, Vector{String}}, memo::IdDict{Core
     return answer
 end
 
-"""
-    compile_apart(mis; file, split = false) -> NamedTuple
+# The name of the function of a code instance in a store of parts: by its
+# method, its types and its return type, so that a part that calls the function
+# links to the part of the same function from another compile, and a return
+# type with another calling convention does not link.
+function apart_part_name(ci::Core.CodeInstance)
+    mi = Base.Compiler.get_ci_mi(ci)
+    place = mi.def isa Method ? apart_method_place(mi.def) : (string(mi.def),)
+    identity = (place, apart_type_string(mi.specTypes), apart_type_string(ci.rettype))
+    return string("japart_", string(hash(identity); base = 16))
+end
 
-Infer each method instance of `mis` and the code that it calls, compile the code
-into one object, and write the object and its tables by keys to `file`. With
-`split`, each method instance gets an object of its own with its callees, so a
-slot with no key blocks only the objects that need it. Answer the counts and
-the times.
 """
-function compile_apart(mis::Vector{Core.MethodInstance}; file::String, split::Bool = false)
+    compile_apart(mis; file) -> NamedTuple
+
+Infer each method instance of `mis` and the code that it calls, compile each
+function into an object of its own (a part), and write the parts with their
+records to `file`. A call of a part to another function of the store is a
+symbol that the install links, as a direct call between the parts of a stock
+image is. Answer the counts and the times.
+"""
+function compile_apart(mis::Vector{Core.MethodInstance}; file::String)
     C = Base.Compiler
     world = Base.get_world_counter()
     t_globals = @elapsed globals = apart_globals()
-    emitted = Any[]
-    t_infer = 0.0
-    t_emit = 0.0
-    for batch in (split ? [[mi] for mi in mis] : [mis])
-        t_infer += @elapsed codeinfos = C.typeinf_ext_toplevel(Any[batch...], UInt[world], C.TRIM_NO, false)[1]
-        isempty(codeinfos) && continue
-        t_emit += @elapsed (object, slots, functions) = ccall(:jl_emit_object, Any, (Any,), codeinfos)
-        push!(emitted, (batch, object, slots, functions))
+    t_infer = @elapsed codeinfos = C.typeinf_ext_toplevel(Any[mis...], UInt[world], C.TRIM_NO, false)[1]
+    # The list holds each code instance with its source; it can also hold the
+    # aliases of C-callable functions, which a part does not take.
+    pairs = [Any[codeinfos[i], codeinfos[i + 1]] for i in 1:2:length(codeinfos) if codeinfos[i] isa Core.CodeInstance]
+    cis = Any[p[1] for p in pairs]
+    names = Any[apart_part_name(ci) for ci in cis]
+    # The list can hold two code instances of one method instance: one part
+    # serves both, and a call to either links to it. A function of the system
+    # image, which the settings of the store fix, gets no part: a call to it
+    # links to the code that each process has, by a short record.
+    first_of = Dict{String, Int}()
+    kept = Int[]
+    existing = Any[]
+    for k in eachindex(names)
+        haskey(first_of, names[k]) && continue
+        first_of[names[k]] = k
+        ci = cis[k]::Core.CodeInstance
+        if apart_in_system_image(ci)
+            mi = C.get_ci_mi(ci)
+            push!(existing, (name = names[k], types = mi.specTypes, sig = apart_method_ref(mi.def), rettype = ci.rettype))
+        else
+            push!(kept, k)
+        end
+    end
+    emitted = Vector{Any}(undef, length(kept))
+    t_emit = @elapsed for (i, k) in enumerate(kept)
+        emitted[i] = ccall(:jl_emit_object, Any, (Any, Any), pairs[k], Core.svec(names[k], cis, names))
     end
     # The objects with no key of a global look for a root of a definition.
     t_keys = @elapsed begin
         targets = IdDict{Any, Nothing}()
-        for (_, _, slots, _) in emitted, v in slots
+        for o in emitted, v in o[2]
             apart_key(v, globals) === nothing && (targets[v] = nothing)
         end
         roots = apart_roots(targets)
     end
+    reads = ApartReads()
+    types = Dict{String, Vector{String}}()
+    seen = IdDict{Core.TypeName, Nothing}()
     parts = Any[]
     keyless_types = Dict{String, Int}()
     t_reads = 0.0
-    for (batch, object, slots, functions) in emitted
+    for k in eachindex(emitted)
+        object, slots, functions, calls = emitted[k]
         keys = Any[apart_key(v, globals, roots) for v in slots]
-        for (k, v) in zip(keys, slots)
-            k === nothing && (keyless_types[string(typeof(v))] = get(keyless_types, string(typeof(v)), 0) + 1)
+        for (key, v) in zip(keys, slots)
+            key === nothing && (keyless_types[string(typeof(v))] = get(keyless_types, string(typeof(v)), 0) + 1)
         end
-        reads = ApartReads()
         entries = Any[]
-        types = Dict{String, Vector{String}}()
         t_reads += @elapsed begin
             entries = Any[apart_entry(f, globals, roots, reads) for f in functions]
-            seen = IdDict{Core.TypeName, Nothing}()
             apart_record_types!(types, seen, keys)
             for e in entries
                 apart_record_types!(types, seen, (e.types, e.sig, e.rettype, e.exctype, e.const_key, e.edges))
             end
         end
-        push!(parts, (roots = [mi.specTypes for mi in batch], object = Vector{UInt8}(object), keys = keys,
-                      entries = entries, globals = reads.globals, types = types))
+        push!(parts, (name = names[kept[k]], object = Vector{UInt8}(object), keys = keys, entries = entries,
+                      calls = Tuple{String, Int32}[(String(c[3]), Int32(c[2])) for c in calls]))
     end
-    t_round_trip = @elapsed changed = apart_check_round_trip!(parts)
-    open(io -> serialize(io, (settings = apart_settings(), parts = parts)), file, "w")
-    return (objects = length(parts), round_trip_changes = changed, round_trip_seconds = t_round_trip, functions = sum(p -> length(p.entries), parts; init = 0),
-            slots = sum(p -> length(p.keys), parts; init = 0),
+    t_round_trip = @elapsed begin
+        changed = apart_check_round_trip!(parts)
+        # A record of the system image whose types do not read back goes: a call
+        # to that function does not link, and its caller compiles with the JIT.
+        io = IOBuffer()
+        serialize(io, existing)
+        seekstart(io)
+        back = deserialize(io)
+        before = length(existing)
+        existing = Any[x for (x, y) in zip(existing, back) if apart_same(x.types, y.types) && apart_same(x.sig, y.sig)]
+        changed += before - length(existing)
+    end
+    open(io -> serialize(io, (settings = apart_settings(), globals = reads.globals, types = types, parts = parts,
+                              existing = existing)), file, "w")
+    return (parts = length(parts), in_system_image = length(existing), calls = sum(p -> length(p.calls), parts; init = 0),
+            round_trip_changes = changed, slots = sum(p -> length(p.keys), parts; init = 0),
             keyless = sum(p -> count(isnothing, p.keys), parts; init = 0),
             blocked = count(p -> any(isnothing, p.keys), parts), keyless_types = keyless_types,
             root_keys = length(roots), bytes = sum(p -> length(p.object), parts; init = 0),
-            globals_read = sum(p -> length(p.globals), parts; init = 0),
-            types_recorded = sum(p -> length(p.types), parts; init = 0),
+            globals_read = length(reads.globals), types_recorded = length(types),
             infer_seconds = t_infer, emit_seconds = t_emit, globals_seconds = t_globals, keys_seconds = t_keys,
-            reads_seconds = t_reads)
+            reads_seconds = t_reads, round_trip_seconds = t_round_trip)
 end
 
 # Whether the part `y` of a key or a record, read back from a stream, is the
@@ -733,20 +775,54 @@ apart_same_return(@nospecialize(a), @nospecialize(b)) = a == b || (apart_boxed(a
 apart_boxed(@nospecialize(t)) = t !== Union{} && !(t isa DataType && isconcretetype(t)) &&
                                 !(t isa Union && Base.isbitsunion(t))
 
+# Whether `ci` has code from the system image: a method of Core or Base whose
+# code instance came from an image with its code.
+function apart_in_system_image(ci::Core.CodeInstance)
+    getfield(ci, :flags, :acquire) & 0b0100 != 0 && getfield(ci, :invoke, :acquire) != C_NULL || return false
+    def = Base.Compiler.get_ci_mi(ci).def
+    def isa Method || return false
+    root = Base.moduleroot(def.module)
+    return root === Core || root === Base
+end
+
+# The calling convention `JL_INVOKE_SPECSIG` of `src/julia_internal.h`.
+const APART_INVOKE_SPECSIG = 5
+
+# The address of the code that this process has for `ci` in the calling
+# convention `api`, or `nothing` when it has no such code or the return type of
+# `ci` does not fit `rettype`, the return type of the record.
+function apart_existing_address(ci::Core.CodeInstance, api::Int32, @nospecialize(rettype))
+    apart_same_return(ci.rettype, rettype) || return nothing
+    # The flags of `jl_publish_compiled_ci`: 0b10 for complete code, 0b01 for a
+    # `specptr` with a specialized signature. `jl_invoke_api` knows only the
+    # trampolines of the runtime, so it tells the other conventions.
+    flags = getfield(ci, :flags, :acquire)
+    flags & 0b10 == 0 && return nothing
+    if api == APART_INVOKE_SPECSIG
+        flags & 0b01 == 0 && return nothing
+    else
+        flags & 0b01 == 0 && ccall(:jl_invoke_api, Cint, (Any,), ci) == api || return nothing
+    end
+    specptr = getfield(ci, :specptr, :acquire)
+    return specptr == C_NULL ? nothing : specptr
+end
+
 """
-    install_apart(file) -> NamedTuple
+    install_apart(file; explain = false) -> NamedTuple
 
-Read the objects of `compile_apart`, and install each one in this process.
-For each function of an object, the method instance gets a code instance from
-the record of the compile, with no inference. The edges of the new code
-instances go through the check of the loader (`scan_new_code!`), which sets
-their worlds and their backedges. Then the object links, and each valid code
-instance gets its code.
+Read the parts of `compile_apart`, and install in this process each part that
+can link. For the function of each part, the method instance gets a code
+instance from the record of the compile, with no inference. The edges of the
+new code instances go through the check of the loader (`scan_new_code!`),
+which sets their worlds and their backedges.
 
-A code instance that has code keeps it. A valid code instance with no code
-serves as it is, if its return type fits. A record with a key that does not
-resolve makes no code instance. An object with a slot that does not resolve is
-not installed: its code instances compile with the JIT when they run.
+A part can link when its record holds here, its code instance is valid, its
+slots resolve, and each function that it calls is a part that can link or code
+that this process has with the same calling convention. A function that has
+code here keeps it, and its part does not link: a call to it links to that
+code. The objects of the parts that can link link together, and each of their
+code instances gets its code; any other code instance compiles with the JIT
+when it runs.
 
 With `explain`, the answer also holds each edge key that did not resolve, and
 the record of invalidations of the check.
@@ -757,135 +833,203 @@ function install_apart(file::String; explain::Bool = false)
     t_read = @elapsed store = open(deserialize, file)
     parts = store.parts
     world = Base.get_world_counter()
-    counts = Dict(:installed => 0, :blocked => 0, :had_code => 0, :cached => 0, :made => 0,
-                  :valid => 0, :keyless => 0, :less_exact => 0, :edge_keyless => 0,
-                  :changed_types => 0, :changed_globals => 0)
+    counts = Dict(:linked => 0, :existing => 0, :not_linked => 0, :blocked => 0, :installed => 0,
+                  :had_code => 0, :cached => 0, :made => 0, :valid => 0, :keyless => 0, :less_exact => 0,
+                  :edge_keyless => 0, :changed_types => 0, :changed_globals => 0)
     # Code for another build, CPU or settings installs nowhere.
     settings = apart_settings()
     other_settings = [k for k in keys(settings) if get(store.settings, k, nothing) != settings[k]]
     if !isempty(other_settings)
-        return (; objects = length(parts), counts..., refused = other_settings)
+        return (; parts = length(parts), counts..., refused = other_settings)
     end
     invalid = Any[]
     explanations = Any[]
     other_types = Any[]
-    t_make = 0.0
-    t_check = 0.0
-    t_resolve = 0.0
-    t_install = 0.0
     Base.cumulative_compile_timing(true)
     compile_before = Base.cumulative_compile_time_ns()[1]
-    for part in parts
-        made = IdDict{Core.MethodInstance, Core.CodeInstance}()
-        use = Any[]
-        memo = IdDict{Core.TypeName, Bool}()
-        global_holds = Vector{Union{Nothing, Bool}}(nothing, length(part.globals))
-        function holds(i)
-            if global_holds[i] === nothing
-                path, name, print = part.globals[i]
-                mod = apart_module(path)
-                global_holds[i] = mod isa Module && apart_binding_print(mod, name) == print
-            end
-            return global_holds[i]::Bool
+    memo = IdDict{Core.TypeName, Bool}()
+    global_holds = Vector{Union{Nothing, Bool}}(nothing, length(store.globals))
+    function holds(i)
+        if global_holds[i] === nothing
+            path, name, print = store.globals[i]
+            mod = apart_module(path)
+            global_holds[i] = mod isa Module && apart_binding_print(mod, name) == print
         end
-        # A slot of a type that has another definition here blocks the object
-        # before it makes any code instance.
-        if !all(k -> k === nothing || apart_types_hold(part.types, memo, k), part.keys)
-            counts[:blocked] += 1
-            counts[:changed_types] += 1
-            continue
-        end
-        t_make += @elapsed begin
-            for e in part.entries
-                e.sig === nothing && continue
-                if !apart_types_hold(part.types, memo, (e.types, e.sig, e.rettype, e.exctype, e.const_key, e.edges))
-                    counts[:changed_types] += 1
-                    continue
-                end
-                if !all(holds, e.globals)
-                    counts[:changed_globals] += 1
-                    continue
-                end
-                mi = apart_value(ApartKey(:mi, e.types, e.sig))
-                mi isa Core.MethodInstance || continue
-                ci = apart_cached(mi, world)
-                if ci !== nothing
-                    if getfield(ci, :invoke, :acquire) != C_NULL
-                        counts[:had_code] += 1
-                    elseif !apart_same_return(ci.rettype, e.rettype)
-                        push!(other_types, (e.types, e.rettype, ci.rettype))
-                    else
-                        counts[:cached] += 1
-                        push!(use, (ci, e, false))
-                    end
-                    continue
-                end
-                # `nothing` from a key of a value is the value; from any other key, no object.
-                const_flags = e.const_flags
-                value = const_flags & 2 != 0 && e.const_key !== nothing ? apart_value(e.const_key) : nothing
-                if const_flags & 2 != 0 && (e.const_key === nothing || value === nothing && e.const_key.kind !== :value)
-                    # A function that returns the constant needs it. Else the
-                    # constant only makes the inference of a caller more exact.
-                    if const_flags & 1 != 0
-                        counts[:keyless] += 1
-                        continue
-                    end
-                    const_flags = Int32(0)
-                    counts[:less_exact] += 1
-                end
-                ci = Core.CodeInstance(mi, nothing, e.rettype, e.exctype, value, nothing, const_flags,
-                                       world, R.WORLD_AGE_REVALIDATION_SENTINEL, e.effects, nothing, nothing,
-                                       Core.svec())
-                setfield!(ci, :flags, convert(fieldtype(Core.CodeInstance, :flags), R.CI_FLAGS_NATIVE_CACHE_VALID),
-                          :monotonic)
-                made[mi] = ci
-                counts[:made] += 1
-                push!(use, (ci, e, true))
-            end
-            # The edges of the new code instances, which can name each other.
-            for (ci, e, _) in use
-                ci.max_world == R.WORLD_AGE_REVALIDATION_SENTINEL || continue
-                edges = Any[k === nothing ? nothing : apart_edge(k, made, world) for k in e.edges]
-                if any(isnothing, edges)
-                    setfield!(ci, :max_world, UInt(0), :monotonic)
-                    counts[:edge_keyless] += 1
-                    explain && for (k, x) in zip(e.edges, edges)
-                        x === nothing && push!(explanations, ("no edge", e.types, k))
-                    end
-                else
-                    setfield!(ci, :edges, Core.svec(edges...), :release)
-                end
-            end
-        end
-        explain && R.debug_method_invalidation(true)
-        t_check += @elapsed R.scan_new_code!(Any[ci for ci in values(made)], R.VerifyMethodWorkspace())
-        if explain
-            record = R._jl_debug_method_invalidation[]
-            R.debug_method_invalidation(false)
-            append!(explanations, record)
-        end
-        t_resolve += @elapsed slots = Any[k === nothing ? nothing : apart_slot(k, made) for k in part.keys]
-        if any(i -> part.keys[i] === nothing || slots[i] === nothing && part.keys[i].kind !== :value, eachindex(slots))
-            counts[:blocked] += 1
-            continue
-        end
-        functions = Any[]
-        for (ci, e, new) in use
-            if ci.max_world != typemax(UInt)
-                push!(invalid, e.types)
+        return global_holds[i]::Bool
+    end
+    made = IdDict{Core.MethodInstance, Core.CodeInstance}()
+    # For each part: the code instance that gets its code, or the code instance
+    # whose code a call to the part links to.
+    own = Vector{Any}(nothing, length(parts))
+    existing = Vector{Any}(nothing, length(parts))
+    t_make = @elapsed begin
+        for (k, part) in enumerate(parts)
+            isempty(part.entries) && continue
+            e = part.entries[1]
+            e.sig === nothing && continue
+            if !apart_types_hold(store.types, memo, (e.types, e.sig, e.rettype, e.exctype, e.const_key, e.edges))
+                counts[:changed_types] += 1
                 continue
             end
-            new && (counts[:valid] += 1)
-            e.api == APART_INVOKE_CONST && continue
-            push!(functions, Core.svec(ci, e.api, e.invoke, e.specptr))
+            if !all(holds, e.globals)
+                counts[:changed_globals] += 1
+                continue
+            end
+            mi = apart_value(ApartKey(:mi, e.types, e.sig))
+            mi isa Core.MethodInstance || continue
+            ci = apart_cached(mi, world)
+            if ci !== nothing
+                if getfield(ci, :invoke, :acquire) != C_NULL
+                    counts[:had_code] += 1
+                    existing[k] = ci
+                elseif !apart_same_return(ci.rettype, e.rettype)
+                    push!(other_types, (e.types, e.rettype, ci.rettype))
+                else
+                    counts[:cached] += 1
+                    own[k] = ci
+                end
+                continue
+            end
+            # `nothing` from a key of a value is the value; from any other key, no object.
+            const_flags = e.const_flags
+            value = const_flags & 2 != 0 && e.const_key !== nothing ? apart_value(e.const_key) : nothing
+            if const_flags & 2 != 0 && (e.const_key === nothing || value === nothing && e.const_key.kind !== :value)
+                # A function that returns the constant needs it. Else the
+                # constant only makes the inference of a caller more exact.
+                if const_flags & 1 != 0
+                    counts[:keyless] += 1
+                    continue
+                end
+                const_flags = Int32(0)
+                counts[:less_exact] += 1
+            end
+            ci = Core.CodeInstance(mi, nothing, e.rettype, e.exctype, value, nothing, const_flags,
+                                   world, R.WORLD_AGE_REVALIDATION_SENTINEL, e.effects, nothing, nothing,
+                                   Core.svec())
+            setfield!(ci, :flags, convert(fieldtype(Core.CodeInstance, :flags), R.CI_FLAGS_NATIVE_CACHE_VALID),
+                      :monotonic)
+            made[mi] = ci
+            counts[:made] += 1
+            own[k] = ci
         end
-        t_install += @elapsed n = ccall(:jl_install_object, Cint, (Any, Any, Any), part.object, slots, functions)
-        n > 0 && (counts[:installed] += n)
+        # The edges of the new code instances, which can name each other.
+        for (k, ci) in enumerate(own)
+            ci isa Core.CodeInstance && ci.max_world == R.WORLD_AGE_REVALIDATION_SENTINEL || continue
+            e = parts[k].entries[1]
+            edges = Any[key === nothing ? nothing : apart_edge(key, made, world) for key in e.edges]
+            if any(isnothing, edges)
+                setfield!(ci, :max_world, UInt(0), :monotonic)
+                counts[:edge_keyless] += 1
+                explain && for (key, x) in zip(e.edges, edges)
+                    x === nothing && push!(explanations, ("no edge", e.types, key))
+                end
+            else
+                setfield!(ci, :edges, Core.svec(edges...), :release)
+            end
+        end
     end
+    explain && R.debug_method_invalidation(true)
+    t_check = @elapsed R.scan_new_code!(Any[ci for ci in values(made)], R.VerifyMethodWorkspace())
+    if explain
+        record = R._jl_debug_method_invalidation[]
+        R.debug_method_invalidation(false)
+        append!(explanations, record)
+    end
+    # A part whose own code instance is valid, with the Julia object of each slot.
+    slots = Vector{Any}(nothing, length(parts))
+    t_resolve = @elapsed for (k, part) in enumerate(parts)
+        ci = own[k]
+        ci isa Core.CodeInstance || continue
+        if ci.max_world != typemax(UInt)
+            push!(invalid, part.entries[1].types)
+            own[k] = nothing
+            continue
+        end
+        haskey(made, C.get_ci_mi(ci)) && (counts[:valid] += 1)
+        if !all(key -> key === nothing || apart_types_hold(store.types, memo, key), part.keys)
+            counts[:changed_types] += 1
+            own[k] = nothing
+            continue
+        end
+        resolved = Any[key === nothing ? nothing : apart_slot(key, made) for key in part.keys]
+        if any(i -> part.keys[i] === nothing || resolved[i] === nothing && part.keys[i].kind !== :value, eachindex(resolved))
+            counts[:blocked] += 1
+            own[k] = nothing
+            continue
+        end
+        slots[k] = resolved
+    end
+    # The parts that can link: each call must reach a part that links, or code
+    # that this process has. A part that can not link takes its callers along.
+    t_link = @elapsed begin
+        index = Dict{String, Int}(part.name => k for (k, part) in enumerate(parts))
+        records = Dict{String, Any}(x.name => x for x in store.existing)
+        found = Dict{String, Any}()
+        # The code that this process has for the function of the name `name`.
+        function existing_ci(name)
+            return get!(found, name) do
+                j = get(index, name, 0)
+                j != 0 && return existing[j]
+                x = get(records, name, nothing)
+                x === nothing && return nothing
+                mi = apart_value(ApartKey(:mi, x.types, x.sig))
+                mi isa Core.MethodInstance || return nothing
+                ci = apart_cached(mi, world)
+                return ci isa Core.CodeInstance && getfield(ci, :invoke, :acquire) != C_NULL ? ci : nothing
+            end
+        end
+        function address(name, api)
+            ci = existing_ci(name)
+            ci isa Core.CodeInstance || return nothing
+            j = get(index, name, 0)
+            return apart_existing_address(ci, api, j != 0 ? parts[j].entries[1].rettype : records[name].rettype)
+        end
+        links = Bool[own[k] isa Core.CodeInstance for k in eachindex(parts)]
+        changed = true
+        while changed
+            changed = false
+            for k in eachindex(parts)
+                links[k] || continue
+                for (name, api) in parts[k].calls
+                    j = get(index, name, 0)
+                    (j != 0 && links[j] || address(name, api) !== nothing) && continue
+                    links[k] = false
+                    changed = true
+                    break
+                end
+            end
+        end
+        objects = Any[]
+        functions = Any[]
+        externals = Dict{String, Ptr{Cvoid}}()
+        for k in eachindex(parts)
+            if !links[k]
+                own[k] isa Core.CodeInstance && (counts[:not_linked] += 1)
+                continue
+            end
+            part = parts[k]
+            push!(objects, Core.svec(part.object, part.name, slots[k]))
+            counts[:linked] += 1
+            for (name, api) in part.calls
+                j = get(index, name, 0)
+                j != 0 && links[j] || (externals[name] = address(name, api))
+            end
+            for e in part.entries
+                e.api == APART_INVOKE_CONST && continue
+                push!(functions, Core.svec(own[k], e.api, e.invoke, e.specptr))
+            end
+        end
+        counts[:existing] = length(externals)
+    end
+    t_install = @elapsed n = isempty(objects) ? 0 :
+        ccall(:jl_install_objects, Cint, (Any, Any, Any), objects, functions,
+              Any[Core.svec(name, addr) for (name, addr) in externals])
+    n > 0 && (counts[:installed] = n)
     compile_seconds = (Base.cumulative_compile_time_ns()[1] - compile_before) / 1e9
-    return (; objects = length(parts), counts..., refused = Symbol[], other_types = other_types, invalid = invalid, explanations = explanations, compile_seconds = compile_seconds,
-            read_seconds = t_read, make_seconds = t_make, check_seconds = t_check,
-            resolve_seconds = t_resolve, install_seconds = t_install)
+    return (; parts = length(parts), counts..., refused = Symbol[], other_types = other_types, invalid = invalid,
+            explanations = explanations, compile_seconds = compile_seconds, read_seconds = t_read,
+            make_seconds = t_make, check_seconds = t_check, resolve_seconds = t_resolve, link_seconds = t_link,
+            install_seconds = t_install)
 end
 
 # The object of an edge of a new code instance. An edge to a code instance names

@@ -128,7 +128,7 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             mi = Base.method_instance(Tuple{typeof(ApartApp.run), Int})
             if mode == "write"
                 r = CS.compile_apart([mi]; file)
-                print(r.objects, " ", r.keyless)
+                print(r.parts > 1, " ", r.keyless)
                 exit()
             end
             # A callee with another body after the load: the check of the edges
@@ -143,7 +143,8 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             r = mode == "fresh" ? nothing : Base.invokelatest(CS.install_apart, file)
             ci = CS.apart_cached(mi, Base.get_world_counter())
             has_code = ci !== nothing && getfield(ci, :invoke, :acquire) != C_NULL
-            counts = r === nothing ? "" : join((r.blocked, r.changed_types, r.changed_globals, join(r.refused, ",")), " ")
+            counts = r === nothing ? "" :
+                join((r.blocked, r.changed_types, r.changed_globals, r.not_linked, join(r.refused, ",")), " ")
             print(repr(Base.invokelatest(ApartApp.run, 5)), "|", has_code, "|", counts)
             """)
         separator = Sys.iswindows() ? ';' : ':'
@@ -152,22 +153,23 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             env["JULIA_LOAD_PATH"] = join([packages, dirname(dirname(pathof(CompilerServer))), "@stdlib"], separator)
             return split(readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no --pkgimages=no $script $mode $store`, env)), "|")
         end
-        @test child("write") == ["1 0"]
+        @test child("write") == ["true 0"]
         fresh = child("fresh")
         @test fresh[2] == "false"
         # The code of the object, before the first call, with the same result.
-        @test child("install") == [fresh[1], "true", "0 0 0 "]
+        @test child("install") == [fresh[1], "true", "0 0 0 0 "]
         edited = child("edited")
         @test edited[2] == "false"
         @test occursin(", 116, ", edited[1])
-        @test child("tampered")[2:3] == ["false", "0 0 0 commit"]
+        @test child("tampered")[2:3] == ["false", "0 0 0 0 commit"]
         # The process of the install loads other sources than the compile, at
         # the same place: the record of what the code read must take the old
         # code out.
         for (change, count) in (("const LIMIT = 3" => "const LIMIT = 7", 3),
                                 ("a::T\n    b::T" => "b::T\n    a::T", 2),
                                 (":(x * 2)" => ":(x * 3)", 0),
-                                ("\"text/plain\"" => "\"text/html\"", 0))
+                                ("\"text/plain\"" => "\"text/html\"", 0),
+                                ("const DEPTH = 100" => "const DEPTH = 300", 4))
             changed = replace(source, change)
             @test changed != source
             write(file, changed)
@@ -176,7 +178,8 @@ const PACKAGES = joinpath(@__DIR__, "packages")
                 @test expected[1] != fresh[1]
                 got = child("install")
                 @test got[1:2] == [expected[1], "false"]
-                # The count of the record that took the code out: 2 for a type, 3 for a global.
+                # The count that took the code out: 2 for a type, 3 for a global, 4 for
+                # a part that calls a part that can not link.
                 count == 0 || @test parse(Int, split(got[3])[count]) > 0
             finally
                 write(file, source)

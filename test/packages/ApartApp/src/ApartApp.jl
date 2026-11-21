@@ -20,6 +20,12 @@ const ORIGIN = Pair2(1, 2)
 
 @generated twice(x) = :(x * 2)
 
+# A constant that only a callee two calls deep reads: its caller calls it, and
+# does not inline it.
+const DEPTH = 100
+@noinline deep_b(x::Int) = x + DEPTH
+@noinline deep_a(x::Int) = 2 * deep_b(x)
+
 # Variables of a `let` block that a global function uses: lowering puts them in
 # the roots of the method.
 let count::Int = 0, seen::Vector{Symbol} = Symbol[]
@@ -46,7 +52,7 @@ function run(n::Int)
     r = (remember!(:a), remember!(:b), remember!(:a))
     return (10 * p.a + p.b, q.b, r, scale(n; by = 3), total(collect(1:n)), describe(p.a) * describe(q.a),
             :a in NAMES && !(:z in NAMES), get(TABLE, :two, 0), string(MIME("text/plain")),
-            Base.TwicePrecision{Float64}(1.0, 0.5).lo, min(n, LIMIT), ORIGIN.a, twice(n))
+            Base.TwicePrecision{Float64}(1.0, 0.5).lo, min(n, LIMIT), ORIGIN.a, twice(n), deep_a(n))
 end
 
 end

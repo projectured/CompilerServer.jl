@@ -57,7 +57,8 @@ function child(mode, work, list)
                            (CS.apart_type_string, (Any,)), (CS.apart_typename_print, (Core.TypeName,)),
                            (CS.apart_method, (CS.ApartMethod, Any)), (CS.apart_source_hash, (Method,)),
                            (CS.apart_hash_node, (Any, UInt)), (CS.apart_edge, (CS.ApartKey, IdDict{Core.MethodInstance, Core.CodeInstance}, UInt)),
-                           (CS.apart_slot, (CS.ApartKey, IdDict{Core.MethodInstance, Core.CodeInstance})))
+                           (CS.apart_slot, (CS.ApartKey, IdDict{Core.MethodInstance, Core.CodeInstance})),
+                           (CS.apart_existing_address, (Core.CodeInstance, Int32, Any)))
             precompile(f, types)
         end
         r = Base.invokelatest(CS.install_apart, store)
