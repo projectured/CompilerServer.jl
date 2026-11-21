@@ -1,0 +1,6 @@
+name = "LinkB"
+uuid = "a4c9e2f1-3b7d-4e5a-8c2f-9d1b6e3a0c47"
+version = "0.1.0"
+
+[deps]
+LinkA = "5e1a7c2b-8d3f-4a9e-b6c1-0f2d4e8a7b93"
