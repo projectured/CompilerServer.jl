@@ -1,0 +1,47 @@
+# The edits of the measurements (Step 12 of the plan), for the generated project
+# of `generate.jl`. Each edit is a rule on the text of one file, so it applies to
+# each seed: the name, the file inside the project, and a function from the old
+# text to the new one. `gen_apply_edit!` applies one, and answers a function that
+# takes it back.
+
+const GEN_EDITS = [
+    "a comment" => ("GenLow/src/part2.jl",
+        text -> replace(text, "# Generated: package GenLow, file 2" => "# Generated: package GenLow, file 2 (an edited comment)"; count = 1)),
+    "the body of a leaf function" => ("GenLow/src/part1.jl",
+        text -> replace(text, r"(leaf1\(x\) = x \* \d+) \+ 1" => s"\1 + 2"; count = 1)),
+    "the body of a function that callers inline" => ("GenLow/src/part1.jl",
+        text -> replace(text, r"(inl1\(x\) = x \+ \d+)\n" => s"\1 + 1\n"; count = 1)),
+    "a new function" => ("GenLow/src/part3.jl",
+        text -> text * "\nadded_function(x) = 2x\n"),
+    "a new method of a function of the package below" => ("GenMid/src/part3.jl",
+        text -> text * "\nGenLow.leaf1(x::AbstractString) = length(x)\n"),
+    # The constructor of a struct with no parameters converts its arguments.
+    "the type of a field of a struct" => ("GenLow/src/part1.jl",
+        text -> replace(text, r"(mutable struct Counter1\n    n::)Int\n" => s"\1Int32\n"; count = 1)),
+    "the value of a constant" => ("GenLow/src/part3.jl",
+        text -> replace(text, r"(const TABLE1 = Dict\(:a => )\d+" => s"\g<1>99"; count = 1)),
+    "lines that move" => ("GenLow/src/part1.jl",
+        text -> replace(text, "\n\n" => "\n\n# Three lines that move the code below.\n#\n#\n\n"; count = 1)),
+    "a file with a new name" => ("GenMid/src/part2.jl", nothing),
+]
+
+# Apply the edit `name` to the project in `folder`, and answer a function that
+# takes it back. An edit must change its file.
+function gen_apply_edit!(folder::String, name::String)
+    file, rule = Dict(GEN_EDITS)[name]
+    path = joinpath(folder, file)
+    if rule === nothing
+        # The file gets a new name, and the include of the module follows it.
+        main = joinpath(folder, "GenMid", "src", "GenMid.jl")
+        old_main = read(main, String)
+        renamed = joinpath(dirname(path), "part2_renamed.jl")
+        mv(path, renamed)
+        write(main, replace(old_main, "include(\"part2.jl\")" => "include(\"part2_renamed.jl\")"))
+        return () -> (mv(renamed, path); write(main, old_main); nothing)
+    end
+    old = read(path, String)
+    new = rule(old)
+    new == old && error("the edit \"$name\" does not change $file")
+    write(path, new)
+    return () -> (write(path, old); nothing)
+end
