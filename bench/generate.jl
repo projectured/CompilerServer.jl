@@ -27,9 +27,12 @@ function gen_uuid(seed::Integer, name::String)
 end
 
 # The units of one kind, as source text. `p` is the short name of the package,
-# `i` the number of the unit, `below` the package below or `nothing`.
-function gen_unit(kind::Symbol, p::String, i::Int, below, rng)
+# `i` the number of the unit, `below` the package below or `nothing`. The
+# constant `k` of the unit goes into `ks`, by the package, the unit and the kind:
+# the tests know the expected values from it.
+function gen_unit(kind::Symbol, p::String, i::Int, below, rng, ks::Dict)
     k = rand(rng, 2:9)
+    ks[(p, i, kind)] = k
     if kind === :types
         return """
             \"\"\"
@@ -59,6 +62,15 @@ function gen_unit(kind::Symbol, p::String, i::Int, below, rng)
             pick$i(x::Integer) = leaf$i(x)
             pick$i(x::AbstractFloat) = leaf$i(x) / 2
             pick$i(x) = twice$i(x)
+            """
+    elseif kind === :deep
+        return """
+            # A chain of small functions that the top of the chain inlines.
+            deepA$i(x) = x + $k
+            deepB$i(x) = deepA$i(x) * 2
+            deepC$i(x) = deepB$i(x) + deepA$i(x)
+            deepD$i(x) = deepC$i(x) - 1
+            @noinline deeptop$i(x) = deepD$i(x) * 3
             """
     elseif kind === :closures
         return """
@@ -109,7 +121,7 @@ function gen_unit(kind::Symbol, p::String, i::Int, below, rng)
     return ""
 end
 
-const GEN_KINDS = (:types, :generic, :closures, :keywords, :generated, :macros, :constants, :extend)
+const GEN_KINDS = (:types, :generic, :deep, :closures, :keywords, :generated, :macros, :constants, :extend)
 
 # The calls of the workload for unit `i` of package `p` (a qualified name).
 function gen_calls(p::String, i::Int, below)
@@ -121,10 +133,59 @@ function gen_calls(p::String, i::Int, below)
         "$p.compose$i($p.leaf$i, $p.inl$i)(4)", "$p.apply$i([1, 2, 3])",
         "$p.kw$i(2)", "$p.kw$i(2.0; scale = 3)", "$p.kwall$i(1, 2, 3)", "$p.kwall$i(1.0, 2.0; offset = 1)",
         "$p.gen$i((1, 2, 3))", "$p.gen$i((1.0, 2.0))", "$p.usemacro$i(4)", "$p.usemacro$i(0.5)",
-        "$p.lookup$i(:b)", "$p.seen$i(2)",
+        "$p.lookup$i(:b)", "$p.seen$i(2)", "$p.deeptop$i(2)",
     ]
     below === nothing || append!(calls, ["$p.usebelow$i(3)", "$below.pick$i($p.Thing$i(5))"])
     return calls
+end
+
+# The calls of the session of use for unit `i` of package `p`: argument types
+# that the workload does not use, so that they show what the workload covers.
+gen_session_calls(p::String, i::Int) = String[
+    "$p.pick$i(Int32(3))", "$p.poly$i(Float32(0.5))", "$p.mapsum$i(Int16[1, 2])", "$p.kw$i(3; shift = 1)",
+    "$p.gen$i((1, 2))", "$p.adder$i(Int8(1))(2)", "$p.boxsum$i($p.Box$i(Int32(2)))", "$p.deeptop$i(Int32(2))",
+    "$p.usemacro$i(Int16(3))",
+]
+
+# The tests of unit `i` of package `p`, with the values that the constants of the
+# unit in `ks` give.
+function gen_tests(p::String, i::Int, below, ks::Dict)
+    k(kind, q = p) = ks[(q, i, kind)]
+    kt, kg, kc, kk = k(:types), k(:generic), k(:closures), k(:keywords)
+    kgen, km, kconst, kd = k(:generated), k(:macros), k(:constants), k(:deep)
+    checks = String[
+        "$p.boxsum$i($p.Box$i(3)) == $(3 + kt)",
+        "$p.boxsum$i($p.combine$i($p.Box$i(1.5), $p.Box$i(2.5))) == $(4.0 + kt^2)",
+        "$p.bump$(i)!($p.Counter$i(1)).n == $(1 + kt)",
+        "$p.leaf$i(3) == $(3kg + 1)", "$p.inl$i(3) == $(3 + kg)", "$p.twice$i(3) == $(3 + 2kg)",
+        "$p.poly$i(2) == $(sum((2kg + 1)^j for j in 1:3))", "$p.pick$i(3) == $(3kg + 1)",
+        "$p.pick$i(2.0) == $((2kg + 1) / 2)", "$p.pick$i(1//2) == $(1//2 + 2kg)",
+        "$p.adder$i(2)(3) == $(5 + kc)", "$p.mapsum$i([1, 2, 3]) == $(14 + 3kc)",
+        "$p.mapsum$i([1.0, 2.0]) == $(5.0 + 2kc)", "$p.apply$i([1, 2, 3]) == $(6kc)",
+        "$p.kw$i(2) == $(2kk)", "$p.kw$i(2.0; scale = 3) == 6.0", "$p.kwall$i(1, 2, 3) == $(6 + kk)",
+        "$p.kwall$i(1.0, 2.0; offset = 1) == 4.0",
+        "$p.gen$i((1, 2, 3)) == $(14 + kgen)", "$p.gen$i((1.0, 2.0)) == $(5.0 + kgen)",
+        "$p.usemacro$i(4) == $(5km)", "$p.usemacro$i(0.5) == $(1.5km)",
+        "$p.lookup$i(:b) == $(kconst + 1)", "$p.seen$i(2) == 2",
+        "$p.deeptop$i(2) == $(3 * (3 * (2 + kd) - 1))",
+    ]
+    if below !== nothing
+        ke, kb = k(:extend), k(:generic, below)
+        push!(checks, "$p.usebelow$i(3) == $((3 + 2kb) + 3ke)", "$below.pick$i($p.Thing$i(5)) == $(5kb + 1)")
+    end
+    return string("# Generated: the tests of unit $i of $p.\n",
+                  "using Test, $p", below === nothing ? "" : ", $below", "\n\n",
+                  "@testset \"$p unit $i\" begin\n", join(("    @test " * c for c in checks), "\n"), "\nend\n")
+end
+
+# The manifest of a package of the project: its dependencies by their paths.
+function gen_manifest(deps, uuids)
+    text = "# Generated: the dependencies of the package by their paths.\n\nmanifest_format = \"2.0\"\n"
+    for (n, d) in enumerate(deps)
+        text *= "\n[[deps.$d]]\npath = \"../$d\"\nuuid = \"$(uuids[d])\"\nversion = \"0.1.0\"\n"
+        n > 1 && (text *= "deps = [$(join(("\"$x\"" for x in deps[1:n-1]), ", "))]\n")
+    end
+    return text
 end
 
 # Write the project into `folder` (which must not exist), and answer the names of
@@ -133,6 +194,7 @@ function generate(folder::String; seed::Integer = 1, size::Symbol = :small)
     units = getfield(GEN_SIZES, size)
     ispath(folder) && error("$folder exists")
     rng = MersenneTwister(seed)
+    ks = Dict{Tuple{String, Int, Symbol}, Int}()
     uuids = Dict(p => gen_uuid(seed, p) for p in GEN_PACKAGES)
     for (n, p) in enumerate(GEN_PACKAGES)
         below = n == 1 ? nothing : GEN_PACKAGES[n-1]
@@ -141,15 +203,16 @@ function generate(folder::String; seed::Integer = 1, size::Symbol = :small)
         write(joinpath(folder, p, "Project.toml"),
               "name = \"$p\"\nuuid = \"$(uuids[p])\"\nversion = \"0.1.0\"\n" *
               (isempty(deps) ? "" : "\n[deps]\n" * join(("$d = \"$(uuids[d])\"" for d in deps), "\n") * "\n"))
+        isempty(deps) || write(joinpath(folder, p, "Manifest.toml"), gen_manifest(deps, uuids))
         files = String[]
-        for (f, kinds) in enumerate(((:types, :generic), (:closures, :keywords, :generated), (:macros, :constants, :extend)))
+        for (f, kinds) in enumerate(((:types, :generic, :deep), (:closures, :keywords, :generated), (:macros, :constants, :extend)))
             name = "part$f.jl"
             push!(files, name)
             open(joinpath(dir, name), "w") do io
                 println(io, "# Generated: package $p, file $f, seed $seed, size $size.\n")
                 for i in 1:units, kind in kinds
                     # A unit of the constants kind needs the counter of the types kind.
-                    print(io, gen_unit(kind, p, i, below, rng), "\n")
+                    print(io, gen_unit(kind, p, i, below, rng, ks), "\n")
                 end
             end
         end
@@ -164,11 +227,55 @@ function generate(folder::String; seed::Integer = 1, size::Symbol = :small)
                 println(io, "include(\"$f\")")
             end
             if p == "GenApp"
+                session_calls = [c for q in GEN_PACKAGES for i in 1:units for c in gen_session_calls(q, i)]
+                painters = [f for i in 1:units for f in ("GenLow.leaf$i", "GenMid.twice$i", "GenApp.deeptop$i")]
                 println(io, """
 
                     # The C entry of the application.
                     Base.@ccallable function genapp_main()::Cint
                         return Cint(length(GenApp.report()))
+                    end
+
+                    # The session of use: the calls of the workload, and calls with
+                    # argument types that the workload does not use.
+                    session() = hash(($(join(session_calls, ", ")),), hash(report()))
+
+                    # The painters of a frame: a function of each unit, called with
+                    # dynamic dispatch, as the parts of a picture are.
+                    const PAINTERS = Any[$(join(painters, ", "))]
+
+                    function frame!(pixels::Matrix{UInt32}, t::Int)
+                        n = length(PAINTERS)
+                        for j in axes(pixels, 2), i in axes(pixels, 1)
+                            f = PAINTERS[mod1(i + j + t, n)]
+                            pixels[i, j] = UInt32(f(i + t) & 0xffffff)
+                        end
+                        return pixels
+                    end
+
+                    # The time of each frame in milliseconds, and a checksum of the picture.
+                    function frames(n::Int; width::Int = 320, height::Int = 200)
+                        pixels = zeros(UInt32, width, height)
+                        times = Float64[]
+                        for t in 1:n
+                            t0 = time_ns()
+                            frame!(pixels, t)
+                            push!(times, (time_ns() - t0) / 1e6)
+                        end
+                        return times, hash(pixels)
+                    end
+
+                    # The entry of the executable: a line when it is ready, then the
+                    # output (checksums only) and the measures of the frames.
+                    function julia_main()::Cint
+                        println("ready")
+                        flush(stdout)
+                        s = session()
+                        times, picture = frames(60)
+                        sorted = sort(times)
+                        println("output ", GenLow.report(), " ", GenMid.report(), " ", report(), " ", s, " ", picture)
+                        println("frames first ", times[1], " p50 ", sorted[30], " p99 ", sorted[end], " maxrss ", Sys.maxrss())
+                        return 0
                     end""")
             end
             println(io, "\n# The checksum of the calls of the workload of each unit, and of all units.")
@@ -185,6 +292,20 @@ function generate(folder::String; seed::Integer = 1, size::Symbol = :small)
                 end
 
                 end""")
+        end
+    end
+    # The tests: one file for each unit, after all packages, when each constant is known.
+    for (n, p) in enumerate(GEN_PACKAGES)
+        below = n == 1 ? nothing : GEN_PACKAGES[n-1]
+        dir = mkpath(joinpath(folder, p, "test"))
+        write(joinpath(dir, "runtests.jl"), """
+            # Generated: the tests of $p; each file holds the tests of one unit.
+            for f in sort(filter(f -> startswith(f, "unit") && endswith(f, ".jl"), readdir(@__DIR__)))
+                include(joinpath(@__DIR__, f))
+            end
+            """)
+        for i in 1:units
+            write(joinpath(dir, "unit$i.jl"), gen_tests(p, i, below, ks))
         end
     end
     workload = joinpath(folder, "workload.jl")

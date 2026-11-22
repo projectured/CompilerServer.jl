@@ -11,6 +11,8 @@ const GEN_EDITS = [
         text -> replace(text, r"(leaf1\(x\) = x \* \d+) \+ 1" => s"\1 + 2"; count = 1)),
     "the body of a function that callers inline" => ("GenLow/src/part1.jl",
         text -> replace(text, r"(inl1\(x\) = x \+ \d+)\n" => s"\1 + 1\n"; count = 1)),
+    "the bottom of a chain of inlined functions" => ("GenLow/src/part1.jl",
+        text -> replace(text, r"(deepA1\(x\) = x \+ \d+)\n" => s"\1 + 1\n"; count = 1)),
     "a new function" => ("GenLow/src/part3.jl",
         text -> text * "\nadded_function(x) = 2x\n"),
     "a new method of a function of the package below" => ("GenMid/src/part3.jl",
