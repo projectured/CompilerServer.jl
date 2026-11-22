@@ -15,6 +15,9 @@
 #                                          settings, its root, the parts that its
 #                                          last build took, and the counts of that
 #                                          build
+#   <store>/preludes/<hash>.jl             the prelude of the build of a system
+#                                          image of one product, named by its
+#                                          text (`apart_image_prelude`)
 #
 # The name of a part comes from the inputs that a build knows before it compiles:
 # the settings, the method with its file inside its package, the hash of the

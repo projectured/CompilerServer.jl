@@ -113,13 +113,9 @@ function create_sysimage_with_parts(packages, store::String; sysimage_build_args
     root = image === nothing ? nothing : abspath(image)
     product = root === nothing ? "sysimage" : string("sysimage-", string(hash(root); base = 16))
     prelude = apart_image_prelude(store, product, root)
-    try
-        return Base.invokelatest(package_compiler().create_sysimage, packages;
-                                 sysimage_build_args = `$sysimage_build_args --deterministic-object-ids=yes -L $prelude`,
-                                 kwargs...)
-    finally
-        rm(prelude; force = true)
-    end
+    return Base.invokelatest(package_compiler().create_sysimage, packages;
+                             sysimage_build_args = `$sysimage_build_args --deterministic-object-ids=yes -L $prelude`,
+                             kwargs...)
 end
 
 """
@@ -137,13 +133,9 @@ function create_app_with_parts(package_dir::String, app_dir::String, store::Stri
     root = abspath(app_dir)
     product = string("app-", string(hash(root); base = 16))
     prelude = apart_image_prelude(store, product, root)
-    try
-        return Base.invokelatest(package_compiler().create_app, package_dir, app_dir;
-                                 sysimage_build_args = `$sysimage_build_args --deterministic-object-ids=yes -L $prelude`,
-                                 kwargs...)
-    finally
-        rm(prelude; force = true)
-    end
+    return Base.invokelatest(package_compiler().create_app, package_dir, app_dir;
+                             sysimage_build_args = `$sysimage_build_args --deterministic-object-ids=yes -L $prelude`,
+                             kwargs...)
 end
 
 # The prelude of the build process of a system image with parts, as a file. It
@@ -152,12 +144,15 @@ end
 # the files of the provider in a module of its own and calls the provider of
 # `store` for the product `product` with the root `root`. So the image compiles
 # no code of the provider, and the code that the provider makes is not selected.
-# The storage of the root task keeps the function alive until that call.
+# The storage of the root task keeps the function alive until that call. Answer
+# the path of the file, which stays in the store.
 function apart_image_prelude(store::String, product::String, root)
-    prelude = tempname() * ".jl"
-    write(prelude, """
+    text = """
         let files = $(repr(APART_PROVIDER_FILES)), args = ($(repr(abspath(store))), $(repr(product)), $(repr(root)))
             provider = function (codeinfos)
+                # The image saves the storage of the root task: this function
+                # stays in no place that the image saves.
+                delete!(task_local_storage(), :CompilerServerProvider)
                 try
                     m = Module(:CompilerServerParts)
                     for file in files
@@ -177,6 +172,11 @@ function apart_image_prelude(store::String, product::String, root)
             task_local_storage(:CompilerServerProvider, holder)
             ccall(:jl_set_code_parts, Cvoid, (Any,), holder[1])
         end
-        """)
+        """
+    # The image keeps the name of the file of the function above. So the file
+    # has a name from its text, in the store: two builds of one product give the
+    # same name, and the file goes with the store.
+    prelude = joinpath(abspath(store), "preludes", string(hash(text); base = 16, pad = 16) * ".jl")
+    isfile(prelude) || apart_write_file(prelude, text)
     return prelude
 end
