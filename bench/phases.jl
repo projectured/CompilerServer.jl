@@ -8,7 +8,8 @@
 # - source and workload: from there to the first exit hook of the writer, which
 #   runs when the evaluation of the source and the workload end; the workload
 #   runs its code with the JIT, so this item holds inference and the JIT too;
-# - provider: the call of the provider of parts (parts only);
+# - provider: the call of the provider of parts (parts only), without the load
+#   of CompilerServer before it, which is in the rest;
 # - image LLVM: the optimization and the machine code of the image
 #   (`JULIA_IMAGE_TIMINGS`, the wall times of its modules);
 # - rest: from the exit hook to the return of the call, without the provider
@@ -32,12 +33,7 @@ runs = length(ARGS) >= 3 ? parse(Int, ARGS[3]) : 3
 # evaluate into no other module: the marks are lines of its standard output, from
 # callable objects of Base, and the parent notes when each line arrives.
 function phase_prelude(parts::Bool, product, root)
-    provider = parts ? """
-        let server = Base.require(Base.PkgId(Base.UUID("b9f42e07-4c72-477d-b783-e20d04cdfd76"), "CompilerServer"))
-            Base.invokelatest(Base.invokelatest(getproperty, server, :apart_set_provider), $(repr(abspath(store))),
-                              false, $(repr(product)), $(repr(root)))
-        end
-        """ : ""
+    provider = parts ? CS.apart_package_prelude(store, product, root) : ""
     return """
         println("PHASE prelude")
         push!(Base.package_callbacks, Base.Fix1(println, "PHASE dependency "))
@@ -89,9 +85,10 @@ function measure(pkg, parts::Bool, workload::Bool = true)
     rm.((prelude, log); force = true)
     first_t(name) = minimum(t for (n, t) in marks if n == name)
     prelude_t = first_t("prelude")
-    deps = [t for (n, t) in marks if n == "dependency"]
-    dependencies_t = isempty(deps) ? prelude_t : maximum(deps)
     exit_t = first_t("exit")
+    # The loads after the exit hook are those of the provider (parts).
+    deps = [t for (n, t) in marks if n == "dependency" && t < exit_t]
+    dependencies_t = isempty(deps) ? prelude_t : maximum(deps)
     provider = 0.0
     for m in eachmatch(r"CompilerServer: the provider\n│   seconds = ([0-9.e-]+)", text)
         provider += parse(Float64, m[1])

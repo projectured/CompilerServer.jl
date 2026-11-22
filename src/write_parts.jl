@@ -21,6 +21,22 @@ function apart_product(pkg::Base.PkgId)
     return string(pkg.name, "-", string(hash((string(pkg.uuid), path)); base = 16)), dirname(dirname(path))
 end
 
+# The text of the prelude of the writer of a package file with parts. It names the
+# provider and loads nothing: the writer loads CompilerServer only when it calls
+# the provider, after the package is done (`apart_provide`). `Main` of the writer
+# is closed: the prelude makes no global in it and no closure. The storage of the
+# root task keeps the name alive until the writer calls it at exit on that task:
+# in an array, so that the writer gets that very object, and not a box of a copy.
+function apart_package_prelude(store::String, product::String, root::String)
+    return """
+        let holder = Any[(Base.PkgId(Base.UUID($(repr(string(Base.PkgId(CompilerServer).uuid)))), "CompilerServer"),
+                          :apart_provide, ($(repr(abspath(store))), $(repr(product)), $(repr(root))))]
+            task_local_storage(:CompilerServerProvider, holder)
+            ccall(:jl_set_code_parts, Cvoid, (Any,), holder[1])
+        end
+        """
+end
+
 """
     compilecache_with_parts(pkg::Base.PkgId, store::String; kwargs...)
 
@@ -35,15 +51,7 @@ not find the file and writes its own. Answer the answer of `Base.compilecache`.
 function compilecache_with_parts(pkg::Base.PkgId, store::String; kwargs...)
     product, root = apart_product(pkg)
     prelude = tempname() * ".jl"
-    # `Main` of the writer is closed: the prelude makes no global in it, and no
-    # closure, whose type would be a global.
-    write(prelude, """
-        let t = time_ns(), server = Base.require(Base.PkgId(Base.UUID($(repr(string(Base.PkgId(CompilerServer).uuid)))), "CompilerServer"))
-            Base.invokelatest(Base.invokelatest(getproperty, server, :apart_set_provider), $(repr(abspath(store))),
-                              false, $(repr(product)), $(repr(root)))
-            @debug "CompilerServer: the prelude" seconds = (time_ns() - t) / 1e9 _module = server
-        end
-        """)
+    write(prelude, apart_package_prelude(store, product, root))
     try
         r = Base.compilecache(pkg; flags = `-L $prelude`, kwargs...)
         if r isa Tuple && r[2] isa String
@@ -78,6 +86,7 @@ const APART_BUILD_ID_PLACEHOLDER = 0x6a4f1c2d9b8e7a35
 precompile(apart_content_build_id!, (String, String, Vector{Tuple{String, String}}))
 precompile(apart_content_build_id!, (String, String, Nothing))
 precompile(compilecache_with_parts, (Base.PkgId, String))
+precompile(apart_package_prelude, (String, String, String))
 precompile(apart_product, (Base.PkgId,))
 precompile(apart_read_manifest, (String, String))
 

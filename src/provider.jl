@@ -29,10 +29,10 @@ struct ApartProvider
     root::Union{String, Nothing}
 end
 
+# The writer calls the provider between `jl_parts_provider_enter` and
+# `jl_parts_provider_leave`, so its work is no code of the package file and leaves
+# no root and no fixed object id in it.
 function (provider::ApartProvider)(codeinfos::Vector{Any})
-    # The work of this function is no code of the package file: the writer
-    # takes the code that its inference marks as new.
-    ccall(:jl_set_newly_inferred, Cvoid, (Any,), nothing)
     try
         t = @elapsed APART_TABLE[] = Base.invokelatest(apart_parts_for_writer, provider.store, codeinfos,
                                                        provider.system_image, provider.product, provider.root)
@@ -52,14 +52,25 @@ function (provider::ApartProvider)(codeinfos::Vector{Any})
         # The writer now compiles each function: give it the memory of the work.
         GC.gc(true)
         return nothing
-    finally
-        ccall(:jl_set_newly_inferred, Cvoid, (Any,), Base.newly_inferred)
     end
+end
+
+# The provider by name of a writer of a package file (`compilecache_with_parts`):
+# the writer loads this package only when it calls this function with the
+# arguments `(store, product, root)`, after the package that it writes is done.
+# So the package file requires no module of this package, and the code of the
+# package took nothing from the images of this package and of its dependencies.
+function apart_provide(args::Tuple, codeinfos::Vector{Any})
+    store, product, root = args
+    APART_PROVIDER[] = ApartProvider(store, false, product, root)
+    return APART_PROVIDER[](codeinfos)
 end
 
 # In the process of the writer, before the package loads: the writer calls the
 # provider of `store` when it chooses its code, and the provider writes the
-# manifest of `product` with its root `root`.
+# manifest of `product` with its root `root`. The writer of a system image takes
+# this form; the writer of a package file takes the provider by name
+# (`apart_provide`).
 function apart_set_provider(store::String, system_image::Bool = false,
                             product::String = system_image ? "sysimage" : "package",
                             root::Union{String, Nothing} = nothing)
@@ -405,6 +416,7 @@ end
 precompile(Tuple{ApartProvider, Vector{Any}})
 precompile(apart_set_provider, (String, Bool, String, String))
 precompile(apart_set_provider, (String, Bool, String, Nothing))
+precompile(apart_provide, (Tuple{String, String, String}, Vector{Any}))
 precompile(apart_parts_for_writer, (String, Vector{Any}, Bool, String, String))
 precompile(apart_parts_for_writer, (String, Vector{Any}, Bool, String, Nothing))
 precompile(apart_held_parts, (String, Vector{String}, Dict{String, Any}, IdDict{Any, Tuple{Tuple, Symbol, Tuple}},
