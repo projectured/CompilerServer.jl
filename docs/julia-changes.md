@@ -1,8 +1,9 @@
 # The changes of Julia that CompilerServer.jl needs
 
 Status on 2026-11-22: the branch `pr-linked-products` of `levy/julia` at
-`67820a0472`, on the upstream master `2aa7c9fd5b`: 25 commits, 22 files, 1,435
-lines added and 46 removed.
+`459678ed26`, on the upstream master `2aa7c9fd5b`: 27 commits. (The counts of
+the groups 1 to 3 are those of `67820a0472`: 25 commits, 22 files, 1,435 lines
+added and 46 removed.)
 
 This list holds each change of that branch, by the reason why it exists. Keep it
 current: a commit that adds, changes or removes a change of Julia changes this
@@ -16,6 +17,7 @@ The groups:
    works without it.
 3. **Not needed now**.
 4. **Not written yet**: changes that are planned or proposed, with their group.
+5. **Tools**: aids for the work on the other groups; not for upstream.
 
 The lines of a change are the added lines of its commits. A later commit replaces
 some lines of an earlier one, so the sum (1,587) is above the net count. All
@@ -53,7 +55,9 @@ Sum: 1,101 lines.
 | 19 | While the provider runs, an object gets no fixed id (`jl_freeze_object_ids`) | `src/builtins.c`, `src/staticdata.c` | 17 | `e2c61fc4af` (the freeze) | not sent |
 | 20 | The writer computes each memoized fact of a `UnionAll` before it saves it | `src/subtype.c`, `src/staticdata.c` | 17 | `6f0e495eaf` | not sent |
 
-Sum: 454 lines. None has a test in the Julia tree.
+| 22 | With deterministic object ids, the instance of a type that the GC keeps for ever (the empty memory of a memory type, the instance of a mutable type with no field) has a key of its kind, from its type, and an object with a key of its kind gets its id also while the ids are frozen; a module that a writer of a system image makes gets its build id from its name and its parent, not from the clock (`jl_deterministic_key_id`) | `src/builtins.c`, `src/module.c` | 38 | `459678ed26` | not sent |
+
+Sum: 492 lines. None has a test in the Julia tree.
 
 What equal bytes give:
 
@@ -87,6 +91,36 @@ What equal bytes give:
 | Tests in the Julia tree: a package file with its code from parts; a frame whose name maps back; two builds of a small package with the same bytes | all groups | missing |
 | The documentation of the option, and NEWS | equal bytes | missing |
 | A build and a run on macOS and on Windows (hidden symbols, COMDAT groups, the install) | all groups | not done |
+
+## 5. Tools
+
+| # | change | where | lines | commits | use |
+|---|---|---|---|---|---|
+| 23 | A log of the objects of an image, with `--trace-image-objects=<file>`: a line for each object that the writer saves, with its index, its place, its type, the index of its referrer (the object whose walk queued it first) and a name with no address | `src/staticdata.c`, `src/jloptions.c`, `src/jloptions.h`, `base/options.jl` | 149 | `137800835e` | `bench/image_log.jl` compares two logs: the objects that only one image saves, with the chain of the referrers, and the object of each byte that differs. The log of the executable of the test project has 1.63 million lines. |
+
+What the log found on its first day (2026-11-22), between a whole build and a
+rebuild of the executable of the test project, and between two rebuilds:
+
+- A rebuild put copies into the slots of the parts (1,722 expressions, 714
+  unions, 323 `UnionAll` types, 39 regular expressions). Fixed in
+  CompilerServer.jl: a new part resolves its slots from its record too.
+- Two rebuilds differed in 131 bytes: 6 stored ids of empty memories and 3 build
+  ids of modules (change 22), the temporary name of the prelude (fixed in
+  CompilerServer.jl), and the temporary path of the build script of
+  PackageCompiler with the hashes that follow from it. Now two rebuilds differ
+  in 50 bytes, all of the last kind, as two stock builds do.
+- A whole build still differs from a rebuild by what the run of the provider
+  makes: see the next table.
+
+State of the difference between a whole build and a rebuild of the executable
+(objects that only one image saves, of 1.63 million):
+
+| what | only in the whole build | only in the rebuild | what holds them |
+|---|---|---|---|
+| method instances, with their tuple types | 1,151 | 110 | the specializations of a method, and the dispatch cache |
+| entries of the dispatch cache | 1,067 | 50 | the dispatch cache |
+| code instances | 0 | 32 | the roots of the methods of the provider |
+| other (vectors, memories, debug information) | about 2,500 | about 300 | below the objects above |
 
 ## Open points for upstream
 
