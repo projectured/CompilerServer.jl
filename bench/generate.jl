@@ -287,7 +287,8 @@ function generate(folder::String; seed::Integer = 1, size::Symbol = :small)
                 report() = string(foldl((h, f) -> hash(f(), h), REPORTS; init = UInt(0)))
 
                 # The precompile workload: the writer of the package file compiles what it calls.
-                if ccall(:jl_generating_output, Cint, ()) == 1
+                # `GEN_WORKLOAD=no` skips it, for a measure of the source alone.
+                if ccall(:jl_generating_output, Cint, ()) == 1 && get(ENV, "GEN_WORKLOAD", "yes") == "yes"
                     report()
                 end
 

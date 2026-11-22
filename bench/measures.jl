@@ -24,6 +24,41 @@ What the numbers measure (one run of each step; the cores are those of the job):
              environment of the build, prints the text of stock in the same
              step. "REBUILT": the workload wrote a package file, so it did not
              run the code of the build.
+
+The measures of `measures.csv`, for each step:
+  test_seconds        the wall time of one process that runs the test files of
+                      the three packages, from its start to its end, with the
+                      package files of the build.
+  test_failed         the unit files that fail; test_verdict: whether they are
+                      the files that fail with stock.
+  use_output          whether `GenApp.julia_main()` (the session of use and 60
+                      frames) prints the checksums of stock.
+  use_jit             the methods that that process compiles with the JIT
+                      (`--trace-compile`), from its start to its end.
+  frame_first_ms, frame_p50_ms, frame_p99_ms
+                      the time of the first frame, the median and the slowest
+                      of the 60 frames (320 x 200 pixels), in that process.
+  use_maxrss_mib      the peak resident size of that process.
+  exe_build_seconds   the wall time of `create_app` (stock) or
+                      `create_app_with_parts`, in a process of its own; its CPU
+                      time and peak are those of its child processes.
+  exe_image_bytes     the size of the system image of the executable;
+                      exe_app_bytes: the size of the whole folder of the app.
+  exe_start_ms        the median of 5 starts of the executable, from the start
+                      of the process to its line `ready`.
+  exe_output, exe_jit, exe_frame_first_ms, exe_frame_p99_ms, exe_maxrss_mib
+                      as for the session of use, in the executable.
+  package_ji_bytes, package_so_bytes
+                      the bytes of the newest `.ji` and `.so` files of the
+                      three packages in the depot of the step, summed.
+  build_cpu_use       the CPU time of the writers of the step over their wall
+                      time and the cores of the job.
+  agents_*            N worktrees at the same time, each with its own edit of a
+                      leaf function, its build and its tests: the wall time
+                      from the start of the first to the end of the last, the
+                      cycles in an hour (N over that time), the longest build,
+                      the largest peak of one writer, the failed builds, and
+                      the unit files that fail.
 """
 
 function gen_read_rows(file)
@@ -31,3 +66,6 @@ function gen_read_rows(file)
     head = split(lines[1], ",")
     return [Dict(zip(head, split(l, ","))) for l in lines[2:end] if !isempty(l)]
 end
+
+# The rows of `measures.csv` (or of another file of `run.jl` with the same columns).
+gen_read_measures(file) = isfile(file) ? gen_read_rows(file) : Dict{SubString{String}, SubString{String}}[]

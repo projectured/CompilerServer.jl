@@ -92,6 +92,25 @@ function gen_guard(file)
                   string("reuse: ", r["parts_new"], " new parts and ", p_llvm, " llvm, of ", r["parts_kept"], " kept"))
         end
     end
+    # The new steps must give the results of stock: the tests, the session of
+    # use and the executable.
+    measures = gen_read_measures(joinpath(dirname(file), "measures.csv"))
+    for m in measures
+        m["version"] == "parts" || continue
+        m["measure"] in ("test_verdict", "use_output", "exe_output") || continue
+        where = string(m["scenario"], ": ", strip(m["step"], '"'))
+        ok = m["value"] == "the same"
+        push!(lines, string(ok ? "pass " : "FAIL ", rpad(where, 70), m["measure"], " ", m["value"]))
+        ok || push!(failures, string(where, ": ", m["measure"], " ", m["value"]))
+    end
+    for m in measures
+        m["version"] == "stock" || continue
+        m["measure"] in ("test_verdict", "use_output", "exe_output") || continue
+        m["value"] == "reference" && continue
+        where = string(m["scenario"], ": ", strip(m["step"], '"'))
+        push!(lines, string("FAIL ", rpad(where, 70), m["measure"], " of stock ", m["value"]))
+        push!(failures, string(where, ": ", m["measure"], " of stock ", m["value"]))
+    end
     foreach(println, lines)
     for g in gaps_closed
         println("a gap is closed in this run: ", g)

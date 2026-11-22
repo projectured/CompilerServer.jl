@@ -31,3 +31,28 @@ for (scenario, step) in steps
     end
     println()
 end
+
+# The other measures: one line for each step and measure, with one column for
+# each label and version.
+measure_rows = reduce(vcat, (gen_read_measures(joinpath(dirname(f), "measures.csv")) for f in ARGS);
+                      init = Dict{SubString{String}, SubString{String}}[])
+if !isempty(measure_rows)
+    println()
+    mcolumns = unique((r["label"], r["version"]) for r in measure_rows)
+    keys_ = unique((r["scenario"], r["step"], r["measure"]) for r in measure_rows)
+    print(rpad("scenario", 22), rpad("step", 46), rpad("measure", 24))
+    for (label, version) in mcolumns
+        print(rpad(string(label, " ", version), 26))
+    end
+    println()
+    for (scenario, step, measure) in keys_
+        print(rpad(scenario, 22), rpad(strip(step, '"'), 46), rpad(measure, 24))
+        for (label, version) in mcolumns
+            found = findfirst(r -> r["label"] == label && r["version"] == version && r["scenario"] == scenario &&
+                                   r["step"] == step && r["measure"] == measure, measure_rows)
+            value = found === nothing ? "-" : measure_rows[found]["value"]
+            print(rpad(length(value) > 24 ? value[1:21] * "..." : value, 26))
+        end
+        println()
+    end
+end

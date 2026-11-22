@@ -16,6 +16,15 @@
 #   --julia PATH       the Julia of the builds (this one)
 #   --server PATH      the CompilerServer.jl of the writer with parts (this one)
 #   --label TEXT       the label of this run in the results (the versions)
+#   --executable SET   the steps that also build and run the executable: none,
+#                      some (the first build, the edit of a leaf function, its
+#                      taking back, and a new worktree) or all (some)
+#   --agents N,...     the counts of worktrees that work at the same time, each
+#                      with its own edit, build and tests (2,4,8)
+#
+# Besides `results.csv` (the builds), the run writes `measures.csv`: one row for
+# each other measure of a step (the tests, the session of use, the frames, the
+# executable, the agents), with its name and its value.
 #
 # A run of another version of our own is a run with other `--julia` and
 # `--server` paths and another `--label`; `bench/table.jl` compares the rows of
@@ -73,11 +82,30 @@ if length(ARGS) >= 1 && ARGS[1] == "build"
     exit(0)
 end
 
+# The build of the executable of GenApp in the worktree `tree` into `dir`, with
+# the writer of the version, in a process of its own; one line for the results.
+function gen_app(version, tree, dir, store)
+    PC = Base.require(Base.PkgId(Base.UUID("9b87118b-4619-50d2-8e1e-99f35a4d4d9d"), "PackageCompiler"))
+    CS = Base.require(Base.PkgId(Base.UUID("b9f42e07-4c72-477d-b783-e20d04cdfd76"), "CompilerServer"))
+    opts = (incremental = true, cpu_target = "native", precompile_execution_file = joinpath(tree, "workload.jl"),
+            force = true)
+    app = joinpath(tree, "GenApp")
+    seconds = @elapsed version == "stock" ? Base.invokelatest(PC.create_app, app, dir; opts...) :
+                                            Base.invokelatest(CS.create_app_with_parts, app, dir, store; opts...)
+    usage = gen_children_usage()
+    print("\nAPP ", join((seconds, usage.cpu, usage.maxrss), "|"))
+end
+
+if length(ARGS) >= 1 && ARGS[1] == "app"
+    gen_app(ARGS[2], ARGS[3], ARGS[4], ARGS[5])
+    exit(0)
+end
+
 using Dates
 
 function gen_options(args)
     options = Dict("seed" => "1", "size" => "small", "versions" => "stock,parts", "julia" => Base.julia_cmd().exec[1],
-                   "server" => dirname(@__DIR__), "label" => "")
+                   "server" => dirname(@__DIR__), "label" => "", "executable" => "some", "agents" => "2,4,8")
     work = nothing
     i = 1
     while i <= length(args)
@@ -119,6 +147,17 @@ git("checkout", "-q", "main")
 
 const RESULTS = joinpath(work, "results.csv")
 write(RESULTS, "label,version,scenario,step,built,seconds,cpu_seconds,peak_mib,llvm_functions,parts_kept,parts_new,output\n")
+const MEASURES = joinpath(work, "measures.csv")
+write(MEASURES, "label,version,scenario,step,measure,value\n")
+
+# A row of `measures.csv`. A value holds no comma.
+gen_measure(version, scenario, step, measure, value) = open(MEASURES, "a") do io
+    println(io, join((options["label"], version, scenario, repr(step), measure, replace(string(value), "," => "+")), ","))
+end
+
+# The cores that this process may use: the image threads of a build of stock,
+# and the threads of the emission of parts.
+const GEN_CORES = Int(ccall(:uv_available_parallelism, Cuint, ()))
 
 # The environment of a build of the worktree `tree` with the depot `depot`, and of
 # its workload. The writer with parts loads CompilerServer.jl, so its load path
@@ -189,10 +228,158 @@ function gen_row(version, scenario, step, r, output)
             lpad(r.peak_mib, 5), " MiB ", lpad(r.llvm, 5), " LLVM ", lpad(r.kept, 5), " kept ", lpad(r.new, 5), " new  ", verdict)
 end
 
+# The full test suite of the worktree `tree` with the package files of its
+# build: the wall time of its process, the unit files that do not pass, and the
+# count of unit files. A test process that writes a package file did not test
+# the code of the build.
+function gen_tests(version, tree, depot)
+    before = gen_cache_files(depot)
+    t = time_ns()
+    out = gen_try_read(setenv(`$julia --startup-file=no $(joinpath(@__DIR__, "run_tests.jl")) $tree`,
+                              gen_env(version, tree, depot)))
+    seconds = (time_ns() - t) / 1e9
+    lines = filter(l -> startswith(l, "TEST "), split(out, '\n'))
+    failed = String[String(split(l)[2]) for l in lines if split(l)[3] != "pass"]
+    return (seconds = seconds, failed = gen_cache_files(depot) == before ? failed : ["REBUILT"], total = length(lines))
+end
+
+# The session of use and the frames of GenApp from the package files of the
+# build: the output, the JIT compilations of the whole process, the times of the
+# frames and the peak memory.
+function gen_use(version, tree, depot)
+    before = gen_cache_files(depot)
+    trace = tempname()
+    out = gen_try_read(setenv(`$julia --startup-file=no --trace-compile=$trace -e "using GenApp; GenApp.julia_main()"`,
+                              gen_env(version, tree, depot)))
+    jit = isfile(trace) ? count(l -> startswith(l, "precompile("), readlines(trace)) : -1
+    rm(trace; force = true)
+    use = gen_parse_use(out, jit)
+    gen_cache_files(depot) == before || return merge(use, (output = "REBUILT",))
+    return use
+end
+
+function gen_parse_use(out, jit)
+    lines = split(out, '\n')
+    output = something(findfirst(l -> startswith(l, "output "), lines), 0)
+    frames = something(findfirst(l -> startswith(l, "frames "), lines), 0)
+    (output == 0 || frames == 0) && return (output = "FAILED", jit = jit, first = NaN, p50 = NaN, p99 = NaN, maxrss_mib = 0)
+    f = split(lines[frames])
+    return (output = String(lines[output]), jit = jit, first = parse(Float64, f[3]), p50 = parse(Float64, f[5]),
+            p99 = parse(Float64, f[7]), maxrss_mib = round(Int, parse(Int, f[9]) / 2^20))
+end
+
+# The outputs of stock for each step, which the other versions must give.
+const EXPECTED_USE = Dict{Tuple{String, String, String}, String}()
+
+function gen_same(version, scenario, step, kind, output)
+    key = (scenario, step, kind)
+    output in ("REBUILT", "FAILED") && return output
+    version == "stock" && (EXPECTED_USE[key] = output; return "reference")
+    haskey(EXPECTED_USE, key) || return "no reference"
+    return output == EXPECTED_USE[key] ? "the same" : "OTHER"
+end
+
+# The tests and the session of use of a step, into `measures.csv`.
+function gen_after_build(version, scenario, step, tree, depot)
+    t = gen_tests(version, tree, depot)
+    gen_measure(version, scenario, step, "test_seconds", round(t.seconds; digits = 2))
+    gen_measure(version, scenario, step, "test_files", t.total)
+    gen_measure(version, scenario, step, "test_failed", isempty(t.failed) ? "none" : join(t.failed, "+"))
+    gen_measure(version, scenario, step, "test_verdict", gen_same(version, scenario, step, "tests", join(t.failed, "+")))
+    u = gen_use(version, tree, depot)
+    gen_measure(version, scenario, step, "use_output", gen_same(version, scenario, step, "use", u.output))
+    gen_measure(version, scenario, step, "use_jit", u.jit)
+    gen_measure(version, scenario, step, "frame_first_ms", round(u.first; digits = 2))
+    gen_measure(version, scenario, step, "frame_p50_ms", round(u.p50; digits = 2))
+    gen_measure(version, scenario, step, "frame_p99_ms", round(u.p99; digits = 2))
+    gen_measure(version, scenario, step, "use_maxrss_mib", u.maxrss_mib)
+    println(rpad(version, 6), " ", rpad(scenario, 22), " ", rpad(step, 52), " tests ", round(t.seconds; digits = 1), " s, ",
+            length(t.failed), " of ", t.total, " fail; use ", u.jit, " jit, first frame ", round(u.first; digits = 1), " ms")
+end
+
+# The executable of a step: its build in a process of its own, its bytes, its
+# starts, its output and its JIT compilations in use.
+function gen_executable(version, scenario, step, tree, depot, store, dir)
+    env = gen_env(version, tree, depot)
+    env["JULIA_LOAD_PATH"] = join([options["server"], "@stdlib"], separator)
+    env["JULIA_IMAGE_THREADS"] = string(GEN_CORES)
+    out = gen_try_read(setenv(`$julia --startup-file=no --project=$(options["server"]) $(@__FILE__) app $version $tree $dir $store`, env))
+    lines = filter(l -> startswith(l, "APP "), split(out, '\n'))
+    if isempty(lines)
+        gen_measure(version, scenario, step, "exe_output", "FAILED")
+        return
+    end
+    seconds, cpu, maxrss = split(chopprefix(last(lines), "APP "), "|")
+    exe = joinpath(dir, "bin", "GenApp")
+    image = joinpath(dir, "lib", "julia", "sys." * Base.Libc.Libdl.dlext)
+    starts = Float64[]
+    run_out = ""
+    for i in 1:5
+        t0 = time_ns()
+        p = open(`$exe`)
+        readline(p)
+        push!(starts, (time_ns() - t0) / 1e6)
+        run_out = read(p, String)
+        wait(p)
+    end
+    trace = tempname()
+    gen_try_read(`$exe --julia-args --trace-compile=$trace`)
+    jit = isfile(trace) ? count(l -> startswith(l, "precompile("), readlines(trace)) : -1
+    rm(trace; force = true)
+    use = gen_parse_use(run_out, jit)
+    bytes = sum(filesize(joinpath(r, f)) for (r, _, fs) in walkdir(dir) for f in fs)
+    for (measure, value) in (("exe_build_seconds", round(parse(Float64, seconds); digits = 2)),
+                             ("exe_build_cpu_seconds", round(parse(Float64, cpu); digits = 2)),
+                             ("exe_build_peak_mib", round(Int, parse(Int, maxrss) / 2^20)),
+                             ("exe_image_bytes", filesize(image)), ("exe_app_bytes", bytes),
+                             ("exe_start_ms", round(sort(starts)[3]; digits = 1)),
+                             ("exe_output", gen_same(version, scenario, step, "exe", use.output)),
+                             ("exe_jit", use.jit), ("exe_frame_first_ms", round(use.first; digits = 2)),
+                             ("exe_frame_p99_ms", round(use.p99; digits = 2)), ("exe_maxrss_mib", use.maxrss_mib))
+        gen_measure(version, scenario, step, measure, value)
+    end
+    println(rpad(version, 6), " ", rpad(scenario, 22), " ", rpad(step, 52), " executable ", seconds[1:min(end, 5)], " s, image ",
+            filesize(image), " bytes, start ", round(sort(starts)[3]; digits = 1), " ms, ", jit, " jit")
+end
+
+# The steps that build the executable too.
+gen_with_executable(scenario, step) = options["executable"] == "all" ||
+    options["executable"] == "some" && ((scenario == "founding") ||
+                                        (scenario in ("edit", "taking back") && step == "the body of a leaf function") ||
+                                        (scenario == "new worktree" && step == "the same commit"))
+
+# The bytes of the newest package files (`.ji` and `.so`) of the packages of the
+# project in a depot.
+function gen_package_bytes(depot)
+    ji = so = 0
+    for p in GEN_PACKAGES
+        folder = joinpath(depot, "compiled", "v$(VERSION.major).$(VERSION.minor)", p)
+        isdir(folder) || continue
+        files = filter(endswith(".ji"), readdir(folder; join = true))
+        isempty(files) && continue
+        newest = last(sort(files; by = mtime))
+        ji += filesize(newest)
+        so += filesize(chopsuffix(newest, ".ji") * "." * Base.Libc.Libdl.dlext)
+    end
+    return (ji = ji, so = so)
+end
+
 function gen_step(version, scenario, step, tree, depot, store)
     r = gen_parse_build(gen_try_read(gen_build_cmd(version, tree, depot, store)))
     gen_row(version, scenario, step, r, gen_workload(version, tree, depot))
+    bytes = gen_package_bytes(depot)
+    gen_measure(version, scenario, step, "package_ji_bytes", bytes.ji)
+    gen_measure(version, scenario, step, "package_so_bytes", bytes.so)
+    gen_measure(version, scenario, step, "build_cpu_use", round(r.cpu / (r.seconds * GEN_CORES); digits = 3))
+    gen_after_build(version, scenario, step, tree, depot)
+    gen_with_executable(scenario, step) &&
+        gen_executable(version, scenario, step, tree, depot, store, joinpath(dirname(depot), "app-" * basename(tree)))
 end
+
+# The edit of an agent: the body of a leaf function, with a constant of the agent,
+# so that each agent makes code of its own.
+gen_agent_edit!(tree, k) = (file = joinpath(tree, "GenLow", "src", "part1.jl");
+    write(file, replace(read(file, String), r"(leaf1\(x\) = x \* \d+) \+ 1" => SubstitutionString("\\1 + $(k + 10)"); count = 1)))
 
 for version in versions
     base = mkpath(joinpath(work, version))
@@ -218,6 +405,33 @@ for version in versions
     outs = fetch.(tasks)
     for (k, (t, dp)) in enumerate(((d, depot_d), (e, depot_e)))
         gen_row(version, "two at the same time", "worktree $k", gen_parse_build(outs[k]), gen_workload(version, t, dp))
+    end
+    # N agents at the same time: each makes a worktree, edits it, builds it and
+    # runs its tests. The throughput is the cycles that they finish in an hour.
+    for n in parse.(Int, split(options["agents"], ","))
+        t0 = time_ns()
+        tasks = map(1:n) do k
+            @async begin
+                t = tree("agents-$n-$k")
+                gen_agent_edit!(t, k)
+                dp = mkpath(joinpath(base, "depot-agents-$n-$k"))
+                r = gen_parse_build(gen_try_read(gen_build_cmd(version, t, dp, store)))
+                tests = gen_tests(version, t, dp)
+                (r = r, tests = tests)
+            end
+        end
+        results = fetch.(tasks)
+        wall = (time_ns() - t0) / 1e9
+        step = "$n agents"
+        gen_measure(version, "agents", step, "agents_wall_seconds", round(wall; digits = 2))
+        gen_measure(version, "agents", step, "agents_cycles_per_hour", round(n / wall * 3600; digits = 1))
+        gen_measure(version, "agents", step, "agents_build_seconds_max", round(maximum(x.r.seconds for x in results); digits = 2))
+        gen_measure(version, "agents", step, "agents_peak_mib_max", maximum(x.r.peak_mib for x in results))
+        gen_measure(version, "agents", step, "agents_failed_builds", count(x -> x.r.built == "FAILED", results))
+        gen_measure(version, "agents", step, "agents_tests_failed",
+                    join(sort(unique(f for x in results for f in x.tests.failed)), "+"))
+        println(rpad(version, 6), " ", rpad("agents", 22), " ", rpad(step, 52), " ", round(wall; digits = 1), " s for all, ",
+                round(n / wall * 3600; digits = 1), " cycles in an hour")
     end
 end
 println("results: ", RESULTS)

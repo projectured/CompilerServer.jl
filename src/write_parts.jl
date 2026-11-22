@@ -67,10 +67,45 @@ function create_sysimage_with_parts(packages, store::String; sysimage_build_args
     image = get(kwargs, :sysimage_path, nothing)
     root = image === nothing ? nothing : abspath(image)
     product = root === nothing ? "sysimage" : string("sysimage-", string(hash(root); base = 16))
+    prelude = apart_image_prelude(store, product, root)
+    try
+        return Base.invokelatest(package_compiler().create_sysimage, packages;
+                                 sysimage_build_args = `$sysimage_build_args -L $prelude`, kwargs...)
+    finally
+        rm(prelude; force = true)
+    end
+end
+
+"""
+    create_app_with_parts(package_dir, app_dir, store::String; sysimage_build_args = ``, kwargs...)
+
+Build an application as `PackageCompiler.create_app(package_dir, app_dir;
+kwargs...)` does, with the machine code of each function of its system image
+whose part of `store` holds in the build process, as `create_sysimage_with_parts`
+does. The product of the application in the store is named by the folder of the
+application, which is its root. `kwargs` must give a `cpu_target` with one
+target.
+"""
+function create_app_with_parts(package_dir::String, app_dir::String, store::String; sysimage_build_args::Cmd = ``,
+                               kwargs...)
+    root = abspath(app_dir)
+    product = string("app-", string(hash(root); base = 16))
+    prelude = apart_image_prelude(store, product, root)
+    try
+        return Base.invokelatest(package_compiler().create_app, package_dir, app_dir;
+                                 sysimage_build_args = `$sysimage_build_args -L $prelude`, kwargs...)
+    finally
+        rm(prelude; force = true)
+    end
+end
+
+# The prelude of the build process of a system image with parts, as a file: it
+# loads the files of the provider in a module of its own, and sets the provider
+# of `store` for the product `product` with the root `root`.
+function apart_image_prelude(store::String, product::String, root)
     prelude = tempname() * ".jl"
-    # The module of the provider lives in the storage of the root task: nothing
-    # that the image holds reaches it, and the writer calls the provider at exit
-    # on that task.
+    # The module of the provider lives in the storage of the root task, and the
+    # writer calls the provider at exit on that task.
     write(prelude, """
         let t = time_ns(), m = Module(:CompilerServerParts)
             for file in $(repr(APART_PROVIDER_FILES))
@@ -82,11 +117,5 @@ function create_sysimage_with_parts(packages, store::String; sysimage_build_args
             @debug "CompilerServer: the prelude" seconds = (time_ns() - t) / 1e9
         end
         """)
-    try
-        return Base.invokelatest(package_compiler().create_sysimage, packages;
-                                 sysimage_build_args = `$sysimage_build_args -L $prelude`, kwargs...)
-    finally
-        rm(prelude; force = true)
-    end
+    return prelude
 end
-
