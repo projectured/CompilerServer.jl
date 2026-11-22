@@ -138,8 +138,9 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             if mode == "tampered"
                 tampered = file * ".tampered"
                 cp(file, tampered; force = true)
-                index = CS.apart_read_index(tampered)
-                CS.apart_write_index(tampered, merge(index, (settings = merge(index.settings, (commit = "another",)),)))
+                m = CS.apart_read_manifest(tampered, "apart")
+                CS.apart_write_manifest(tampered, "apart"; settings = merge(m.settings, (commit = "another",)),
+                                        root = m.root, parts = m.parts, counts = m.counts)
                 file = tampered
             end
             r = mode == "fresh" ? nothing : Base.invokelatest(CS.install_apart, file)
@@ -218,7 +219,7 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             end
             """)
         separator = Sys.iswindows() ? ';' : ':'
-        function child(mode)
+        function child(mode; packages = packages, depot = depot)
             env = copy(ENV)
             env["JULIA_LOAD_PATH"] = join([packages, dirname(dirname(pathof(CompilerServer))), "@stdlib"], separator)
             env["JULIA_DEPOT_PATH"] = join([depot, DEPOT_PATH...], separator)
@@ -236,6 +237,7 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         rm(depot; recursive = true)
         mkpath(depot)
         write(file, replace(source, "const SCALE = 3" => "const SCALE = 5"))
+        new2 = "0"
         try
             image, held, new2 = child("write")
             @test isempty(compiled(image))
@@ -244,5 +246,32 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         finally
             write(file, source)
         end
+        # The old text again: each part of the first build serves, as the old
+        # version of its name in the pool.
+        rm(depot; recursive = true)
+        mkpath(depot)
+        image, held, new3 = child("write")
+        @test isempty(compiled(image))
+        @test new3 == "0"
+        @test held == new
+        # Another worktree of the same text, in another folder, with the same
+        # store: each part serves, and the code is the same.
+        other = mktempdir()
+        cp(joinpath(packages, "WriteApp"), joinpath(other, "WriteApp"))
+        other_depot = mkpath(joinpath(dir, "depot-other"))
+        image, held, new4 = child("write"; packages = other, depot = other_depot)
+        @test isempty(compiled(image))
+        @test new4 == "0"
+        @test held == new
+        @test child("run"; packages = other, depot = other_depot) == child("run")
+        # The cleanup: the manifests of the two worktrees name the parts of the
+        # old text, so it removes only the parts of the other constant; and the
+        # manifest of a worktree that is gone.
+        cleaned = CS.apart_clean_store(store; grace = 0, now = time() + 1)
+        @test cleaned.products == 0 && cleaned.removed == parse(Int, new2) && cleaned.kept == parse(Int, new)
+        rm(other; recursive = true)
+        cleaned = CS.apart_clean_store(store; grace = 0, now = time() + 1)
+        @test cleaned.products == 1 && cleaned.removed == 0 && cleaned.kept == parse(Int, new)
+        @test child("run")[2] == "true"
     end
 end

@@ -48,9 +48,10 @@ checks that no compile ran.
 `compile_apart` writes, for each part, the object, a key for the Julia object of
 each slot, the calls to other parts, and the record of its function: the types
 of its method instance, a key of its method, the results of its inference, the
-keys of its edges, and the globals that the sources of its method and of the
-methods of its edges read. The store also holds the settings of the build and
-the definitions of the types that the keys and the records name.
+keys of its edges, the globals that the sources of its method and of the
+methods of its edges read, the records of the functions that it calls, and the
+definitions of the types that its keys and its record name. So each record is
+checked alone. The manifest of the compile holds the settings of the build.
 
 - A key of a method holds its signature, its place, and a hash of its
   uncompressed source: the compressed source holds the build id of its cache
@@ -70,11 +71,35 @@ instance is valid, its slots resolve, and each function that it calls is a part
 that links or code of the process with the same calling convention. Code of
 another build, CPU or settings installs nowhere.
 
+## The store
+
+Many builds share one store: the builds of each worktree, of each package and
+of each system image.
+
+    <store>/pool/<name>/<version>.o        the object of a part
+    <store>/pool/<name>/<version>.record   its record
+    <store>/products/<product>             the manifest of one product
+
+- The name of a part comes from the inputs that a build knows before it
+  compiles: the settings, the method with its file relative to the root of its
+  package, the hash of its source, its types and its return type. So each
+  worktree of the same code names a part the same.
+- The code of a function also depends on what it inlines and on the
+  definitions that it reads. So one name can have more than one version, and
+  the version is a hash of the record. A writer takes the first version of a
+  name whose record holds, the newest first.
+- A file is written whole, by a rename, and a version never changes.
+- The manifest of a product names the parts that its last build took, and the
+  root of the product: the folder of the package, or the file of the image.
+- `apart_clean_store(store; grace)` removes each manifest whose root is gone,
+  and each version that no manifest names and that no build took for the grace
+  time (7 days).
+
 ## Open questions
 
 1. The install does not take the lock that `jl_add_codeinsts_to_jit` takes. The
    compare-and-swap of `jl_publish_compiled_ci` keeps the code of a JIT compile
    that came first.
-2. The parts compile one after the other. They are independent, so a whole
-   build can compile them on all threads.
-3. Not covered yet: overlay method tables and opaque closures.
+2. Not covered yet: overlay method tables and opaque closures.
+3. The debug information of a part names the files of the worktree that
+   compiled it first, so a backtrace in another worktree names those files.

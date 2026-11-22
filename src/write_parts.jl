@@ -7,20 +7,38 @@
 const APART_PROVIDER_FILES = Tuple(joinpath(@__DIR__, f) for f in ("walk.jl", "apart.jl", "store.jl", "provider.jl"))
 
 """
+    apart_product(pkg::Base.PkgId) -> (product, root)
+
+The name of the product of the package file of `pkg` in a store, and its root:
+the name of the package with a hash of its UUID and of the path of its source,
+so that each worktree of a package has a manifest of its own; and the folder of
+the package, whose removal ends the product.
+"""
+function apart_product(pkg::Base.PkgId)
+    path = Base.locate_package(pkg)
+    path === nothing && error("no source of the package $pkg")
+    path = abspath(path)
+    return string(pkg.name, "-", string(hash((string(pkg.uuid), path)); base = 16)), dirname(dirname(path))
+end
+
+"""
     compilecache_with_parts(pkg::Base.PkgId, store::String; kwargs...)
 
 Write the package file of `pkg` as `Base.compilecache` does, with the machine
 code of each function whose part of `store` holds in the process of the
-writer. The process of the writer loads CompilerServer, so `JULIA_LOAD_PATH`
-must name an environment that has it. Answer the answer of `Base.compilecache`.
+writer, and the manifest of the product of `pkg` (`apart_product`). The process
+of the writer loads CompilerServer, so `JULIA_LOAD_PATH` must name an
+environment that has it. Answer the answer of `Base.compilecache`.
 """
 function compilecache_with_parts(pkg::Base.PkgId, store::String; kwargs...)
+    product, root = apart_product(pkg)
     prelude = tempname() * ".jl"
     # `Main` of the writer is closed: the prelude makes no global in it, and no
     # closure, whose type would be a global.
     write(prelude, """
         let t = time_ns(), server = Base.require(Base.PkgId(Base.UUID($(repr(string(Base.PkgId(CompilerServer).uuid)))), "CompilerServer"))
-            Base.invokelatest(Base.invokelatest(getproperty, server, :apart_set_provider), $(repr(abspath(store))))
+            Base.invokelatest(Base.invokelatest(getproperty, server, :apart_set_provider), $(repr(abspath(store))),
+                              false, $(repr(product)), $(repr(root)))
             @debug "CompilerServer: the prelude" seconds = (time_ns() - t) / 1e9 _module = server
         end
         """)
@@ -36,13 +54,17 @@ end
 
 Build a system image as `PackageCompiler.create_sysimage(packages; kwargs...)`
 does, with the machine code of each function whose part of `store` holds in the
-build process. A whole build, with no store, compiles each function of the image
-as a part and writes the store. The build process loads only the files of the
+build process. A whole build, with an empty store, compiles each function of the
+image as a part and writes it into the store. The product of the image in the
+store is named by the path of the image, which is its root. The build process loads only the files of the
 provider (`APART_PROVIDER_FILES`), in a module that nothing names, before the
 packages.
 `kwargs` must give a `cpu_target` with one target: the parts have one.
 """
 function create_sysimage_with_parts(packages, store::String; sysimage_build_args::Cmd = ``, kwargs...)
+    image = get(kwargs, :sysimage_path, nothing)
+    root = image === nothing ? nothing : abspath(image)
+    product = root === nothing ? "sysimage" : string("sysimage-", string(hash(root); base = 16))
     prelude = tempname() * ".jl"
     # The module of the provider lives in the storage of the root task: nothing
     # that the image holds reaches it, and the writer calls the provider at exit
@@ -53,12 +75,14 @@ function create_sysimage_with_parts(packages, store::String; sysimage_build_args
                 Base.include(m, file)
             end
             task_local_storage(:CompilerServerParts, m)
-            Base.invokelatest(Base.invokelatest(getproperty, m, :apart_set_provider), $(repr(abspath(store))), true)
+            Base.invokelatest(Base.invokelatest(getproperty, m, :apart_set_provider), $(repr(abspath(store))), true,
+                              $(repr(product)), $(repr(root)))
             @debug "CompilerServer: the prelude" seconds = (time_ns() - t) / 1e9
         end
         """)
     try
-        return PackageCompiler.create_sysimage(packages; sysimage_build_args = `$sysimage_build_args -L $prelude`, kwargs...)
+        return Base.invokelatest(package_compiler().create_sysimage, packages;
+                                 sysimage_build_args = `$sysimage_build_args -L $prelude`, kwargs...)
     finally
         rm(prelude; force = true)
     end

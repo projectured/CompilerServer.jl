@@ -1,0 +1,110 @@
+# The guards of the gains against stock (G1 of the plan): read the rows of a
+# `results.csv` file of `run.jl`, and check each step of the version `parts`
+# against the same step of `stock` in the same run. The run fails when one check
+# fails; the message gives the measured values.
+#
+#   julia bench/guard.jl <results.csv>
+#
+# The checks of each step:
+#
+# - output: the workload gives the output of stock.
+# - llvm: the writer with parts compiles no more functions with LLVM than stock.
+# - seconds, cpu, peak: the wall time, the CPU time and the peak memory of parts
+#   are not above those of stock, with a small tolerance for the noise of one run
+#   (`GEN_TOLERANCE`).
+# - reuse: a step that rebuilds code that the pool has (a taking back, a new
+#   worktree, a comment) compiles no new part and no function with LLVM.
+#
+# A gap is a measure of a step where stock is still better: it has its own
+# bound, so that it gets no worse while it lasts (`GEN_GAPS`). A gap that is
+# closed in a run is reported, so that it can go from the list.
+
+include(joinpath(@__DIR__, "measures.jl"))
+
+# The tolerance of a measure: parts may be above stock by this fraction and this
+# amount, for the noise of one run. On the machine of the first runs, the rows of
+# stock for one step differ by about 1 % in time and by 2 MiB in peak.
+const GEN_TOLERANCE = Dict(:seconds => (0.03, 0.05), :cpu => (0.05, 0.1), :peak => (0.03, 5))
+
+# The gaps: the rows that a gap is for, the measure, and the bound as a factor of
+# stock, with the reason.
+gen_founding(r) = r["scenario"] == "founding"
+gen_new_parts(r) = r["scenario"] != "founding" && parse(Int, r["parts_new"]) > 0
+const GEN_GAPS = [
+    (rows = gen_founding, measure = :seconds, bound = 3.0,
+     why = "a founding with an empty pool compiles each function as a part with its record"),
+    (rows = gen_founding, measure = :cpu, bound = 6.0,
+     why = "a founding with an empty pool compiles each function as a part with its record, on all cores"),
+    (rows = gen_founding, measure = :peak, bound = 1.15,
+     why = "a founding with an empty pool keeps the tables of the records of all parts"),
+    (rows = gen_new_parts, measure = :seconds, bound = 1.25,
+     why = "a writer that makes new parts infers their callees and compiles Serialization code with the JIT"),
+    (rows = gen_new_parts, measure = :peak, bound = 1.15,
+     why = "a writer that makes new parts sets up LLVM for their emission"),
+]
+
+# The steps that rebuild code that the pool already has: no new part, no
+# function compiled with LLVM.
+const GEN_REUSE = [
+    ("taking back", r""),
+    ("new worktree", r""),
+    ("two at the same time", r""),
+    ("edit", r"^a comment$"),
+]
+
+function gen_guard(file)
+    rows = gen_read_rows(file)
+    stock = Dict((r["label"], r["scenario"], r["step"]) => r for r in rows if r["version"] == "stock")
+    failures = String[]
+    gaps_closed = String[]
+    lines = String[]
+    for r in rows
+        r["version"] == "parts" || continue
+        scenario, step = r["scenario"], strip(r["step"], '"')
+        s = get(stock, (r["label"], r["scenario"], r["step"]), nothing)
+        where = string(scenario, ": ", step)
+        check(ok, text) = (push!(lines, string(ok ? "pass " : "FAIL ", rpad(where, 70), text)); ok || push!(failures, string(where, ": ", text)))
+        check(r["output"] == "the same", string("output ", r["output"]))
+        r["output"] == "the same" || continue
+        s === nothing && (check(false, "no row of stock"); continue)
+        p_llvm, s_llvm = parse(Int, r["llvm_functions"]), parse(Int, s["llvm_functions"])
+        check(p_llvm <= s_llvm, string("llvm ", p_llvm, " <= ", s_llvm, " of stock"))
+        for (measure, column) in ((:seconds, "seconds"), (:cpu, "cpu_seconds"), (:peak, "peak_mib"))
+            p, q = parse(Float64, r[column]), parse(Float64, s[column])
+            fraction, amount = GEN_TOLERANCE[measure]
+            gap = findfirst(g -> g.measure == measure && g.rows(r), GEN_GAPS)
+            unit = measure == :peak ? " MiB" : " s"
+            if p <= q * (1 + fraction) + amount
+                check(true, string(measure, " ", p, unit, " <= ", q, unit, " of stock"))
+                gap === nothing || push!(gaps_closed, string(where, ": ", measure, " (", GEN_GAPS[gap].why, ")"))
+            elseif gap !== nothing
+                g = GEN_GAPS[gap]
+                check(p <= q * g.bound, string(measure, " ", p, unit, " <= ", g.bound, " x ", q, unit,
+                                               " of stock (a gap: ", g.why, ")"))
+            else
+                check(false, string(measure, " ", p, unit, " > ", q, unit, " of stock"))
+            end
+        end
+        if any(((sc, pattern),) -> sc == scenario && occursin(pattern, step), GEN_REUSE)
+            check(r["parts_new"] == "0" && p_llvm == 0,
+                  string("reuse: ", r["parts_new"], " new parts and ", p_llvm, " llvm, of ", r["parts_kept"], " kept"))
+        end
+    end
+    foreach(println, lines)
+    for g in gaps_closed
+        println("a gap is closed in this run: ", g)
+    end
+    if isempty(failures)
+        println("all ", length(lines), " checks pass")
+        return true
+    end
+    println(length(failures), " of ", length(lines), " checks fail:")
+    foreach(f -> println("  ", f), failures)
+    return false
+end
+
+if abspath(PROGRAM_FILE) == @__FILE__
+    length(ARGS) == 1 || error("usage: guard.jl <results.csv>")
+    print(GEN_DEFINITIONS)
+    exit(gen_guard(ARGS[1]) ? 0 : 1)
+end

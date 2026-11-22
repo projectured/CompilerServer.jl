@@ -30,7 +30,9 @@ end
 function apart_globals(; depth::Int = 3)
     found = IdDict{Any, Tuple{Tuple, Symbol, Tuple}}()
     seen = Set{Module}()
-    function enter(@nospecialize(v), path, name, fields)
+    # The arguments are not specialized: the paths and the field lists have many
+    # tuple types, and each would compile.
+    function enter(@nospecialize(v), @nospecialize(path), name::Symbol, @nospecialize(fields))
         (isbits(v) || v isa Union{Module, Type, Symbol, Core.TypeName, Method}) && return
         haskey(found, v) && return
         found[v] = (path, name, fields)
@@ -123,11 +125,12 @@ const APART_SOURCE_HASHES = IdDict{Method, UInt}()
 
 function apart_source_hash(m::Method)
     return get!(APART_SOURCE_HASHES, m) do
-        root = Base.moduleroot(m.module)
-        (root === Core || root === Base) && rc_in_image(m) && return UInt(0)
+        top = Base.moduleroot(m.module)
+        (top === Core || top === Base) && rc_in_image(m) && return UInt(0)
+        root = apart_package_root(m.module)
         h = hash(:apart_method)
         for field in (:nargs, :isva, :nkw, :nospecialize, :constprop, :purity, :nospecializeinfer, :max_varargs)
-            isdefined(m, field) && (h = apart_hash_node(getfield(m, field), h))
+            isdefined(m, field) && (h = apart_hash_node(getfield(m, field), h, root))
         end
         src = isdefined(m, :source) && m.source !== nothing ? (try
             Base.uncompressed_ir(m)
@@ -136,10 +139,10 @@ function apart_source_hash(m::Method)
         end) : nothing
         if src isa Core.CodeInfo
             for field in (:slotnames, :slotflags, :inlining, :constprop, :propagate_inbounds, :nospecializeinfer)
-                isdefined(src, field) && (h = apart_hash_node(getfield(src, field), h))
+                isdefined(src, field) && (h = apart_hash_node(getfield(src, field), h, root))
             end
             for x in src.code
-                h = apart_hash_node(x, h)
+                h = apart_hash_node(x, h, root)
             end
         end
         if isdefined(m, :generator)
@@ -154,8 +157,15 @@ function apart_source_hash(m::Method)
 end
 
 # The hash of a node of code into `h`, with no part that depends on the process.
-function apart_hash_node(@nospecialize(x), h::UInt)
-    if x isa Union{Symbol, String, Char, Bool, Nothing, Number}
+# The file of a line node (the generator of a generated function holds the line
+# of its method for the code that it makes) enters relative to `root`, the root
+# of the package of the method, so that each worktree of the package gives the
+# same hash.
+function apart_hash_node(@nospecialize(x), h::UInt, root::Union{String, Nothing} = nothing)
+    if x isa LineNumberNode
+        file = x.file isa Symbol ? apart_relative_file(x.file, root) : x.file
+        return hash((x.line, file), hash(:LineNumberNode, h))
+    elseif x isa Union{Symbol, String, Char, Bool, Nothing, Number}
         return hash(x, hash(apart_type_string(typeof(x)), h))
     elseif x isa Type
         return hash(apart_type_string(x), h)
@@ -166,12 +176,12 @@ function apart_hash_node(@nospecialize(x), h::UInt)
     elseif x isa Expr
         h = hash(x.head, h)
         for y in x.args
-            h = apart_hash_node(y, h)
+            h = apart_hash_node(y, h, root)
         end
         return hash(length(x.args), h)
     elseif x isa Union{Vector, Tuple, Core.SimpleVector}
         for y in x
-            h = apart_hash_node(y, h)
+            h = apart_hash_node(y, h, root)
         end
         return hash(length(x), h)
     end
@@ -179,11 +189,40 @@ function apart_hash_node(@nospecialize(x), h::UInt)
     h = hash(apart_type_string(T), h)
     (ismutable(x) || isdefined(T, :instance)) && return h
     for i in 1:nfields(x)
-        h = isdefined(x, i) ? apart_hash_node(getfield(x, i), h) : hash(:undef, h)
+        h = isdefined(x, i) ? apart_hash_node(getfield(x, i), h, root) : hash(:undef, h)
     end
     return h
 end
-apart_method_place(m::Method) = (fullname(m.module), m.name, m.file, m.line, m.nargs, m.isva)
+# The place of a method: its module path, its name, its file, its line and its
+# arguments. The file of a method of a package is relative to the root of the
+# package (`@src/x.jl`), so each worktree of a package gives its methods the same
+# places.
+apart_method_place(m::Method) = (fullname(m.module), m.name, apart_method_file(m), m.line, m.nargs, m.isva)
+
+# The root folder of the package of each top module, with a slash at its end, or
+# `nothing` for a module of no package (Core, Base, an anonymous module).
+const APART_PACKAGE_ROOTS = IdDict{Module, Union{String, Nothing}}()
+
+function apart_package_root(mod::Module)
+    top = Base.moduleroot(mod)
+    return get!(APART_PACKAGE_ROOTS, top) do
+        # The origins of the packages, read with no lock: the writer calls the
+        # provider at its exit.
+        origin = get(Base.pkgorigins, Base.PkgId(top), nothing)
+        path = origin === nothing ? nothing : origin.path
+        path === nothing ? nothing : string(dirname(dirname(path)), "/")
+    end
+end
+
+apart_method_file(m::Method) = apart_relative_file(m.file, apart_package_root(m.module))
+
+# The file `file` relative to the root folder `root` (`@src/x.jl`), or `file`
+# when it is not in that folder.
+function apart_relative_file(file::Symbol, root::Union{String, Nothing})
+    root === nothing && return file
+    text = String(file)
+    return startswith(text, root) ? Symbol("@", SubString(text, ncodeunits(root) + 1)) : file
+end
 apart_method_ref(m::Method) = ApartMethod((m.sig, apart_method_place(m), apart_source_hash(m)))
 
 # The methods by their place, for the world in which the index was made.
@@ -268,16 +307,23 @@ function apart_key(@nospecialize(v), globals = IdDict{Any, Tuple{Tuple, Symbol, 
 end
 
 # The module of the path `path` (`fullname`): its root is `Core`, `Base`, `Main`
-# or a loaded package of that name.
+# or a loaded package of that name. `APART_ROOT_MODULES` keeps each root that a
+# lookup found: a loaded package stays loaded.
+const APART_ROOT_MODULES = Dict{Symbol, Module}(:Core => Core, :Base => Base, :Main => Main)
+
 function apart_module(@nospecialize(path))
-    root = path[1] === :Core ? Core : path[1] === :Base ? Base : path[1] === :Main ? Main : nothing
+    root = get(APART_ROOT_MODULES, path[1], nothing)
     if root === nothing
         for (id, mod) in Base.loaded_modules
-            id.name == String(path[1]) && (root = mod; break)
+            id.name == String(path[1]) && (root = APART_ROOT_MODULES[path[1]] = mod; break)
         end
     end
     root === nothing && return nothing
-    return foldl((mod, name) -> getfield(mod, name), path[2:end]; init = root)
+    mod = root
+    for i in 2:length(path)
+        mod = getfield(mod, path[i])
+    end
+    return mod
 end
 
 # The object of this process for the key `key`, or `nothing` when it has none.
@@ -348,9 +394,10 @@ end
 # - for each function, each global that the source of its method reads, and
 #   that the sources of the methods of its edges read: inference folds a
 #   constant into the code, and an inlined callee brings its globals with it;
+#   a global of Core or Base is fixed by the system image of the settings;
 # - the definition of each type that a key or a record names, and of each type
 #   that such a definition uses: a struct defined again keeps its name, so a
-#   key of a type finds the new definition.
+#   key of a type finds the new definition. A type of Core or Base is fixed.
 # Each print is text that does not depend on the names that `Main` sees.
 
 # The settings of a process that change its code.
@@ -363,26 +410,53 @@ function apart_settings()
             coverage = flags.coverage)
 end
 
-# The text of a type by the full paths of its type names.
+# The text of a type by the full paths of its type names. `APART_TYPE_STRINGS`
+# keeps the text of each type object: the names of the parts take the text of
+# each type many times.
+const APART_TYPE_STRINGS = IdDict{Any, String}()
+
+# The kind of `Type{T}` on Julia master (`Core.TypeEgal`, with the field `T`); on
+# a Julia with no such kind, `Type{T}` is a `DataType`.
+const APART_TYPE_EGAL = isdefined(Core, :TypeEgal) ? getfield(Core, :TypeEgal) : Union{}
+
 function apart_type_string(@nospecialize(t))
+    t isa Type || return apart_value_string(t)
+    text = get(APART_TYPE_STRINGS, t, nothing)
+    text === nothing || return text
+    return APART_TYPE_STRINGS[t] = apart_type_text(t)
+end
+
+function apart_type_text(@nospecialize(t))
     if t isa DataType
         name = string(join(fullname(t.name.module), "."), ".", t.name.name)
         isempty(t.parameters) && return name
-        return string(name, "{", join((apart_type_string(x) for x in t.parameters), ","), "}")
+        return string(name, "{", apart_join_types(t.parameters), "}")
     elseif t isa UnionAll
         return string(apart_type_string(t.body), " where ", apart_typevar_string(t.var))
     elseif t isa Union
-        return string("Union{", join((apart_type_string(x) for x in Base.uniontypes(t)), ","), "}")
+        return string("Union{", apart_join_types(Base.uniontypes(t)), "}")
     elseif t isa TypeVar
         return string(t.name)
     elseif t isa Core.TypeofVararg
         return string("Vararg{", isdefined(t, :T) ? apart_type_string(t.T) : "",
                       isdefined(t, :N) ? string(",", apart_type_string(t.N)) : "", "}")
-    elseif t isa Type
-        return string(t)
+    elseif t === Union{}
+        return "Union{}"
+    elseif t isa APART_TYPE_EGAL
+        return string("Core.Type{", apart_type_string(getfield(t, :T)), "}")
     end
-    return apart_value_string(t)
+    return string(t)
 end
+# The texts of the types `ts`, with a comma between them.
+function apart_join_types(ts)
+    io = IOBuffer()
+    for (i, x) in enumerate(ts)
+        i > 1 && print(io, ",")
+        print(io, apart_type_string(x))
+    end
+    return String(take!(io))
+end
+
 apart_typevar_string(v::TypeVar) = string(apart_type_string(v.lb), "<:", v.name, "<:", apart_type_string(v.ub))
 
 # The text of a value, as far as inference can fold it: each field of an
@@ -438,6 +512,9 @@ function apart_method_globals!(reads::ApartReads, m::Method)
         src isa Core.CodeInfo || return found
         function visit(@nospecialize(x))
             if x isa GlobalRef
+                # A global of Core or Base is fixed by the system image of the
+                # settings, which the name of each part holds.
+                apart_fixed_module(x.mod) && return
                 key = (fullname(x.mod), x.name)
                 i = get!(reads.index, key) do
                     push!(reads.globals, (key..., apart_binding_print(x.mod, x.name)))
@@ -478,24 +555,17 @@ end
 # Whether a type name is fixed by the build of Julia.
 apart_fixed_typename(tn::Core.TypeName) = tn.module === Core || tn.module === Base
 
-# Call `f` for each type name that the key, the record or the type `x` names.
+# Whether the globals of a module are fixed by the system image: a module of Core
+# or of Base.
+apart_fixed_module(m::Module) = (root = Base.moduleroot(m); root === Core || root === Base)
+
+# Call `f` for each type name that the key, the record or the type `x` names, but
+# those of Core and Base.
 function apart_each_typename(f, @nospecialize(x))
-    if x isa DataType
-        f(x.name)
-        foreach(p -> apart_each_typename(f, p), x.parameters)
-    elseif x isa UnionAll
-        apart_each_typename(f, x.var.lb)
-        apart_each_typename(f, x.var.ub)
-        apart_each_typename(f, x.body)
-    elseif x isa Union
-        apart_each_typename(f, x.a)
-        apart_each_typename(f, x.b)
-    elseif x isa TypeVar
-        apart_each_typename(f, x.lb)
-        apart_each_typename(f, x.ub)
-    elseif x isa Core.TypeofVararg
-        isdefined(x, :T) && apart_each_typename(f, x.T)
-        isdefined(x, :N) && apart_each_typename(f, x.N)
+    if x isa Union{Type, TypeVar, Core.TypeofVararg}
+        for tn in apart_typenames_of(x)
+            f(tn)
+        end
     elseif x isa ApartKey
         apart_each_typename(f, x.a)
         apart_each_typename(f, x.b)
@@ -503,10 +573,52 @@ function apart_each_typename(f, @nospecialize(x))
     elseif x isa ApartMethod
         apart_each_typename(f, x.sig)
     elseif x isa Union{Tuple, NamedTuple, Vector{Any}}
-        foreach(y -> apart_each_typename(f, y), x)
+        for y in x
+            apart_each_typename(f, y)
+        end
     elseif !(x isa Union{Nothing, Symbol, String, Number, Module})
         apart_each_typename(f, typeof(x))
     end
+end
+
+# The type names that the type `t` names, but those of Core and Base, each once.
+# `APART_TYPE_TYPENAMES` keeps them for each type object of the process: the
+# records of the parts name the same types many times.
+const APART_TYPE_TYPENAMES = IdDict{Any, Vector{Core.TypeName}}()
+
+function apart_typenames_of(@nospecialize(t))
+    found = get(APART_TYPE_TYPENAMES, t, nothing)
+    found === nothing || return found
+    found = Core.TypeName[]
+    stack = Any[t]
+    while !isempty(stack)
+        x = pop!(stack)
+        if x isa DataType
+            apart_fixed_typename(x.name) || x.name in found || push!(found, x.name)
+            for p in x.parameters
+                push!(stack, p)
+            end
+        elseif x isa UnionAll
+            push!(stack, x.var)
+            push!(stack, x.body)
+        elseif x isa Union
+            push!(stack, x.a)
+            push!(stack, x.b)
+        elseif x isa TypeVar
+            push!(stack, x.lb)
+            push!(stack, x.ub)
+        elseif x isa Core.TypeofVararg
+            isdefined(x, :T) && push!(stack, x.T)
+            isdefined(x, :N) && push!(stack, x.N)
+        elseif x isa APART_TYPE_EGAL
+            push!(stack, getfield(x, :T))
+        elseif !(x isa Union{Type, Nothing, Symbol, String, Number, Module})
+            # A value as a parameter of a type: the types of its own.
+            push!(stack, typeof(x))
+        end
+    end
+    APART_TYPE_TYPENAMES[t] = found
+    return found
 end
 
 # Call `f` for each type name that the definition of `tn` uses: the bounds of
@@ -520,12 +632,28 @@ function apart_each_definition_typename(f, tn::Core.TypeName)
     end
     w isa DataType || return
     apart_each_typename(f, w.super)
-    isdefined(w, :types) && foreach(t -> apart_each_typename(f, t), w.types)
+    if isdefined(w, :types)
+        for t in w.types
+            apart_each_typename(f, t)
+        end
+    end
 end
 
 # The text of the definition of a type: its parameters, its kind, its supertype
-# and its fields.
+# and its fields. A definition does not change, so `APART_TYPE_PRINTS` keeps the
+# text of each complete one: each record names the types that it uses again.
+const APART_TYPE_PRINTS = IdDict{Core.TypeName, String}()
+
 function apart_typename_print(tn::Core.TypeName)
+    print = get(APART_TYPE_PRINTS, tn, nothing)
+    print === nothing || return print
+    print = apart_typename_text(tn)
+    w = Base.unwrap_unionall(tn.wrapper)
+    (w isa DataType && !isdefined(w, :types)) || (APART_TYPE_PRINTS[tn] = print)
+    return print
+end
+
+function apart_typename_text(tn::Core.TypeName)
     w = tn.wrapper
     vars = String[]
     while w isa UnionAll
@@ -546,10 +674,28 @@ function apart_typename_print(tn::Core.TypeName)
     return string(join(vars, ","), "|", kind, "|", apart_type_string(w.super), "|", join(fields, ";"))
 end
 
-apart_typename_path(tn::Core.TypeName) = string(join(fullname(tn.module), "."), ".", tn.name)
+# The path of a type name, kept for each type name of the process.
+const APART_TYPENAME_PATHS = IdDict{Core.TypeName, String}()
+apart_typename_path(tn::Core.TypeName) =
+    get!(() -> string(join(fullname(tn.module), "."), ".", tn.name), APART_TYPENAME_PATHS, tn)
+
+# The type names that the definition of `tn` uses, once for each, kept for each
+# complete definition of the process.
+const APART_DEFINITION_TYPENAMES = IdDict{Core.TypeName, Vector{Core.TypeName}}()
+
+function apart_definition_typenames(tn::Core.TypeName)
+    found = get(APART_DEFINITION_TYPENAMES, tn, nothing)
+    found === nothing || return found
+    found = Core.TypeName[]
+    apart_each_definition_typename(t -> (t in found || push!(found, t)), tn)
+    w = Base.unwrap_unionall(tn.wrapper)
+    (w isa DataType && !isdefined(w, :types)) || (APART_DEFINITION_TYPENAMES[tn] = found)
+    return found
+end
 
 # The definitions of the types that `x` names, and of the types that those
-# definitions use, into `types` by the path of each type name.
+# definitions use, into `types` by the path of each type name. Each record has
+# its own `types` and `seen`, so that a record is checked alone.
 function apart_record_types!(types::Dict{String, Vector{String}}, seen::IdDict{Core.TypeName, Nothing}, @nospecialize(x))
     function enter(tn::Core.TypeName)
         (apart_fixed_typename(tn) || haskey(seen, tn)) && return
@@ -564,15 +710,18 @@ end
 
 # Whether the definition of each type that `x` names, in this process, is one of
 # those that the compile recorded, with the types that the definition uses.
-# `memo` keeps the answer of each type name.
+# `memo` keeps the answer of each type name for the one record of `types`.
 function apart_types_hold(types::Dict{String, Vector{String}}, memo::IdDict{Core.TypeName, Bool}, @nospecialize(x))
     function holds(tn::Core.TypeName)
         apart_fixed_typename(tn) && return true
         haskey(memo, tn) && return memo[tn]
         memo[tn] = true   # a type that uses itself
-        answer = apart_typename_print(tn) in get(types, apart_typename_path(tn), String[])
+        prints = get(types, apart_typename_path(tn), nothing)
+        answer = prints !== nothing && apart_typename_print(tn) in prints
         if answer
-            apart_each_definition_typename(t -> (answer &= holds(t)), tn)
+            for t in apart_definition_typenames(tn)
+                answer &= holds(t)
+            end
         end
         memo[tn] = answer
         return answer
@@ -582,27 +731,40 @@ function apart_types_hold(types::Dict{String, Vector{String}}, memo::IdDict{Core
     return answer
 end
 
-# The name of the function of a code instance in a store of parts: by its
-# method, its types and its return type, so that a part that calls the function
-# links to the part of the same function from another compile, and a return
-# type with another calling convention does not link.
+# The name of the function of a code instance in a store of parts: by the
+# settings of the process, its method (the place and the hash of the source), its
+# types and its return type. So a part that calls the function links to the part
+# of the same function from another compile, a return type with another calling
+# convention does not link, each worktree of the same code names the part the
+# same, and parts of other settings or of another body never share a name.
 function apart_part_name(ci::Core.CodeInstance)
     mi = Base.Compiler.get_ci_mi(ci)
-    place = mi.def isa Method ? apart_method_place(mi.def) : (string(mi.def),)
-    identity = (place, apart_type_string(mi.specTypes), apart_type_string(ci.rettype))
+    def = mi.def
+    place = def isa Method ? (apart_method_place(def), apart_source_hash(def)) : (string(def),)
+    identity = (apart_settings_hash(), place, apart_type_string(mi.specTypes), apart_type_string(ci.rettype))
     return string("japart_", string(hash(identity); base = 16))
 end
 
+# The hash of the settings of this process, which do not change while it runs.
+const APART_SETTINGS_HASH = Ref{Union{UInt, Nothing}}(nothing)
+
+function apart_settings_hash()
+    h = APART_SETTINGS_HASH[]
+    h === nothing || return h
+    return APART_SETTINGS_HASH[] = hash(apart_settings())
+end
+
 """
-    compile_apart(mis; file) -> NamedTuple
+    compile_apart(mis; file, product = "apart") -> NamedTuple
 
 Infer each method instance of `mis` and the code that it calls, compile each
 function into an object of its own (a part), and write the parts with their
-records to the store folder `file`. A call of a part to another function of the
-store is a symbol that the install links, as a direct call between the parts of
-a stock image is. Answer the counts and the times.
+records to the store folder `file`, with the manifest of `product`. A call of a
+part to another function of the store is a symbol that the install links, as a
+direct call between the parts of a stock image is. Answer the counts and the
+times.
 """
-function compile_apart(mis::Vector{Core.MethodInstance}; file::String)
+function compile_apart(mis::Vector{Core.MethodInstance}; file::String, product::String = "apart")
     C = Base.Compiler
     world = Base.get_world_counter()
     t_globals = @elapsed globals = apart_globals()
@@ -610,24 +772,27 @@ function compile_apart(mis::Vector{Core.MethodInstance}; file::String)
     pairs = apart_pairs(codeinfos)
     cis = Any[p[1] for p in pairs]
     names = Any[apart_part_name(ci) for ci in cis]
-    kept, existing = apart_choose_parts(pairs, names)
+    kept, in_system_image = apart_choose_parts(pairs, names)
     # Each part goes to its files in the store as soon as it is made.
     changed = Ref(0)
     t_round_trip = Ref(0.0)
     sink = function (part)
-        t_round_trip[] += @elapsed changed[] += apart_store_part!(file, part)
-        return apart_part_summary(file, part)
+        t = time_ns()
+        c, version = apart_store_part!(file, part)
+        changed[] += c
+        t_round_trip[] += (time_ns() - t) / 1e9
+        return apart_part_summary(file, part, version)
     end
     r = apart_emit_parts(pairs[kept], names[kept], cis, names, globals; sink)
-    t_round_trip[] += @elapsed changed[] += apart_check_existing!(existing)
-    apart_write_index(file, (settings = apart_settings(), types = r.types, existing = existing,
-                             names = String[p.name for p in r.parts]))
-    return (parts = length(r.parts), in_system_image = length(existing), calls = sum(p -> length(p.calls), r.parts; init = 0),
+    apart_write_manifest(file, product; settings = apart_settings(), root = nothing,
+                         parts = [(p.name, p.version) for p in r.parts],
+                         counts = (held = 0, new = length(r.parts), round_trip_changes = changed[]))
+    return (parts = length(r.parts), in_system_image = in_system_image, calls = sum(p -> length(p.calls), r.parts; init = 0),
             round_trip_changes = changed[], slots = sum(p -> p.slots, r.parts; init = 0),
             keyless = sum(p -> p.keyless, r.parts; init = 0),
             blocked = count(p -> p.keyless > 0, r.parts), keyless_types = r.keyless_types,
             root_keys = r.root_keys, bytes = sum(p -> p.bytes, r.parts; init = 0),
-            globals_read = length(r.reads.globals), types_recorded = length(r.types),
+            globals_read = length(r.reads.globals),
             infer_seconds = t_infer, emit_seconds = r.emit_seconds, globals_seconds = t_globals,
             keys_seconds = r.keys_seconds, reads_seconds = r.reads_seconds, round_trip_seconds = t_round_trip[])
 end
@@ -649,23 +814,22 @@ function apart_pairs(codeinfos::Vector{Any})
     return pairs
 end
 
-# The indexes of the code instances that get a part, and the records of the
+# The indexes of the code instances that get a part, and the count of the
 # functions of the system image. The list can hold two code instances of one
 # method instance: one part serves both, and a call to either links to it. A
 # function of the system image, which the settings of the store fix, gets no
-# part: a call to it links to the code that each process has, by a short record.
+# part: a call to it links to the code that each process has, by the record of
+# the callee in the record of its caller.
 function apart_choose_parts(pairs, names)
-    C = Base.Compiler
     first_of = Dict{String, Int}()
     kept = Int[]
-    existing = Any[]
+    existing = 0
     for k in eachindex(names)
         haskey(first_of, names[k]) && continue
         first_of[names[k]] = k
         ci = pairs[k][1]::Core.CodeInstance
         if apart_in_system_image(ci)
-            mi = C.get_ci_mi(ci)
-            push!(existing, (name = names[k], types = mi.specTypes, sig = apart_method_ref(mi.def), rettype = ci.rettype))
+            existing += 1
         else
             push!(kept, k)
         end
@@ -674,13 +838,14 @@ function apart_choose_parts(pairs, names)
 end
 
 """
-    apart_emit_parts(pairs, own, cis, names, globals; reads, types, seen, sink, batch)
+    apart_emit_parts(pairs, own, cis, names, globals; reads, sink, batch, threads)
 
 Compile the code instance and source of each `pairs[k]` into an object of its
 own with the name `own[k]`, with the names `names` of the code instances `cis`
 for its calls, and make the record of each part, with the globals that its code
-reads by value. `reads`, `types` and `seen` are the tables of the records, which
-can already hold others. The work goes in batches of `batch` parts: the roots of
+reads by value, the records of the functions that it calls, and the definitions
+of the types that it names. `reads` is the table of the globals that the records
+read, which can already hold others. The work goes in batches of `batch` parts: the roots of
 the definitions are looked up once for each batch. With a `sink`, each part goes
 to `sink(part)` as soon as it is made, and the answer keeps what the sink answers
 in place of the part, so no object stays in memory. The optimization and the
@@ -689,9 +854,13 @@ for chunks of a few objects for each thread. Answer the parts, the Julia objects
 of the slots of each part, the tables and the times.
 """
 function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
-                          types = Dict{String, Vector{String}}(), seen = IdDict{Core.TypeName, Nothing}(),
                           sink = nothing, batch::Int = 2000, threads::Int = 0)
     threads = threads > 0 ? threads : apart_threads()
+    # The code instance of each name, for the records of the callees.
+    ci_of = Dict{String, Any}()
+    for (ci, name) in zip(cis, names)
+        haskey(ci_of, name) || (ci_of[name] = ci)
+    end
     chunk = 4 * threads
     parts = Any[]
     slot_objects = Any[]
@@ -724,25 +893,43 @@ function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
                 key === nothing && (keyless_types[string(typeof(v))] = get(keyless_types, string(typeof(v)), 0) + 1)
             end
             entries = Any[]
+            types = Dict{String, Vector{String}}()
             t_reads += @elapsed begin
                 for f in functions
                     e = apart_entry(f, globals, roots, reads)
-                    push!(entries, merge(e, (globals = Tuple{Tuple, Symbol, String}[reads.globals[i] for i in e.globals],)))
+                    push!(entries, apart_entry_of(merge(e, (globals = Tuple{Tuple, Symbol, String}[reads.globals[i] for i in e.globals],))))
                 end
+                seen = IdDict{Core.TypeName, Nothing}()
                 apart_record_types!(types, seen, keys)
                 for e in entries
                     apart_record_types!(types, seen, (e.types, e.sig, e.rettype, e.exctype, e.const_key, e.edges))
                 end
             end
+            part_calls = Tuple{String, Int32}[(String(c[3]), Int32(c[2])) for c in calls]
             part = (name = own[k], object = Vector{UInt8}(object), keys = keys, entries = entries,
-                    calls = Tuple{String, Int32}[(String(c[3]), Int32(c[2])) for c in calls])
+                    calls = part_calls, callees = apart_callees(part_calls, ci_of), types = types)
             push!(parts, sink === nothing ? part : sink(part))
             push!(slot_objects, Any[slots...])
         end
     end
-    return (parts = parts, slot_objects = slot_objects, reads = reads, types = types, seen = seen,
+    return (parts = parts, slot_objects = slot_objects, reads = reads,
             keyless_types = keyless_types, root_keys = root_keys,
             emit_seconds = t_emit, keys_seconds = t_keys, reads_seconds = t_reads)
+end
+
+# The records of the functions that a part calls, for the link of a later build
+# that does not compile them: the name, the method instance by its types and its
+# method, and the return type of each one with a method.
+function apart_callees(calls, ci_of::Dict{String, Any})
+    callees = Any[]
+    for (name, _) in calls
+        ci = get(ci_of, name, nothing)
+        ci isa Core.CodeInstance || continue
+        mi = Base.Compiler.get_ci_mi(ci)
+        mi.def isa Method || continue
+        push!(callees, ApartCallee((name, mi.specTypes, apart_method_ref(mi.def), ci.rettype)))
+    end
+    return callees
 end
 
 # The count of the threads that this process can run at the same time: the
@@ -758,8 +945,14 @@ end
 
 # Whether a value of the plain bits type `T` holds an address: an address is one
 # of a process, so a value with one has no key.
-apart_holds_address(@nospecialize(T)) = T <: Union{Ptr, Cstring, Cwstring} ||
-    T isa DataType && any(i -> apart_holds_address(fieldtype(T, i)), 1:fieldcount(T))
+function apart_holds_address(@nospecialize(T))
+    T <: Union{Ptr, Cstring, Cwstring} && return true
+    T isa DataType || return false
+    for i in 1:fieldcount(T)
+        apart_holds_address(fieldtype(T, i)) && return true
+    end
+    return false
+end
 
 # `x` written to a stream and read back, as `Some`, or `nothing` when a stream
 # can not hold `x` or `x` does not read back (a type of an anonymous module).
@@ -774,20 +967,21 @@ function apart_round_trip(@nospecialize(x))
     end
 end
 
-# Read the records of the code of other images back from a stream, and take out
-# each one whose types do not read back: a call to that function does not link,
-# and its caller compiles with the JIT. Answer the count of the records taken out.
-function apart_check_existing!(existing)
-    before = length(existing)
-    back = apart_round_trip(existing)
+# Read the records of the callees of a part back from a stream, and take out
+# each one whose types do not read back: a call to that function then links only
+# to a part of the same build, else the part does not link. Answer the count of
+# the records taken out.
+function apart_check_callees!(callees)
+    before = length(callees)
+    back = apart_round_trip(callees)
     if back === nothing
-        keepat!(existing, Bool[apart_round_trip(x) !== nothing for x in existing])
-        back = apart_round_trip(existing)
+        keepat!(callees, Bool[apart_round_trip(x) !== nothing for x in callees])
+        back = apart_round_trip(callees)
     end
     back = something(back::Some{Any})
-    keep = [apart_same(x.types, y.types) && apart_same(x.sig, y.sig) for (x, y) in zip(existing, back)]
-    keepat!(existing, keep)
-    return before - length(existing)
+    keep = [apart_same(x.types, y.types) && apart_same(x.sig, y.sig) for (x, y) in zip(callees, back)]
+    keepat!(callees, keep)
+    return before - length(callees)
 end
 
 # Whether the part `y` of a key or a record, read back from a stream, is the
@@ -801,19 +995,23 @@ function apart_same(@nospecialize(x), @nospecialize(y))
     elseif typeof(x) !== typeof(y)
         return false
     elseif x isa Union{Tuple, ApartKey} || !(ismutable(x) || isbits(x) || x isa Union{Symbol, String})
-        return all(i -> isdefined(x, i) == isdefined(y, i) &&
-                        (!isdefined(x, i) || apart_same(getfield(x, i), getfield(y, i))), 1:nfields(x))
+        # A loop, not a closure: a closure over `x` would compile for each type.
+        for i in 1:nfields(x)
+            isdefined(x, i) == isdefined(y, i) || return false
+            isdefined(x, i) && !apart_same(getfield(x, i), getfield(y, i)) && return false
+        end
+        return true
     end
     return isequal(x, y)
 end
 
 # Read the record of a part back from a stream, and take out what does not read
-# back the same: such a key becomes no key, and such an entry goes, so its code
-# instance compiles with the JIT. A key or an entry that a stream can not hold or
+# back the same: such a key becomes no key, such an entry goes, so its code
+# instance compiles with the JIT, and such a callee goes. A key or an entry that a stream can not hold or
 # read back goes first. Answer the count of the changes and the bytes of the
 # record that a store holds.
 function apart_check_record!(p)
-    changed = 0
+    changed = apart_check_callees!(p.callees)
     back = apart_round_trip(p)
     if back === nothing
         for i in eachindex(p.keys)
@@ -843,7 +1041,7 @@ function apart_check_record!(p)
         for field in (:rettype, :exctype)
             apart_same(getfield(e, field), getfield(f, field)) && continue
             if apart_boxed(getfield(e, field)) && e.const_flags == 0
-                p.entries[j] = merge(p.entries[j], NamedTuple{(field,)}((Any,)))
+                p.entries[j] = apart_entry_of(merge(p.entries[j], NamedTuple{(field,)}((Any,))))
                 e = p.entries[j]
                 changed += 1
             else
@@ -860,6 +1058,17 @@ function apart_check_record!(p)
     return changed, apart_serialized(p)
 end
 
+# The record of a function, and the record of a callee: each with one concrete
+# type, so that the code that reads them compiles once, in the package file of
+# this package.
+const ApartEntry = NamedTuple{(:types, :sig, :rettype, :exctype, :const_flags, :const_key, :effects, :edges,
+                               :globals, :api, :invoke, :specptr),
+                              Tuple{Any, Any, Any, Any, Int32, Any, UInt32, Vector{Any}, Any, Int32, String, String}}
+apart_entry_of(@nospecialize(e::NamedTuple)) =
+    ApartEntry((e.types, e.sig, e.rettype, e.exctype, e.const_flags, e.const_key, e.effects, e.edges, e.globals,
+                e.api, e.invoke, e.specptr))
+const ApartCallee = NamedTuple{(:name, :types, :sig, :rettype), Tuple{String, Any, Any, Any}}
+
 # The record of a function of an object: the types of its method instance, the
 # results of its inference with keys for the objects in them, and the names of
 # its code in the object. A record holds no inferred source, so the code instance
@@ -868,14 +1077,14 @@ function apart_entry(f, globals, roots, reads::ApartReads)
     ci = f[1]::Core.CodeInstance
     has_const = isdefined(ci, :rettype_const)
     mi = Base.Compiler.get_ci_mi(ci)
-    return (types = mi.specTypes, sig = mi.def isa Method ? apart_method_ref(mi.def) : nothing,
-            rettype = ci.rettype, exctype = ci.exctype,
-            const_flags = Int32(has_const ? 2 : 0) | Int32(f[2] == APART_INVOKE_CONST ? 1 : 0),
-            const_key = has_const ? apart_key(ci.rettype_const, globals, roots) : nothing,
-            effects = ci.ipo_purity_bits,
-            edges = isdefined(ci, :edges) ? Any[apart_key(e, globals, roots) for e in ci.edges] : Any[],
-            globals = apart_ci_globals!(reads, ci),
-            api = Int32(f[2]), invoke = String(f[3]), specptr = String(f[4]))
+    return ApartEntry((mi.specTypes, mi.def isa Method ? apart_method_ref(mi.def) : nothing,
+                       ci.rettype, ci.exctype,
+                       Int32(has_const ? 2 : 0) | Int32(f[2] == APART_INVOKE_CONST ? 1 : 0),
+                       has_const ? apart_key(ci.rettype_const, globals, roots) : nothing,
+                       ci.ipo_purity_bits,
+                       isdefined(ci, :edges) ? Any[apart_key(e, globals, roots) for e in ci.edges] : Any[],
+                       apart_ci_globals!(reads, ci),
+                       Int32(f[2]), String(f[3]), String(f[4])))
 end
 
 # The calling convention of a function that returns a constant (`JL_INVOKE_CONST`
@@ -934,10 +1143,10 @@ function apart_existing_address(ci::Core.CodeInstance, api::Int32, @nospecialize
 end
 
 """
-    install_apart(file; explain = false) -> NamedTuple
+    install_apart(file; product = "apart", explain = false) -> NamedTuple
 
-Read the parts of `compile_apart`, and install in this process each part that
-can link. For the function of each part, the method instance gets a code
+Read the parts of `compile_apart` that the manifest of `product` names in the
+store folder `file`, and install in this process each part that can link. For the function of each part, the method instance gets a code
 instance from the record of the compile, with no inference. The edges of the
 new code instances go through the check of the loader (`scan_new_code!`),
 which sets their worlds and their backedges.
@@ -953,12 +1162,16 @@ when it runs.
 With `explain`, the answer also holds each edge key that did not resolve, and
 the record of invalidations of the check.
 """
-function install_apart(file::String; explain::Bool = false)
+function install_apart(file::String; product::String = "apart", explain::Bool = false)
     C = Base.Compiler
     R = C.ReinferUtils
     t_read = @elapsed begin
-        store = apart_read_index(file)
-        parts = store === nothing ? Any[] : Any[apart_read_record(file, name) for name in store.names]
+        store = apart_read_manifest(file, product)
+        versions = store === nothing ? Tuple{String, String}[] :
+            filter(((name, version),) -> isfile(apart_object_file(file, name, version)), store.parts)
+        parts = Any[apart_read_record(file, name, version) for (name, version) in versions]
+        keepat!(versions, Bool[p !== nothing for p in parts])
+        filter!(!isnothing, parts)
     end
     world = Base.get_world_counter()
     counts = Dict(:linked => 0, :existing => 0, :not_linked => 0, :blocked => 0, :installed => 0,
@@ -976,8 +1189,7 @@ function install_apart(file::String; explain::Bool = false)
     other_types = Any[]
     Base.cumulative_compile_timing(true)
     compile_before = Base.cumulative_compile_time_ns()[1]
-    memo = IdDict{Core.TypeName, Bool}()
-    global_memo = Dict{Tuple{Tuple, Symbol}, Bool}()
+    global_memo = ApartGlobalPrints()
     holds(read) = apart_global_holds(global_memo, read)
     made = IdDict{Core.MethodInstance, Core.CodeInstance}()
     # For each part: the code instance that gets its code, or the code instance
@@ -989,7 +1201,7 @@ function install_apart(file::String; explain::Bool = false)
             isempty(part.entries) && continue
             e = part.entries[1]
             e.sig === nothing && continue
-            if !apart_types_hold(store.types, memo, (e.types, e.sig, e.rettype, e.exctype, e.const_key, e.edges))
+            if !apart_types_hold(part.types, IdDict{Core.TypeName, Bool}(), (e.types, e.sig, e.rettype, e.exctype, e.const_key, e.edges))
                 counts[:changed_types] += 1
                 continue
             end
@@ -1068,7 +1280,8 @@ function install_apart(file::String; explain::Bool = false)
             continue
         end
         haskey(made, C.get_ci_mi(ci)) && (counts[:valid] += 1)
-        if !all(key -> key === nothing || apart_types_hold(store.types, memo, key), part.keys)
+        memo = IdDict{Core.TypeName, Bool}()
+        if !all(key -> key === nothing || apart_types_hold(part.types, memo, key), part.keys)
             counts[:changed_types] += 1
             own[k] = nothing
             continue
@@ -1085,7 +1298,7 @@ function install_apart(file::String; explain::Bool = false)
     # that this process has. A part that can not link takes its callers along.
     t_link = @elapsed begin
         index = Dict{String, Int}(part.name => k for (k, part) in enumerate(parts))
-        records = Dict{String, Any}(x.name => x for x in store.existing)
+        records = Dict{String, Any}(x.name => x for part in parts for x in part.callees)
         found = Dict{String, Any}()
         # The code that this process has for the function of the name `name`.
         function existing_ci(name)
@@ -1130,7 +1343,7 @@ function install_apart(file::String; explain::Bool = false)
                 continue
             end
             part = parts[k]
-            push!(objects, Core.svec(read(apart_object_file(file, part.name)), part.name, slots[k]))
+            push!(objects, Core.svec(read(apart_object_file(file, part.name, versions[k][2])), part.name, slots[k]))
             counts[:linked] += 1
             for (name, api) in part.calls
                 j = get(index, name, 0)

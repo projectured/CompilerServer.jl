@@ -23,5 +23,6 @@ include("store.jl")
 include("provider.jl")
 include("write_parts.jl")
 include("link.jl")
+include("workload.jl")
 
 end

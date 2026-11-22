@@ -7,7 +7,11 @@
 using TOML
 using Libdl
 using SHA: sha256
-import PackageCompiler
+
+# PackageCompiler, loaded when a function needs it: the writer of a package file
+# with parts loads this package, and PackageCompiler loads Pkg, which costs that
+# writer a quarter of a second.
+package_compiler() = Base.require(Base.PkgId(Base.UUID("9b87118b-4619-50d2-8e1e-99f35a4d4d9d"), "PackageCompiler"))
 
 const REACTIVE_STORE_DIR = "reactive-store"
 const REACTIVE_STORE_FILE = "store.toml"
@@ -841,8 +845,8 @@ function _cs_whole_build(package_dir::String, app_dir::String, store::String,
         for (key, value) in kwargs
             keywords[key] = value
         end
-        PackageCompiler.create_app(package_dir, staging; precompile_statements_file = [trace], force = true,
-                                   keywords...)
+        Base.invokelatest(package_compiler().create_app, package_dir, staging; precompile_statements_file = [trace],
+                          force = true, keywords...)
         new_store = _reactive_store_dir(staging)
         snapshot = _reactive_snapshot_dir(new_store, 1)
         _reactive_copy_sources(files, roots, snapshot)
@@ -938,8 +942,9 @@ function _cs_rebuild(app_dir::String, store::String, tracked::Vector{Pair{String
     # so the application is built again from its sources, with the trace.
     staging = app_dir * ".next"
     rm(staging; recursive = true, force = true)
-    PackageCompiler.create_app(config["package_dir"], staging; precompile_statements_file = [_reactive_trace(store)],
-                               force = true, _cs_keywords(get(config, "create_app", Dict{String, Any}()))...)
+    Base.invokelatest(package_compiler().create_app, config["package_dir"], staging;
+                      precompile_statements_file = [_reactive_trace(store)], force = true,
+                      _cs_keywords(get(config, "create_app", Dict{String, Any}()))...)
     config["tracked"] = [Dict{String, Any}("file" => file, "root" => root) for (file, root) in zip(files, roots)]
     entry = _reactive_entry(id)
     entry["trace"] = _reactive_trace_print(store)

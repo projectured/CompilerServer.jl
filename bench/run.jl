@@ -59,7 +59,7 @@ function gen_build(version, store, server)
         image = last(sort(filter(endswith(".so"), readdir(folder; join = true)); by = mtime))
         llvm += gen_llvm_functions(image)
         if version == "parts"
-            last_write = Base.invokelatest(CS.apart_read_last, store)
+            last_write = Base.invokelatest(CS.apart_read_last, store, first(Base.invokelatest(CS.apart_product, pkg)))
             kept += last_write.held
             new += last_write.new
         end
@@ -206,3 +206,10 @@ for version in versions
     end
 end
 println("results: ", RESULTS)
+
+# The guards of the gains against stock, when the run has both versions.
+include(joinpath(@__DIR__, "guard.jl"))
+if "stock" in versions && "parts" in versions
+    print(GEN_DEFINITIONS)
+    gen_guard(RESULTS) || exit(1)
+end

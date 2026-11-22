@@ -1,8 +1,10 @@
 # The gate of a system image whose code comes from parts (Step 10 of the plan):
 # a system image of HazardApp with its workload as the precompile file, built by
-# stock PackageCompiler. The gate times each build, takes the peak memory of the
-# build process, counts the functions that the writer compiles with LLVM, and
-# runs the workload with the image.
+# stock PackageCompiler. The gate times each build, takes the peak memory and the
+# CPU time of the build process, counts the functions that the writer compiles
+# with LLVM, and runs the workload with the image. The guards (G2 of the plan)
+# check the gains of each build with parts against stock, and the gate fails when
+# one is lost.
 #
 #   julia --project=<CompilerServer.jl> test/gates/parts_sysimage.jl <work dir>
 using CompilerServer, PackageCompiler, Libdl, Pkg, Serialization
@@ -11,13 +13,29 @@ const CS = CompilerServer
 const FIXTURES = joinpath(@__DIR__, "..", "fixtures", "m6_hazard")
 const WORKLOAD = "HazardApp.report() * HazardApp.changes_report()"
 
-# The largest resident size of a child process that ended, in bytes: `ru_maxrss`
-# of `getrusage(RUSAGE_CHILDREN)`, after two `timeval`s, in KiB on Linux.
-function children_maxrss()
+# The resources of the child processes that ended: the largest resident size of
+# one of them in bytes (`ru_maxrss`, in KiB on Linux) and their CPU seconds, user
+# and system (`getrusage(RUSAGE_CHILDREN)`, Linux layout).
+function children_usage()
     ru = zeros(UInt8, 256)
     ccall(:getrusage, Cint, (Cint, Ptr{UInt8}), -1, ru) == 0 || error("getrusage failed")
-    return reinterpret(Int, ru[33:40])[1] * 1024
+    words = reinterpret(Int, ru[1:40])
+    return (maxrss = words[5] * 1024, cpu = words[1] + words[2] / 1e6 + words[3] + words[4] / 1e6)
 end
+
+const DEFINITIONS = """
+What the numbers measure (one run of each build):
+  s        the wall time of the call `create_sysimage` or `create_sysimage_with_parts`
+           in a build process of its own: the workload run, the build process of
+           PackageCompiler and the link.
+  cpu      the CPU time (user and system, all threads) of the child processes of
+           that build process, by `getrusage(RUSAGE_CHILDREN)`.
+  peak     the largest resident size of one child process of that build process
+           (the build process of PackageCompiler), by `getrusage(RUSAGE_CHILDREN)`.
+  llvm     the `julia_` text symbols of the image: the functions that the writer
+           compiled with LLVM itself.
+  bytes    the size of the image file.
+"""
 
 # The bytes of the files of a store folder.
 store_bytes(store) = sum((filesize(joinpath(root, f)) for (root, _, files) in walkdir(store) for f in files); init = 0)
@@ -32,7 +50,8 @@ if ARGS[1] == "build"
                precompile_execution_file = joinpath(FIXTURES, "workload.jl"))
     t = @elapsed isempty(store) ? PackageCompiler.create_sysimage(["HazardApp"]; options...) :
                                   CS.create_sysimage_with_parts(["HazardApp"], store; options...)
-    print("\nRESULT ", t, "|", children_maxrss())
+    usage = children_usage()
+    print("\nRESULT ", t, "|", usage.maxrss, "|", usage.cpu)
     exit(0)
 end
 
@@ -58,15 +77,27 @@ end
 # A build in a child process of its own, so that its peak is its own.
 function build(kind, store = nothing)
     out = readchomp(`$(Base.julia_cmd()) --startup-file=no --project=$(dirname(dirname(pathof(CompilerServer)))) $(@__FILE__) build $kind $work $(something(store, ""))`)
-    t, rss = split(chopprefix(last(filter(l -> startswith(l, "RESULT "), split(out, '\n'))), "RESULT "), "|")
-    return (seconds = parse(Float64, t), rss = parse(Int, rss), image = joinpath(work, "sys-$kind." * Libdl.dlext))
+    t, rss, cpu = split(chopprefix(last(filter(l -> startswith(l, "RESULT "), split(out, '\n'))), "RESULT "), "|")
+    image = joinpath(work, "sys-$kind." * Libdl.dlext)
+    return (seconds = parse(Float64, t), rss = parse(Int, rss), cpu = parse(Float64, cpu), image = image,
+            llvm = compiled_functions(image), bytes = filesize(image))
 end
 
+print(DEFINITIONS)
 stock = build("stock")
 expected = workload_output(stock.image)
-println("stock: ", round(stock.seconds; digits = 1), " s, peak of the build ", round(Int, stock.rss / 2^20), " MiB, ",
-        compiled_functions(stock.image), " functions compiled by the writer, ", filesize(stock.image), " bytes; workload: ",
+println("stock: ", round(stock.seconds; digits = 1), " s, ", round(stock.cpu; digits = 1), " s cpu, peak ",
+        round(Int, stock.rss / 2^20), " MiB, ", stock.llvm, " llvm, ", stock.bytes, " bytes; workload: ",
         count(==('\n'), expected) + 1, " lines")
+
+# The guards: for each build with parts, the measure and its bound as a factor of
+# stock. A bound above 1 is a gap where stock is still better: the guard keeps it
+# from more loss while it lasts. The rebuild must not be above stock in any
+# measure; the bytes of the image have a bound of 1.10 until they are measured.
+const GUARDS = Dict(
+    "whole" => (seconds = 3.0, cpu = 6.0, rss = 1.0, llvm = 1.0, bytes = 1.10),
+    "rebuild" => (seconds = 1.0, cpu = 1.0, rss = 1.0, llvm = 1.0, bytes = 1.10))
+failures = String[]
 
 # A whole build with parts writes the store; a rebuild with no change takes the
 # parts that hold.
@@ -75,10 +106,23 @@ for kind in ("whole", "rebuild")
     r = build(kind, store)
     last = CS.apart_read_last(store)
     output = workload_output(r.image)
-    println(kind, " with parts: ", round(r.seconds; digits = 1), " s, peak of the build ", round(Int, r.rss / 2^20), " MiB, ",
-            compiled_functions(r.image), " functions compiled by the writer, ", last.held, " parts kept, ", last.new,
-            " new parts (", round(last.emit_seconds; digits = 1), " s of emission), ", last.linked, " linked, ",
-            filesize(r.image), " bytes, store ", store_bytes(store), " bytes; workload: ",
+    println(kind, " with parts: ", round(r.seconds; digits = 1), " s, ", round(r.cpu; digits = 1), " s cpu, peak ",
+            round(Int, r.rss / 2^20), " MiB, ", r.llvm, " llvm, ", r.bytes, " bytes; ", last.held, " parts kept, ", last.new,
+            " new parts (", round(last.emit_seconds; digits = 1), " s of emission), ", last.linked, " linked, store ",
+            store_bytes(store), " bytes; workload: ",
             output == expected ? "the same output" : "OTHER OUTPUT", isempty(last.reasons) ? "" : string("; ", collect(last.reasons)))
-    output == expected || println(output)
+    output == expected || (println(output); push!(failures, "$kind: the output of the workload is not the one of stock"))
+    for (measure, bound) in pairs(GUARDS[kind])
+        p, q = getfield(r, measure), getfield(stock, measure)
+        ok = p <= q * bound
+        println("  ", ok ? "pass " : "FAIL ", kind, " ", measure, ": ", round(p; digits = 1), " <= ", bound, " x ",
+                round(q; digits = 1), " of stock", bound > 1 ? " (a gap)" : "")
+        ok || push!(failures, "$kind $measure: $p > $bound x $q of stock")
+    end
 end
+if !isempty(failures)
+    println(length(failures), " guards fail:")
+    foreach(f -> println("  ", f), failures)
+    exit(1)
+end
+println("all guards pass")
