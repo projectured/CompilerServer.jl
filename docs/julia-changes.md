@@ -1,0 +1,103 @@
+# The changes of Julia that CompilerServer.jl needs
+
+Status on 2026-11-22: the branch `pr-linked-products` of `levy/julia` at
+`67820a0472`, on the upstream master `2aa7c9fd5b`: 25 commits, 22 files, 1,435
+lines added and 46 removed.
+
+This list holds each change of that branch, by the reason why it exists. Keep it
+current: a commit that adds, changes or removes a change of Julia changes this
+list in the same step.
+
+The groups:
+
+1. **The minimum**: CompilerServer.jl does not work without it, or gives a wrong
+   result, or gives a build or a product that is much slower or larger.
+2. **Equal bytes**: a rebuild writes the bytes of a whole build. CompilerServer.jl
+   works without it.
+3. **Not needed now**.
+4. **Not written yet**: changes that are planned or proposed, with their group.
+
+The lines of a change are the added lines of its commits. A later commit replaces
+some lines of an earlier one, so the sum (1,587) is above the net count. All
+changes were built and run only on Linux x86-64.
+
+## 1. The minimum
+
+| # | change | where | lines | commits | what happens without it | test in the Julia tree |
+|---|---|---|---|---|---|---|
+| 1 | Compile a list of inferred code instances into one relocatable object, with the names of a store: a call to a function of another object stays a symbol (`jl_emit_object`) | `src/aotcompile.cpp` | 182 | `e77ae1533c`, `ca20d6a9c0` | No part can be made. | `compile_apart` |
+| 2 | Many objects in one call, with the LLVM work on many threads (`jl_emit_objects`) | `src/aotcompile.cpp` | 124 | `1c16fbf215` | It works, but slowly: the emission of the parts of one system image took 593.2 s for 38,788 parts one at a time, and 143.5 s for 30,809 parts on 12 threads. | none |
+| 3 | Install objects in a running process with no LLVM: link them in one JITDylib, fill their slots, give the code instances their code (`jl_install_objects`) | `src/jitlayers.cpp` | 120 | `eeb2968d30`, `5e30f7d3ea`, `a6a7b7737e` | No reuse in a running process (the reactive cycle). The builds of package files and of executables do not use it. | `compile_apart` |
+| 4 | The writer of a package file or of a system image takes the machine code of a function from a part and does not compile it: the call of the provider, the split of the list of code, the aliases, a shard of the image tables for the parts, the objects as members of the archive (`jl_set_code_parts`) | `src/aotcompile.cpp`, `src/jitlayers.h` | 337 | `b786281c96`, `c092fb0570` | No reuse in a package file or in an image. | none |
+| 5 | An entry of the table names a code instance, and an object can be the path of its file | `src/aotcompile.cpp` | 57 | `3975fe4802` | Wrong: two code instances of one method instance took the functions of one part (12 names of one system image did not link). Large: each object was in the memory of the writer. | none |
+| 6 | The writer loads the provider by name only when it calls it, and the call leaves no root with the tag of the package and no new code of the package (`jl_parts_provider_enter`, `jl_parts_provider_leave`); an error for an object of a module that the file does not require | `src/aotcompile.cpp`, `src/staticdata.c` | 68 | `e2c61fc4af` (without the freeze of the ids) | Wrong: each package file with parts required CompilerServer.jl and its dependencies, and the loader rejected such a file when another file of a dependency was loaded. | none |
+| 7 | The writer roots the table of the parts itself until the image is saved (`jl_get_llvm_code_parts`) | `src/aotcompile.cpp`, `src/staticdata.c` | 27 | `0e707a7430` | Large: the system image held the table (the image 244.9 MB, and 230.7 MB with the change). | none |
+| 8 | The functions and the slots of a part are hidden symbols; the install looks them up among all symbols of its JITDylib | `src/aotcompile.cpp`, `src/jitlayers.cpp` | 10 | `67820a0472` | Large and slow: the image exported 136,581 symbols of parts (stock: 8). | `compile_apart` (the install) |
+| 9 | One copy of the helpers of 16-bit floats for each image (`linkonce_odr`, hidden, in a COMDAT group) | `src/aotcompile.cpp` | 6 | `67820a0472` | Large: each of 25,046 objects had its own 7 helpers, each with an unwind entry. With 8 and 9 the image went from 230.7 MB to 211.0 MB, and the three package `.so` files from 1,989,008 to 1,014,816 bytes (stock 915,304). It also changes stock images. | none |
+| 10 | The debug information of code for an image names a source file of a package relative to the package (`jl_set_image_source_paths`), and a stack trace maps the name back (`Base.fixup_package_path`) | `src/codegen.cpp`, `base/loading.jl`, `base/stacktraces.jl` | 62 | `dde6b68e60` | Wrong: 841 of 1,627 parts named the folder of the worktree that compiled them, so stack frames in another worktree named its files. | none |
+| 11 | The tests of 1 and 3 | `test/compile_apart.jl`, `test/choosetests.jl` | 108 | `14687ab4f5`, `7b54c22304` | | |
+
+Sum: 1,101 lines.
+
+## 2. Equal bytes
+
+| # | change | where | lines | commits | upstream |
+|---|---|---|---|---|---|
+| 12 | The work list of a build is sorted by file, line and name | `Compiler/src/precompile.jl` | 24 | `9376816a09` | pull request #63150 (open) |
+| 13 | The GC frame gets its slots in the order of the allocas | `src/llvm-late-gc-lowering.cpp` | 19 | `8f619ca202` | pull request #63150 (open) |
+| 14 | The global slots are numbered by name | `src/aotcompile.cpp` | 14 | `f8cec77e7c` | pull request #63150 (open) |
+| 15 | The tables of an image take the order of emission, not of addresses | `src/aotcompile.cpp` | 42 | `f0a7bfd4b1` | not sent |
+| 16 | The list of the emitted code instances takes the order of their functions | `src/aotcompile.cpp` | 28 | `a6430b45de` | not sent |
+| 17 | Fixed object ids, with `--deterministic-object-ids=yes`: the id of a new mutable object comes from the key of the object by its kind, else from the top-level statement that runs, and a count; the GC removes the id of a dead object | `src/builtins.c`, `src/toplevel.c`, `src/gc-stock.c`, `src/jloptions.c`, `base/options.jl`, `base/util.jl` | 204 | `b0b587bf20`, `07400635b9` | not sent |
+| 18 | With that option, a process writes no byte that it did not set: a new object starts with zero bytes, and the writer writes zeros in the bytes that no field holds | `src/gc-stock.c`, `src/staticdata.c` | 89 | `08c3a570ea` | not sent |
+| 19 | While the provider runs, an object gets no fixed id (`jl_freeze_object_ids`) | `src/builtins.c`, `src/staticdata.c` | 17 | `e2c61fc4af` (the freeze) | not sent |
+| 20 | The writer computes each memoized fact of a `UnionAll` before it saves it | `src/subtype.c`, `src/staticdata.c` | 17 | `6f0e495eaf` | not sent |
+
+Sum: 454 lines. None has a test in the Julia tree.
+
+What equal bytes give:
+
+- The guard: a byte comparison of a rebuild with a whole build of the same
+  sources shows each fault of the reuse (25 steps of the harness).
+- One gain of build time rests on it. CompilerServer.jl gives a package file a
+  build id from its content. A rebuild with the same content then has the same
+  id, and the packages above it stay valid. After an edit of only a comment,
+  parts build 1 package in 0.84 s, and stock builds 3 packages in 2.82 s (test
+  project, small, 8 cores). An id from the inputs of a build, which needs no
+  equal bytes, can give the same gain; it is not built.
+
+## 3. Not needed now
+
+| # | change | where | lines | commits | why |
+|---|---|---|---|---|---|
+| 21 | A reader of images by object: the image and the word offset of an object, and the object at an offset (`jl_object_image_offset`, `jl_image_object_at`) | `src/staticdata.c` | 32 | `b5ddc38ad0` | Only the link cascade of `src/link.jl` calls them, and only a gate test runs it. The products with equal bytes now come from the writer, not from a link. |
+
+## 4. Not written yet
+
+| change | group | state |
+|---|---|---|
+| An image saves a method instance only when it has code for it or something refers to it: the pruning of `--trim` (`jl_prune_method_specializations`) for each image with a selection of code | equal bytes of the executable; also 3,000 to 4,000 method instances less in an image | proposed 2026-11-22; about 20 lines expected |
+| An image saves no method that is newer than the selection of its code (the methods of the provider) | equal bytes of the executable | proposed 2026-11-22 |
+| One form of the hook of change 4, in the Julia driver of an image build (`compile_and_emit_native`): no static pointer that the GC does not see, no `Base.require` from C++, and the provider answers the list to compile with the table; this removes the match by method instance (about 75 lines of C++) | the minimum, in a form that upstream can accept | proposed by the review of 2026-11-22 |
+| Remove the single `jl_emit_object`: CompilerServer.jl calls only `jl_emit_objects` | the minimum | proposed by the review |
+| `Base.fixup_package_path` tests the first byte before it makes a string | the minimum | proposed by the review |
+| The sort key of the work list also separates two method instances of one method | equal bytes | proposed by the review |
+| Tests in the Julia tree: a package file with its code from parts; a frame whose name maps back; two builds of a small package with the same bytes | all groups | missing |
+| The documentation of the option, and NEWS | equal bytes | missing |
+| A build and a run on macOS and on Windows (hidden symbols, COMDAT groups, the install) | all groups | not done |
+
+## Open points for upstream
+
+- Change 4 keeps the provider in a static pointer that the GC does not see, takes
+  three forms (a table, a function, a package by name), and calls `Base.require`
+  from the code generator.
+- Changes 17 and 18 are the hardest to argue: one option reaches `builtins.c`,
+  `toplevel.c` and the GC, and the zero bytes cost one test of the option on the
+  path of each allocation, only in the stock GC.
+- Change 9 changes stock images on each platform.
+- Change 10 needs a word of upstream on the form of the name
+  (`@<name>/<uuid>/<path in the package>`).
+- The suites of Julia that the changes can reach pass on the branch
+  (`compile_apart`, `stacktraces`, `cmdlineargs`, `precompile`, `gc`, `subtype`,
+  `loading`, `errorshow`: 489,206 checks pass; the one failure is the `rr`
+  recorder, which does not know the CPU of the test machine).
