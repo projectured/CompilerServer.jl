@@ -1,0 +1,123 @@
+# A probe of 2026-11-22, not finished and not in the Julia branch: the
+# specializations of a method are weak for each system image whose code the
+# writer selected (the pruning that `--trim` has). On `pr-linked-products` at
+# `67820a0472`. State: an executable builds and runs with it (`make -C src`), but
+# a build of Julia itself with it fails: the second stage crashes in
+# `jl_specializations_get_linfo_` (an index of a method's list names a slot that
+# is not valid). See `docs/julia-changes.md`, "Not written yet".
+diff --git a/src/staticdata.c b/src/staticdata.c
+index b93e107983..74080413cd 100644
+--- a/src/staticdata.c
++++ b/src/staticdata.c
+@@ -398,6 +398,12 @@ static htable_t queued_without_refs;
+ static int queueing_done;
+ // internal arrays whose memory is written only up to the array length (memory => array)
+ static htable_t memory_trims;
++// The specializations of a method are weak in this write: a method instance is
++// saved only when the image has code for it or another saved object refers to
++// it. So for `--trim`, and for each system image whose code the writer selected:
++// a method instance that dispatch or inference made later, with no code in the
++// image, is not saved.
++static int weak_specializations;
+ 
+ // queued objects whose identity does not matter, keyed by content (idset uses egal),
+ // so only one object per distinct content is serialized
+@@ -1209,13 +1215,13 @@ static void jl_insert_into_serialization_queue(jl_serializer_state *s, jl_value_
+         // waiters_head/walk_lock).
+     }
+     else if (layout->nfields > 0) {
++        if (weak_specializations && jl_is_method(v)) {
++            jl_method_t *m = (jl_method_t *)v;
++            if (jl_is_svec(jl_atomic_load_relaxed(&m->specializations)))
++                jl_queue_for_serialization_(s, (jl_value_t*)jl_atomic_load_relaxed(&m->specializations), 0, 1);
++        }
+         if (jl_options.trim) {
+-            if (jl_is_method(v)) {
+-                jl_method_t *m = (jl_method_t *)v;
+-                if (jl_is_svec(jl_atomic_load_relaxed(&m->specializations)))
+-                    jl_queue_for_serialization_(s, (jl_value_t*)jl_atomic_load_relaxed(&m->specializations), 0, 1);
+-            }
+-            else if (jl_is_mtable(v)) {
++            if (jl_is_mtable(v)) {
+                 jl_methtable_t *mt = (jl_methtable_t*)v;
+                 jl_methtable_t *newmt = (jl_methtable_t*)ptrhash_get(&new_methtables, mt);
+                 if (newmt != HT_NOTFOUND)
+@@ -2954,10 +2960,19 @@ static void jl_prune_idset(_Atomic(jl_svec_t*) *pkeys, _Atomic(jl_genericmemory_
+             jl_smallintset_insert(&keyset2, parent, key_hash, i, (jl_value_t*)keys2);
+     }
+     arraylist_free(&keys_list);
+-    // the pruned keys are not serialized
++    // the pruned keys are not serialized: the new object takes the place of the
++    // old one in the queue. An empty set is the one shared empty object, which
++    // the runtime knows by its identity; the place in the queue then holds only
++    // a copy that nothing names, so the field names the shared object itself.
+     record_object_change((jl_value_t*)keys, (jl_value_t*)keys2);
+-    if (keyset != (jl_genericmemory_t*)jl_an_empty_memory_any)
+-        record_object_change((jl_value_t*)keyset, (jl_value_t*)jl_atomic_load_relaxed(&keyset2));
++    if (keys2 == jl_emptysvec)
++        record_field_change(parent, (jl_value_t**)pkeys, (jl_value_t*)jl_emptysvec);
++    if (keyset != (jl_genericmemory_t*)jl_an_empty_memory_any) {
++        jl_genericmemory_t *index = jl_atomic_load_relaxed(&keyset2);
++        record_object_change((jl_value_t*)keyset, (jl_value_t*)index);
++        if (index == (jl_genericmemory_t*)jl_an_empty_memory_any)
++            record_field_change(parent, (jl_value_t**)pkeyset, (jl_value_t*)jl_an_empty_memory_any);
++    }
+ }
+ 
+ static void jl_prune_method_specializations(jl_method_t *m) JL_CANSAFEPOINT JL_GC_DISABLED
+@@ -3359,6 +3374,7 @@ static void jl_save_system_image_to_stream(ios_t *f, jl_array_t *mod_array,
+ #endif
+     queueing_done = 0;
+     htable_new(&memory_trims, 0);
++    weak_specializations = jl_options.trim;
+     // the replacements recorded below are only reachable from these tables
+     int en = jl_gc_enable(0);
+     if (worklist)
+@@ -3434,7 +3450,10 @@ static void jl_save_system_image_to_stream(ios_t *f, jl_array_t *mod_array,
+         arraylist_grow(&external_fns, num_external_fns);
+         jl_get_llvm_external_fns(native_functions, &num_external_fns,
+                                  (jl_code_instance_t *)external_fns.items);
+-        if (jl_options.trim) {
++        // A system image whose code the writer selected: see `weak_specializations`.
++        if (worklist == NULL)
++            weak_specializations = 1;
++        if (weak_specializations) {
+             size_t num_mis;
+             jl_get_llvm_cis(native_functions, &num_mis, NULL);
+             arraylist_grow(&MIs, num_mis);
+@@ -3445,6 +3464,17 @@ static void jl_save_system_image_to_stream(ios_t *f, jl_array_t *mod_array,
+                 jl_code_instance_t *ci = (jl_code_instance_t*)MIs.items[i];
+                 MIs.items[i] = (void*)jl_get_ci_mi(ci);
+             }
++            // And for each CodeInstance selected for the method caches of the image
++            size_t num_order = 0;
++            if (!jl_options.trim)
++                jl_get_llvm_mi_cache_order(native_functions, &num_order, NULL);
++            if (num_order) {
++                jl_code_instance_t **order = (jl_code_instance_t**)malloc_s(num_order * sizeof(jl_code_instance_t*));
++                jl_get_llvm_mi_cache_order(native_functions, &num_order, order);
++                for (size_t i = 0; i < num_order; i++)
++                    arraylist_push(&MIs, (void*)jl_get_ci_mi(order[i]));
++                free(order);
++            }
+ 
+             // Record MethodInstances for built-ins (used when dynamically dispatching to a
+             // built-in, e.g., in the Core._apply_iterate implementation)
+@@ -3570,7 +3600,7 @@ static void jl_save_system_image_to_stream(ios_t *f, jl_array_t *mod_array,
+         // step 1.2: ensure all gvars are part of the sysimage too
+         record_gvars(&s, &gvars);
+         record_external_fns(&s, &external_fns);
+-        if (jl_options.trim)
++        if (weak_specializations)
+             record_gvars(&s, &MIs);
+         jl_serialize_reachable(&s);
+         // Beyond this point, all content should already have been visited, so now we can prune
+@@ -3615,7 +3645,7 @@ static void jl_save_system_image_to_stream(ios_t *f, jl_array_t *mod_array,
+             jl_value_t *v = (jl_value_t*)serialization_queue.items[i];
+             if (jl_is_method(v)) {
+                 jl_method_t *m = (jl_method_t*)v;
+-                if (jl_options.trim)
++                if (weak_specializations)
+                     jl_prune_method_specializations(m);
+                 trim_array_memory((jl_array_t*)get_replaceable_field((jl_value_t**)&m->roots, 1));
+                 trim_array_memory((jl_array_t*)get_replaceable_field((jl_value_t**)&m->root_blocks, 1));
