@@ -302,6 +302,10 @@ end
 function gen_executable(version, scenario, step, tree, depot, store, dir)
     env = gen_env(version, tree, depot)
     env["JULIA_LOAD_PATH"] = join([options["server"], "@stdlib"], separator)
+    # The build of the executable compiles the packages in an environment of its
+    # own: into a depot of its own, so that the depot of the step holds only the
+    # files of the builds of the steps.
+    env["JULIA_DEPOT_PATH"] = join([mkpath(dir * "-depot"), DEPOT_PATH...], separator)
     env["JULIA_IMAGE_THREADS"] = string(GEN_CORES)
     out = gen_try_read(setenv(`$julia --startup-file=no --project=$(options["server"]) $(@__FILE__) app $version $tree $dir $store`, env))
     lines = filter(l -> startswith(l, "APP "), split(out, '\n'))
@@ -364,11 +368,11 @@ function gen_package_bytes(depot)
     return (ji = ji, so = so)
 end
 
-# The newest `.ji` file of a package in the folder `folder` of a depot, and its
-# `.so` file, or nothing.
-function gen_newest_pair(folder)
+# The newest `.ji` file of a package in the folder `folder` of a depot whose name
+# starts with `prefix`, and its `.so` file, or nothing.
+function gen_newest_pair(folder, prefix = "")
     isdir(folder) || return nothing
-    files = filter(endswith(".ji"), readdir(folder; join = true))
+    files = filter(f -> endswith(f, ".ji") && startswith(basename(f), prefix), readdir(folder; join = true))
     isempty(files) && return nothing
     ji = last(sort(files; by = mtime))
     return (ji, chopsuffix(ji, ".ji") * "." * Base.Libc.Libdl.dlext)
@@ -398,7 +402,11 @@ function gen_whole_compare(version, scenario, step, tree, depot)
         end
         r = gen_parse_build(gen_try_read(gen_build_cmd(version, tree, depot, store)))
         for p in GEN_PACKAGES
-            mine, whole = gen_newest_pair(joinpath(aside, p)), gen_newest_pair(joinpath(compiled, p))
+            # The file of the step is the newest of the environment of the whole
+            # build: the name of a file is that of its environment, then its id.
+            whole = gen_newest_pair(joinpath(compiled, p))
+            env_prefix = whole === nothing ? "" : basename(whole[1])[1:findlast('_', basename(whole[1]))]
+            mine = gen_newest_pair(joinpath(aside, p), env_prefix)
             if r.built == "FAILED" || mine === nothing || whole === nothing
                 differ = -1
                 push!(files, string(p, " missing"))
