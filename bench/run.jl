@@ -19,6 +19,10 @@
 #   --executable SET   the steps that also build and run the executable: none,
 #                      some (the first build, the edit of a leaf function, its
 #                      taking back, and a new worktree) or all (some)
+#   --executable-compare yes|no
+#                      after each executable of the version with parts that is
+#                      not the first build, also a whole build of that
+#                      executable, to compare the two images (yes)
 #   --agents N,...     the counts of worktrees that work at the same time, each
 #                      with its own edit, build and tests (2,4,8)
 #
@@ -93,7 +97,15 @@ function gen_app(version, tree, dir, store)
     seconds = @elapsed version == "stock" ? Base.invokelatest(PC.create_app, app, dir; opts...) :
                                             Base.invokelatest(CS.create_app_with_parts, app, dir, store; opts...)
     usage = gen_children_usage()
-    print("\nAPP ", join((seconds, usage.cpu, usage.maxrss), "|"))
+    # The passes of the build, the parts that its first pass made, and the
+    # functions that the writer of its last pass compiled itself.
+    passes, new, writer = 1, 0, 0
+    if version != "stock"
+        news = Base.invokelatest(getproperty, CS, :APART_IMAGE_PASSES)
+        passes, new = length(news), first(news)
+        writer = Base.invokelatest(CS.apart_read_last, store).writer
+    end
+    print("\nAPP ", join((seconds, usage.cpu, usage.maxrss, passes, new, writer), "|"))
 end
 
 if length(ARGS) >= 1 && ARGS[1] == "app"
@@ -105,7 +117,8 @@ using Dates
 
 function gen_options(args)
     options = Dict("seed" => "1", "size" => "small", "versions" => "stock,parts", "julia" => Base.julia_cmd().exec[1],
-                   "server" => dirname(@__DIR__), "label" => "", "executable" => "some", "agents" => "2,4,8")
+                   "server" => dirname(@__DIR__), "label" => "", "executable" => "some", "agents" => "2,4,8",
+                   "executable-compare" => "yes")
     work = nothing
     i = 1
     while i <= length(args)
@@ -300,20 +313,12 @@ end
 # The executable of a step: its build in a process of its own, its bytes, its
 # starts, its output and its JIT compilations in use.
 function gen_executable(version, scenario, step, tree, depot, store, dir)
-    env = gen_env(version, tree, depot)
-    env["JULIA_LOAD_PATH"] = join([options["server"], "@stdlib"], separator)
-    # The build of the executable compiles the packages in an environment of its
-    # own: into a depot of its own, so that the depot of the step holds only the
-    # files of the builds of the steps.
-    env["JULIA_DEPOT_PATH"] = join([mkpath(dir * "-depot"), DEPOT_PATH...], separator)
-    env["JULIA_IMAGE_THREADS"] = string(GEN_CORES)
-    out = gen_try_read(setenv(`$julia --startup-file=no --project=$(options["server"]) $(@__FILE__) app $version $tree $dir $store`, env))
-    lines = filter(l -> startswith(l, "APP "), split(out, '\n'))
+    lines = gen_executable_build(version, tree, depot, store, dir)
     if isempty(lines)
         gen_measure(version, scenario, step, "exe_output", "FAILED")
         return
     end
-    seconds, cpu, maxrss = split(chopprefix(last(lines), "APP "), "|")
+    seconds, cpu, maxrss, passes, new, writer = split(chopprefix(last(lines), "APP "), "|")
     exe = joinpath(dir, "bin", "GenApp")
     image = joinpath(dir, "lib", "julia", "sys." * Base.Libc.Libdl.dlext)
     starts = Float64[]
@@ -335,6 +340,8 @@ function gen_executable(version, scenario, step, tree, depot, store, dir)
     for (measure, value) in (("exe_build_seconds", round(parse(Float64, seconds); digits = 2)),
                              ("exe_build_cpu_seconds", round(parse(Float64, cpu); digits = 2)),
                              ("exe_build_peak_mib", round(Int, parse(Int, maxrss) / 2^20)),
+                             ("exe_passes", parse(Int, passes)), ("exe_parts_new", parse(Int, new)),
+                             ("exe_parts_writer", parse(Int, writer)),
                              ("exe_image_bytes", filesize(image)), ("exe_app_bytes", bytes),
                              ("exe_start_ms", round(sort(starts)[3]; digits = 1)),
                              ("exe_output", gen_same(version, scenario, step, "exe", use.output)),
@@ -342,8 +349,54 @@ function gen_executable(version, scenario, step, tree, depot, store, dir)
                              ("exe_frame_p99_ms", round(use.p99; digits = 2)), ("exe_maxrss_mib", use.maxrss_mib))
         gen_measure(version, scenario, step, measure, value)
     end
-    println(rpad(version, 6), " ", rpad(scenario, 22), " ", rpad(step, 52), " executable ", seconds[1:min(end, 5)], " s, image ",
-            filesize(image), " bytes, start ", round(sort(starts)[3]; digits = 1), " ms, ", jit, " jit")
+    println(rpad(version, 6), " ", rpad(scenario, 22), " ", rpad(step, 52), " executable ", seconds[1:min(end, 5)], " s in ",
+            passes, " pass(es), ", new, " new parts, image ", filesize(image), " bytes, start ",
+            round(sort(starts)[3]; digits = 1), " ms, ", jit, " jit")
+    version == "parts" && scenario != "founding" && options["executable-compare"] == "yes" &&
+        gen_executable_whole_compare(version, scenario, step, tree, depot, store, dir, image)
+end
+
+# The build of the executable of GenApp of the worktree `tree` into `dir`, in a
+# process of its own: the lines of its results.
+function gen_executable_build(version, tree, depot, store, dir)
+    env = gen_env(version, tree, depot)
+    env["JULIA_LOAD_PATH"] = join([options["server"], "@stdlib"], separator)
+    # The build of the executable compiles the packages in an environment of its
+    # own: into a depot of its own, so that the depot of the step holds only the
+    # files of the builds of the steps.
+    env["JULIA_DEPOT_PATH"] = join([mkpath(dir * "-depot"), DEPOT_PATH...], separator)
+    env["JULIA_IMAGE_THREADS"] = string(GEN_CORES)
+    out = gen_try_read(setenv(`$julia --startup-file=no --project=$(options["server"]) $(@__FILE__) app $version $tree $dir $store`, env))
+    return filter(l -> startswith(l, "APP "), split(out, '\n'))
+end
+
+# The system image of the executable of a step against a whole build of the same
+# sources. The harness moves the store of the step aside, builds the executable
+# again with an empty store at the same path into the same folder and with the
+# same depot (the image names the path of its store, and its product has the name
+# of its folder), compares the two images, and puts the store of the step back.
+function gen_executable_whole_compare(version, scenario, step, tree, depot, store, dir, image)
+    mine = tempname(dirname(depot))
+    aside = store * "-aside"
+    differ = -1
+    seconds = "0"
+    cp(image, mine)
+    mv(store, aside)
+    try
+        lines = gen_executable_build(version, tree, depot, store, dir)
+        if !isempty(lines)
+            seconds = first(split(chopprefix(last(lines), "APP "), "|"))
+            differ = gen_bytes_differ(mine, image)
+        end
+    finally
+        rm(store; recursive = true, force = true)
+        mv(aside, store)
+        rm(mine; force = true)
+    end
+    gen_measure(version, scenario, step, "exe_whole_bytes_differ", differ)
+    gen_measure(version, scenario, step, "exe_whole_build_seconds", round(parse(Float64, seconds); digits = 2))
+    println(rpad(version, 6), " ", rpad(scenario, 22), " ", rpad(step, 52), " the image against a whole build (",
+            seconds[1:min(end, 5)], " s): ", differ, " bytes differ")
 end
 
 # The steps that build the executable too.

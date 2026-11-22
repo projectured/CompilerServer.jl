@@ -195,7 +195,8 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
     # bindings: their check needs no map of the constants, and an edge to a
     # constant object then has no key, so its part does not serve.
     no_globals = IdDict{Any, Tuple{Tuple, Symbol, Tuple}}()
-    t_held = @elapsed held = apart_held_parts(store, wanted, taken, no_globals, reasons)
+    made_again = Tuple{String, Symbol}[]
+    t_held = @elapsed held = apart_held_parts(store, wanted, taken, no_globals, reasons, made_again)
     # The code of this function runs in the writer with what its package file
     # compiled: it has loops, and no closure over a part, whose type would
     # follow the type of the part and compile in the writer.
@@ -203,7 +204,15 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
     for h in held
         push!(held_names, h.part.name::String)
     end
-    new_names = String[name for name in wanted if !(name in held_names)]
+    # The functions whose newest version serves no build: the writer compiles
+    # them. So a build makes a part only from code that the pool does not have,
+    # and a build of the code of the pool makes none.
+    writer_names = Set{String}()
+    again_names = Tuple{String, Symbol}[]
+    for x in made_again
+        x[2] === :writer ? push!(writer_names, x[1]) : push!(again_names, x)
+    end
+    new_names = String[name for name in wanted if !(name in held_names) && !(name in writer_names)]
     t_globals = @elapsed globals = isempty(new_names) ? no_globals : apart_globals()
     # The names of all code that a new part can call: the closure of inference.
     # Each callee of a system image is in the list of the writer. (The edges of
@@ -331,7 +340,7 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
     # The manifest: plain data, which a process can read with no package of the
     # store loaded.
     counts = (held = length(held), new = length(r.parts), linked = count(linked), emit_seconds = r.emit_seconds,
-              reasons = reasons, round_trip_changes = changed[])
+              reasons = reasons, round_trip_changes = changed[], again = again_names, writer = length(writer_names))
     t_write = @elapsed apart_write_manifest(store, product; settings, root, counts, parts = taken_parts)
     @debug "CompilerServer: the parts that the writer takes" functions = length(taken) held = length(held) new = length(r.parts) linked = count(linked) aliases = length(aliases) reasons = collect(reasons) held_seconds = t_held infer_seconds = t_infer emit_seconds = r.emit_seconds store_seconds = t_store[] globals_seconds = t_globals write_seconds = t_write names_seconds = t_names table_seconds = t_table records_seconds = r.keys_seconds + r.reads_seconds
     return table
@@ -346,9 +355,10 @@ apart_from_image(ci::Core.CodeInstance) =
 # summary of the part, its method instance, the Julia objects of its slots). For
 # each name, the versions are read one at a time, the newest first, and the first
 # one that holds serves. `reasons` counts why the newest version of each other
-# name does not serve.
+# name does not serve, and `again` gets each such name that the pool has a
+# version of, with that reason.
 function apart_held_parts(store::String, wanted::Vector{String}, taken::Dict{String, Any}, globals,
-                          reasons::Dict{Symbol, Int})
+                          reasons::Dict{Symbol, Int}, again::Vector{Tuple{String, Symbol}})
     global_memo = ApartGlobalPrints()
     world = Base.get_world_counter()
     made = IdDict{Core.MethodInstance, Core.CodeInstance}()
@@ -373,14 +383,24 @@ function apart_held_parts(store::String, wanted::Vector{String}, taken::Dict{Str
             reason = :held
             break
         end
-        reason === :held || (reasons[reason] = get(reasons, reason, 0) + 1)
+        reason === :held && continue
+        reasons[reason] = get(reasons, reason, 0) + 1
+        reason === :absent && continue
+        push!(again, (name, reason))
+        @debug "CompilerServer: a part of the pool does not serve" name reason mi = Base.Compiler.get_ci_mi(pair[1]::Core.CodeInstance)
     end
     return held
 end
 
 # The part of the version `version` of `name` for the code instance `ci`, as
 # (the summary, the method instance, the Julia objects of the slots), or the
-# reason why it does not serve.
+# reason why it does not serve. The reason `:writer` is of a version that was
+# made from the code of `ci` and that serves no build: its record has no entry,
+# or a slot or an edge of it has no key, or a key of it names no object. A part
+# that this build makes from that code is that version again, so the writer
+# compiles the function itself. It is also the reason of a version whose
+# function has an interface that the format of a store does not hold (a type of
+# a module with no path): the name of a part fixes its interface.
 function apart_version_holds(store::String, name::String, version::String, ci::Core.CodeInstance, globals,
                              global_memo::ApartGlobalPrints, world::UInt,
                              made::IdDict{Core.MethodInstance, Core.CodeInstance}, reasons::Dict{Symbol, Int})
@@ -399,7 +419,21 @@ function apart_record_holds(store::String, name::String, version::String, @nospe
     entries, keys, types, calls = part.entries, part.keys, part.types, part.calls
     entries isa Vector{Any} && keys isa Vector{Any} && types isa Dict{String, Vector{String}} &&
         calls isa Vector{Tuple{String, Int32}} || return :unreadable
-    isempty(entries) && return :no_entries
+    # The code of the callees in depth: a callee that the code inlined can have
+    # other code with the same source, when its own callees changed; a callee
+    # that the code calls by its name must keep its interface.
+    call_names = Set{String}()
+    for (n, _) in calls
+        push!(call_names, n)
+    end
+    if isempty(entries)
+        # The format does not hold the interface of the function: no part of
+        # this name has an entry.
+        part.interface === false && return :writer
+        identity = part.identity
+        identity isa UInt64 || return :unreadable
+        return identity == apart_code_identity(ci, call_names, world) ? :writer : :no_entries
+    end
     e = entries[1]
     e.sig === nothing && return :no_method
     record_edges, record_globals = e.edges, e.globals
@@ -421,31 +455,33 @@ function apart_record_holds(store::String, name::String, version::String, @nospe
     def isa Method && e.types == mi.specTypes && apart_same(e.sig, apart_method_ref(def)) || return :method
     edges = isdefined(ci, :edges) ? ci.edges : Core.svec()
     length(edges) == length(record_edges) || return :edges
+    same_code = e.deep == apart_code_identity(ci, call_names, world)
     for i in eachindex(edges)
-        apart_same_edge(record_edges[i], apart_key(edges[i], globals)) && continue
+        key = apart_key(edges[i], globals)
+        apart_same_edge(record_edges[i], key) && continue
+        # An edge with no key is the same as no edge: for the same code, a part
+        # that this build makes has that edge again.
+        same_code && (record_edges[i] === nothing || key === nothing) && return :writer
         if get(reasons, :edges, 0) < 4
             @debug "CompilerServer: other edges in the writer" mi i record = record_edges[i] writer = edges[i]
         end
         return :edges
     end
-    # The code of the callees in depth: a callee that the code inlined can have
-    # other code with the same source, when its own callees changed; a callee
-    # that the code calls by its name must keep its interface.
-    call_names = Set{String}()
-    for (n, _) in calls
-        push!(call_names, n)
-    end
-    e.deep == apart_code_identity(ci, call_names, world) || return :deep
+    same_code || return :deep
     object = apart_object_file(store, name, version)
     isfile(object) || return :no_object
     resolved = Vector{Any}(undef, length(keys))
     for i in eachindex(keys)
         key = keys[i]
-        if key === nothing
-            return :slots
-        end
+        # A slot with no key, or with a key that names no object of this
+        # process: for the same code, a part that this build makes has that
+        # slot again.
+        key === nothing && return :writer
         resolved[i] = apart_slot(key::ApartKey, made)
-        resolved[i] === nothing && key.kind !== :value && return :slots
+        if resolved[i] === nothing && key.kind !== :value
+            @debug "CompilerServer: the key of a slot names no object of the writer" mi key
+            return :writer
+        end
     end
     summary = apart_part_summary(store, part, version; bytes = filesize(object))
     return (part = summary, mi = mi, slots = resolved)
@@ -463,7 +499,7 @@ precompile(apart_record_slots, (String, Any, Vector{Any}, IdDict{Core.MethodInst
 precompile(apart_parts_for_writer, (String, Vector{Any}, Bool, String, String))
 precompile(apart_parts_for_writer, (String, Vector{Any}, Bool, String, Nothing))
 precompile(apart_held_parts, (String, Vector{String}, Dict{String, Any}, IdDict{Any, Tuple{Tuple, Symbol, Tuple}},
-                              Dict{Symbol, Int}))
+                              Dict{Symbol, Int}, Vector{Tuple{String, Symbol}}))
 precompile(apart_version_holds, (String, String, String, Core.CodeInstance, IdDict{Any, Tuple{Tuple, Symbol, Tuple}},
                                  ApartGlobalPrints, UInt, IdDict{Core.MethodInstance, Core.CodeInstance},
                                  Dict{Symbol, Int}))

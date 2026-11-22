@@ -940,7 +940,9 @@ function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
             emitted[j] = nothing
             keys = Any[apart_key(v, globals, roots) for v in slots]
             for (key, v) in zip(keys, slots)
-                key === nothing && (keyless_types[string(typeof(v))] = get(keyless_types, string(typeof(v)), 0) + 1)
+                key === nothing || continue
+                keyless_types[string(typeof(v))] = get(keyless_types, string(typeof(v)), 0) + 1
+                @debug "CompilerServer: an object of a slot has no key" part = own[k] type = typeof(v) object = first(repr(v), 300)
             end
             entries = Any[]
             types = Dict{String, Vector{String}}()
@@ -957,8 +959,17 @@ function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
                     apart_record_types!(types, seen, (e.types, e.sig, e.rettype, e.exctype, e.const_key, e.edges))
                 end
             end
+            # The identity of the code of the function of the part: the one of
+            # its entry, which the check of the record can take out.
+            own_ci = pairs[k][1]::Core.CodeInstance
+            identity = nothing
+            for (f, e) in zip(functions, entries)
+                f[1] === own_ci && (identity = e.deep; break)
+            end
+            identity === nothing && (identity = UInt64(apart_code_identity(own_ci, call_names, world)))
             part = (name = own[k], object = Vector{UInt8}(object), keys = keys, entries = entries,
-                    calls = part_calls, callees = apart_callees(part_calls, ci_of), types = types)
+                    calls = part_calls, callees = apart_callees(part_calls, ci_of), types = types,
+                    identity = identity::UInt64)
             push!(parts, sink === nothing ? part : sink(part))
             push!(slot_objects, Any[slots...])
         end
@@ -1058,15 +1069,42 @@ end
 # back the same: such a key becomes no key, such an entry goes, so its code
 # instance compiles with the JIT, and such a callee goes. A key or an entry that a stream can not hold or
 # read back goes first. Answer the count of the changes and the bytes of the
-# record that a store holds.
+# record that a store holds, which has one more field: `interface`, whether the
+# format holds the interface of the function of the record.
 function apart_check_record!(p)
     changed = apart_check_callees!(p.callees)
+    own = isempty(p.entries) ? nothing : p.entries[1]
+    changed += apart_check_fields!(p)
+    # A record whose entry of its function went: whether the format holds the
+    # interface of that function.
+    interface = own === nothing || (!isempty(p.entries) && p.entries[1] === own) || apart_interface_reads_back(own)
+    return changed, apart_serialized(merge(p, (interface = interface,)))
+end
+
+# Whether the format of a store holds the interface of the function of the entry
+# `e`: its types, the signature of its method and its return type. The name of a
+# part fixes them, so each part of that name has the answer of this one.
+function apart_interface_reads_back(e)
+    back = apart_round_trip((e.types, e.sig, e.rettype))
+    back === nothing && return false
+    types, sig, rettype = something(back::Some{Any})
+    return apart_same(e.types, types) && apart_same(e.sig, sig) && (apart_same(e.rettype, rettype) || apart_boxed(e.rettype))
+end
+
+function apart_check_fields!(p)
+    changed = 0
     back = apart_round_trip(p)
     if back === nothing
         for i in eachindex(p.keys)
-            p.keys[i] === nothing || apart_round_trip(p.keys[i]) !== nothing || (p.keys[i] = nothing; changed += 1)
+            (p.keys[i] === nothing || apart_round_trip(p.keys[i]) !== nothing) && continue
+            @debug "CompilerServer: the format of a store can not hold a key of a slot" part = p.name key = p.keys[i]
+            p.keys[i] = nothing
+            changed += 1
         end
         keep = Bool[apart_round_trip(e) !== nothing for e in p.entries]
+        for (e, k) in zip(p.entries, keep)
+            k || @debug "CompilerServer: the format of a store can not hold an entry" part = p.name types = e.types
+        end
         changed += count(!, keep)
         keepat!(p.entries, keep)
         back = apart_round_trip(p)
@@ -1074,11 +1112,15 @@ function apart_check_record!(p)
     end
     q = something(back::Some{Any})
     for i in eachindex(p.keys)
-        p.keys[i] === nothing || apart_same(p.keys[i], q.keys[i]) || (p.keys[i] = nothing; changed += 1)
+        (p.keys[i] === nothing || apart_same(p.keys[i], q.keys[i])) && continue
+        @debug "CompilerServer: a key of a slot does not read back" part = p.name key = p.keys[i]
+        p.keys[i] = nothing
+        changed += 1
     end
     keep = trues(length(p.entries))
     for (j, (e, f)) in enumerate(zip(p.entries, q.entries))
         if !all(field -> apart_same(getfield(e, field), getfield(f, field)), (:types, :sig, :const_key))
+            @debug "CompilerServer: an entry does not read back" part = p.name types = e.types sig = e.sig const_key = e.const_key
             keep[j] = false
             changed += 1
             continue
@@ -1094,6 +1136,7 @@ function apart_check_record!(p)
                 e = p.entries[j]
                 changed += 1
             else
+                @debug "CompilerServer: a type of an entry does not read back" part = p.name types = e.types field type = getfield(e, field)
                 keep[j] = false
                 changed += 1
             end
@@ -1104,7 +1147,7 @@ function apart_check_record!(p)
         end
     end
     keepat!(p.entries, keep)
-    return changed, apart_serialized(p)
+    return changed
 end
 
 # The record of a function, and the record of a callee: each with one concrete

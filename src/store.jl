@@ -34,7 +34,7 @@
 # manifest names; the cleanup (`apart_clean_store`) removes a part that no
 # manifest names and that no build took for a grace time.
 
-const APART_STORE_FORMAT = 4
+const APART_STORE_FORMAT = 5
 
 apart_pool(store::String) = joinpath(store, "pool")
 apart_object_file(store::String, name::String, version::String) = joinpath(store, "pool", name, version * ".o")
@@ -121,13 +121,13 @@ function apart_write_manifest(store::String, product::String; settings, root, pa
     return manifest
 end
 
-# Check the record of the part `part` (its name, keys, entries, calls, callees
-# and types) by a round trip, and write the files of its object and of its record
-# into the pool, unless the pool has that version. Answer the count of the
-# changes of the check and the version.
+# Check the record of the part `part` (its name, keys, entries, calls, callees,
+# types, and the identity of the code of its function) by a round trip, and write
+# the files of its object and of its record into the pool, unless the pool has
+# that version. Answer the count of the changes of the check and the version.
 function apart_store_part!(store::String, part)
     record = (format = APART_STORE_FORMAT, name = part.name, keys = part.keys, entries = part.entries,
-              calls = part.calls, callees = part.callees, types = part.types)
+              calls = part.calls, callees = part.callees, types = part.types, identity = part.identity)
     changed, bytes = apart_check_record!(record)
     version = apart_version(bytes)
     if !isfile(apart_record_file(store, part.name, version))

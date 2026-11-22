@@ -106,6 +106,17 @@ function gen_guard(file)
         push!(lines, string(ok ? "pass " : "FAIL ", rpad(where, 70), m["measure"], " ", m["value"]))
         ok || push!(failures, string(where, ": ", m["measure"], " ", m["value"]))
     end
+    # The image of the executable of a step equals that of a whole build but
+    # for the name of the temporary folder of PackageCompiler (at most 64 bytes),
+    # and the process that writes it makes no part.
+    for m in measures
+        m["version"] == "parts" && m["measure"] == "exe_whole_bytes_differ" || continue
+        where = string(m["scenario"], ": ", strip(m["step"], '"'))
+        n = tryparse(Int, m["value"])
+        ok = n !== nothing && 0 <= n <= 64
+        push!(lines, string(ok ? "pass " : "FAIL ", rpad(where, 70), m["measure"], " ", m["value"]))
+        ok || push!(failures, string(where, ": ", m["measure"], " ", m["value"]))
+    end
     for m in measures
         m["version"] == "stock" || continue
         m["measure"] in ("test_verdict", "use_output", "exe_output") || continue

@@ -105,7 +105,10 @@ image as a part and writes it into the store. The product of the image in the
 store is named by the path of the image, which is its root. The build process loads the files of the provider
 (`APART_PROVIDER_FILES`) only at its exit, in a module that nothing names, when
 the writer has selected the code of the image, and gives the objects fixed ids
-(`--deterministic-object-ids=yes`).
+(`--deterministic-object-ids=yes`). When that process made new parts, the build
+runs once more, and its process then only takes parts (`apart_image_passes`): so
+a whole build writes the image of a rebuild. `APART_IMAGE_PASSES` has the count
+of the new parts of each pass.
 `kwargs` must give a `cpu_target` with one target: the parts have one.
 """
 function create_sysimage_with_parts(packages, store::String; sysimage_build_args::Cmd = ``, kwargs...)
@@ -113,9 +116,37 @@ function create_sysimage_with_parts(packages, store::String; sysimage_build_args
     root = image === nothing ? nothing : abspath(image)
     product = root === nothing ? "sysimage" : string("sysimage-", string(hash(root); base = 16))
     prelude = apart_image_prelude(store, product, root)
-    return Base.invokelatest(package_compiler().create_sysimage, packages;
-                             sysimage_build_args = `$sysimage_build_args --deterministic-object-ids=yes -L $prelude`,
-                             kwargs...)
+    return apart_image_passes(store, product) do pass
+        Base.invokelatest(package_compiler().create_sysimage, packages;
+                          sysimage_build_args = `$sysimage_build_args --deterministic-object-ids=yes -L $prelude`,
+                          kwargs...)
+    end
+end
+
+# The count of the parts that each pass of the last build of an image by this
+# process made, in the order of the passes; -1 for a pass whose provider wrote
+# no manifest.
+const APART_IMAGE_PASSES = Int[]
+
+# Build an image with the parts of `store` as the product `product`: call
+# `build(pass)`, and when the process of that pass made new parts, call it once
+# more. The process of the last pass then only takes parts of the store: the
+# work of a provider that makes parts leaves objects in the image that it
+# writes, and the work of a provider that only takes parts leaves the same
+# objects in each build. So the image of a whole build has the bytes of the image
+# of a rebuild. Answer the answer of the last call.
+function apart_image_passes(build, store::String, product::String)
+    empty!(APART_IMAGE_PASSES)
+    result = nothing
+    for pass in 1:2
+        started = time()
+        result = build(pass)
+        manifest = apart_read_manifest(store, product)
+        new = manifest === nothing || manifest.written < started ? -1 : manifest.counts.new::Int
+        push!(APART_IMAGE_PASSES, new)
+        new > 0 || break
+    end
+    return result
 end
 
 """
@@ -133,9 +164,13 @@ function create_app_with_parts(package_dir::String, app_dir::String, store::Stri
     root = abspath(app_dir)
     product = string("app-", string(hash(root); base = 16))
     prelude = apart_image_prelude(store, product, root)
-    return Base.invokelatest(package_compiler().create_app, package_dir, app_dir;
-                             sysimage_build_args = `$sysimage_build_args --deterministic-object-ids=yes -L $prelude`,
-                             kwargs...)
+    return apart_image_passes(store, product) do pass
+        # The second pass writes the folder of the first one again.
+        options = pass == 1 ? (; kwargs...) : (; kwargs..., force = true)
+        Base.invokelatest(package_compiler().create_app, package_dir, app_dir;
+                          sysimage_build_args = `$sysimage_build_args --deterministic-object-ids=yes -L $prelude`,
+                          options...)
+    end
 end
 
 # The prelude of the build process of a system image with parts, as a file. It

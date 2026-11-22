@@ -24,9 +24,9 @@
 # - A symbol, a string or a type that comes again is the index of its first
 #   occurrence, so the bytes of a value are the same each time and stay small.
 #
-# A value that the codec can not take (a pointer, a type of a module that no
-# path finds, a memory object) is an error: the check of a record then takes it
-# out, as it takes out a value that does not read back.
+# A value that the codec can not take (an address that is not null, a type of a
+# module that no path finds, a memory object) is an error: the check of a record
+# then takes it out, as it takes out a value that does not read back.
 
 const APART_CODEC_MAGIC = b"japart-codec 1\n"
 
@@ -64,6 +64,8 @@ const AC_BINDING = 0x1e
 const AC_FUNCTION = 0x1f
 const AC_TYPE_EGAL = 0x20
 const AC_WRAPPER = 0x21
+const AC_TYPE_VAR = 0x22
+const AC_WRAPPER_VAR = 0x23
 
 # The two kinds of a type value on Julia master: `Type{X}` of a signature
 # (`TypeEq`), and the type of the value `X` itself, as dispatch takes it
@@ -191,6 +193,9 @@ function apart_encode!(e::ApartEncoder, @nospecialize(x))
             write(io, AC_BOUND); apart_write_count(io, k)
         elseif haskey(e.free, x)
             write(io, AC_FREE_AGAIN); apart_write_count(io, e.free[x])
+        elseif x === apart_type_var()
+            e.free[x] = length(e.free) + 1
+            write(io, AC_TYPE_VAR)
         else
             e.free[x] = length(e.free) + 1
             write(io, AC_FREE)
@@ -262,13 +267,45 @@ function apart_encode_type!(e::ApartEncoder, @nospecialize(t))
         params = t.parameters
         apart_write_count(io, length(params))
         for i in 1:length(params)
-            apart_encode!(e, params[i])
+            q = params[i]
+            if q isa TypeVar && !haskey(e.free, q) && apart_wrapper_var(t.name, i) === q && !apart_bound(e, q)
+                e.free[q] = length(e.free) + 1
+                write(io, AC_WRAPPER_VAR)
+                apart_encode_typename!(e, t.name)
+                apart_write_count(io, i)
+            else
+                apart_encode!(e, q)
+            end
         end
     else
         error("the format of a store can not hold the type kind $(typeof(t))")
     end
     context_free && apart_note!(e, t)
     return
+end
+
+# A free type variable that is one object in each process: the variable of the
+# wrapper `Type`, and the variable `i` of the wrapper of a type name. The body of
+# a wrapper has them (`Type{T}`, `Array{T, N}`), and code can hold such a body as
+# a constant; a type that Julia makes from a wrapper and its own variables is the
+# body of the wrapper, that very object. Each other free type variable reads back
+# as a new one.
+apart_type_var() = (T = Type; T isa UnionAll ? T.var : nothing)
+
+function apart_wrapper_var(tn::Core.TypeName, i::Int)
+    w = tn.wrapper
+    for _ in 2:i
+        w isa UnionAll || return nothing
+        w = w.body
+    end
+    return w isa UnionAll ? w.var : nothing
+end
+
+function apart_bound(e::ApartEncoder, v::TypeVar)
+    for b in e.binders
+        b === v && return true
+    end
+    return false
 end
 
 # The reference of a type name: the path of its module, and the binding of the
@@ -324,6 +361,18 @@ function apart_encode_dict!(e::ApartEncoder, @nospecialize(d))
     end
 end
 
+# Whether each address in the value `x` of a plain bits type is the null address.
+function apart_null_addresses(@nospecialize(x))
+    x isa Ptr && return UInt(x) == 0
+    apart_holds_address(typeof(x)) || return true
+    n = nfields(x)
+    n == 0 && return false
+    for i in 1:n
+        apart_null_addresses(getfield(x, i)) || return false
+    end
+    return true
+end
+
 function apart_encode_struct!(e::ApartEncoder, @nospecialize(x))
     io = e.io
     T = typeof(x)
@@ -334,8 +383,9 @@ function apart_encode_struct!(e::ApartEncoder, @nospecialize(x))
         apart_encode!(e, T)
     elseif isbitstype(T)
         # The fields of another struct come here one by one, so this sees each
-        # address of a value.
-        apart_holds_address(T) && error("the format of a store can not hold an address ($(T))")
+        # address of a value. The null address is the same in each process.
+        apart_holds_address(T) && !apart_null_addresses(x) &&
+            error("the format of a store can not hold an address ($(T))")
         write(io, AC_BITS)
         apart_encode!(e, T)
         n = Core.sizeof(T)
@@ -384,6 +434,15 @@ function apart_decode!(d::ApartDecoder)
         return d.binders[apart_read_count(io)]
     elseif tag === AC_FREE_AGAIN
         return d.free[apart_read_count(io)]
+    elseif tag === AC_TYPE_VAR
+        v = apart_type_var()::TypeVar
+        push!(d.free, v)
+        return v
+    elseif tag === AC_WRAPPER_VAR
+        w = apart_decode_typename!(d)
+        v = apart_wrapper_var(Base.unwrap_unionall(w).name, apart_read_count(io))::TypeVar
+        push!(d.free, v)
+        return v
     elseif tag === AC_FREE
         name = apart_decode!(d)::Symbol
         lb = apart_decode!(d); ub = apart_decode!(d)

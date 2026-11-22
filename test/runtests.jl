@@ -132,6 +132,20 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         # would save a copy as another object.
         @test CS.apart_decode(CS.apart_encode(Pair)) === Pair
         @test CS.apart_decode(CS.apart_encode((Array, Dict))) === (Array, Dict)
+        # The body of a wrapper has the type variables of the wrapper, which are
+        # the same objects in each process: it reads back as that very object,
+        # and a type that holds it reads back equal.
+        @test CS.apart_decode(CS.apart_encode(Type.body)) === Type.body
+        @test CS.apart_decode(CS.apart_encode(Base.unwrap_unionall(Array))) === Base.unwrap_unionall(Array)
+        with_body = Tuple{typeof(sin), Type{Type.body}, Base.unwrap_unionall(Pair)}
+        @test CS.apart_same(with_body, CS.apart_decode(CS.apart_encode(with_body)))
+        other_free = Tuple{typeof(sin), Core.apply_type(Vector, TypeVar(:Q))}
+        @test !CS.apart_same(other_free, CS.apart_decode(CS.apart_encode(other_free)))
+        # The null address is the same in each process; another address is not.
+        @test CS.apart_decode(CS.apart_encode(C_NULL)) === C_NULL
+        @test CS.apart_decode(CS.apart_encode((C_NULL, 1, Ptr{Int}(0)))) === (C_NULL, 1, Ptr{Int}(0))
+        @test CS.apart_round_trip(Ptr{Cvoid}(8)) === nothing
+        @test CS.apart_round_trip((1, Ptr{Cvoid}(8))) === nothing
         specializations() = sum(length(collect(Base.specializations(m))) for m in methods(CS.apart_encode!))
         CS.apart_encode((Type{Int8}, Core.Typeof(Int8)))
         before = specializations()

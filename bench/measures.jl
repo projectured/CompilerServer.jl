@@ -46,6 +46,23 @@ The measures of `measures.csv`, for each step:
   exe_build_seconds   the wall time of `create_app` (stock) or
                       `create_app_with_parts`, in a process of its own; its CPU
                       time and peak are those of its child processes.
+  exe_passes          (parts) the passes of that build: 2 when the process
+                      that wrote the image in the first pass made new parts,
+                      because the image is then written once more by a process
+                      that only takes parts. exe_parts_new: the parts that the
+                      first pass made. exe_parts_writer: the functions that
+                      the writer of the last pass compiled itself, because
+                      their part of the store serves no build.
+  exe_whole_bytes_differ
+                      (parts) the bytes of the system image of the executable
+                      of the step that differ from the image of a whole build
+                      of the same sources, with an empty store at the same
+                      path, into the same folder; -1 when that build fails.
+                      Two builds differ in the name of the temporary folder of
+                      PackageCompiler and in what follows from it (a symbol,
+                      the build id note, two checksums): at most 64 bytes, as
+                      two stock builds do. exe_whole_build_seconds: the wall
+                      time of that whole build, with its two passes.
   exe_image_bytes     the size of the system image of the executable;
                       exe_app_bytes: the size of the whole folder of the app.
   exe_start_ms        the median of 5 starts of the executable, from the start

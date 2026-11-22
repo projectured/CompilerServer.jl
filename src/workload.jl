@@ -24,7 +24,8 @@ function apart_precompile_workload(store::String)
     name = string("japart_", string(apart_settings_hash(); base = 16))
     part = (name = name, object = UInt8[0x00], keys = keys, entries = Any[entry],
             calls = Tuple{String, Int32}[(name, Int32(APART_INVOKE_SPECSIG))],
-            callees = Any[ApartCallee((name, Tuple{typeof(apart_threads)}, ref, Int))], types = types)
+            callees = Any[ApartCallee((name, Tuple{typeof(apart_threads)}, ref, Int))], types = types,
+            identity = deep)
     _, version = apart_store_part!(store, part)
     apart_part_summary(store, part, version)
     for v in apart_versions(store, name)
