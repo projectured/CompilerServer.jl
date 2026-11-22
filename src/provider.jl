@@ -367,6 +367,7 @@ function apart_held_parts(store::String, wanted::Vector{String}, taken::Dict{Str
         versions = apart_versions(store, name)
         if isempty(versions)
             reasons[:absent] = get(reasons, :absent, 0) + 1
+            @debug "CompilerServer: the pool has no part of a function" name mi = Base.Compiler.get_ci_mi(taken[name][1]::Core.CodeInstance)
             continue
         end
         pair = taken[name]

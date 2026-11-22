@@ -63,6 +63,12 @@ What equal bytes give:
 
 - The guard: a byte comparison of a rebuild with a whole build of the same
   sources shows each fault of the reuse (25 steps of the harness).
+- The image of an executable: a whole build and a rebuild differ in 50 bytes of
+  203,407,912 (test project, small), as two rebuilds do and as two stock builds
+  do: the name of the temporary folder of PackageCompiler and what follows from
+  it. No change of Julia is only for the executable: CompilerServer.jl writes the
+  image in a process that only takes parts (`apart_image_passes`), so the run of
+  the provider leaves the same objects in each build.
 - One gain of build time rests on it. CompilerServer.jl gives a package file a
   build id from its content. A rebuild with the same content then has the same
   id, and the packages above it stay valid. After an edit of only a comment,
@@ -80,10 +86,10 @@ What equal bytes give:
 
 | change | group | state |
 |---|---|---|
-| An image saves a method instance only when it has code for it or something refers to it: the pruning of `--trim` (`jl_prune_method_specializations`) for each system image with a selection of code | equal bytes of the executable; also fewer method instances in each image | A probe of 2026-11-22, not finished (`docs/probes/weak-specializations.patch`, 39 changed lines). With it an executable builds and runs, 2,623 method instances with no code go that stock also has, and the image goes from 203.6 MB to 201.9 MB. It is not enough and not correct yet: see the two rows below. |
-| The same rule for the dispatch cache: an entry is saved only when the image has code for its method instance | equal bytes of the executable | Needed: with the probe above, 2,121 extra method instances stay in a rebuild and 3,110 in a whole build, because the entries of the dispatch cache refer to them. With the whole dispatch cache dropped (a measurement only), no method instance is only in the whole build and 33 are only in the rebuild, and the image is 195.1 MB. Not written: the dispatch cache has its own structure in `src/gf.c`. |
-| The pruning of `--trim` is not correct for an image that compiles more code when it runs | equal bytes of the executable | Found by the probe: a build of Julia itself with it fails. A method that keeps no specialization got a copy of the shared empty vector, which the runtime does not know by identity (fixed in the probe). The second stage still crashes in `jl_specializations_get_linfo_`: an index of a method's list names a slot that is not valid. The next step is a debug build of Julia, with its assertions. |
-| An image saves no method that is newer than the selection of its code (the methods of the provider) | equal bytes of the executable | proposed 2026-11-22 |
+| An image saves a method instance only when it has code for it or something refers to it: the pruning of `--trim` (`jl_prune_method_specializations`) for each system image with a selection of code | a smaller image (not needed for equal bytes: see below the table) | A probe of 2026-11-22, not finished (`docs/probes/weak-specializations.patch`, 39 changed lines). With it an executable builds and runs, 2,623 method instances with no code go that stock also has, and the image goes from 203.6 MB to 201.9 MB. It is not correct yet: see the two rows below. |
+| The same rule for the dispatch cache: an entry is saved only when the image has code for its method instance | a smaller image | With the probe above, the entries of the dispatch cache keep 2,121 method instances with no code. With the whole dispatch cache dropped (a measurement only), the image is 195.1 MB. Not written: the dispatch cache has its own structure in `src/gf.c`. |
+| The pruning of `--trim` is not correct for an image that compiles more code when it runs | a smaller image | Found by the probe: a build of Julia itself with it fails. A method that keeps no specialization got a copy of the shared empty vector, which the runtime does not know by identity (fixed in the probe). The second stage still crashes in `jl_specializations_get_linfo_`: an index of a method's list names a slot that is not valid. The next step is a debug build of Julia, with its assertions. |
+| An image saves no method that is newer than the selection of its code (the methods of the provider) | a smaller image: the image of an executable keeps the methods of the provider | proposed 2026-11-22 |
 | One form of the hook of change 4, in the Julia driver of an image build (`compile_and_emit_native`): no static pointer that the GC does not see, no `Base.require` from C++, and the provider answers the list to compile with the table; this removes the match by method instance (about 75 lines of C++) | the minimum, in a form that upstream can accept | proposed by the review of 2026-11-22 |
 | Remove the single `jl_emit_object`: CompilerServer.jl calls only `jl_emit_objects` | the minimum | proposed by the review |
 | `Base.fixup_package_path` tests the first byte before it makes a string | the minimum | proposed by the review |
@@ -91,6 +97,11 @@ What equal bytes give:
 | Tests in the Julia tree: a package file with its code from parts; a frame whose name maps back; two builds of a small package with the same bytes | all groups | missing |
 | The documentation of the option, and NEWS | equal bytes | missing |
 | A build and a run on macOS and on Windows (hidden symbols, COMDAT groups, the install) | all groups | not done |
+
+The first four rows were planned for equal bytes of the executable. They are
+not needed for that since 2026-11-22: the owner chose that the image is always
+written by a process that only takes parts, and that needs no change of Julia.
+They stay as possible gains of size.
 
 ## 5. Tools
 
@@ -109,18 +120,30 @@ rebuild of the executable of the test project, and between two rebuilds:
   CompilerServer.jl), and the temporary path of the build script of
   PackageCompiler with the hashes that follow from it. Now two rebuilds differ
   in 50 bytes, all of the last kind, as two stock builds do.
-- A whole build still differs from a rebuild by what the run of the provider
-  makes: see the next table.
+- A whole build differed from a rebuild by what the run of the provider makes:
+  the objects of the next table. The run of a provider that makes parts calls
+  other code than the run of a provider that only takes parts, and the image
+  saves the method instances and the entries of the dispatch cache of both.
 
-State of the difference between a whole build and a rebuild of the executable
-(objects that only one image saves, of 1.63 million):
+The difference between the image of a process that made each part and the image
+of a process that took each part (objects that only one image saves, of 1.63
+million):
 
-| what | only in the whole build | only in the rebuild | what holds them |
+| what | only when each part is made | only when each part is taken | what holds them |
 |---|---|---|---|
 | method instances, with their tuple types | 1,151 | 110 | the specializations of a method, and the dispatch cache |
 | entries of the dispatch cache | 1,067 | 50 | the dispatch cache |
 | code instances | 0 | 32 | the roots of the methods of the provider |
 | other (vectors, memories, debug information) | about 2,500 | about 300 | below the objects above |
+
+No change of Julia removes this difference now. CompilerServer.jl writes the
+image of an executable in a process that only takes parts: when the process of a
+build made new parts, the build runs once more. The image of a whole build (2
+passes) and the image of a rebuild (1 pass) then differ in the 50 bytes of two
+rebuilds. For a build of the code of the store to make no part, the writer
+compiles 17 of the 32,198 functions of the executable itself: their part can
+serve no build (a literal object with no key, a type of a module with no path, a
+method that Base deleted).
 
 ## Open points for upstream
 
