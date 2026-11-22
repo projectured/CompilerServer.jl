@@ -25,12 +25,13 @@
 # record. A writer looks up each name in the pool and takes the first version
 # whose record holds.
 #
-# A file is written whole by a rename, and a version never changes: two builds
+# Each file has the format of `codec.jl`, which only this package writes and
+# reads. A file is written whole by a rename, and a version never changes: two builds
 # that write one version write the same record. Nothing removes a part that a
 # manifest names; the cleanup (`apart_clean_store`) removes a part that no
 # manifest names and that no build took for a grace time.
 
-const APART_STORE_FORMAT = 3
+const APART_STORE_FORMAT = 4
 
 apart_pool(store::String) = joinpath(store, "pool")
 apart_object_file(store::String, name::String, version::String) = joinpath(store, "pool", name, version * ".o")
@@ -50,7 +51,7 @@ end
 # cleanup removed it, or another format wrote it).
 function apart_read_record(store::String, name::String, version::String)
     record = try
-        open(deserialize, apart_record_file(store, name, version))
+        apart_decode(read(apart_record_file(store, name, version)))
     catch
         return nothing
     end
@@ -62,7 +63,7 @@ end
 # format.
 function apart_read_manifest(store::String, product::String)
     manifest = try
-        open(deserialize, apart_manifest_file(store, product))
+        apart_decode(read(apart_manifest_file(store, product)))
     catch
         return nothing
     end
@@ -100,7 +101,8 @@ function apart_write_file(file::String, bytes)
     return file
 end
 
-apart_serialized(x) = (io = IOBuffer(); serialize(io, x); take!(io))
+# The bytes of a record or of a manifest in a file of the store.
+apart_serialized(@nospecialize(x)) = apart_encode(x)
 
 # The version of a record: a hash of its bytes. The hash of a string reads each
 # byte, which the hash of a large array does not.

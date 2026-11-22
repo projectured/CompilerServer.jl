@@ -1,6 +1,6 @@
 # The work of the provider that the writer of a package file runs with parts, run
 # once when this package compiles: its package file then holds the code of that
-# work, also the code of Serialization for the records and the manifests, and
+# work, also the code of the format of the records and the manifests, and
 # the writer compiles none of it.
 
 function apart_precompile_workload(store::String)

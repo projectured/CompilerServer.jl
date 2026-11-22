@@ -108,6 +108,41 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             popfirst!(LOAD_PATH)
         end
     end
+    @testset "the format of a store" begin
+        # Each kind of value of a record reads back, with the same bytes each
+        # time; the codec makes no specialization for each type value, as
+        # Serialization does (a system image keeps each one); a type that no
+        # path finds does not read back.
+        values = Any[nothing, true, Int32(3), 5, UInt32(7), UInt64(9), 2.5, Float32(1.5), 'c', UInt8(0x19), "text",
+                     :sym, (1, "a", :b), (a = 1, b = :x), CS.apart_keyof(:mi, Tuple{typeof(sin), Float64}, nothing),
+                     Int, Vector{Int}, Vector, Union{Int, String}, Union{}, Type{Int}, Type, Core.Typeof(Int),
+                     Tuple{Core.Typeof(Int64), UInt32}, Tuple{}, Tuple{Int, Vararg{Int}}, NTuple{3, Int}, Vararg,
+                     typeof(sin), (Vector{T} where T<:Integer), (Pair{A, B} where {A, B<:A}), Val{3}, Val{:x},
+                     sin, Core.Const(3), LineNumberNode(3, :file), :(f(x) + 1), GlobalRef(Base, :sin),
+                     Any[1, "x", Int], Tuple{String, Int32}[("a", Int32(1))], Dict("k" => ["v"], "a" => String[]),
+                     VersionNumber(1, 2, 3), KeyError(:k), Base, CS]
+        for v in values
+            bytes = CS.apart_encode(v)
+            @test CS.apart_encode(v) == bytes
+            back = CS.apart_decode(bytes)
+            @test v isa Type ? back == v : isequal(back, v) || CS.apart_same(v, back)
+        end
+        @test CS.apart_decode(CS.apart_encode(r"a+b"i)).pattern == "a+b"
+        # The wrapper of a type name reads back as that very object: an image
+        # would save a copy as another object.
+        @test CS.apart_decode(CS.apart_encode(Pair)) === Pair
+        @test CS.apart_decode(CS.apart_encode((Array, Dict))) === (Array, Dict)
+        specializations() = sum(length(collect(Base.specializations(m))) for m in methods(CS.apart_encode!))
+        CS.apart_encode((Type{Int8}, Core.Typeof(Int8)))
+        before = specializations()
+        for T in (Int16, UInt16, Float16, Char, String, Symbol, Vector{Int8}, Dict{Int, Int})
+            CS.apart_decode(CS.apart_encode((Type{T}, Core.Typeof(T), Tuple{typeof(convert), Type{T}, Any})))
+        end
+        @test specializations() == before
+        anonymous = Module(:Anonymous)
+        Core.eval(anonymous, :(struct Q end))
+        @test CS.apart_round_trip(getfield(anonymous, :Q)) === nothing
+    end
     @testset "compile apart, and install in a new process" begin
         # One process compiles `ApartApp.run(::Int)` and the code that it calls
         # into one object. Other processes run the function: with no install,

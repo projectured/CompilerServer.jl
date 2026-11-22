@@ -4,7 +4,7 @@
 # The files of the provider of a writer of a system image: the build process
 # loads them in a module that nothing names, so that the image takes no more of
 # CompilerServer than they make, and none of PackageCompiler.
-const APART_PROVIDER_FILES = Tuple(joinpath(@__DIR__, f) for f in ("walk.jl", "apart.jl", "store.jl", "provider.jl"))
+const APART_PROVIDER_FILES = Tuple(joinpath(@__DIR__, f) for f in ("walk.jl", "apart.jl", "codec.jl", "store.jl", "provider.jl"))
 
 """
     apart_product(pkg::Base.PkgId) -> (product, root)

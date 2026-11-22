@@ -3,7 +3,6 @@
 # kept with keys, and installed in another process (`jl_install_object`). A
 # Julia that has no such function raises an error at the call.
 
-using Serialization
 using Libdl
 
 # The address of a function of the code generator of Julia, by its name. In
@@ -106,7 +105,7 @@ apart_keyof(kind::Symbol, a = nothing, b = nothing, c = nothing) = ApartKey((kin
 
 # The key of a method: its signature, its place (module path, name, file, line,
 # number of arguments), and the hash of the compressed source of its definition.
-# The signature comes first, but `Serialization` does not always read a
+# The signature comes first, but a store does not always read a
 # signature back equal: on master, an inner constructor `S{T}(x) where T` has
 # the type variable of `S` itself, and it reads back with a free `T`. So the
 # place finds the method when the signature does not. The hash makes sure that
@@ -1000,14 +999,12 @@ function apart_holds_address(@nospecialize(T))
     return false
 end
 
-# `x` written to a stream and read back, as `Some`, or `nothing` when a stream
-# can not hold `x` or `x` does not read back (a type of an anonymous module).
+# `x` in the format of a store and read back, as `Some`, or `nothing` when the
+# format can not hold `x` or `x` does not read back (a type of an anonymous
+# module).
 function apart_round_trip(@nospecialize(x))
     try
-        io = IOBuffer()
-        serialize(io, x)
-        seekstart(io)
-        return Some{Any}(deserialize(io))
+        return Some{Any}(apart_decode(apart_encode(x)))
     catch
         return nothing
     end
