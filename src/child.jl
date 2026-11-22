@@ -344,34 +344,6 @@ function rc_each_live_method(f)
         entry.max_world == typemax(UInt) && f(entry.func)
     end
 end
-rc_visit_entries(f, ::Nothing) = nothing
-function rc_visit_entries(f, entry::Core.TypeMapEntry)
-    while entry !== nothing
-        f(entry)
-        entry = entry.next
-    end
-end
-function rc_visit_entries(f, level::Core.TypeMapLevel)
-    # Slot 1 of a table holds the index of its hash; the key and value pairs
-    # follow, so the values are on the odd slots from 3 on (`src/typemap.c`).
-    for field in (:targ, :arg1, :tname, :name1)
-        memory = getfield(level, field)
-        memory === nothing && continue
-        for i in 3:2:length(memory)
-            isassigned(memory, i) || continue
-            child = memory[i]
-            if child isa Memory{Any}
-                for j in 3:2:length(child)
-                    isassigned(child, j) && rc_visit_entries(f, child[j])
-                end
-            else
-                rc_visit_entries(f, child)
-            end
-        end
-    end
-    rc_visit_entries(f, level.list)
-    rc_visit_entries(f, level.any)
-end
 
 # A method has two places. Its *definer* is the top-level expression whose
 # evaluation defined it (`toplevel_file`, `toplevel_line`): the item that owns

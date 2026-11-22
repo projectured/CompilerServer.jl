@@ -8,6 +8,7 @@ that the edit makes invalid.
 module CompilerServer
 
 include("SourceDiff.jl")
+include("walk.jl")
 include("runtime.jl")
 include("loader.jl")
 include("child.jl")
@@ -19,6 +20,7 @@ include("oracle.jl")
 include("check.jl")
 include("apart.jl")
 include("store.jl")
+include("provider.jl")
 include("write_parts.jl")
 include("link.jl")
 

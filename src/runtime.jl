@@ -56,8 +56,6 @@ const RC_DEPTH = Ref(0)
 rc_mark!(file::Symbol, line::Integer) =
     (push!(RC_MARKS, RcMark(Base.get_world_counter(), file, Int32(line))); nothing)
 
-rc_in_image(x) = ccall(:jl_object_in_image, UInt8, (Any,), x) != 0
-
 rc_world_of(m::Method) = @atomic :monotonic m.primary_world
 
 # The live methods that the session defined after the world `from` and up to

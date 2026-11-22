@@ -95,15 +95,12 @@ function apart_roots(targets::IdDict{Any, Nothing})
     return found
 end
 
-# The key of the Julia object of a slot: its kind and up to three parts. All
-# keys have this one concrete type, so their resolution compiles once.
-struct ApartKey
-    kind::Symbol
-    a::Any
-    b::Any
-    c::Any
-end
-ApartKey(kind::Symbol, a = nothing, b = nothing) = ApartKey(kind, a, b, nothing)
+# The key of the Julia object of a slot: its kind and up to three parts. A key is
+# a named tuple, a type of Base, so that a store reads the same in each process,
+# whichever module loaded this code; all keys have this one concrete type, so
+# their resolution compiles once.
+const ApartKey = NamedTuple{(:kind, :a, :b, :c), Tuple{Symbol, Any, Any, Any}}
+apart_keyof(kind::Symbol, a = nothing, b = nothing, c = nothing) = ApartKey((kind, a, b, c))
 
 # The key of a method: its signature, its place (module path, name, file, line,
 # number of arguments), and the hash of the compressed source of its definition.
@@ -113,11 +110,7 @@ ApartKey(kind::Symbol, a = nothing, b = nothing) = ApartKey(kind, a, b, nothing)
 # place finds the method when the signature does not. The hash makes sure that
 # the method is the definition that the code was compiled against: a method
 # defined again with another body has the same signature and place.
-struct ApartMethod
-    sig::Any
-    place::Tuple
-    source::Union{UInt, Nothing}
-end
+const ApartMethod = NamedTuple{(:sig, :place, :source), Tuple{Any, Tuple, Union{UInt, Nothing}}}
 # The hash of the definition of a method, the same in each process that defines
 # it from the same text. It reads the uncompressed source: the compressed source
 # refers to its roots by the build id of its cache file, which has a random part,
@@ -191,7 +184,7 @@ function apart_hash_node(@nospecialize(x), h::UInt)
     return h
 end
 apart_method_place(m::Method) = (fullname(m.module), m.name, m.file, m.line, m.nargs, m.isva)
-apart_method_ref(m::Method) = ApartMethod(m.sig, apart_method_place(m), apart_source_hash(m))
+apart_method_ref(m::Method) = ApartMethod((m.sig, apart_method_place(m), apart_source_hash(m)))
 
 # The methods by their place, for the world in which the index was made.
 const APART_PLACES = Ref{Any}(nothing)
@@ -236,40 +229,40 @@ function apart_key(@nospecialize(v), globals = IdDict{Any, Tuple{Tuple, Symbol, 
     if v isa Core.MethodInstance
         def = v.def
         def isa Method || return nothing
-        return ApartKey(:mi, v.specTypes, apart_method_ref(def))
+        return apart_keyof(:mi, v.specTypes, apart_method_ref(def))
     elseif v isa Core.CodeInstance
         mi = Base.Compiler.get_ci_mi(v)
         v.owner === nothing && mi.def isa Method || return nothing
-        return ApartKey(:ci, mi.specTypes, apart_method_ref(mi.def))
+        return apart_keyof(:ci, mi.specTypes, apart_method_ref(mi.def))
     elseif v isa Method
-        return ApartKey(:method, apart_method_ref(v))
+        return apart_keyof(:method, apart_method_ref(v))
     elseif v isa Core.TypeName
-        return ApartKey(:typename, v.wrapper)
+        return apart_keyof(:typename, v.wrapper)
     elseif v isa Core.Binding
         ref = v.globalref
-        return ApartKey(:binding, fullname(ref.mod), ref.name, apart_binding_print(ref.mod, ref.name))
+        return apart_keyof(:binding, fullname(ref.mod), ref.name, apart_binding_print(ref.mod, ref.name))
     elseif v isa Module
-        return ApartKey(:module, fullname(v))
+        return apart_keyof(:module, fullname(v))
     elseif v isa Union{Symbol, String, Type} || isbits(v) && !apart_holds_address(typeof(v))
-        return ApartKey(:value, v)
+        return apart_keyof(:value, v)
     elseif v isa Function && isdefined(typeof(v), :instance)
-        return ApartKey(:value, v)
+        return apart_keyof(:value, v)
     elseif v === Core.methodtable
         # The method table of the edges of a dynamic call: the key that the map
         # of the constants gives, also with no map.
-        return ApartKey(:global, (:Core,), :methodtable, ())
+        return apart_keyof(:global, (:Core,), :methodtable, ())
     elseif haskey(globals, v)
-        return ApartKey(:global, globals[v]...)
+        return apart_keyof(:global, globals[v]...)
     elseif haskey(roots, v)
-        return ApartKey(:root, roots[v]..., typeof(v))
+        return apart_keyof(:root, roots[v]..., typeof(v))
     elseif v isa GenericMemory && length(v) == 0
         # The empty memory of a type is one instance of that type.
-        return ApartKey(:empty, typeof(v))
+        return apart_keyof(:empty, typeof(v))
     elseif v isa Union{Regex, Expr}
         # A literal of code: a copy serves it.
-        return ApartKey(:value, v)
+        return apart_keyof(:value, v)
     elseif !ismutable(v) && all(i -> !isdefined(v, i) || apart_key(getfield(v, i), globals, roots) !== nothing, 1:nfields(v))
-        return ApartKey(:value, v)
+        return apart_keyof(:value, v)
     end
     return nothing
 end
@@ -330,7 +323,7 @@ function apart_value(key::ApartKey)
         v = key.a(undef, 0)
         return v === key.a(undef, 0) ? v : nothing
     elseif kind === :ci
-        mi = apart_value(ApartKey(:mi, key.a, key.b))
+        mi = apart_value(apart_keyof(:mi, key.a, key.b))
         mi isa Core.MethodInstance || return nothing
         world = Base.get_world_counter()
         ci = apart_cached(mi, world)
@@ -690,12 +683,16 @@ reads by value. `reads`, `types` and `seen` are the tables of the records, which
 can already hold others. The work goes in batches of `batch` parts: the roots of
 the definitions are looked up once for each batch. With a `sink`, each part goes
 to `sink(part)` as soon as it is made, and the answer keeps what the sink answers
-in place of the part, so no object stays in memory. Answer the parts, the Julia
-objects of the slots of each part, the tables and the times.
+in place of the part, so no object stays in memory. The optimization and the
+machine code of the objects run on `threads` threads (`apart_threads()` for 0),
+for chunks of a few objects for each thread. Answer the parts, the Julia objects
+of the slots of each part, the tables and the times.
 """
 function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
                           types = Dict{String, Vector{String}}(), seen = IdDict{Core.TypeName, Nothing}(),
-                          sink = nothing, batch::Int = 2000)
+                          sink = nothing, batch::Int = 2000, threads::Int = 0)
+    threads = threads > 0 ? threads : apart_threads()
+    chunk = 4 * threads
     parts = Any[]
     slot_objects = Any[]
     keyless_types = Dict{String, Int}()
@@ -703,8 +700,12 @@ function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
     t_emit = t_keys = t_reads = 0.0
     for range in Iterators.partition(eachindex(pairs), batch)
         emitted = Vector{Any}(undef, length(range))
-        t_emit += @elapsed for (j, k) in enumerate(range)
-            emitted[j] = ccall(apart_codegen(:jl_emit_object), Any, (Any, Any), pairs[k], Core.svec(own[k], cis, names))
+        t_emit += @elapsed for js in Iterators.partition(eachindex(range), chunk)
+            items = Any[Core.svec(pairs[range[j]], Core.svec(own[range[j]], cis, names)) for j in js]
+            objects = ccall(apart_codegen(:jl_emit_objects), Any, (Any, Int32), items, Int32(threads))
+            for (i, j) in enumerate(js)
+                emitted[j] = objects[i]
+            end
         end
         # The objects with no key of a global look for a root of a definition.
         t_keys += @elapsed begin
@@ -742,6 +743,17 @@ function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
     return (parts = parts, slot_objects = slot_objects, reads = reads, types = types, seen = seen,
             keyless_types = keyless_types, root_keys = root_keys,
             emit_seconds = t_emit, keys_seconds = t_keys, reads_seconds = t_reads)
+end
+
+# The count of the threads that this process can run at the same time: the
+# processors that it may use.
+function apart_threads()
+    n = try
+        Int(ccall(:uv_available_parallelism, Cuint, ()))
+    catch
+        Sys.CPU_THREADS
+    end
+    return max(1, n)
 end
 
 # Whether a value of the plain bits type `T` holds an address: an address is one
@@ -985,7 +997,7 @@ function install_apart(file::String; explain::Bool = false)
                 counts[:changed_globals] += 1
                 continue
             end
-            mi = apart_value(ApartKey(:mi, e.types, e.sig))
+            mi = apart_value(apart_keyof(:mi, e.types, e.sig))
             mi isa Core.MethodInstance || continue
             ci = apart_cached(mi, world)
             if ci !== nothing
@@ -1082,7 +1094,7 @@ function install_apart(file::String; explain::Bool = false)
                 j != 0 && return existing[j]
                 x = get(records, name, nothing)
                 x === nothing && return nothing
-                mi = apart_value(ApartKey(:mi, x.types, x.sig))
+                mi = apart_value(apart_keyof(:mi, x.types, x.sig))
                 mi isa Core.MethodInstance || return nothing
                 ci = apart_cached(mi, world)
                 return ci isa Core.CodeInstance && getfield(ci, :invoke, :acquire) != C_NULL ? ci : nothing
@@ -1147,7 +1159,7 @@ end
 # instance: the check and the backedges use only the method instance of such an edge.
 function apart_edge(k::ApartKey, made::IdDict{Core.MethodInstance, Core.CodeInstance}, world::UInt)
     k.kind === :ci || return apart_value(k)
-    mi = apart_value(ApartKey(:mi, k.a, k.b))
+    mi = apart_value(apart_keyof(:mi, k.a, k.b))
     mi isa Core.MethodInstance || return nothing
     ci = get(made, mi, nothing)
     ci === nothing || return ci
@@ -1159,7 +1171,7 @@ end
 # of the key in this process.
 function apart_slot(k::ApartKey, made::IdDict{Core.MethodInstance, Core.CodeInstance})
     if k.kind === :ci
-        mi = apart_value(ApartKey(:mi, k.a, k.b))
+        mi = apart_value(apart_keyof(:mi, k.a, k.b))
         mi isa Core.MethodInstance && haskey(made, mi) && return made[mi]
     end
     return apart_value(k)
