@@ -156,7 +156,9 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
     new_names = String[name for name in wanted if !(name in held_names)]
     t_globals = @elapsed globals = isempty(new_names) ? no_globals : apart_globals()
     # The names of all code that a new part can call: the closure of inference.
-    # Each callee of a system image is in the list of the writer.
+    # Each callee of a system image is in the list of the writer. (The edges of
+    # the code instances do not name each code instance that the code calls:
+    # with them, 91 functions of the test project lost their parts.)
     t_infer = @elapsed closure = if isempty(new_names) || system_image
         Any[]
     else
@@ -211,12 +213,19 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
         x === nothing && return nothing
         return apart_callee_mi(x, name, world)
     end
-    candidates = Any[]
+    # The parts in the order of the list of the writer, the held ones and the new
+    # ones alike: so a rebuild lays out its image as a whole build does.
+    by_part = Dict{String, Any}()
     for h in held
-        push!(candidates, h)
+        by_part[h.part.name::String] = h
     end
     for (i, part) in enumerate(r.parts)
-        push!(candidates, (part = part, mi = C.get_ci_mi(taken[new_names[i]][1]), slots = r.slot_objects[i]))
+        by_part[new_names[i]] = (part = part, mi = C.get_ci_mi(taken[new_names[i]][1]), slots = r.slot_objects[i])
+    end
+    candidates = Any[]
+    for name in wanted
+        c = get(by_part, name, nothing)
+        c === nothing || push!(candidates, c)
     end
     defined = Set{String}()
     for c in candidates

@@ -381,6 +381,15 @@ end
 gen_agent_edit!(tree, k) = (file = joinpath(tree, "GenLow", "src", "part1.jl");
     write(file, replace(read(file, String), r"(leaf1\(x\) = x \* \d+) \+ 1" => SubstitutionString("\\1 + $(k + 10)"); count = 1)))
 
+# The tools of the builds and of the tests get their package files in the shared
+# depot before any measure, so that no step compiles CompilerServer or Test.
+for version in versions
+    env = gen_env(version, repo, DEPOT_PATH[1])
+    env["JULIA_DEPOT_PATH"] = join(DEPOT_PATH, separator)
+    code = version == "parts" ? "using CompilerServer, Test" : "using Test"
+    run(setenv(`$julia --startup-file=no -e $code`, env))
+end
+
 for version in versions
     base = mkpath(joinpath(work, version))
     store = joinpath(base, "store")

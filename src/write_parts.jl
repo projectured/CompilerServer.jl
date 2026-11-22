@@ -45,11 +45,41 @@ function compilecache_with_parts(pkg::Base.PkgId, store::String; kwargs...)
         end
         """)
     try
-        return Base.compilecache(pkg; flags = `-L $prelude`, kwargs...)
+        r = Base.compilecache(pkg; flags = `-L $prelude`, kwargs...)
+        if r isa Tuple && r[2] isa String
+            manifest = apart_read_manifest(store, product)
+            apart_content_build_id!(r[1], r[2], manifest === nothing ? nothing : manifest.parts)
+        end
+        return r
     finally
         rm(prelude; force = true)
     end
 end
+
+# Set the build id of the package file `ji` (with its native code `so`) from its
+# content: the heap with no build id in it, and the parts `parts` that its
+# native code takes. Two writes of the same sources then name the same build id,
+# and the files of the packages above them the same build ids too.
+function apart_content_build_id!(ji::String, so::String, parts)
+    # A fixed id first, which also gives each submodule its id from it: the
+    # heap then holds no random build id.
+    link_build_id!(ji, so, APART_BUILD_ID_PLACEHOLDER)
+    f = read_package_file(ji)
+    lo = UInt64(hash(parts, hash(String(f.bytes[f.datastart+1:f.dataend]))))
+    return link_build_id!(ji, so, lo == 0 ? one(UInt64) : lo)
+end
+
+# The build id of a package file while its id from its content is made: a
+# random constant, which no other word of a file holds by chance.
+const APART_BUILD_ID_PLACEHOLDER = 0x6a4f1c2d9b8e7a35
+
+# The process that writes package files with parts runs this code after each
+# write: its package file holds it, so that no build compiles it with the JIT.
+precompile(apart_content_build_id!, (String, String, Vector{Tuple{String, String}}))
+precompile(apart_content_build_id!, (String, String, Nothing))
+precompile(compilecache_with_parts, (Base.PkgId, String))
+precompile(apart_product, (Base.PkgId,))
+precompile(apart_read_manifest, (String, String))
 
 """
     create_sysimage_with_parts(packages, store::String; sysimage_build_args = ``, kwargs...)

@@ -420,3 +420,8 @@ function link_build_id!(ji::String, so::String, lo::UInt64)
     link_finish!(ji, so, b, f)
     return length(places) + submodules
 end
+
+# The writer of package files with parts sets the build id of each file from its
+# content (`apart_content_build_id!`): its package file holds this code.
+precompile(read_package_file, (String,))
+precompile(link_build_id!, (String, String, UInt64))
