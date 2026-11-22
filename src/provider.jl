@@ -10,11 +10,16 @@
 # the writer calls the bridge in the world of the compiler, where no method of
 # this package exists.
 
-# The function that the writer calls, with its store, and the table that it
-# answers: both must live until the output is written, because the writer
-# reads the Julia objects of the slots of the table then.
+# The function that the writer calls, with its store. The table that it answers
+# must live until the output is written, because the writer reads the Julia
+# objects of the slots of the table then: the storage of the task of the writer
+# keeps it (`apart_keep_table`).
 const APART_PROVIDER = Ref{Any}(nothing)
-const APART_TABLE = Ref{Any}(nothing)
+
+# Keep the table of the writer alive until the writer is done, in a place that a
+# system image does not save: the storage of the task that calls the provider
+# (the root task of the writer). A global would put the table into the image.
+apart_keep_table(table) = (task_local_storage(:CompilerServerTable, table); table)
 
 # The heap of a writer above which the provider collects its garbage at its end.
 const APART_COLLECT_ABOVE = 2^30
@@ -33,22 +38,27 @@ end
 # `jl_parts_provider_leave`, so its work is no code of the package file and leaves
 # no root and no fixed object id in it.
 function (provider::ApartProvider)(codeinfos::Vector{Any})
+    # The provider is done after this call: the writer holds the table, and the
+    # image holds no global of the provider that the call filled.
+    APART_PROVIDER[] = nothing
     try
-        t = @elapsed APART_TABLE[] = Base.invokelatest(apart_parts_for_writer, provider.store, codeinfos,
-                                                       provider.system_image, provider.product, provider.root)
+        t = @elapsed table = apart_keep_table(Base.invokelatest(apart_parts_for_writer, provider.store, codeinfos,
+                                                                provider.system_image, provider.product, provider.root))
+        apart_forget_caches!()
         # The work of the provider is garbage now, and the writer allocates its
         # own memory next, with no collection of the garbage before it. A full
         # collection costs a small writer more time than it gives back memory.
         t_gc = @elapsed Base.gc_live_bytes() > APART_COLLECT_ABOVE && GC.gc(true)
         @debug "CompilerServer: the provider" seconds = t gc_seconds = t_gc live_bytes = Base.gc_live_bytes() maxrss = Sys.maxrss()
-        return APART_TABLE[]
+        return table
     catch err
         # The writer compiles each function itself when it gets no table; the
         # writer can not show the error, so the provider shows it.
         print(stderr, "CompilerServer: the provider of the parts failed: ")
         showerror(stderr, err, catch_backtrace())
         println(stderr)
-        APART_TABLE[] = nothing
+        apart_keep_table(nothing)
+        apart_forget_caches!()
         # The writer now compiles each function: give it the memory of the work.
         GC.gc(true)
         return nothing
@@ -62,8 +72,7 @@ end
 # package took nothing from the images of this package and of its dependencies.
 function apart_provide(args::Tuple, codeinfos::Vector{Any})
     store, product, root = args
-    APART_PROVIDER[] = ApartProvider(store, false, product, root)
-    return APART_PROVIDER[](codeinfos)
+    return ApartProvider(store, false, product, root)(codeinfos)
 end
 
 # In the process of the writer, before the package loads: the writer calls the

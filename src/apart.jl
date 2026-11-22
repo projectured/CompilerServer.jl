@@ -781,6 +781,16 @@ end
 # The hash of the settings of this process, which do not change while it runs.
 const APART_SETTINGS_HASH = Ref{Union{UInt, Nothing}}(nothing)
 
+# Empty the caches of the code of this file. A system image saves each object
+# that a global reaches, so the writer of an image empties them when the
+# provider is done, and the image holds none of them.
+function apart_forget_caches!()
+    foreach(empty!, (APART_SOURCE_HASHES, APART_PACKAGE_ROOTS, APART_TYPE_STRINGS, APART_TYPE_TYPENAMES,
+                     APART_TYPE_PRINTS, APART_TYPENAME_PATHS, APART_DEFINITION_TYPENAMES, APART_PART_NAMES))
+    APART_PLACES[] = nothing
+    return nothing
+end
+
 function apart_settings_hash()
     h = APART_SETTINGS_HASH[]
     h === nothing || return h
