@@ -231,10 +231,10 @@ const APART_PLACES = Ref{Any}(nothing)
 # The method of `ref`. The types `types` of a method instance, when given,
 # choose between methods with one place: a struct has its inner and its outer
 # constructor at the line of the struct.
-function apart_method(ref::ApartMethod, @nospecialize(types = nothing))
+function apart_method(ref::ApartMethod, @nospecialize(types = nothing); source::Bool = true)
     if !Base.has_free_typevars(ref.sig)
         match = Base._which(ref.sig; raise = false)
-        match !== nothing && match.method.sig == ref.sig && apart_source_hash(match.method) == ref.source &&
+        match !== nothing && match.method.sig == ref.sig && (!source || apart_source_hash(match.method) == ref.source) &&
             return match.method
     end
     index = APART_PLACES[]
@@ -251,7 +251,7 @@ function apart_method(ref::ApartMethod, @nospecialize(types = nothing))
     end
     found = get(index[2], hash(ref.place), nothing)
     found === nothing && return nothing
-    found = filter(m -> apart_method_place(m) == ref.place && apart_source_hash(m) == ref.source, found)
+    found = filter(m -> apart_method_place(m) == ref.place && (!source || apart_source_hash(m) == ref.source), found)
     length(found) == 1 && return found[1]
     same = filter(m -> m.sig == ref.sig, found)
     length(same) == 1 && return same[1]
@@ -326,19 +326,23 @@ function apart_module(@nospecialize(path))
     return mod
 end
 
+# The specialization of the method `ref` for exactly the types `types`, with no
+# dispatch: a dispatch caches its answer, and the types of an edge can be
+# abstract. With `source = false`, the method can have another body.
+function apart_mi(@nospecialize(types), ref::ApartMethod; source::Bool = true)
+    m = apart_method(ref, types; source)
+    m isa Method || return nothing
+    ti, env = ccall(:jl_type_intersection_with_env, Any, (Any, Any), types, m.sig)::Core.SimpleVector
+    ti === Union{} && return nothing
+    mi = Base.specialize_method(m, types, env)
+    return mi isa Core.MethodInstance ? mi : nothing
+end
+
 # The object of this process for the key `key`, or `nothing` when it has none.
 function apart_value(key::ApartKey)
     kind = key.kind
     if kind === :mi
-        # The specialization of the method for exactly these types, with no
-        # dispatch: a dispatch caches its answer, and the types of an edge can
-        # be abstract.
-        m = apart_method(key.b, key.a)
-        m isa Method || return nothing
-        ti, env = ccall(:jl_type_intersection_with_env, Any, (Any, Any), key.a, m.sig)::Core.SimpleVector
-        ti === Union{} && return nothing
-        mi = Base.specialize_method(m, key.a, env)
-        return mi isa Core.MethodInstance ? mi : nothing
+        return apart_mi(key.a, key.b)
     elseif kind === :binding
         mod = apart_module(key.a)
         mod isa Module || return nothing
@@ -731,18 +735,24 @@ function apart_types_hold(types::Dict{String, Vector{String}}, memo::IdDict{Core
     return answer
 end
 
-# The name of the function of a code instance in a store of parts: by the
-# settings of the process, its method (the place and the hash of the source), its
-# types and its return type. So a part that calls the function links to the part
-# of the same function from another compile, a return type with another calling
-# convention does not link, each worktree of the same code names the part the
-# same, and parts of other settings or of another body never share a name.
+# The name of the function of a code instance in a store of parts: its interface,
+# by the settings of the process, the place of its method, its types and its
+# return type. So a part that calls the function links to the part of the same
+# function from another compile, also of another body, a return type with another
+# calling convention does not link, each worktree of the same code names the part
+# the same, and parts of other settings never share a name. The versions of a
+# name keep its bodies apart. `APART_PART_NAMES` keeps the name of each code
+# instance of the process.
+const APART_PART_NAMES = IdDict{Core.CodeInstance, String}()
+
 function apart_part_name(ci::Core.CodeInstance)
+    name = get(APART_PART_NAMES, ci, nothing)
+    name === nothing || return name
     mi = Base.Compiler.get_ci_mi(ci)
     def = mi.def
-    place = def isa Method ? (apart_method_place(def), apart_source_hash(def)) : (string(def),)
+    place = def isa Method ? apart_method_place(def) : (string(def),)
     identity = (apart_settings_hash(), place, apart_type_string(mi.specTypes), apart_type_string(ci.rettype))
-    return string("japart_", string(hash(identity); base = 16))
+    return APART_PART_NAMES[ci] = string("japart_", string(hash(identity); base = 16))
 end
 
 # The hash of the settings of this process, which do not change while it runs.
@@ -862,6 +872,7 @@ function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
         haskey(ci_of, name) || (ci_of[name] = ci)
     end
     chunk = 4 * threads
+    world = Base.get_world_counter()
     parts = Any[]
     slot_objects = Any[]
     keyless_types = Dict{String, Int}()
@@ -894,9 +905,11 @@ function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
             end
             entries = Any[]
             types = Dict{String, Vector{String}}()
+            part_calls = Tuple{String, Int32}[(String(c[3]), Int32(c[2])) for c in calls]
+            call_names = Set{String}(first(c) for c in part_calls)
             t_reads += @elapsed begin
                 for f in functions
-                    e = apart_entry(f, globals, roots, reads)
+                    e = apart_entry(f, globals, roots, reads, call_names, world)
                     push!(entries, apart_entry_of(merge(e, (globals = Tuple{Tuple, Symbol, String}[reads.globals[i] for i in e.globals],))))
                 end
                 seen = IdDict{Core.TypeName, Nothing}()
@@ -905,7 +918,6 @@ function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
                     apart_record_types!(types, seen, (e.types, e.sig, e.rettype, e.exctype, e.const_key, e.edges))
                 end
             end
-            part_calls = Tuple{String, Int32}[(String(c[3]), Int32(c[2])) for c in calls]
             part = (name = own[k], object = Vector{UInt8}(object), keys = keys, entries = entries,
                     calls = part_calls, callees = apart_callees(part_calls, ci_of), types = types)
             push!(parts, sink === nothing ? part : sink(part))
@@ -1062,18 +1074,86 @@ end
 # type, so that the code that reads them compiles once, in the package file of
 # this package.
 const ApartEntry = NamedTuple{(:types, :sig, :rettype, :exctype, :const_flags, :const_key, :effects, :edges,
-                               :globals, :api, :invoke, :specptr),
-                              Tuple{Any, Any, Any, Any, Int32, Any, UInt32, Vector{Any}, Any, Int32, String, String}}
+                               :globals, :api, :invoke, :specptr, :deep),
+                              Tuple{Any, Any, Any, Any, Int32, Any, UInt32, Vector{Any}, Any, Int32, String, String,
+                                    UInt64}}
 apart_entry_of(@nospecialize(e::NamedTuple)) =
     ApartEntry((e.types, e.sig, e.rettype, e.exctype, e.const_flags, e.const_key, e.effects, e.edges, e.globals,
-                e.api, e.invoke, e.specptr))
+                e.api, e.invoke, e.specptr, e.deep))
+
+"""
+    apart_code_identity(ci, calls, world) -> UInt
+
+The identity of the machine code of the code instance `ci`, whose code calls
+the names `calls`: the name of its part, the hash of the source of its method,
+and for each edge to a code instance:
+
+- the interface of a callee that the code calls by its name and does not inline:
+  its name (which holds its return type), its effects and its exception type;
+- else the identity of the callee in depth, by the same rule: the code inlined
+  the callee or took a result of it, and the code of the callee can change with
+  its own callees while its source stays the same.
+
+The callees that the code inlined are the frames of its debug information. The
+code of Core and Base for types of Core and Base is fixed by the system image of
+the settings. The back edge of a cycle takes the name and the source alone. The
+callee of an edge to a method instance is its code instance of the world `world`.
+"""
+function apart_code_identity(ci::Core.CodeInstance, calls::Set{String}, world::UInt)
+    return apart_deep_identity(ci, calls, apart_inlined(ci), IdDict{Core.CodeInstance, UInt}(), world)
+end
+
+function apart_deep_identity(ci::Core.CodeInstance, calls::Set{String}, inlined::IdDict{Core.MethodInstance, Nothing},
+                             memo::IdDict{Core.CodeInstance, UInt}, world::UInt)
+    h = get(memo, ci, nothing)
+    h === nothing || return h
+    mi = Base.Compiler.get_ci_mi(ci)
+    def = mi.def
+    base = hash((apart_part_name(ci), def isa Method ? apart_source_hash(def) : UInt(0)))
+    memo[ci] = base
+    def isa Method && apart_fixed_module(def.module) && isempty(apart_typenames_of(mi.specTypes)) && return base
+    isdefined(ci, :edges) || return base
+    h = base
+    for e in ci.edges
+        e isa Core.MethodInstance && (e = apart_cached(e, world))
+        e isa Core.CodeInstance || continue
+        name = apart_part_name(e)
+        if name in calls && !haskey(inlined, Base.Compiler.get_ci_mi(e))
+            h = hash((name, e.ipo_purity_bits, apart_type_string(e.exctype)), h)
+        else
+            h = hash(apart_deep_identity(e, calls, inlined, memo, world), h)
+        end
+    end
+    memo[ci] = h
+    return h
+end
+
+# The method instances that the code of `ci` inlined: the frames of its debug
+# information below its own.
+function apart_inlined(ci::Core.CodeInstance)
+    found = IdDict{Core.MethodInstance, Nothing}()
+    isdefined(ci, :debuginfo) || return found
+    stack = Any[ci.debuginfo]
+    while !isempty(stack)
+        di = pop!(stack)
+        di isa Core.DebugInfo || continue
+        for e in di.edges
+            e isa Core.DebugInfo || continue
+            def = e.def
+            def isa Core.CodeInstance && (def = Base.Compiler.get_ci_mi(def))
+            def isa Core.MethodInstance && (found[def] = nothing)
+            push!(stack, e)
+        end
+    end
+    return found
+end
 const ApartCallee = NamedTuple{(:name, :types, :sig, :rettype), Tuple{String, Any, Any, Any}}
 
 # The record of a function of an object: the types of its method instance, the
 # results of its inference with keys for the objects in them, and the names of
 # its code in the object. A record holds no inferred source, so the code instance
 # that an install makes from it has none, and inference does not inline it.
-function apart_entry(f, globals, roots, reads::ApartReads)
+function apart_entry(f, globals, roots, reads::ApartReads, calls::Set{String}, world::UInt)
     ci = f[1]::Core.CodeInstance
     has_const = isdefined(ci, :rettype_const)
     mi = Base.Compiler.get_ci_mi(ci)
@@ -1084,7 +1164,7 @@ function apart_entry(f, globals, roots, reads::ApartReads)
                        ci.ipo_purity_bits,
                        isdefined(ci, :edges) ? Any[apart_key(e, globals, roots) for e in ci.edges] : Any[],
                        apart_ci_globals!(reads, ci),
-                       Int32(f[2]), String(f[3]), String(f[4])))
+                       Int32(f[2]), String(f[3]), String(f[4]), UInt64(apart_code_identity(ci, calls, world))))
 end
 
 # The calling convention of a function that returns a constant (`JL_INVOKE_CONST`

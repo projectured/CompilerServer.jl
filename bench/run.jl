@@ -120,16 +120,23 @@ git("checkout", "-q", "main")
 const RESULTS = joinpath(work, "results.csv")
 write(RESULTS, "label,version,scenario,step,built,seconds,cpu_seconds,peak_mib,llvm_functions,parts_kept,parts_new,output\n")
 
-# Build the worktree `tree` with the depot `depot`: a command, so that two can run
-# at the same time.
-function gen_build_cmd(version, tree, depot, store)
+# The environment of a build of the worktree `tree` with the depot `depot`, and of
+# its workload. The writer with parts loads CompilerServer.jl, so its load path
+# names it. The name of a package file depends on the environment, so the
+# workload runs in the environment of its build: else it does not find the
+# files of the build, and writes its own.
+function gen_env(version, tree, depot)
     env = copy(ENV)
-    # The writer with parts loads CompilerServer.jl, so its load path names it.
     env["JULIA_LOAD_PATH"] = join(version == "parts" ? [tree, options["server"], "@stdlib"] : [tree, "@stdlib"], separator)
     env["JULIA_DEPOT_PATH"] = join([depot, DEPOT_PATH...], separator)
     env["JULIA_PKG_PRECOMPILE_AUTO"] = "0"
-    return setenv(`$julia --startup-file=no $(@__FILE__) build $version $store $(options["server"])`, env)
+    return env
 end
+
+# Build the worktree `tree` with the depot `depot`: a command, so that two can run
+# at the same time.
+gen_build_cmd(version, tree, depot, store) =
+    setenv(`$julia --startup-file=no $(@__FILE__) build $version $store $(options["server"])`, gen_env(version, tree, depot))
 
 # A failed build: its row says so, and the run goes on.
 const GEN_FAILED = (built = "FAILED", seconds = NaN, cpu = NaN, peak_mib = 0, llvm = 0, kept = 0, new = 0)
@@ -144,15 +151,22 @@ function gen_parse_build(out)
             kept = parse(Int, kept), new = parse(Int, new))
 end
 
-function gen_workload(tree, depot)
-    env = copy(ENV)
-    env["JULIA_LOAD_PATH"] = join([tree, "@stdlib"], separator)
-    env["JULIA_DEPOT_PATH"] = join([depot, DEPOT_PATH...], separator)
-    return try
-        readchomp(setenv(`$julia --startup-file=no $(joinpath(tree, "workload.jl"))`, env))
+# The files of the package files of a depot.
+gen_cache_files(depot) =
+    sort!([joinpath(root, f) for (root, _, files) in walkdir(joinpath(depot, "compiled")) for f in files])
+
+# The output of the workload of the worktree `tree`, with the package files of its
+# build. A workload that writes a package file runs code that its build did not
+# write: its output is "REBUILT".
+function gen_workload(version, tree, depot)
+    before = gen_cache_files(depot)
+    out = try
+        readchomp(setenv(`$julia --startup-file=no $(joinpath(tree, "workload.jl"))`, gen_env(version, tree, depot)))
     catch
         "FAILED"
     end
+    gen_cache_files(depot) == before || return "REBUILT"
+    return out
 end
 
 # The output of a build command, or nothing when it fails.
@@ -163,7 +177,8 @@ const EXPECTED = Dict{Tuple{String, String}, String}()
 
 function gen_row(version, scenario, step, r, output)
     key = (scenario, step)
-    verdict = version == "stock" ? (EXPECTED[key] = output; "reference") :
+    verdict = output in ("REBUILT", "FAILED") ? output :
+              version == "stock" ? (EXPECTED[key] = output; "reference") :
               r.built == "FAILED" ? "FAILED" : !haskey(EXPECTED, key) ? "no reference" :
               output == EXPECTED[key] ? "the same" : "OTHER"
     open(RESULTS, "a") do io
@@ -176,7 +191,7 @@ end
 
 function gen_step(version, scenario, step, tree, depot, store)
     r = gen_parse_build(gen_try_read(gen_build_cmd(version, tree, depot, store)))
-    gen_row(version, scenario, step, r, gen_workload(tree, depot))
+    gen_row(version, scenario, step, r, gen_workload(version, tree, depot))
 end
 
 for version in versions
@@ -202,7 +217,7 @@ for version in versions
     tasks = [(@async gen_try_read(gen_build_cmd(version, t, dp, store))) for (t, dp) in ((d, depot_d), (e, depot_e))]
     outs = fetch.(tasks)
     for (k, (t, dp)) in enumerate(((d, depot_d), (e, depot_e)))
-        gen_row(version, "two at the same time", "worktree $k", gen_parse_build(outs[k]), gen_workload(t, dp))
+        gen_row(version, "two at the same time", "worktree $k", gen_parse_build(outs[k]), gen_workload(version, t, dp))
     end
 end
 println("results: ", RESULTS)

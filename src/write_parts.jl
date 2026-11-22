@@ -28,7 +28,9 @@ Write the package file of `pkg` as `Base.compilecache` does, with the machine
 code of each function whose part of `store` holds in the process of the
 writer, and the manifest of the product of `pkg` (`apart_product`). The process
 of the writer loads CompilerServer, so `JULIA_LOAD_PATH` must name an
-environment that has it. Answer the answer of `Base.compilecache`.
+environment that has it, after the active project: the name of a package file
+depends on the active project, so a process with another active project does
+not find the file and writes its own. Answer the answer of `Base.compilecache`.
 """
 function compilecache_with_parts(pkg::Base.PkgId, store::String; kwargs...)
     product, root = apart_product(pkg)

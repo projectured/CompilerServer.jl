@@ -30,7 +30,7 @@
 # manifest names; the cleanup (`apart_clean_store`) removes a part that no
 # manifest names and that no build took for a grace time.
 
-const APART_STORE_FORMAT = 2
+const APART_STORE_FORMAT = 3
 
 apart_pool(store::String) = joinpath(store, "pool")
 apart_object_file(store::String, name::String, version::String) = joinpath(store, "pool", name, version * ".o")

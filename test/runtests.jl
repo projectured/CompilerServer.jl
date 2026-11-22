@@ -226,12 +226,12 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             return split(readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no $script $mode $store`, env)), "|")
         end
         # The names of the functions of WriteApp that the writer compiled itself.
-        compiled(image) = filter(l -> occursin(r" julia_(main|norm1|scaled|counted|Point)", l), readlines(`nm $image`))
+        compiled(image) = filter(l -> occursin(r" julia_(main|norm1|scaled|counted|Point|leaf|poly)", l), readlines(`nm $image`))
         image, held, new = child("write")
         @test isempty(compiled(image))
         @test held == "0" && parse(Int, new) >= 3
         @test any(l -> occursin("japart_", l), readlines(`nm $image`))
-        @test child("run") == ["(15, 15, 1, 2, \"WriteApp.Point{Int64}(5, -10)\", 0, [1, 4, 9, 16, 25])", "true"]
+        @test child("run") == ["(15, 15, 1, 2, \"WriteApp.Point{Int64}(5, -10)\", 0, [1, 4, 9, 16, 25], 99498)", "true"]
         # Another value of a constant: the parts that read it do not hold, and
         # the build compiles them again as parts; the others serve.
         rm(depot; recursive = true)
@@ -273,5 +273,19 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         cleaned = CS.apart_clean_store(store; grace = 0, now = time() + 1)
         @test cleaned.products == 1 && cleaned.removed == 0 && cleaned.kept == parse(Int, new)
         @test child("run")[2] == "true"
+        # An edit of a function that a closure inlines: the code of the closure
+        # changes while its source stays the same, so its part does not hold,
+        # and `main`, which calls `poly` by its name, links to the new code.
+        rm(depot; recursive = true)
+        mkpath(depot)
+        write(file, replace(source, "leaf(x::Int) = x * 9 + 1" => "leaf(x::Int) = x * 9 + 2"))
+        try
+            image, held, new5 = child("write")
+            @test isempty(compiled(image))
+            @test parse(Int, new5) > 0
+            @test endswith(child("run")[1], ", 106079)")
+        finally
+            write(file, source)
+        end
     end
 end

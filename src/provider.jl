@@ -74,9 +74,21 @@ end
 function apart_same_edge(@nospecialize(x), @nospecialize(y))
     (x === nothing || y === nothing) && return false
     if x isa ApartKey && y isa ApartKey && x.kind in (:ci, :mi) && y.kind in (:ci, :mi)
-        return apart_same(x.a, y.a) && apart_same(x.b, y.b)
+        # The method by its place: the source of the callee enters through the
+        # identity of the code of the record (`apart_code_identity`).
+        return apart_same(x.a, y.a) && x.b isa ApartMethod && y.b isa ApartMethod && x.b.place == y.b.place
     end
     return apart_same(x, y)
+end
+
+# The method instance of the callee record `x` of the name `name`, whose code
+# instance in this process has that name: a callee of another body keeps the
+# name when its interface stays, and the call links to its new code.
+function apart_callee_mi(@nospecialize(x), name::String, world::UInt)
+    mi = apart_mi(x.types, x.sig; source = false)
+    mi isa Core.MethodInstance || return nothing
+    ci = apart_cached(mi, world)
+    return ci isa Core.CodeInstance && apart_part_name(ci) == name ? mi : nothing
 end
 
 """
@@ -197,7 +209,7 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
         ci isa Core.CodeInstance && return C.get_ci_mi(ci)
         x = get(records, name, nothing)
         x === nothing && return nothing
-        return apart_value(apart_keyof(:mi, x.types, x.sig))
+        return apart_callee_mi(x, name, world)
     end
     candidates = Any[]
     for h in held
@@ -277,6 +289,7 @@ apart_from_image(ci::Core.CodeInstance) =
 function apart_held_parts(store::String, wanted::Vector{String}, taken::Dict{String, Any}, globals,
                           reasons::Dict{Symbol, Int})
     global_memo = ApartGlobalPrints()
+    world = Base.get_world_counter()
     made = IdDict{Core.MethodInstance, Core.CodeInstance}()
     held = Any[]
     for name in wanted
@@ -288,7 +301,8 @@ function apart_held_parts(store::String, wanted::Vector{String}, taken::Dict{Str
         pair = taken[name]
         reason = :absent
         for (i, version) in enumerate(versions)
-            got = apart_version_holds(store, name, version, pair[1]::Core.CodeInstance, globals, global_memo, made, reasons)
+            got = apart_version_holds(store, name, version, pair[1]::Core.CodeInstance, globals, global_memo,
+                                      world, made, reasons)
             if got isa Symbol
                 i == 1 && (reason = got)
                 continue
@@ -307,11 +321,11 @@ end
 # (the summary, the method instance, the Julia objects of the slots), or the
 # reason why it does not serve.
 function apart_version_holds(store::String, name::String, version::String, ci::Core.CodeInstance, globals,
-                             global_memo::ApartGlobalPrints,
+                             global_memo::ApartGlobalPrints, world::UInt,
                              made::IdDict{Core.MethodInstance, Core.CodeInstance}, reasons::Dict{Symbol, Int})
     part = apart_read_record(store, name, version)
     part === nothing && return :unreadable
-    return apart_record_holds(store, name, version, part, ci, globals, global_memo, made, reasons)
+    return apart_record_holds(store, name, version, part, ci, globals, global_memo, world, made, reasons)
 end
 
 # The check of `apart_version_holds` for the record `part`. It takes the record
@@ -319,9 +333,11 @@ end
 # in the package file of this package, for each record.
 function apart_record_holds(store::String, name::String, version::String, @nospecialize(part),
                             ci::Core.CodeInstance, globals, global_memo::ApartGlobalPrints,
+                            world::UInt,
                             made::IdDict{Core.MethodInstance, Core.CodeInstance}, reasons::Dict{Symbol, Int})
-    entries, keys, types = part.entries, part.keys, part.types
-    entries isa Vector{Any} && keys isa Vector{Any} && types isa Dict{String, Vector{String}} || return :unreadable
+    entries, keys, types, calls = part.entries, part.keys, part.types, part.calls
+    entries isa Vector{Any} && keys isa Vector{Any} && types isa Dict{String, Vector{String}} &&
+        calls isa Vector{Tuple{String, Int32}} || return :unreadable
     isempty(entries) && return :no_entries
     e = entries[1]
     e.sig === nothing && return :no_method
@@ -351,6 +367,14 @@ function apart_record_holds(store::String, name::String, version::String, @nospe
         end
         return :edges
     end
+    # The code of the callees in depth: a callee that the code inlined can have
+    # other code with the same source, when its own callees changed; a callee
+    # that the code calls by its name must keep its interface.
+    call_names = Set{String}()
+    for (n, _) in calls
+        push!(call_names, n)
+    end
+    e.deep == apart_code_identity(ci, call_names, world) || return :deep
     object = apart_object_file(store, name, version)
     isfile(object) || return :no_object
     resolved = Vector{Any}(undef, length(keys))
@@ -377,11 +401,13 @@ precompile(apart_parts_for_writer, (String, Vector{Any}, Bool, String, Nothing))
 precompile(apart_held_parts, (String, Vector{String}, Dict{String, Any}, IdDict{Any, Tuple{Tuple, Symbol, Tuple}},
                               Dict{Symbol, Int}))
 precompile(apart_version_holds, (String, String, String, Core.CodeInstance, IdDict{Any, Tuple{Tuple, Symbol, Tuple}},
-                                 ApartGlobalPrints, IdDict{Core.MethodInstance, Core.CodeInstance},
+                                 ApartGlobalPrints, UInt, IdDict{Core.MethodInstance, Core.CodeInstance},
                                  Dict{Symbol, Int}))
 precompile(apart_record_holds, (String, String, String, Any, Core.CodeInstance, IdDict{Any, Tuple{Tuple, Symbol, Tuple}},
-                                ApartGlobalPrints, IdDict{Core.MethodInstance, Core.CodeInstance},
+                                ApartGlobalPrints, UInt, IdDict{Core.MethodInstance, Core.CodeInstance},
                                 Dict{Symbol, Int}))
+precompile(apart_code_identity, (Core.CodeInstance, Set{String}, UInt))
+precompile(apart_callee_mi, (Any, String, UInt))
 precompile(apart_versions, (String, String))
 precompile(apart_read_record, (String, String, String))
 precompile(apart_check_callees!, (Vector{Any},))

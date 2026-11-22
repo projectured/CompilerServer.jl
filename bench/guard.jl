@@ -64,6 +64,8 @@ function gen_guard(file)
         s = get(stock, (r["label"], r["scenario"], r["step"]), nothing)
         where = string(scenario, ": ", step)
         check(ok, text) = (push!(lines, string(ok ? "pass " : "FAIL ", rpad(where, 70), text)); ok || push!(failures, string(where, ": ", text)))
+        # The workload of stock must run the code of its build too.
+        s === nothing || s["output"] == "reference" || check(false, string("output of stock ", s["output"]))
         check(r["output"] == "the same", string("output ", r["output"]))
         r["output"] == "the same" || continue
         s === nothing && (check(false, "no row of stock"); continue)

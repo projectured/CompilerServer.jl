@@ -80,14 +80,22 @@ of each system image.
     <store>/pool/<name>/<version>.record   its record
     <store>/products/<product>             the manifest of one product
 
-- The name of a part comes from the inputs that a build knows before it
-  compiles: the settings, the method with its file relative to the root of its
-  package, the hash of its source, its types and its return type. So each
-  worktree of the same code names a part the same.
-- The code of a function also depends on what it inlines and on the
+- The name of a part is the interface of its function, which a build knows
+  before it compiles: the settings, the method place with its file relative to
+  the root of its package, its types and its return type. So each worktree of
+  the same code names a part the same, and a caller that calls the function by
+  its name links to a new body of it.
+- The code of a function depends on its body, on what it inlines and on the
   definitions that it reads. So one name can have more than one version, and
   the version is a hash of the record. A writer takes the first version of a
   name whose record holds, the newest first.
+- A record holds the identity of its code: its name, the hash of its source,
+  and for each edge the interface of a callee that the code calls by its name
+  and does not inline (the name, the effects, the exception type), else the
+  identity of the callee in depth. The inlined callees are the frames of the
+  debug information of the code instance. So an edit of a function makes new
+  parts for the functions that inline it, directly or through other inlined
+  functions, and the functions that only call it keep their parts.
 - A file is written whole, by a rename, and a version never changes.
 - The manifest of a product names the parts that its last build took, and the
   root of the product: the folder of the package, or the file of the image.
@@ -103,3 +111,5 @@ of each system image.
 2. Not covered yet: overlay method tables and opaque closures.
 3. The debug information of a part names the files of the worktree that
    compiled it first, so a backtrace in another worktree names those files.
+4. `install_apart` does not check the identity of the code yet: an install
+   can take a part whose inlined callee of a callee changed.

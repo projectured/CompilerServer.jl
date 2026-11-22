@@ -11,10 +11,11 @@ function apart_precompile_workload(store::String)
     m = which(apart_threads, Tuple{})
     ref = apart_method_ref(m)
     edges = ci === nothing || !isdefined(ci, :edges) ? Any[] : Any[apart_key(e) for e in ci.edges]
+    deep = ci isa Core.CodeInstance ? UInt64(apart_code_identity(ci, Set{String}(), world)) : UInt64(0)
     entry = ApartEntry((Tuple{typeof(apart_threads)}, ref, Int, Union{}, Int32(0), nothing, UInt32(0), edges,
                         Tuple{Tuple, Symbol, String}[((:CompilerServer,), :APART_INVOKE_CONST,
                                                       apart_binding_print(CompilerServer, :APART_INVOKE_CONST))],
-                        Int32(APART_INVOKE_SPECSIG), "julia_apart_threads", "julia_apart_threads"))
+                        Int32(APART_INVOKE_SPECSIG), "julia_apart_threads", "julia_apart_threads", deep))
     types = Dict{String, Vector{String}}()
     seen = IdDict{Core.TypeName, Nothing}()
     keys = Any[apart_keyof(:value, 1), apart_keyof(:mi, Tuple{typeof(apart_threads)}, ref)]
@@ -31,7 +32,7 @@ function apart_precompile_workload(store::String)
         record === nothing && continue
         if ci isa Core.CodeInstance
             apart_record_holds(store, name, v, record, ci, IdDict{Any, Tuple{Tuple, Symbol, Tuple}}(),
-                               ApartGlobalPrints(), IdDict{Core.MethodInstance, Core.CodeInstance}(),
+                               ApartGlobalPrints(), world, IdDict{Core.MethodInstance, Core.CodeInstance}(),
                                Dict{Symbol, Int}())
         end
         apart_touch(store, name, v)

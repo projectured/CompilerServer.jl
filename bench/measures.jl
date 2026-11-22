@@ -20,8 +20,10 @@ What the numbers measure (one run of each step; the cores are those of the job):
              The code of a part has a `japart_` name.
   kept/new   the parts of the pool that served the writers of the step, and the
              parts that the step compiled, from the manifests of its products.
-  output     whether the workload of the project, in a new process, prints the
-             text of stock in the same step.
+  output     whether the workload of the project, in a new process with the
+             environment of the build, prints the text of stock in the same
+             step. "REBUILT": the workload wrote a package file, so it did not
+             run the code of the build.
 """
 
 function gen_read_rows(file)
