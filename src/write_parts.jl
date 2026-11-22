@@ -104,7 +104,7 @@ build process. A whole build, with an empty store, compiles each function of the
 image as a part and writes it into the store. The product of the image in the
 store is named by the path of the image, which is its root. The build process loads only the files of the
 provider (`APART_PROVIDER_FILES`), in a module that nothing names, before the
-packages.
+packages, and gives the objects fixed ids (`--deterministic-object-ids=yes`).
 `kwargs` must give a `cpu_target` with one target: the parts have one.
 """
 function create_sysimage_with_parts(packages, store::String; sysimage_build_args::Cmd = ``, kwargs...)
@@ -114,7 +114,8 @@ function create_sysimage_with_parts(packages, store::String; sysimage_build_args
     prelude = apart_image_prelude(store, product, root)
     try
         return Base.invokelatest(package_compiler().create_sysimage, packages;
-                                 sysimage_build_args = `$sysimage_build_args -L $prelude`, kwargs...)
+                                 sysimage_build_args = `$sysimage_build_args --deterministic-object-ids=yes -L $prelude`,
+                                 kwargs...)
     finally
         rm(prelude; force = true)
     end
@@ -137,7 +138,8 @@ function create_app_with_parts(package_dir::String, app_dir::String, store::Stri
     prelude = apart_image_prelude(store, product, root)
     try
         return Base.invokelatest(package_compiler().create_app, package_dir, app_dir;
-                                 sysimage_build_args = `$sysimage_build_args -L $prelude`, kwargs...)
+                                 sysimage_build_args = `$sysimage_build_args --deterministic-object-ids=yes -L $prelude`,
+                                 kwargs...)
     finally
         rm(prelude; force = true)
     end
