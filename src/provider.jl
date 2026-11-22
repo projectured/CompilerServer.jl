@@ -70,6 +70,30 @@ function apart_provide(args::Tuple, codeinfos::Vector{Any})
     return ApartProvider(store, false, product, root)(codeinfos)
 end
 
+# The Julia objects of the slots of the new part `part`, whose emission gave the
+# objects `objects`: the objects that the keys of its record give, as for a held
+# part. A value that a record holds (a type that is not a data type, an
+# expression, a regular expression) reads back as a copy, so with the objects of
+# the emission a whole build put the object of the process into the image, and a
+# rebuild a copy. A part with a slot that has no key, or whose key gives no
+# object, keeps the objects of the emission: no later build holds that part.
+function apart_record_slots(store::String, @nospecialize(part), objects::Vector{Any},
+                            made::IdDict{Core.MethodInstance, Core.CodeInstance})
+    record = apart_read_record(store, part.name, part.version)
+    record === nothing && return objects
+    keys = record.keys
+    length(keys) == length(objects) || return objects
+    resolved = Vector{Any}(undef, length(keys))
+    for i in eachindex(keys)
+        key = keys[i]
+        key === nothing && return objects
+        v = apart_slot(key::ApartKey, made)
+        v === nothing && key.kind !== :value && return objects
+        resolved[i] = v
+    end
+    return resolved
+end
+
 # The provider of a writer of a system image (`apart_image_prelude`): the writer
 # includes the files of this package only when it calls this function with the
 # arguments `(store, product, root)`, after it has selected the code of the image.
@@ -245,8 +269,10 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
     for h in held
         by_part[h.part.name::String] = h
     end
+    made = IdDict{Core.MethodInstance, Core.CodeInstance}()
     for (i, part) in enumerate(r.parts)
-        by_part[new_names[i]] = (part = part, mi = C.get_ci_mi(taken[new_names[i]][1]), slots = r.slot_objects[i])
+        by_part[new_names[i]] = (part = part, mi = C.get_ci_mi(taken[new_names[i]][1]),
+                                 slots = apart_record_slots(store, part, r.slot_objects[i], made))
     end
     candidates = Any[]
     for name in wanted
@@ -433,6 +459,7 @@ precompile(apart_set_provider, (String, Bool, String, String))
 precompile(apart_set_provider, (String, Bool, String, Nothing))
 precompile(apart_provide, (Tuple{String, String, String}, Vector{Any}))
 precompile(apart_set_source_names, ())
+precompile(apart_record_slots, (String, Any, Vector{Any}, IdDict{Core.MethodInstance, Core.CodeInstance}))
 precompile(apart_parts_for_writer, (String, Vector{Any}, Bool, String, String))
 precompile(apart_parts_for_writer, (String, Vector{Any}, Bool, String, Nothing))
 precompile(apart_held_parts, (String, Vector{String}, Dict{String, Any}, IdDict{Any, Tuple{Tuple, Symbol, Tuple}},

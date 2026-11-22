@@ -342,7 +342,11 @@ function apart_module(@nospecialize(path))
     root === nothing && return nothing
     mod = root
     for i in 2:length(path)
-        mod = getfield(mod, path[i])
+        # A module that no binding holds (an anonymous module) has no path.
+        name = path[i]
+        name isa Symbol && isdefined(mod, name) || return nothing
+        mod = getfield(mod, name)
+        mod isa Module || return nothing
     end
     return mod
 end
