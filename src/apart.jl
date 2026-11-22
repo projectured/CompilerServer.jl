@@ -216,6 +216,26 @@ end
 
 apart_method_file(m::Method) = apart_relative_file(m.file, apart_package_root(m.module))
 
+# The names of the source files of the packages in the debug info of the code
+# that this process compiles for an image: a file of a package is named by its
+# path in the package after `@<name>/<uuid>/` (`jl_set_image_source_paths`). So
+# the object of a part does not name the folder of the worktree that compiled
+# it, and the lookup of a frame maps the name to the folder of the package in
+# the process that runs the code (`Base.fixup_package_path`). The origins of the
+# packages are read with no lock, as in `apart_package_root`.
+function apart_set_source_names()
+    pairs = Tuple{String, String}[]
+    for (pkg, origin) in Base.pkgorigins
+        (pkg.uuid === nothing || origin.path === nothing) && continue
+        push!(pairs, (string(dirname(dirname(origin.path)), "/"), string("@", pkg.name, "/", pkg.uuid, "/")))
+    end
+    # The longest folder first: a package can lie in the folder of another.
+    sort!(pairs; by = p -> (-ncodeunits(p[1]), p[1]))
+    map = Core.svec(Iterators.flatten(pairs)...)
+    ccall(apart_codegen(:jl_set_image_source_paths), Cvoid, (Any,), map)
+    return length(pairs)
+end
+
 # The file `file` relative to the root folder `root` (`@src/x.jl`), or `file`
 # when it is not in that folder.
 function apart_relative_file(file::Symbol, root::Union{String, Nothing})
@@ -411,7 +431,10 @@ function apart_settings()
             system_image = Base.module_build_id(Base), cpu = Sys.CPU_NAME,
             features = ccall(:jl_get_cpu_features, Ref{String}, ()), debug_level = flags.debug_level,
             check_bounds = flags.check_bounds, inline = flags.inline, opt_level = flags.opt_level,
-            coverage = flags.coverage)
+            coverage = flags.coverage,
+            # the debug info names a source file of a package relative to it
+            # (`apart_set_source_names`)
+            source_names = :package)
 end
 
 # The text of a type by the full paths of its type names. `APART_TYPE_STRINGS`
@@ -866,6 +889,7 @@ of the slots of each part, the tables and the times.
 function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
                           sink = nothing, batch::Int = 2000, threads::Int = 0)
     threads = threads > 0 ? threads : apart_threads()
+    apart_set_source_names()
     # The code instance of each name, for the records of the callees.
     ci_of = Dict{String, Any}()
     for (ci, name) in zip(cis, names)

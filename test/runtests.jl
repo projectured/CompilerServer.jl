@@ -211,6 +211,24 @@ const PACKAGES = joinpath(@__DIR__, "packages")
                 w = CS.apart_read_last(store)
                 image = only(filter(endswith(".so"), readdir(joinpath(DEPOT_PATH[1], "compiled", "v\$(VERSION.major).\$(VERSION.minor)", "WriteApp"); join = true)))
                 print(image, "|", w.held, "|", w.new)
+            elseif mode == "frames"
+                # The files of the frames of the code of `main`: as the line
+                # tables of the image name them, and as a stack trace shows them.
+                @eval using WriteApp
+                mi = Base.method_instance(Tuple{typeof(WriteApp.main), Int})
+                ci = CS.apart_cached(mi, Base.get_world_counter())
+                p = convert(Ptr{Cvoid}, ci.specptr == C_NULL ? ci.invoke : ci.specptr)
+                raw, shown = Set{String}(), Set{String}()
+                for off in 1:4:1024
+                    for f in ccall(:jl_lookup_code_address, Any, (Ptr{Cvoid}, Cint), p + off, false)
+                        endswith(string(f[2]), "WriteApp.jl") && push!(raw, string(f[2]))
+                    end
+                    for fr in Base.StackTraces.lookup(p + off)
+                        endswith(string(fr.file), "WriteApp.jl") && push!(shown, string(fr.file))
+                    end
+                end
+                print(join(sort!(collect(raw)), ";"), "|", join(sort!(collect(shown)), ";"), "|",
+                      isempty(raw) ? "" : Base.fixup_package_path(Symbol(first(raw))))
             else
                 @eval using WriteApp
                 mi = Base.method_instance(Tuple{typeof(WriteApp.main), Int})
@@ -264,6 +282,16 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         @test new4 == "0"
         @test held == new
         @test child("run"; packages = other, depot = other_depot) == child("run")
+        # No object of a part names the folder of a worktree: the line tables
+        # name each file of the package relative to it, and a stack trace in the
+        # other worktree shows its own file.
+        objects = [joinpath(r, f) for (r, _, fs) in walkdir(joinpath(store, "pool")) for f in fs if endswith(f, ".o")]
+        @test !isempty(objects)
+        @test !any(o -> occursin(packages, String(read(o))) || occursin(other, String(read(o))), objects)
+        raw, shown, mapped = child("frames"; packages = other, depot = other_depot)
+        @test !isempty(raw) && all(f -> occursin(r"^(\./)?@WriteApp/9c1d2a7e-5b3f-4e8a-a6d0-3f7b2c9e1a45/src/WriteApp\.jl$", f), split(raw, ";"))
+        @test shown == joinpath(other, "WriteApp", "src", "WriteApp.jl")
+        @test mapped == joinpath(other, "WriteApp", "src", "WriteApp.jl")
         # The cleanup: the manifests of the two worktrees name the parts of the
         # old text, so it removes only the parts of the other constant; and the
         # manifest of a worktree that is gone.

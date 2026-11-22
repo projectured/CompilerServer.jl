@@ -129,6 +129,9 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
                                 root::Union{String, Nothing} = nothing)
     C = Base.Compiler
     world = Base.get_world_counter()
+    # Also the code that the writer compiles itself names the files of the
+    # packages relative to them, with parts held or new alike.
+    apart_set_source_names()
     pairs = apart_pairs(codeinfos)
     # The code that the writer takes, by the name of its part, in the order of the
     # list: a method instance can have two code instances here, with other return
@@ -417,6 +420,7 @@ precompile(Tuple{ApartProvider, Vector{Any}})
 precompile(apart_set_provider, (String, Bool, String, String))
 precompile(apart_set_provider, (String, Bool, String, Nothing))
 precompile(apart_provide, (Tuple{String, String, String}, Vector{Any}))
+precompile(apart_set_source_names, ())
 precompile(apart_parts_for_writer, (String, Vector{Any}, Bool, String, String))
 precompile(apart_parts_for_writer, (String, Vector{Any}, Bool, String, Nothing))
 precompile(apart_held_parts, (String, Vector{String}, Dict{String, Any}, IdDict{Any, Tuple{Tuple, Symbol, Tuple}},

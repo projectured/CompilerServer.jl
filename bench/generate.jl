@@ -265,6 +265,18 @@ function generate(folder::String; seed::Integer = 1, size::Symbol = :small)
                         return times, hash(pixels)
                     end
 
+                    # The peak resident size of this process: `VmHWM` on Linux, which
+                    # starts again when the program starts. `Sys.maxrss()` holds the
+                    # peak of the parent process when that is larger.
+                    function peak_bytes()
+                        if Sys.islinux()
+                            for l in eachline("/proc/self/status")
+                                startswith(l, "VmHWM:") && return parse(Int, split(l)[2]) * 1024
+                            end
+                        end
+                        return Int(Sys.maxrss())
+                    end
+
                     # The entry of the executable: a line when it is ready, then the
                     # output (checksums only) and the measures of the frames.
                     function julia_main()::Cint
@@ -274,7 +286,7 @@ function generate(folder::String; seed::Integer = 1, size::Symbol = :small)
                         times, picture = frames(60)
                         sorted = sort(times)
                         println("output ", GenLow.report(), " ", GenMid.report(), " ", report(), " ", s, " ", picture)
-                        println("frames first ", times[1], " p50 ", sorted[30], " p99 ", sorted[end], " maxrss ", Sys.maxrss())
+                        println("frames first ", times[1], " p50 ", sorted[30], " p99 ", sorted[end], " maxrss ", peak_bytes())
                         return 0
                     end""")
             end

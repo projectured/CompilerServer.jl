@@ -14,7 +14,9 @@ What the numbers measure (one run of each step; the cores are those of the job):
              build process.
   peak       the largest resident size of one writer process of the step (the
              writer with the largest peak), by `getrusage(RUSAGE_CHILDREN)` of
-             the build process, in MiB.
+             the build process, in MiB. A child reports the peak of its parent
+             when that is larger; the build process stays below 240 MiB (with
+             CompilerServer: 230 MiB), below the peak of each writer.
   llvm       the `julia_` text symbols of the `.so` files of the new package
              files: the functions that the writer compiled with LLVM itself.
              The code of a part has a `japart_` name.
@@ -38,7 +40,9 @@ The measures of `measures.csv`, for each step:
   frame_first_ms, frame_p50_ms, frame_p99_ms
                       the time of the first frame, the median and the slowest
                       of the 60 frames (320 x 200 pixels), in that process.
-  use_maxrss_mib      the peak resident size of that process.
+  use_maxrss_mib      the peak resident size of that process, as the process
+                      reads it (`VmHWM` on Linux): `Sys.maxrss()` holds the peak
+                      of the parent process when that is larger.
   exe_build_seconds   the wall time of `create_app` (stock) or
                       `create_app_with_parts`, in a process of its own; its CPU
                       time and peak are those of its child processes.
