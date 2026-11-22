@@ -102,9 +102,10 @@ Build a system image as `PackageCompiler.create_sysimage(packages; kwargs...)`
 does, with the machine code of each function whose part of `store` holds in the
 build process. A whole build, with an empty store, compiles each function of the
 image as a part and writes it into the store. The product of the image in the
-store is named by the path of the image, which is its root. The build process loads only the files of the
-provider (`APART_PROVIDER_FILES`), in a module that nothing names, before the
-packages, and gives the objects fixed ids (`--deterministic-object-ids=yes`).
+store is named by the path of the image, which is its root. The build process loads the files of the provider
+(`APART_PROVIDER_FILES`) only at its exit, in a module that nothing names, when
+the writer has selected the code of the image, and gives the objects fixed ids
+(`--deterministic-object-ids=yes`).
 `kwargs` must give a `cpu_target` with one target: the parts have one.
 """
 function create_sysimage_with_parts(packages, store::String; sysimage_build_args::Cmd = ``, kwargs...)
@@ -145,22 +146,36 @@ function create_app_with_parts(package_dir::String, app_dir::String, store::Stri
     end
 end
 
-# The prelude of the build process of a system image with parts, as a file: it
-# loads the files of the provider in a module of its own, and sets the provider
-# of `store` for the product `product` with the root `root`.
+# The prelude of the build process of a system image with parts, as a file. It
+# loads nothing of the provider: it names a function that the writer calls at
+# exit, when it has selected the code of the image, and that function includes
+# the files of the provider in a module of its own and calls the provider of
+# `store` for the product `product` with the root `root`. So the image compiles
+# no code of the provider, and the code that the provider makes is not selected.
+# The storage of the root task keeps the function alive until that call.
 function apart_image_prelude(store::String, product::String, root)
     prelude = tempname() * ".jl"
-    # The module of the provider lives in the storage of the root task, and the
-    # writer calls the provider at exit on that task.
     write(prelude, """
-        let t = time_ns(), m = Module(:CompilerServerParts)
-            for file in $(repr(APART_PROVIDER_FILES))
-                Base.include(m, file)
+        let files = $(repr(APART_PROVIDER_FILES)), args = ($(repr(abspath(store))), $(repr(product)), $(repr(root)))
+            provider = function (codeinfos)
+                try
+                    m = Module(:CompilerServerParts)
+                    for file in files
+                        Base.include(m, file)
+                    end
+                    return Base.invokelatest(Base.invokelatest(getproperty, m, :apart_provide_image), args, codeinfos)
+                catch err
+                    # The writer can not show the error, and then compiles each
+                    # function itself.
+                    print(stderr, "CompilerServer: the load of the provider failed: ")
+                    showerror(stderr, err, catch_backtrace())
+                    println(stderr)
+                    return nothing
+                end
             end
-            task_local_storage(:CompilerServerParts, m)
-            Base.invokelatest(Base.invokelatest(getproperty, m, :apart_set_provider), $(repr(abspath(store))), true,
-                              $(repr(product)), $(repr(root)))
-            @debug "CompilerServer: the prelude" seconds = (time_ns() - t) / 1e9
+            holder = Any[provider]
+            task_local_storage(:CompilerServerProvider, holder)
+            ccall(:jl_set_code_parts, Cvoid, (Any,), holder[1])
         end
         """)
     return prelude

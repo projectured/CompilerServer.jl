@@ -70,6 +70,14 @@ function apart_provide(args::Tuple, codeinfos::Vector{Any})
     return ApartProvider(store, false, product, root)(codeinfos)
 end
 
+# The provider of a writer of a system image (`apart_image_prelude`): the writer
+# includes the files of this package only when it calls this function with the
+# arguments `(store, product, root)`, after it has selected the code of the image.
+function apart_provide_image(args::Tuple, codeinfos::Vector{Any})
+    store, product, root = args
+    return ApartProvider(store, true, product, root)(codeinfos)
+end
+
 # In the process of the writer, before the package loads: the writer calls the
 # provider of `store` when it chooses its code, and the provider writes the
 # manifest of `product` with its root `root`. The writer of a system image takes

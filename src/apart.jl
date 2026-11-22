@@ -3,7 +3,9 @@
 # kept with keys, and installed in another process (`jl_install_object`). A
 # Julia that has no such function raises an error at the call.
 
-using Libdl
+# The library functions of Base itself: the provider also loads at the exit of a
+# build process whose load path is empty, where no package can be found by name.
+import Base.Libc.Libdl
 
 # The address of a function of the code generator of Julia, by its name. In
 # code from a package file, a `ccall` of a `jl_` name with no library looks in
