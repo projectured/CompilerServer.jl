@@ -10,16 +10,12 @@
 # the writer calls the bridge in the world of the compiler, where no method of
 # this package exists.
 
-# The function that the writer calls, with its store. The table that it answers
-# must live until the output is written, because the writer reads the Julia
-# objects of the slots of the table then: the storage of the task of the writer
-# keeps it (`apart_keep_table`).
+# The function that the writer calls, with its store. The writer roots the
+# table that it answers until it has saved the image
+# (`jl_get_llvm_code_parts`), so nothing of this package keeps the table: a
+# system image saves each object that a global or the storage of the root task
+# reaches.
 const APART_PROVIDER = Ref{Any}(nothing)
-
-# Keep the table of the writer alive until the writer is done, in a place that a
-# system image does not save: the storage of the task that calls the provider
-# (the root task of the writer). A global would put the table into the image.
-apart_keep_table(table) = (task_local_storage(:CompilerServerTable, table); table)
 
 # The heap of a writer above which the provider collects its garbage at its end.
 const APART_COLLECT_ABOVE = 2^30
@@ -42,8 +38,8 @@ function (provider::ApartProvider)(codeinfos::Vector{Any})
     # image holds no global of the provider that the call filled.
     APART_PROVIDER[] = nothing
     try
-        t = @elapsed table = apart_keep_table(Base.invokelatest(apart_parts_for_writer, provider.store, codeinfos,
-                                                                provider.system_image, provider.product, provider.root))
+        t = @elapsed table = Base.invokelatest(apart_parts_for_writer, provider.store, codeinfos,
+                                               provider.system_image, provider.product, provider.root)
         apart_forget_caches!()
         # The work of the provider is garbage now, and the writer allocates its
         # own memory next, with no collection of the garbage before it. A full
@@ -57,7 +53,6 @@ function (provider::ApartProvider)(codeinfos::Vector{Any})
         print(stderr, "CompilerServer: the provider of the parts failed: ")
         showerror(stderr, err, catch_backtrace())
         println(stderr)
-        apart_keep_table(nothing)
         apart_forget_caches!()
         # The writer now compiles each function: give it the memory of the work.
         GC.gc(true)
