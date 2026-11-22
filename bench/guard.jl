@@ -15,7 +15,10 @@
 # - reuse: a step that rebuilds code that the pool has (a taking back, a new
 #   worktree, a comment) compiles no new part and no function with LLVM.
 # - whole: the package files of the step equal those of a whole build of the
-#   same sources in every byte (`measures.csv`).
+#   same sources in every byte (`measures.csv`), and the image of the executable
+#   but for the name of the temporary folder of PackageCompiler.
+# - sizes, starts, peaks, executable builds: each measure of `GEN_MEASURE_BOUNDS`
+#   is not above stock in the same step, or inside the bound of its gap.
 #
 # A gap is a measure of a step where stock is still better: it has its own
 # bound, so that it gets no worse while it lasts (`GEN_GAPS`). A gap that is
@@ -44,6 +47,28 @@ const GEN_GAPS = [
     (rows = gen_new_parts, measure = :peak, bound = 1.15,
      why = "a writer that makes new parts sets up LLVM for their emission"),
 ]
+
+# The measures of `measures.csv` with a bound against stock in the same step: the
+# tolerance of the noise as a factor of stock, and, where stock is still better,
+# the bound of the gap as a factor of stock with the reason.
+const GEN_MEASURE_BOUNDS = [
+    (measure = "package_ji_bytes", tolerance = 1.0, bound = 1.01, why = "a package file names the parts of its code"),
+    (measure = "package_so_bytes", tolerance = 1.0, bound = 1.13,
+     why = "the code of a package is one object for each part: more symbols, slots and debug information"),
+    (measure = "exe_image_bytes", tolerance = 1.0, bound = 1.09,
+     why = "a slot with its symbol and a unit of debug information for each part, and what the run of the provider leaves"),
+    (measure = "exe_app_bytes", tolerance = 1.0, bound = 1.02, why = "the image of the executable"),
+    (measure = "exe_build_seconds", tolerance = 1.03, bound = 3.7,
+     why = "a first build compiles each function as a part, and a build that makes a part writes the image twice"),
+    (measure = "exe_build_peak_mib", tolerance = 1.03, bound = 1.03, why = ""),
+    (measure = "exe_start_ms", tolerance = 1.05, bound = 1.05, why = ""),
+    (measure = "exe_maxrss_mib", tolerance = 1.02, bound = 1.02, why = ""),
+    (measure = "exe_jit", tolerance = 1.0, bound = 1.0, why = ""),
+    (measure = "use_jit", tolerance = 1.0, bound = 1.0, why = ""),
+    (measure = "use_maxrss_mib", tolerance = 1.02, bound = 1.02, why = ""),
+]
+# The build of an executable after the first one: the bound of its gap.
+const GEN_EXECUTABLE_REBUILD_BOUND = 1.7
 
 # The steps that rebuild code that the pool already has: no new part, no
 # function compiled with LLVM.
@@ -116,6 +141,27 @@ function gen_guard(file)
         ok = n !== nothing && 0 <= n <= 64
         push!(lines, string(ok ? "pass " : "FAIL ", rpad(where, 70), m["measure"], " ", m["value"]))
         ok || push!(failures, string(where, ": ", m["measure"], " ", m["value"]))
+    end
+    # The sizes, the starts, the peaks and the builds of the executable against
+    # stock in the same step.
+    stock_measures = Dict((m["scenario"], m["step"], m["measure"]) => m["value"] for m in measures if m["version"] == "stock")
+    for b in GEN_MEASURE_BOUNDS, m in measures
+        m["version"] == "parts" && m["measure"] == b.measure || continue
+        q = tryparse(Float64, get(stock_measures, (m["scenario"], m["step"], m["measure"]), ""))
+        p = tryparse(Float64, m["value"])
+        (p === nothing || q === nothing) && continue
+        where = string(m["scenario"], ": ", strip(m["step"], '"'))
+        bound = b.measure == "exe_build_seconds" && m["scenario"] != "founding" ? GEN_EXECUTABLE_REBUILD_BOUND : b.bound
+        if p <= q * b.tolerance
+            push!(lines, string("pass ", rpad(where, 70), b.measure, " ", m["value"], " <= ", q, " of stock"))
+            isempty(b.why) || push!(gaps_closed, string(where, ": ", b.measure, " (", b.why, ")"))
+        else
+            ok = p <= q * bound
+            text = string(b.measure, " ", m["value"], " <= ", bound, " x ", q, " of stock",
+                          isempty(b.why) ? "" : string(" (a gap: ", b.why, ")"))
+            push!(lines, string(ok ? "pass " : "FAIL ", rpad(where, 70), text))
+            ok || push!(failures, string(where, ": ", text))
+        end
     end
     for m in measures
         m["version"] == "stock" || continue
