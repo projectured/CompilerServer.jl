@@ -46,14 +46,19 @@ writer, and the manifest of the product of `pkg` (`apart_product`). The process
 of the writer loads CompilerServer, so `JULIA_LOAD_PATH` must name an
 environment that has it, after the active project: the name of a package file
 depends on the active project, so a process with another active project does
-not find the file and writes its own. Answer the answer of `Base.compilecache`.
+not find the file and writes its own. The writer gives fixed ids to the objects
+(`--deterministic-object-ids=yes`), and the build id of the file comes from its
+content: so a whole build and a rebuild of the same sources into the same depot
+write the same bytes. Answer the answer of `Base.compilecache`.
 """
 function compilecache_with_parts(pkg::Base.PkgId, store::String; kwargs...)
     product, root = apart_product(pkg)
     prelude = tempname() * ".jl"
     write(prelude, apart_package_prelude(store, product, root))
     try
-        r = Base.compilecache(pkg; flags = `-L $prelude`, kwargs...)
+        # Fixed object ids: a rebuild and a whole build of the same sources
+        # write the same bytes.
+        r = Base.compilecache(pkg; flags = `--deterministic-object-ids=yes -L $prelude`, kwargs...)
         if r isa Tuple && r[2] isa String
             manifest = apart_read_manifest(store, product)
             apart_content_build_id!(r[1], r[2], manifest === nothing ? nothing : manifest.parts)

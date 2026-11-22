@@ -364,6 +364,67 @@ function gen_package_bytes(depot)
     return (ji = ji, so = so)
 end
 
+# The newest `.ji` file of a package in the folder `folder` of a depot, and its
+# `.so` file, or nothing.
+function gen_newest_pair(folder)
+    isdir(folder) || return nothing
+    files = filter(endswith(".ji"), readdir(folder; join = true))
+    isempty(files) && return nothing
+    ji = last(sort(files; by = mtime))
+    return (ji, chopsuffix(ji, ".ji") * "." * Base.Libc.Libdl.dlext)
+end
+
+# The bytes that differ between two files; each byte of the longer file that the
+# other does not have counts too.
+function gen_bytes_differ(a, b)
+    x, y = read(a), read(b)
+    return count(((u, v),) -> u != v, zip(x, y)) + abs(length(x) - length(y))
+end
+
+# The package files of a step against a whole build of the same sources. The
+# harness moves the files of the step aside, builds each package again with an
+# empty store into the same depot (a file names the path of its depot), compares
+# the newest `.ji` and `.so` file of each package, and puts the files of the
+# step back for the next step.
+function gen_whole_compare(version, scenario, step, tree, depot)
+    compiled = joinpath(depot, "compiled", "v$(VERSION.major).$(VERSION.minor)")
+    aside = mktempdir(dirname(depot))
+    store = mktempdir(dirname(depot))
+    differ = 0
+    files = String[]
+    try
+        for p in GEN_PACKAGES
+            isdir(joinpath(compiled, p)) && mv(joinpath(compiled, p), joinpath(aside, p))
+        end
+        r = gen_parse_build(gen_try_read(gen_build_cmd(version, tree, depot, store)))
+        for p in GEN_PACKAGES
+            mine, whole = gen_newest_pair(joinpath(aside, p)), gen_newest_pair(joinpath(compiled, p))
+            if r.built == "FAILED" || mine === nothing || whole === nothing
+                differ = -1
+                push!(files, string(p, " missing"))
+                continue
+            end
+            for (a, b, ext) in ((mine[1], whole[1], "ji"), (mine[2], whole[2], "so"))
+                n = gen_bytes_differ(a, b)
+                n == 0 && continue
+                differ >= 0 && (differ += n)
+                push!(files, string(p, ".", ext, " ", n))
+            end
+        end
+    finally
+        for p in GEN_PACKAGES
+            rm(joinpath(compiled, p); recursive = true, force = true)
+            isdir(joinpath(aside, p)) && mv(joinpath(aside, p), joinpath(compiled, p))
+        end
+        rm(aside; recursive = true, force = true)
+        rm(store; recursive = true, force = true)
+    end
+    gen_measure(version, scenario, step, "whole_bytes_differ", differ)
+    gen_measure(version, scenario, step, "whole_files_differ", isempty(files) ? "none" : join(files, "+"))
+    println(rpad(version, 6), " ", rpad(scenario, 22), " ", rpad(step, 52), " against a whole build: ",
+            differ == 0 ? "equal" : join(files, ", "))
+end
+
 function gen_step(version, scenario, step, tree, depot, store)
     r = gen_parse_build(gen_try_read(gen_build_cmd(version, tree, depot, store)))
     gen_row(version, scenario, step, r, gen_workload(version, tree, depot))
@@ -372,6 +433,7 @@ function gen_step(version, scenario, step, tree, depot, store)
     gen_measure(version, scenario, step, "package_so_bytes", bytes.so)
     gen_measure(version, scenario, step, "build_cpu_use", round(r.cpu / (r.seconds * GEN_CORES); digits = 3))
     gen_after_build(version, scenario, step, tree, depot)
+    version == "parts" && gen_whole_compare(version, scenario, step, tree, depot)
     gen_with_executable(scenario, step) &&
         gen_executable(version, scenario, step, tree, depot, store, joinpath(dirname(depot), "app-" * basename(tree)))
 end
@@ -414,6 +476,7 @@ for version in versions
     outs = fetch.(tasks)
     for (k, (t, dp)) in enumerate(((d, depot_d), (e, depot_e)))
         gen_row(version, "two at the same time", "worktree $k", gen_parse_build(outs[k]), gen_workload(version, t, dp))
+        version == "parts" && gen_whole_compare(version, "two at the same time", "worktree $k", t, dp)
     end
     # N agents at the same time: each makes a worktree, edits it, builds it and
     # runs its tests. The throughput is the cycles that they finish in an hour.

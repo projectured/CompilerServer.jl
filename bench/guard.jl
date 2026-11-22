@@ -14,6 +14,8 @@
 #   (`GEN_TOLERANCE`).
 # - reuse: a step that rebuilds code that the pool has (a taking back, a new
 #   worktree, a comment) compiles no new part and no function with LLVM.
+# - whole: the package files of the step equal those of a whole build of the
+#   same sources in every byte (`measures.csv`).
 #
 # A gap is a measure of a step where stock is still better: it has its own
 # bound, so that it gets no worse while it lasts (`GEN_GAPS`). A gap that is
@@ -93,13 +95,14 @@ function gen_guard(file)
         end
     end
     # The new steps must give the results of stock: the tests, the session of
-    # use and the executable.
+    # use and the executable. The package files of each step equal those of a
+    # whole build of the same sources in every byte.
     measures = gen_read_measures(joinpath(dirname(file), "measures.csv"))
     for m in measures
         m["version"] == "parts" || continue
-        m["measure"] in ("test_verdict", "use_output", "exe_output") || continue
+        m["measure"] in ("test_verdict", "use_output", "exe_output", "whole_bytes_differ") || continue
         where = string(m["scenario"], ": ", strip(m["step"], '"'))
-        ok = m["value"] == "the same"
+        ok = m["value"] == (m["measure"] == "whole_bytes_differ" ? "0" : "the same")
         push!(lines, string(ok ? "pass " : "FAIL ", rpad(where, 70), m["measure"], " ", m["value"]))
         ok || push!(failures, string(where, ": ", m["measure"], " ", m["value"]))
     end

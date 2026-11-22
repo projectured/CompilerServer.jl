@@ -51,6 +51,10 @@ The measures of `measures.csv`, for each step:
   package_ji_bytes, package_so_bytes
                       the bytes of the newest `.ji` and `.so` files of the
                       three packages in the depot of the step, summed.
+  whole_bytes_differ  (parts) the bytes of the six package files of the step
+                      that differ from a whole build of the same sources with
+                      an empty store into the same depot; -1 when a file is
+                      missing. whole_files_differ: the files that differ.
   build_cpu_use       the CPU time of the writers of the step over their wall
                       time and the cores of the job.
   agents_*            N worktrees at the same time, each with its own edit of a
