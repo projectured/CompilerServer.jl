@@ -12,7 +12,7 @@
 #       julia --startup-file=no --pkgimages=no --cpu-target=native \
 #             --deterministic-object-ids=yes -L <prelude> --sysimage=<the base image> \
 #             --output-o=<out>/unused.o.a --threads=1 --gcthreads=1,0 \
-#             bench/fork_image.jl <worktree> <store> <depot> <out>
+#             bench/fork_image.jl <worktree> <store> <depot> <out> [<edit>]
 #
 # It writes `<out>/image-<k>.o.a`: image 1 with no edit, where the fork does
 # the whole work of an image build; image 2 with no edit, where the loaded
@@ -27,6 +27,8 @@
 include(joinpath(@__DIR__, "reactive.jl"))
 const out = abspath(ARGS[4])
 mkpath(out)
+# The edit of the measure: a name of `edits.jl`.
+const edit = length(ARGS) >= 5 ? ARGS[5] : "the body of a leaf function"
 
 # Give the image writer of this process another output file.
 function set_output!(path::String)
@@ -148,45 +150,231 @@ function install_driver!()
     DRIVER[] = Base.Experimental.@opaque (worlds, trim, external, newmodules, mod_array, all, init_order, foreign) -> begin
         ready = READY[]
         READY[] = nothing
+        KEPT[] = nothing
+        empty!(SESSION.parts)
+        CS.apart_forget_caches!()
         ready === nothing ? STOCK_DRIVER[](worlds, trim, external, newmodules, mod_array, all, init_order, foreign) : ready
     end
     ccall(:jl_set_compile_and_emit_func, Cvoid, (Any,), DRIVER[])
     return nothing
 end
 
-# Do in this process the work of the driver and of the provider for the program
-# of now, and keep the answers for the saves until the next apply.
+# ── the prepare step ────────────────────────────────────────────────────────
+#
+# The loaded process does the work of the driver and of the provider for the
+# program of now, and keeps the answers for the saves until the next apply.
+# After an apply it does that work only for new code. Julia makes a new code
+# instance for a function whose code an edit made invalid, so a code instance of
+# the last prepare that is still valid has its source and its part as before.
+
+# The parts that the provider served in its last call, by code instance.
+const SESSION = CS.ApartSession()
+
+# The pairs (code instance, source or `nothing`) of the last prepare, by the pass
+# of the driver that made them: the pass of the latest world, and the pass of
+# the world of the compiler. A pair with no source is of a function that the
+# table of the provider serves.
+mutable struct KeptPairs
+    latest::Vector{Any}
+    compiler::Vector{Any}
+end
+const KEPT = Ref{Union{Nothing, KeptPairs}}(nothing)
+
+# The selection of the code of a system image, as the stock driver does it
+# (the steps 1 to 3 of `Compiler.compile_and_emit_native`): the method instances
+# that are worth compiling and the aliases of the C-callable entries, in the
+# order of a build.
+function image_selection(world::UInt)
+    for mod in Base.loaded_modules_order
+        isdefined(mod, :__init__) || continue
+        precompile(Tuple{Core.Typeof(getglobal(mod, :__init__))})
+    end
+    methods = C.collect_all_method_defs(nothing, nothing)
+    worklist = []
+    C.infer_all_method_defs!(false, methods, world, worklist)
+    C.enqueue_specializations!(false, methods, worklist)
+    selected = []
+    for item in worklist
+        if item isa Core.MethodInstance
+            mi = C.process_method_instance_for_compilation(item, world)
+            mi === nothing || push!(selected, mi)
+        else
+            push!(selected, item::Core.SimpleVector)
+        end
+    end
+    order = Tuple{Tuple{Int, UInt, Int, UInt}, Int}[(C.compilation_order_key(selected[i]), i) for i in 1:length(selected)]
+    sort!(order)
+    return Any[selected[pair[2]] for pair in order]
+end
+
+# Whether a pair of the last prepare stays for the pass of the world `world`:
+# its code instance is valid there (for the latest world: valid from now on),
+# and it has its source, or its part of the session under the name of now.
+function pair_stays(ci::Core.CodeInstance, @nospecialize(source), world::UInt, latest::Bool)
+    (latest ? ci.max_world == typemax(UInt) : ci.min_world <= world <= ci.max_world) || return false
+    source === nothing || return true
+    part = get(SESSION.parts, ci, nothing)
+    return part !== nothing && part.part.name::String == CS.apart_part_name(ci)
+end
+
+# The work of the driver for the program of now: the pairs of the two passes,
+# each as the pairs that stay followed by the new items. The walk of the compile
+# pass does not enter a code instance that stays.
+function driver_update(world::UInt, compiler_world::UInt)
+    selected = image_selection(world)
+    kept = KEPT[]
+    params = C.InferenceParams(; force_enable_inference = false, cache_owner = nothing)
+    later = C.CompilationQueue(; interp = C.NativeInterpreter(Base.get_world_counter(); inf_params = params))
+    passes = compiler_world == 0 || compiler_world == world ? [(world, true)] : [(world, true), (compiler_world, false)]
+    answer = Dict{Bool, Tuple{Vector{Any}, Vector{Any}}}()
+    stay = 0
+    for (pass_world, latest) in passes
+        staying = Any[]
+        queue = C.CompilationQueue(; interp = C.NativeInterpreter(pass_world; inf_params = params))
+        if kept !== nothing
+            old = latest ? kept.latest : kept.compiler
+            for i in 1:2:length(old)
+                ci = old[i]::Core.CodeInstance
+                pair_stays(ci, old[i + 1], pass_world, latest) || continue
+                push!(staying, ci, old[i + 1])
+                for queue_ in (latest ? (queue, later) : (queue,))
+                    C.markinspected!(queue_, ci)
+                    C.markinspected!(queue_, C.get_ci_mi(ci))
+                end
+                stay += 1
+            end
+        end
+        fresh = Any[]
+        append!(queue, selected)
+        C.compile!(fresh, queue; invokelatest_queue = later, external_linkage = false, trim = false)
+        answer[latest] = (staying, fresh)
+    end
+    last = Any[]
+    C.compile!(last, later; invokelatest_queue = later, external_linkage = false, trim = false)
+    append!(answer[true][2], last)
+    return answer, stay, length(selected)
+end
+
+# The code instances of the method caches of the image, as the stock driver
+# makes the list: each code instance of the pairs once, then each code instance
+# that their edges reach, and of them those that a method cache holds.
+function method_cache_list(codeinfos::Vector{Any})
+    cis = Any[]
+    seen = Base.IdSet{Core.CodeInstance}()
+    for item in codeinfos
+        item isa Core.CodeInstance && !(item in seen) || continue
+        push!(seen, item)
+        push!(cis, item)
+    end
+    i = 1
+    while i <= length(cis)
+        ci = cis[i]::Core.CodeInstance
+        if isdefined(ci, :edges)
+            edges = ci.edges
+            for j in 1:length(edges)
+                isassigned(edges, j) || continue
+                edge = edges[j]
+                edge isa Core.CodeInstance && !(edge in seen) || continue
+                push!(seen, edge)
+                push!(cis, edge)
+            end
+        end
+        i += 1
+    end
+    filter!(cis) do ci
+        !iszero(ccall(:jl_mi_cache_has_ci, Cint, (Any, Any), C.get_ci_mi(ci), ci)) ||
+            ccall(:jl_get_ci_equiv, Any, (Any, UInt), ci, 0x0) !== ci
+    end
+    return cis
+end
+
+# The pairs of `items` with no source for a code instance of `served`; with
+# `aliases`, the other items of the list stay in their places.
+function slim_pairs(items::Vector{Any}, served, aliases::Bool)
+    slim = Any[]
+    i = 1
+    while i <= length(items)
+        item = items[i]
+        if item isa Core.CodeInstance
+            push!(slim, item, item in served ? nothing : items[i + 1])
+            i += 2
+        else
+            aliases && push!(slim, item)
+            i += 1
+        end
+    end
+    return slim
+end
+
+# Give each pair of `pairs` that has no source and that the table does not serve
+# its source again: the writer compiles such a function itself. A part that
+# served a function in the last prepare can stop to serve it, when a function
+# that it calls is gone. Answer the count of such pairs.
+function restore_sources!(pairs::Vector{Any}, served, pass_world::UInt)
+    wanted = Any[]
+    for i in 1:length(pairs)
+        item = pairs[i]
+        item isa Core.CodeInstance && pairs[i + 1] === nothing && !(item in served) && push!(wanted, item)
+    end
+    isempty(wanted) && return 0
+    params = C.InferenceParams(; force_enable_inference = false, cache_owner = nothing)
+    queue = C.CompilationQueue(; interp = C.NativeInterpreter(pass_world; inf_params = params))
+    lost = Base.IdSet{Any}(wanted)
+    for item in pairs
+        item isa Core.CodeInstance && !(item in lost) || continue
+        C.markinspected!(queue, item)
+        C.markinspected!(queue, C.get_ci_mi(item))
+    end
+    for ci in wanted
+        push!(queue, C.get_ci_mi(ci))
+    end
+    fresh = Any[]
+    C.compile!(fresh, queue; invokelatest_queue = nothing, external_linkage = false, trim = false)
+    # The pairs with no source go out, and the pairs of the new pass come in.
+    kept = Any[]
+    i = 1
+    while i <= length(pairs)
+        item = pairs[i]
+        if item isa Core.CodeInstance
+            item in lost || push!(kept, item, pairs[i + 1])
+            i += 2
+        else
+            push!(kept, item)
+            i += 1
+        end
+    end
+    append!(empty!(pairs), kept)
+    append!(pairs, fresh)
+    return length(wanted)
+end
+
 function prepare!()
     READY[] = TABLE[] = nothing
+    CS.apart_forget_caches!()
+    CS.apart_for_image!(true)
     world = Base.get_world_counter()
     compiler_world = unsafe_load(cglobal(:jl_typeinf_world, UInt))
-    worlds = compiler_world == 0 || compiler_world == world ? UInt[world] : UInt[compiler_world, world]
-    init_order = Any[m for m in Base.loaded_modules_order if isdefined(m, :__init__)]
     c0 = self_cpu()
-    t_driver = @elapsed result = Core.invoke_in_world(compiler_world == 0 ? world : compiler_world, STOCK_DRIVER[], worlds, 0x00,
-                                                       false, nothing, nothing, false, init_order, Any[])
-    codeinfos, cis = result[1]::Vector{Any}, result[2]::Vector{Any}
+    t_driver = @elapsed answer, stay, selected = driver_update(world, compiler_world)
+    latest = vcat(answer[true]...)
+    compiler = haskey(answer, false) ? vcat(answer[false]...) : Any[]
+    new_functions = count(x -> x isa Core.CodeInstance, answer[true][2]) + (haskey(answer, false) ? count(x -> x isa Core.CodeInstance, answer[false][2]) : 0)
+    codeinfos = vcat(latest, compiler)
+    t_list = @elapsed cis = method_cache_list(codeinfos)
     manifest = CS.apart_read_manifest(store, PRODUCT[])
-    t_table = @elapsed table = Base.invokelatest(CS.apart_parts_for_writer, store, codeinfos, true, PRODUCT[], manifest.root)
-    CS.apart_forget_caches!()
-    # The writer takes no source of a function that the table serves.
+    t_table = @elapsed table = Base.invokelatest(CS.apart_parts_for_writer, store, codeinfos, true, PRODUCT[], manifest.root; session = SESSION)
     served = Base.IdSet{Any}()
     for entry in table[1]
         push!(served, entry[1])
     end
-    slim = Any[]
-    i = 1
-    while i <= length(codeinfos)
-        item = codeinfos[i]
-        if item isa Core.CodeInstance
-            push!(slim, item, item in served ? nothing : codeinfos[i + 1])
-            i += 2
-        else
-            push!(slim, item)
-            i += 1
-        end
+    restored = restore_sources!(latest, served, world)
+    isempty(compiler) || (restored += restore_sources!(compiler, served, compiler_world))
+    if restored > 0
+        codeinfos = vcat(latest, compiler)
+        cis = method_cache_list(codeinfos)
     end
-    READY[] = Core.svec(slim, cis)
+    KEPT[] = KeptPairs(slim_pairs(latest, served, false), slim_pairs(compiler, served, false))
+    READY[] = Core.svec(slim_pairs(codeinfos, served, true), cis)
     TABLE[] = table
     PROVIDER[] = function (codeinfos)
         table = TABLE[]
@@ -195,9 +383,11 @@ function prepare!()
     end
     ccall(:jl_set_code_parts, Cvoid, (Any,), PROVIDER[])
     counts = CS.apart_read_last(store, PRODUCT[])
-    return (driver_seconds = round(t_driver; digits = 2), table_seconds = round(t_table; digits = 2),
-            cpu = round(self_cpu() - c0; digits = 2), functions = length(cis), served = length(served),
-            held = counts.held, new = counts.new, reasons = reasons_text(counts.reasons), resident = resident_mib())
+    return (driver_seconds = round(t_driver; digits = 2), list_seconds = round(t_list; digits = 2), table_seconds = round(t_table; digits = 2),
+            cpu = round(self_cpu() - c0; digits = 2), selected = selected, pairs_that_stay = stay, new_functions = new_functions,
+            sources_restored = restored,
+            code_instances = length(cis), served = length(served), held = counts.held, new = counts.new,
+            reasons = reasons_text(counts.reasons), resident = resident_mib())
 end
 
 # The CPU time of this process, in seconds.
@@ -221,14 +411,15 @@ function fork_image_main()
     println("FI prepare in the loaded process, no edit: ", Base.invokelatest(prepare!))
     r = save(joinpath(out, "image-2.o.a"))
     println("FI save 2, no edit, prepared: ", r)
-    gen_apply_edit!(tree, "the body of a leaf function")
+    gen_apply_edit!(tree, edit)
     READY[] = TABLE[] = nothing
     state, outcome, apply_s, reason = apply!(state, 1)
-    println("FI apply of the edit of a body: ", outcome, " ", round(apply_s; digits = 2), " s ", reason)
+    println("FI apply of the edit (", edit, "): ", outcome, " ", round(apply_s; digits = 2), " s ", reason)
     c = cover()
     println("FI prepare in the loaded process, after the edit: workload and statements ", c, " s, ", Base.invokelatest(prepare!))
     r = save(joinpath(out, "image-3.o.a"))
     println("FI save 3, after the edit, prepared: ", r)
+    println("FI prepare again, no change: ", Base.invokelatest(prepare!))
     flush(stdout)
     ccall(:_exit, Cvoid, (Cint,), 0)
 end

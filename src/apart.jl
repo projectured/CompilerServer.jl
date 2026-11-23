@@ -850,7 +850,7 @@ function compile_apart(mis::Vector{Core.MethodInstance}; file::String, product::
     C = Base.Compiler
     world = Base.get_world_counter()
     t_globals = @elapsed globals = apart_globals()
-    t_infer = @elapsed codeinfos = C.typeinf_ext_toplevel(Any[mis...], UInt[world], C.TRIM_NO, false)[1]
+    t_infer = @elapsed codeinfos = C.typeinf_ext_toplevel(collect(Any, mis), UInt[world], C.TRIM_NO, false)[1]
     pairs = apart_pairs(codeinfos)
     cis = Any[p[1] for p in pairs]
     names = Any[apart_part_name(ci) for ci in cis]
@@ -1007,7 +1007,7 @@ function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
                     calls = part_calls, callees = apart_callees(part_calls, ci_of), types = types,
                     identity = identity::UInt64)
             push!(parts, sink === nothing ? part : sink(part))
-            push!(slot_objects, Any[slots...])
+            push!(slot_objects, collect(Any, slots))
         end
     end
     return (parts = parts, slot_objects = slot_objects, reads = reads,

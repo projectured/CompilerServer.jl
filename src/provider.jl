@@ -17,6 +17,20 @@
 # reaches.
 const APART_PROVIDER = Ref{Any}(nothing)
 
+"""
+    ApartSession()
+
+What a process that stays keeps between two calls of its provider: for each
+code instance that the last call served, its part, with the method instance and
+the Julia objects of its slots. A call with a session reads and checks the
+record of a part only for a code instance that the session does not have under
+the same name. A writer process calls its provider once and has no session.
+"""
+mutable struct ApartSession
+    parts::IdDict{Any, Any}
+    ApartSession() = new(IdDict{Any, Any}())
+end
+
 # The heap of a writer above which the provider collects its garbage at its end.
 const APART_COLLECT_ABOVE = 2^30
 
@@ -162,7 +176,8 @@ which the writer reads when it writes the image: no object stays in memory.
 """
 function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_image::Bool = false,
                                 product::String = system_image ? "sysimage" : "package",
-                                root::Union{String, Nothing} = nothing)
+                                root::Union{String, Nothing} = nothing;
+                                session::Union{ApartSession, Nothing} = nothing)
     C = Base.Compiler
     world = Base.get_world_counter()
     apart_for_image!(system_image)
@@ -209,7 +224,7 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
     # constant object then has no key, so its part does not serve.
     no_globals = IdDict{Any, Tuple{Tuple, Symbol, Tuple}}()
     made_again = Tuple{String, Symbol}[]
-    t_held = @elapsed held = apart_held_parts(store, wanted, taken, no_globals, reasons, made_again)
+    t_held = @elapsed held = apart_held_parts(store, wanted, taken, no_globals, reasons, made_again, session)
     # The code of this function runs in the writer with what its package file
     # compiled: it has loops, and no closure over a part, whose type would
     # follow the type of the part and compile in the writer.
@@ -263,7 +278,7 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
         t_store[] += (time_ns() - t) / 1e9
         return apart_part_summary(store, part, version)
     end
-    r = apart_emit_parts(emit_pairs, Any[new_names...], cis, names, globals; reads, sink)
+    r = apart_emit_parts(emit_pairs, collect(Any, new_names), cis, names, globals; reads, sink)
     emit_pairs = nothing
     # The table of the writer: each part that serves and each new one.
     by_name = Dict{String, Any}()
@@ -303,6 +318,17 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
     for name in wanted
         c = get(by_part, name, nothing)
         c === nothing || push!(candidates, c)
+    end
+    if session !== nothing
+        # What the next call of this process takes with no check: the part of
+        # each code instance that this call served.
+        empty!(session.parts)
+        for c in candidates
+            name = c.part.name::String
+            for ci in cis_of[name]
+                session.parts[ci] = c
+            end
+        end
     end
     defined = Set{String}()
     for c in candidates
@@ -351,7 +377,7 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
             end
         end
     end
-    table = Core.svec(functions, objects, Any[values(aliases)...])
+    table = Core.svec(functions, objects, collect(Any, values(aliases)))
     t_table = (time_ns() - t_table) / 1e9 - r.emit_seconds - r.keys_seconds - r.reads_seconds - t_store[]
     # The manifest: plain data, which a process can read with no package of the
     # store loaded.
@@ -392,12 +418,24 @@ apart_from_image(ci::Core.CodeInstance) =
 # name does not serve, and `again` gets each such name that the pool has a
 # version of, with that reason.
 function apart_held_parts(store::String, wanted::Vector{String}, taken::Dict{String, Any}, globals,
-                          reasons::Dict{Symbol, Int}, again::Vector{Tuple{String, Symbol}})
+                          reasons::Dict{Symbol, Int}, again::Vector{Tuple{String, Symbol}},
+                          session::Union{ApartSession, Nothing} = nothing)
     global_memo = ApartGlobalPrints()
     world = Base.get_world_counter()
     made = IdDict{Core.MethodInstance, Core.CodeInstance}()
     held = Any[]
     for name in wanted
+        if session !== nothing
+            # The part that an earlier call of this process served for this very
+            # code instance, under this name: Julia makes a new code instance for
+            # a function whose code an edit made invalid, so the code of this one
+            # is the code that the part was checked for.
+            known = get(session.parts, taken[name][1], nothing)
+            if known !== nothing && known.part.name::String == name
+                push!(held, known)
+                continue
+            end
+        end
         versions = apart_versions(store, name)
         if isempty(versions)
             reasons[:absent] = get(reasons, :absent, 0) + 1

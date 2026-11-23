@@ -116,7 +116,7 @@ apart_version(bytes::Vector{UInt8}) = string(hash(String(copy(bytes))); base = 1
 # took, and the counts of that build.
 function apart_write_manifest(store::String, product::String; settings, root, parts, counts)
     manifest = (format = APART_STORE_FORMAT, product = product, settings = settings, root = root,
-                written = time(), parts = Tuple{String, String}[parts...], counts = counts)
+                written = time(), parts = collect(Tuple{String, String}, parts), counts = counts)
     apart_write_file(apart_manifest_file(store, product), apart_serialized(manifest))
     return manifest
 end
