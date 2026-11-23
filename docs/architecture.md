@@ -1,0 +1,577 @@
+# How a build works: stock Julia, the merged branch, CompilerServer.jl
+
+Status: 2026-11-23. This document explains the whole build process, so that a
+person can decide where the work goes next. It has three systems side by side:
+
+- **Stock Julia**, with PackageCompiler for an executable.
+- **The merged branch**: the reactive compiler in the Julia fork. It writes a
+  small edit of a large application into a binary in about 10 s.
+- **CompilerServer.jl** on Julia master, as it is today.
+
+Unless a line says otherwise, a number is from the small test project of
+`bench/`: 3 packages in a chain (GenLow, GenMid, GenApp), about 1,100
+functions of their own, 8 cores. The live numbers are in `STATUS.md`.
+
+Contents:
+
+1. [How to read the diagrams](#1-how-to-read-the-diagrams)
+2. [The words](#2-the-words)
+3. [The seven stages of every build](#3-the-seven-stages-of-every-build)
+4. [What depends on what](#4-what-depends-on-what)
+5. [The files and what they hold](#5-the-files-and-what-they-hold)
+6. [System A: stock Julia](#6-system-a-stock-julia)
+7. [System B: the reactive compiler of the merged branch](#7-system-b-the-reactive-compiler-of-the-merged-branch)
+8. [System C: CompilerServer.jl today](#8-system-c-compilerserverjl-today)
+9. [Case studies](#9-case-studies)
+10. [What runs again after an edit: the systems side by side](#10-what-runs-again-after-an-edit-the-systems-side-by-side)
+11. [The gap and the decisions](#11-the-gap-and-the-decisions)
+12. [Where to find things](#12-where-to-find-things)
+
+## 1. How to read the diagrams
+
+| picture | meaning |
+|---|---|
+| a blue box with round corners | a process of the operating system |
+| a blue box in a frame | a step that runs in the process of the frame |
+| a yellow note | a file, or a group of files |
+| a green box | objects in the memory of a process; no file holds them |
+| a red border, or a red box | a slow step, or a step that our code adds |
+| a thin arrow into a process | the process reads the file |
+| a thick arrow out of a process | the process writes the file |
+| a blue arrow with dashes | a process starts another process |
+
+The pictures are in `docs/diagrams/`. Each has a Graphviz source; the script
+`docs/diagrams/build.sh` makes the pictures again.
+
+## 2. The words
+
+| word | meaning |
+|---|---|
+| package file | The compiled form of one package: a pair of files, `.ji` and `.so`. Julia loads it in place of the source. |
+| system image | One file (`sys.so`) with the objects and the machine code of Julia itself. An executable has an image that also holds its packages. |
+| base image | The system image that comes with Julia: Base and the standard libraries. |
+| executable | The app folder that PackageCompiler makes: a launcher, a system image, the libraries of Julia. |
+| writer | A Julia process that exists to write one product (a package file or an image), and then ends. |
+| workload | A script that uses the package, so that Julia compiles what real use needs. |
+| statements | The list of the calls that a workload compiled. A later build compiles the list, and does not run the workload. |
+| typed code | The result of type inference for one function with given argument types. Julia calls it a code instance. |
+| part | The machine code of one function, as an object file of its own, in a store. Only CompilerServer.jl has parts. |
+| record | The file beside a part that says what its code read and called. A part can serve a build only when its record holds there. |
+| store of parts | The folder of all parts. All worktrees and all products share one. |
+| provider | The code of CompilerServer.jl that a writer calls to get machine code from parts. |
+| loaded process, server | One process that stays. It holds the whole project in memory and applies each edit. |
+| apply | The server takes one edit: it finds the changed expressions and evaluates them again. |
+| trial | A check of an apply in a copy of the server, so that a bad edit can not damage the server. |
+| cone | The typed code that one edit makes invalid: the edited function and each caller that inlined it. |
+| whole build | A build that compiles all. The merged branch also calls it a founding. |
+| rebuild | A build after a whole build that does again only what an edit needs. |
+| overlay | In the merged branch: a small image file with only the changes against the image of the whole build. |
+
+## 3. The seven stages of every build
+
+Each product of Julia comes from one process that does these stages in order.
+A package file and a system image differ only in how much code goes through.
+
+![The seven stages](diagrams/pipeline.svg)
+
+| stage | what it reads | what it makes | time in the writer of GenMid | time in the image process of the executable |
+|---|---|---|---|---|
+| 1 start a Julia process | the base image | a running process | 0.07 s | in the 34 s below |
+| 2 load the dependencies | their package files | their objects in memory | 0.12 s | in the 34 s below |
+| 3 evaluate the source | the source files | methods, types, constants in memory | 0.52 s with stage 4 | in the 34 s below |
+| 4 run the workload, or compile the statements | the workload | the list of functions to compile | with stage 3 | in the 34 s below |
+| 5 infer | the methods | typed code in memory | in the stages 3, 4 and 7 | about 34 s for stages 1 to 5 |
+| 6 LLVM | the typed code | machine code | 0.25 s | 21.7 s on 8 threads |
+| 7 serialize, link, write | all objects in memory | the files of the product | 0.14 s | about 10 s |
+| all | | | 1.09 s | 68.9 s, with 2.7 s before the image process |
+
+Three facts follow, and they explain most of this document:
+
+- **The stages 1 to 5 leave nothing on disk.** Their results are objects in
+  the memory of the writer. The file appears only in stage 7.
+- **A Julia process can not give its memory to another process.** So each
+  product needs a process that does the stages 1 to 5 again. This is the fixed
+  cost of each build.
+- **In a small package, stage 3 is the largest.** The top level of a package
+  runs code (constants, macros), and the JIT compiles that code: 0.375 s of
+  the 0.47 s that the load of GenLow from source takes.
+
+## 4. What depends on what
+
+An edit changes one top-level expression. The picture shows what follows from
+it, from the text down to the products.
+
+![What depends on what](diagrams/dependencies.svg)
+
+The rules:
+
+1. **The method.** A new evaluation of the expression makes a new method `f`.
+2. **The cone.** The typed code of `f` is invalid, and so is the typed code of
+   each caller that inlined `f`. Julia knows these callers: it keeps a link
+   from `f` back to each of them, and it closes their typed code when `f`
+   changes. A caller that only calls `f` stays valid when the return type of
+   `f` stays.
+3. **Results of the top level.** Another top-level expression can run `f`: a
+   constant with `f(3)` in it, a macro that calls `f`. Its result changes with
+   `f`, but its text does not. Julia does not know this dependency. A tool
+   that applies edits must find it. In the test project, an edit of one leaf
+   function changes the result of 24 such expressions.
+4. **Machine code.** Each function of the cone needs new machine code. The
+   machine code of all other functions stays correct.
+5. **The package file of the edited package** changes: it holds the method,
+   the typed code and the machine code.
+6. **The cascade.** A package file above it names objects of the file below by
+   their position in that file, and by the build id of that file. So Julia
+   takes each package file above an edited package as stale, also when no
+   code of it changed.
+7. **The system image of an executable** holds all packages, so each edit
+   changes it.
+
+The cone is small: 12 to 21 of the about 2,200 compiled functions of the
+three package files, for an edit of a leaf function. All the systems below differ in how much more than the cone they do
+again.
+
+## 5. The files and what they hold
+
+### Files of stock Julia
+
+| file | written by | holds | read by |
+|---|---|---|---|
+| source files, `Project.toml`, `Manifest.toml` | the person | the text of the packages, and their dependencies | each writer |
+| `<depot>/compiled/v1.x/<Package>/<hash>.ji` | the writer of a package | a header (the source files with their hashes, the packages that it needs with their build ids); then the heap of the package: its methods, types, constants, typed code; then lists that the loader uses to join the heap with the process | each process that loads the package |
+| `<depot>/compiled/v1.x/<Package>/<hash>.so` | the same writer | the machine code of the package, and tables that map each function to its typed code | the same |
+| base image `sys.so` | the build of Julia | the heap and the machine code of Base and the standard libraries | each Julia process |
+| statements file | a trace process | one line for each compiled call: `precompile(Tuple{typeof(f), Int})` | the image process of an executable |
+| `<app>/lib/julia/sys.so` | PackageCompiler | the heap and the machine code of Julia and of all packages of the app: 189 MB | the launcher |
+| `<app>/bin/<name>` | PackageCompiler | a small launcher that loads the image and calls `julia_main` | the person |
+
+### Files of the merged branch
+
+All of them are in the folder `reactive-store/` inside the app folder.
+
+| file | holds |
+|---|---|
+| `store.toml` | the settings, the inputs of the whole build (the Julia build, the project, the workload) with a print of each, and the list of the snapshots |
+| `s<N>/` (a snapshot, one for each build) | the object code that the build emitted, a copy of the tracked sources, the list of the files that the top level read (`reads.txt`), the list of the changes (`changes.txt`) |
+| `trace.jl` | the statements of the workload: the roots of the image |
+| `builds.txt` | one line for each build: its kind, its time, its changes |
+| `server.toml` | the socket and the process id of the server |
+| `<app>/lib/julia/sys.so` and the overlay beside it | the image of the whole build, and one overlay with the changes since then |
+
+### Files of CompilerServer.jl
+
+| file | written by | holds | read by |
+|---|---|---|---|
+| `<store>/pool/<name>/<version>.o` | the provider, in a writer | the machine code of one function. The name comes from the method, its place in its package, and its types. The version is a hash of the record. | the provider; the linker |
+| `<store>/pool/<name>/<version>.record` | the same | what the code read and called: the method and a hash of its source, the types, the callees with the identity of what was inlined, the values of the globals that it read, the definitions of its types | the provider, to check that the part holds in this build |
+| `<store>/products/<product>` | the provider | the manifest of one product: the parts that its last build took, and the counts of that build | the cleanup; the tools |
+| `<store>/preludes/<hash>.jl` | the build of an executable | a small script that tells the image process which provider to call | the image process |
+| package files and the app folder | writers | the same formats as stock Julia | Julia, with no change of its loader |
+
+All formats of the store belong to CompilerServer.jl. Julia reads none of
+them: it sees only object files and ordinary package files.
+
+## 6. System A: stock Julia
+
+### 6.1 Package files
+
+![Stock package files](diagrams/stock-packages.svg)
+
+1. A process loads a package (`using GenApp`). Julia compares the header of
+   each package file with the sources and with the files of the dependencies.
+2. For each stale package, in the order of the dependencies, Julia starts a
+   writer process and waits for it.
+3. Each writer does the seven stages for its package and writes the pair
+   `.ji` and `.so`.
+4. The first process then loads the new files and goes on.
+
+The rule that makes a file stale: a source file with another hash, or a
+dependency whose file has another build id. A new file always gets a new build
+id. So an edit in GenLow starts three writers, one after the other.
+
+What stock Julia can not use again:
+
+- Nothing below a whole package. One changed function compiles the whole
+  package again.
+- Nothing from another worktree. A package file holds the absolute path of
+  its sources.
+
+Numbers: the first build 4.69 s; an edit of a leaf function 3.82 s (CPU time
+7.37 s); the peak memory of a writer 490 MiB.
+
+### 6.2 The executable
+
+![Stock executable](diagrams/stock-executable.svg)
+
+1. The build process (`PackageCompiler.create_app`) starts a trace process.
+   It runs the workload and writes each compiled call into the statements.
+2. It starts the image process. This process loads the 3 packages **from
+   their sources**, not from their package files. It compiles the statements.
+   Then it sends all functions through LLVM, also those of Base that the base
+   image already has: 32,000 functions.
+3. The image process serializes all objects and writes an archive.
+4. A linker makes `sys.so` from the archive.
+5. The bundle step copies the libraries of Julia and compiles the launcher.
+
+Nothing of an earlier build is used again. Numbers: the first build 78.4 s,
+after an edit 72.2 s, CPU time 198 s, peak memory 5,633 MiB. The executable
+starts in 78 ms.
+
+## 7. System B: the reactive compiler of the merged branch
+
+### 7.1 The idea
+
+A compiler process stays alive and holds the whole program. After an edit, it
+evaluates only the changed expressions, and Julia itself marks the cone as
+invalid. The process compiles the cone and writes a small overlay beside the
+image of the first build. The program starts from that image and applies the
+overlay.
+
+### 7.2 The processes and the files of a rebuild
+
+![A rebuild in the merged branch](diagrams/merged-rebuild.svg)
+
+- **The client** is the build command. It is a new process for each build.
+  It checks, compares, and sends two requests to the server.
+- **The server** is the process that stays. It starts from the image of the
+  last build, so it holds the program with no load from source.
+- **A fork** is a copy of the server that the operating system makes in
+  milliseconds. The copy shares the memory of the server until one of them
+  writes. The server uses a fork for two things: the trial of an edit, and the
+  write of the image.
+
+### 7.3 The whole build (the first build)
+
+1. A trace process runs the workload once and writes `trace.jl`.
+2. PackageCompiler makes the image in the format of the branch. Each function
+   has a name in one table, so that a later build can call it by its name.
+3. The build makes the store: the first snapshot holds the object code of all
+   functions and a copy of the sources.
+4. The builder links the executable with the image inside it.
+
+A whole build of a large application takes 27 to 42 minutes and 26 to 28 GB of
+memory. A small application takes 1 to 3 minutes.
+
+### 7.4 A rebuild, step by step
+
+| step | where | what happens | time |
+|---|---|---|---|
+| 1 | client | Check the inputs of the store (the Julia build, the project, the workload). Another input stops the build with its name. | |
+| 2 | client | Compare the sources with the copy of the last snapshot. Nothing changed: the build ends here. | |
+| 3 | server, `apply` | Diff the sources by top-level expression. Give each change an id of a catalog. Refuse a change that only a whole build can apply. | |
+| 4 | fork | The trial: evaluate the edit in a copy. Compare the results of the expressions that can depend on the edit. Answer which ones changed. | |
+| 5 | server | Evaluate the changed expressions. Julia closes the typed code of the cone. | 1 to 3 ms |
+| 6 | server | Compile each statement of `trace.jl` again. A valid one is a lookup; an invalid one infers its cone. No workload runs. | 0.7 to 1.4 s for 3,200 statements |
+| 7 | fork, `save` | LLVM for the changed functions only. | 0.6 s |
+| 8 | fork | Serialize the heap of the whole program, write the tables. | 3.4 s + 1.2 s (3 million objects) |
+| 9 | linker | Link the object code of the old snapshots with the new code. Dead code leaves at the link. | 1.4 s |
+| 10 | client | Write the new snapshot into the store. | |
+
+Measured, with a server:
+
+| application | rebuild after an edit | start of the program |
+|---|---|---|
+| a small sample (65,000 functions), image written whole | 7.0 to 7.6 s | |
+| the same, image written as an overlay | 2.4 to 2.6 s | |
+| a large application (projectured) | 9.0 s | 60 ms after a whole build, 110 ms with an overlay |
+| a second large application | 11.9 s | 72 ms after a whole build, 150 ms with an overlay |
+
+### 7.5 Why it is fast
+
+| mechanism | which cost it removes |
+|---|---|
+| The server holds the program. | Stages 1 to 3: no start, no load, no evaluation of unchanged code. |
+| "Valid in the world of now" is the test for reuse. Julia already closes the typed code of the cone. | No record of what each function read, and no check of 32,000 records. |
+| The statements of the trace stand for the workload. | Stage 4: no build runs the program. |
+| A function of the image has a name, and new code calls it by that name. | Stage 6 for all code that did not change. |
+| The fork. | A copy of the program for the trial and for the write, with no load. The server stays as it was. |
+| The overlay. | Most of stage 7: the image of the first build stays on disk. |
+
+### 7.6 What it costs, and why it is not the product
+
+- It is a patch of the Julia runtime: about 4,600 lines of C, with an image
+  format of its own. Upstream Julia will not take it.
+- A fork of a Julia process is not supported by upstream Julia, and its
+  reviewers said that it will not be.
+- A store belongs to one app folder and one checkout: it holds absolute paths.
+  Worktrees and agents do not share it.
+- The image of a rebuild keeps some data of dead functions until the next
+  whole build. When the overlay holds more than 2 % of the code, the base is
+  written again (35 to 43 s for a large application).
+- The first build is long (27 to 42 minutes).
+
+## 8. System C: CompilerServer.jl today
+
+### 8.1 The idea
+
+The same goal, with changes of Julia that upstream can take. The machine code
+of each function is a **part** in a store that all builds share. A writer of
+stock Julia asks the store before it compiles. A loaded process applies edits.
+
+The package has two halves today, and they are **not joined**:
+
+| half | what it does | what it does not do |
+|---|---|---|
+| Writers with parts (`write_parts.jl`, `provider.jl`, `apart.jl`, `store.jl`) | A writer of a package file or of an image takes machine code from parts. It skips stage 6 for them. | It still does the stages 1 to 5 and 7 in a new process for each product. |
+| The loaded process (`loader.jl`, `child.jl`, `replay.jl`, `server.jl`) | It keeps the project loaded and applies each edit as a whole build does, or refuses it. | It writes no product and no part. Only a measure script (`bench/reactive.jl`) connects it to the store. |
+
+### 8.2 The changes of Julia
+
+The branch `pr-linked-products` has 30 commits on Julia master: 1,674 lines.
+`docs/julia-changes.md` lists each one. The three entry points:
+
+| entry point | what it does |
+|---|---|
+| `jl_emit_objects` | Compile a list of typed code into one object file for each function. A call to another function stays a symbol. |
+| `jl_set_code_parts` | A writer calls a provider at its end, and takes the object files that the provider answers in place of its own LLVM work. |
+| `jl_install_objects` | Link object files into a running process with no LLVM. No product uses it yet. |
+
+One option, `--deterministic-object-ids`, and some fixes of order make two
+builds of the same sources write the same bytes.
+
+### 8.3 A package file with parts
+
+![A writer with parts](diagrams/parts-writer.svg)
+
+The writer is the writer of stock Julia. It does the stages 1 to 5. Then Julia
+calls the provider with the list of the typed code. For each function, the
+provider:
+
+1. computes the name of its part;
+2. looks the name up in the pool;
+3. checks each version of the record against this process: the same source,
+   the same types, the same callees, the same values of the globals;
+4. answers the object file of the version that holds, or compiles a new part
+   and writes it into the pool.
+
+The writer then links the object files and writes the package file. The file
+gets a build id from its content. So a package whose bytes did not change
+keeps its id, and the packages above it stay valid: after an edit of a
+comment, one writer runs (0.87 s) and not three (3.62 s).
+
+Numbers: an edit of a leaf function 3.94 s, with 21 new parts (stock 3.82 s);
+CPU time 4.12 s (stock 7.37 s); a new worktree of the same commit compiles no
+function.
+
+### 8.4 The executable with parts
+
+![The executable with parts](diagrams/parts-executable.svg)
+
+The build is a whole PackageCompiler run, with the provider in the image
+process. An image whose writer made new parts holds other objects than an
+image whose writer only took parts. So that each build gives the same bytes,
+the build runs once more when the first pass made a part.
+
+Numbers: 56.9 s when each part is in the store (stock 71.3 s), 110.3 s after
+an edit, 160.8 s for the first build (stock 78.4 s). Where the 56.9 s go: 2 s
+before the image process, 34 s for the stages 1 to 5, 8 s for the provider to
+check 32,000 records, 9 s to serialize and link.
+
+### 8.5 The loaded process
+
+![The loaded process today](diagrams/loaded-process.svg)
+
+The loaded process is the server of the merged branch without the two things
+that stock Julia does not give: the image that it can start from, and the
+fork.
+
+- It loads the project from a copy of the sources (5.5 s), not from an image.
+- It applies an edit with the same rules as the merged branch. Its own work
+  is 0.40 s.
+- For the trial and for the check of the load order, it has no fork. It
+  starts a **new process** for each, and each one loads the whole project
+  again: 4.5 s and 3.9 s here, and minutes for a large project.
+- It can not write an image or a package file. The products come from the
+  writers of 8.3 and 8.4, which load the project once more.
+
+### 8.6 A link of package files
+
+`src/link.jl` is a first prototype for the cascade. When package A is written
+again, it writes the file of a package B above A with no run of B: it reads
+the file of B, maps each reference into A to the new place, and writes the
+file with new checksums. A gate compares the result with a whole build, byte
+for byte. No build uses it yet.
+
+## 9. Case studies
+
+### Case 1: a build from scratch
+
+| system | what runs | what is written | time, memory |
+|---|---|---|---|
+| stock, package files | 3 writers, one after the other, each with all 7 stages | 3 package file pairs | 4.69 s, 490 MiB |
+| stock, executable | the trace process, the image process (all 7 stages for 32,000 functions), the linker | the app folder | 78.4 s, 5,681 MiB |
+| CompilerServer.jl, package files | the same 3 writers; each also compiles each function as a part | 3 package file pairs; 2,236 parts in the store | 6.74 s, 510 MiB |
+| CompilerServer.jl, executable | two whole PackageCompiler runs: the first makes 32,640 parts, the second only takes them | the app folder; the parts | 160.8 s, 4,591 MiB |
+| merged branch | the trace process, a whole PackageCompiler run in the format of the branch, the link of the executable | the app folder, the store with its first snapshot | 1 to 3 minutes for a small app; 27 to 42 minutes and 26 to 28 GB for a large one |
+
+### Case 2: build again, and nothing changed
+
+| system | what runs | time |
+|---|---|---|
+| stock, package files | Julia reads the headers and finds each file fresh. No writer starts. | milliseconds |
+| stock, executable | PackageCompiler has no check. The whole build runs again. | 71.3 s |
+| CompilerServer.jl, package files | As stock: no writer starts. | milliseconds |
+| CompilerServer.jl, executable | No check either. One whole run; each of the 32,000 functions comes from a part. | 56.9 s |
+| merged branch | The client compares the sources with the last snapshot and ends before the server. | the start of the client |
+
+### Case 3: an edit of the body of one function in the lowest package
+
+This is the case that the goal is about.
+
+**Stock Julia**
+
+| step | process | reads | writes | time |
+|---|---|---|---|---|
+| 1 | writer of GenLow | sources of GenLow | GenLow file pair | about 0.9 s |
+| 2 | writer of GenMid | sources of GenMid, GenLow file | GenMid file pair | about 1.1 s |
+| 3 | writer of GenApp | sources of GenApp, both files | GenApp file pair | about 1.1 s |
+| | package files ready | | | 3.82 s |
+| 4 | PackageCompiler: trace, image process, linker | all sources, the base image | the app folder | 72.2 s |
+
+**CompilerServer.jl today, with the writers only**
+
+| step | process | reads | writes | time |
+|---|---|---|---|---|
+| 1 to 3 | the same 3 writers; the provider gives each the parts that hold | sources, package files, the store | 3 file pairs, 21 new parts | 3.94 s |
+| 4 | executable, pass 1: the image process makes 22 new parts | all sources, the store | the parts, an image | about 55 s |
+| 5 | executable, pass 2: the image process only takes parts | all sources, the store | the app folder | about 55 s |
+| | executable ready | | | 110.3 s |
+
+**CompilerServer.jl today, with the loaded process before the writers**
+(the measure script; the picture of 8.5)
+
+| step | process | what happens | time |
+|---|---|---|---|
+| 1 | loaded process | diff, classify | 0.05 s |
+| 2 | check process 1 (new) | loads the project again, does the trial | 4.5 s |
+| 3 | loaded process | evaluates 25 expressions | 0.40 s |
+| 4 | check process 2 (new) | loads the project again, checks the load order | 3.9 s |
+| 5 | loaded process | runs the workload; the JIT compiles the cone | 0.4 s |
+| 6 | loaded process | the provider gets all 7,168 functions; 636 new parts, of which 576 serve no build | 2 to 2.7 s |
+| 7 | 3 writers | as above, but they make 2 new parts and not 21 | 2.6 to 3.9 s |
+| 8 | executable build | as above | 57 to 110 s |
+
+**The merged branch**: the table of 7.4. About 2.5 s for a small app in the
+overlay form, 9 to 12 s for a large application.
+
+### Case 4: a new worktree of the same commit (an agent)
+
+| system | what runs | time |
+|---|---|---|
+| stock | 3 writers with all stages: a package file names the path of its sources | 4.72 s |
+| CompilerServer.jl | 3 writers; each function comes from a part of the shared store | 4.43 s, CPU time 4.49 s (stock 8.34 s) |
+| merged branch | a whole build: a store belongs to one checkout | minutes |
+
+With 8 agents at the same time, CompilerServer.jl does 3,129 cycles in one
+hour and stock does 2,042.
+
+## 10. What runs again after an edit: the systems side by side
+
+The edit is the body of one function. Each cell says how much of the stage
+runs again.
+
+| stage | stock Julia | CompilerServer.jl, writers | CompilerServer.jl, loaded process | merged branch |
+|---|---|---|---|---|
+| 1 start processes | 3 writers; 3 more for the executable | the same | 2 check processes, then the writers | 1 client; the server stays |
+| 2 load dependencies | each writer | each writer | each check process loads the whole project | none |
+| 3 evaluate source | all code of 3 packages | all code of 3 packages | **only the changed expressions**, but the check processes and the writers evaluate all | **only the changed expressions** |
+| 4 workload | each writer | each writer | once, and again in each writer | none: the statements are looked up |
+| 5 inference | all functions | all functions | **the cone**, and all functions again in each writer | **the cone** |
+| 6 LLVM | all functions | **only the new parts** (12 to 21) | the cone, 2 times: the JIT, then the parts | **the cone** |
+| 7 serialize, link | 3 package files; the whole image | the same | the same | the whole heap (3.4 s) and a link; in the overlay form only the changes |
+| seconds to the package files | 3.8 | 3.9 | 13 to 15 | no package files |
+| seconds to the executable | 72 | 57 to 110 | 70 to 125 | 2.5 (small app) to 12 (large app) |
+
+How to read it:
+
+- Stock Julia does all stages again, for each package above the edit.
+- The writers with parts remove stage 6 and nothing more. Stage 6 is a
+  quarter of a package writer and a third of an executable build.
+- The loaded process removes the stages 3 and 5 for itself. But its results
+  stay in its memory, and the writers do those stages again.
+- The merged branch removes the stages 1 to 6 for all code outside the cone,
+  because **the process that knows the program is the process that writes the
+  product**. That is the one property that CompilerServer.jl does not have.
+
+## 11. The gap and the decisions
+
+### 11.1 The gap
+
+| stage of the cycle | target | today |
+|---|---|---|
+| apply the edit | under 0.5 s | about 8 s (0.40 s without the two check processes) |
+| run the workload again | under 0.5 s | 0.4 s |
+| make the parts of the cone | under 0.5 s | 2 to 2.7 s |
+| write the package files | under 1 s | 2.6 to 3.9 s |
+| write the executable | 1 to 3 s | 57 to 110 s |
+
+### 11.2 Work that needs no decision
+
+The loaded process gives the store only the parts of the cone. The apply
+already has the list of the cone. This takes the third row from about 2.5 s to
+under 0.5 s.
+
+### 11.3 Decision 1: who writes the product, and which shape it has
+
+The property of 10 says what is missing: the loaded process knows the program,
+and a writer process writes the product. A product in seconds needs one of
+these:
+
+- a product that a writer can write fast, because it is small, or
+- a way to write the product from what the loaded process knows.
+
+![Three shapes of the binary](diagrams/shapes.svg)
+
+| | shape 1: base image + package files | shape 2: one image, linked from parts | shape 3: image of the first build + a file of changes |
+|---|---|---|---|
+| what an edit writes | the package files of the edited package and of those above it | the whole image, 200 MB | one small file |
+| who writes it | today: a writer for each stale package. Later: a link from parts and definitions, with no writer. | a new linker of CompilerServer.jl, which must also write the heap of all objects | the loaded process |
+| the start of the binary | 133 ms here (measured on a busy machine). It grows with the count of the packages. | 78 ms | about 80 ms and the install of the changes (not measured) |
+| is the product what a whole build gives? | yes, file by file | yes | no: the image keeps the old code until the next whole build |
+| serves the package binaries too | yes, it is the same mechanism | no | no |
+| what must be built | faster package files: no inference in a writer (records), then the link | definitions as parts, and a writer of the image format of Julia in our package: the largest work | the apply at the start of the program, with `jl_install_objects` |
+| nearest to | stock Julia | the plan of 2026-11-20 ("a product is a link of parts") | the merged branch |
+| time for an edit, when built (my estimate, not measured) | 1 to 3 s for the small project; for a large project, the cascade needs the link | some seconds: the write and the link of 200 MB | under 1 s |
+
+My recommendation is shape 1 for the cycle, with the one-image executable as
+the release build on request. It is the only shape that also gives the package
+binaries, and each file is what a whole build gives. Its weak point is the
+start time of a large project with many packages.
+
+### 11.4 Decision 2: the check of an apply with no new load
+
+The trial needs a copy of the program of before the edit. The merged branch
+gets it from a fork. In the Julia fork, a plain fork damaged the parent: the
+child wrote the code that it compiled into the memory of the parent, and the
+branch has a repair for that. Upstream Julia said that it will not support a
+fork of a Julia process. The ways:
+
+| way | cost |
+|---|---|
+| A new process that loads the project (today) | 4 s for each check here; minutes for a large project |
+| A second loaded process that waits for the next trial | the memory of the project a second time, and a new load in the background after each trial |
+| Apply at once, and do the trial after the products, in the background | A product has no check for some seconds. A trial that fails needs a whole build. |
+| A fork, with a change of Julia | Upstream said no to it. |
+
+### 11.5 Decision 3: names that come from a counter
+
+Julia names an anonymous function of the top level with a counter of its
+module (`var"#159#160"`). A new evaluation in a loaded process gives it other
+numbers than a load from the start. So the parts of that code never agree
+between the loaded process and a writer: 576 parts for each edit here. A name
+from the place and the text of the expression needs a change of Julia, or a
+way for the loaded process to set the counter.
+
+## 12. Where to find things
+
+| what | where |
+|---|---|
+| the live numbers | `STATUS.md` in this worktree (not tracked) |
+| the plan, with each measured fact | `contrib/reactive-compiler/plan/pending/test-project-builds.md` on the branch `merged-next` of the Julia fork |
+| the list of the Julia changes | `docs/julia-changes.md` |
+| the design of the parts and of the install | `docs/compile-apart.md` |
+| the design of a link of package files | `docs/linked-products.md` |
+| the writers and the provider | `src/write_parts.jl`, `src/provider.jl`, `src/apart.jl`, `src/store.jl`, `src/codec.jl` |
+| the loaded process | `src/loader.jl`, `src/child.jl` (the apply), `src/replay.jl` (the trial and its check processes), `src/server.jl` |
+| the test project, the harness, the guard | `bench/generate.jl`, `bench/run.jl`, `bench/guard.jl`, `bench/reactive.jl` |
+| the merged branch, as built | `contrib/reactive-compiler/doc/architecture.md` on the branch `merged-next` |

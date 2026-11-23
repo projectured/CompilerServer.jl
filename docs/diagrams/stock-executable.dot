@@ -1,0 +1,31 @@
+digraph stock_executable {
+  rankdir=TB;
+  graph [fontname="Helvetica", fontsize=12, bgcolor="white", nodesep=0.3, ranksep=0.55, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  node [shape=box, style="rounded,filled", fillcolor="#dbe9ff"];
+  pc  [label="build process\nPackageCompiler.create_app\n2.7 s of its own"];
+  tr  [label="trace process\nruns the workload,\nrecords each compiled call"];
+  img [label="image process\njulia --output-o\n\nloads the 3 packages from source,\ncompiles the recorded calls, infers:\nabout 34 s together\nLLVM for all 32,000 functions:\n21.7 s on 8 threads\nserializes all objects", penwidth=2, color="#b00000"];
+  ld  [label="linker (cc)"];
+  bun [label="bundle step\ncopies the Julia libraries,\ncompiles the launcher"];
+
+  node [shape=note, style=filled, fillcolor="#fff3c4"];
+  src  [label="sources of the\n3 packages"];
+  base [label="base image of Julia\nsys.so (Base, stdlibs)"];
+  wl   [label="workload.jl"];
+  st   [label="statements\n(the recorded calls)"];
+  oa   [label="object archive\n(code + heap)"];
+  sys  [label="sys.so of the app\n189 MB"];
+  app  [label="app folder: bin/GenApp,\nlib/julia/sys.so, lib/...\n861 MB"];
+
+  pc -> tr  [style=dashed, color="#1f4fbf", label="starts"];
+  pc -> img [style=dashed, color="#1f4fbf", label="starts"];
+  pc -> ld  [style=dashed, color="#1f4fbf", label="starts"];
+  pc -> bun [style=dashed, color="#1f4fbf"];
+  wl -> tr; base -> tr; tr -> st [penwidth=2];
+  src -> img; base -> img; st -> img; img -> oa [penwidth=2];
+  oa -> ld; ld -> sys [penwidth=2];
+  sys -> bun; bun -> app [penwidth=2];
+}

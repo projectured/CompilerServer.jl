@@ -1,0 +1,37 @@
+digraph parts_writer {
+  rankdir=TB;
+  graph [fontname="Helvetica", fontsize=12, bgcolor="white", nodesep=0.3, ranksep=0.55, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  node [shape=note, style=filled, fillcolor="#fff3c4"];
+  src  [label="sources of the package"];
+  deps [label="package files of\nthe dependencies"];
+  out  [label="package file pair\n.ji + .so"];
+
+  subgraph cluster_writer {
+    label="writer process of one package (as in stock Julia, with one more step)";
+    style="rounded,filled"; fillcolor="#eef4ff"; color="#1f4fbf";
+    node [shape=box, style="filled", fillcolor="#dbe9ff"];
+    a [label="stages 1 to 5\nstart, load, evaluate,\nworkload, inference\n0.71 s"];
+    p [label="the provider\n(CompilerServer.jl, loaded here)\nfor each function:\n1  compute the name of its part\n2  look the name up in the pool\n3  check the record against this process\n4  hold: answer the object file\n    no hold: compile a new part\n0.14 s", fillcolor="#ffd6d6"];
+    b [label="stage 6: LLVM only for a\nfunction with no part\n0.01 s"];
+    c [label="stage 7: serialize, link the\nobjects of the parts, write\n0.12 s"];
+    a -> p [label="Julia calls the provider\nwith the list of typed code", color="#b00000", fontcolor="#b00000"];
+    p -> b -> c;
+  }
+
+  subgraph cluster_store {
+    label="store of parts (one folder, shared by all worktrees and all products)";
+    style="rounded,filled"; fillcolor="#fff8e1"; color="#b58900";
+    node [shape=note, style=filled, fillcolor="#fff3c4"];
+    pool [label="pool/<name>/<version>.o\nthe machine code of one function\n\npool/<name>/<version>.record\nwhat that code read and called:\nits method, its types, its callees,\nthe values of the globals"];
+    man  [label="products/<product>\nthe parts that the last build\nof one product took"];
+  }
+
+  src -> a; deps -> a;
+  pool -> p [label="read"];
+  p -> pool [penwidth=2, label="new parts"];
+  p -> man [penwidth=2];
+  c -> out [penwidth=2];
+}

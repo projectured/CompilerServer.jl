@@ -1,0 +1,50 @@
+digraph merged_rebuild {
+  rankdir=TB;
+  graph [fontname="Helvetica", fontsize=12, bgcolor="white", nodesep=0.3, ranksep=0.55, pad=0.2, compound=true];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  node [shape=note, style=filled, fillcolor="#fff3c4"];
+  src [label="tracked source files\n(the edit is here)"];
+
+  node [shape=box, style="rounded,filled", fillcolor="#dbe9ff"];
+  cli [label="build command (client)\na new process for each build\n\nchecks the inputs of the store\ncompares sources with the last snapshot\nsends 2 requests on a Unix socket"];
+
+  subgraph cluster_server {
+    label="compiler server: one process that stays (it holds the whole program in memory)";
+    style="rounded,filled"; fillcolor="#eef4ff"; color="#1f4fbf";
+    node [shape=box, style="filled", fillcolor="#dbe9ff"];
+    ap [label="request: apply\n1  diff of the sources by expression\n2  classify each change, or refuse\n3  trial in a fork\n4  evaluate the changed expressions\n5  compile the recorded calls again:\n    only invalid code is inferred"];
+    sv [label="request: save\nfork; the parent stays as it is"];
+  }
+
+  node [shape=box, style="rounded,filled", fillcolor="#d9f0ff"];
+  tf [label="fork: the trial\na copy of the server\nevaluates the edit, compares\nthe results, exits"];
+  sf [label="fork: the save\nLLVM for the changed functions only\nserializes the heap of the whole program\nwrites the tables"];
+  ld [label="linker\nold objects + new objects"];
+
+  subgraph cluster_store {
+    label="reactive-store/ (inside the app folder)";
+    style="rounded,filled"; fillcolor="#fff8e1"; color="#b58900";
+    node [shape=note, style=filled, fillcolor="#fff3c4"];
+    snap [label="snapshot of each build:\nobject code of its functions,\ncopy of the sources,\nfiles that the top level read,\nlist of the changes"];
+    tr   [label="trace.jl: the recorded calls\nstore.toml: inputs, snapshots\nbuilds.txt: one line for each build"];
+  }
+
+  node [shape=note, style=filled, fillcolor="#fff3c4"];
+  ar  [label="archive of the save:\nnew code, heap, tables"];
+  ov  [label="overlay image\n(the changes against the base)\nabout 11 MB"];
+  exe [label="the program: an executable with\nthe image of the whole build inside;\nit applies the overlay when it starts"];
+
+  src -> cli; snap -> cli; tr -> cli;
+  cli -> ap [label="apply", color="#1f4fbf"];
+  cli -> sv [label="save", color="#1f4fbf"];
+  ap -> tf [style=dashed, color="#1f4fbf", label="fork"];
+  sv -> sf [style=dashed, color="#1f4fbf", label="fork"];
+  sf -> ar [penwidth=2];
+  ar -> ld; snap -> ld [label="old object code"];
+  cli -> ld [style=dashed, color="#1f4fbf", label="starts"];
+  ld -> ov [penwidth=2];
+  cli -> snap [penwidth=2, label="new snapshot"];
+  ov -> exe [label="read at each start"];
+}

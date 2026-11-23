@@ -1,0 +1,39 @@
+digraph dependencies {
+  rankdir=TB;
+  graph [fontname="Helvetica", fontsize=12, bgcolor="white", nodesep=0.35, ranksep=0.5, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  node [shape=note, style=filled, fillcolor="#fff3c4"];
+  text [label="the text of one top-level expression\nfunction f(x) ... end"];
+
+  node [shape=box, style="filled", fillcolor="#e9f7e4"];
+  mf  [label="the method f\n(a definition)"];
+  res [label="the result of another top-level expression\nthat runs f: a constant, a macro expansion"];
+  cf  [label="typed code of f(::Int)\n(inference result)"];
+  cg  [label="typed code of g(::Int),\na caller that inlines f"];
+  ch  [label="typed code of h(::Int),\na caller that calls f"];
+
+  node [shape=box, style="filled", fillcolor="#ffe2b8"];
+  pf [label="machine code of f(::Int)"];
+  pg [label="machine code of g(::Int)"];
+  ph [label="machine code of h(::Int)\nstays valid: it calls f by its name"];
+
+  node [shape=note, style=filled, fillcolor="#fff3c4"];
+  fa [label="package file of A\n(the package of f)"];
+  fb [label="package file of B,\na package that uses A"];
+  exe [label="system image of\nthe executable"];
+
+  text -> mf [label="evaluate"];
+  mf -> cf [label="infer"];
+  mf -> cg [label="infer (f is inlined)"];
+  mf -> res [label="run"];
+  cf -> pf [label="LLVM"];
+  cg -> pg [label="LLVM"];
+  ch -> ph [label="LLVM"];
+  mf -> ch [style=dashed, label="only the interface of f:\nits return type"];
+  pf -> fa; mf -> fa; cf -> fa; res -> fa;
+  pg -> fb; cg -> fb;
+  fa -> fb [label="B names objects of A\nby their place in the file of A", color="#b00000", fontcolor="#b00000"];
+  fa -> exe; fb -> exe;
+}

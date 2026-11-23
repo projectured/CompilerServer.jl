@@ -1,0 +1,29 @@
+digraph stock_packages {
+  rankdir=TB;
+  graph [fontname="Helvetica", fontsize=12, bgcolor="white", nodesep=0.3, ranksep=0.6, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  you [shape=box, style="rounded,filled", fillcolor="#e6e6e6", label="your process\njulia> using GenApp\nfinds that the files are stale"];
+
+  node [shape=box, style="rounded,filled", fillcolor="#dbe9ff"];
+  w1 [label="writer process of GenLow\nstages 1 to 7\nabout 0.9 s"];
+  w2 [label="writer process of GenMid\nstages 1 to 7\nabout 1.1 s"];
+  w3 [label="writer process of GenApp\nstages 1 to 7\nabout 1.1 s"];
+
+  node [shape=note, style=filled, fillcolor="#fff3c4"];
+  s1 [label="sources of GenLow\n(the edit is here)"];
+  s2 [label="sources of GenMid"];
+  s3 [label="sources of GenApp"];
+  f1 [label="GenLow.ji + GenLow.so"];
+  f2 [label="GenMid.ji + GenMid.so"];
+  f3 [label="GenApp.ji + GenApp.so"];
+
+  you -> w1 [style=dashed, color="#1f4fbf", label="starts, waits"];
+  you -> w2 [style=dashed, color="#1f4fbf", label="then starts"];
+  you -> w3 [style=dashed, color="#1f4fbf", label="then starts"];
+  s1 -> w1; w1 -> f1 [penwidth=2];
+  s2 -> w2; f1 -> w2 [label="loads"]; w2 -> f2 [penwidth=2];
+  s3 -> w3; f1 -> w3 [label="loads"]; f2 -> w3 [label="loads"]; w3 -> f3 [penwidth=2];
+  { rank=same; s1; s2; s3; }
+}

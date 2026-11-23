@@ -1,0 +1,33 @@
+digraph shapes {
+  rankdir=TB;
+  graph [fontname="Helvetica", fontsize=12, bgcolor="white", nodesep=0.25, ranksep=0.35, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06", shape=note, style=filled, fillcolor="#fff3c4"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  subgraph cluster_1 {
+    label="Shape 1: base image + package files\nstart 133 ms (measured on a busy machine)";
+    style="rounded,filled"; fillcolor="#f6f6f6"; color="#888888";
+    l1 [label="launcher"];
+    b1 [label="base image of Julia\nnever written again"];
+    k1 [label="GenLow.ji + .so", fillcolor="#ffb3b3"];
+    k2 [label="GenMid.ji + .so", fillcolor="#ffb3b3"];
+    k3 [label="GenApp.ji + .so", fillcolor="#ffb3b3"];
+    l1 -> b1 -> k1 -> k2 -> k3 [label="loads"];
+  }
+  subgraph cluster_2 {
+    label="Shape 2: one image for all\nstart 78 ms";
+    style="rounded,filled"; fillcolor="#f6f6f6"; color="#888888";
+    l2 [label="launcher"];
+    i2 [label="one system image: Julia and\nthe 3 packages, 200 MB\nwritten whole at each edit", fillcolor="#ffb3b3"];
+    l2 -> i2 [label="loads"];
+  }
+  subgraph cluster_3 {
+    label="Shape 3: image of the first build + a file of changes\nstart about 80 ms + the install (not measured)";
+    style="rounded,filled"; fillcolor="#f6f6f6"; color="#888888";
+    l3 [label="launcher"];
+    i3 [label="system image of the first build\nnot written again; it keeps\nthe old code of an edited function"];
+    d3 [label="file of changes: the changed\ndefinitions and their machine code", fillcolor="#ffb3b3"];
+    l3 -> i3 [label="loads"];
+    i3 -> d3 [label="installs at each start"];
+  }
+}

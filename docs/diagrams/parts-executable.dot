@@ -1,0 +1,24 @@
+digraph parts_executable {
+  rankdir=TB;
+  graph [fontname="Helvetica", fontsize=12, bgcolor="white", nodesep=0.3, ranksep=0.5, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  node [shape=box, style="rounded,filled", fillcolor="#dbe9ff"];
+  b  [label="build process\ncreate_app_with_parts"];
+  p1 [label="pass 1: a whole PackageCompiler run\ntrace process, then image process:\nload from source, infer all (34 s)\nprovider: check 32,000 records (8 s)\ntake the held parts, make the new ones\nserialize, link (9 s)"];
+  q  [shape=diamond, style=filled, fillcolor="#f0f0f0", label="did the image\nprocess make\na new part?"];
+  p2 [label="pass 2: the same whole run again\nnow each part is in the store,\nso the image process only takes parts", penwidth=2, color="#b00000"];
+
+  node [shape=note, style=filled, fillcolor="#fff3c4"];
+  st  [label="store of parts"];
+  app [label="app folder\nsys.so 202 MB"];
+
+  b -> p1 [style=dashed, color="#1f4fbf", label="starts"];
+  p1 -> q;
+  q -> app [label="no: done\nabout 57 s"];
+  q -> p2 [label="yes"];
+  p2 -> app [penwidth=2, label="about 110 s in all\n(first build: 161 s)"];
+  st -> p1 [label="read"]; p1 -> st [penwidth=2, label="new parts"];
+  st -> p2 [label="read"];
+}
