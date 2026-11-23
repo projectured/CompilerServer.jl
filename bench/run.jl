@@ -92,7 +92,7 @@ function gen_app(version, tree, dir, store)
     PC = Base.require(Base.PkgId(Base.UUID("9b87118b-4619-50d2-8e1e-99f35a4d4d9d"), "PackageCompiler"))
     CS = Base.require(Base.PkgId(Base.UUID("b9f42e07-4c72-477d-b783-e20d04cdfd76"), "CompilerServer"))
     opts = (incremental = true, cpu_target = "native", precompile_execution_file = joinpath(tree, "workload.jl"),
-            force = true)
+            precompile_statements_file = joinpath(tree, "statements.jl"), force = true)
     app = joinpath(tree, "GenApp")
     seconds = @elapsed version == "stock" ? Base.invokelatest(PC.create_app, app, dir; opts...) :
                                             Base.invokelatest(CS.create_app_with_parts, app, dir, store; opts...)
@@ -264,7 +264,8 @@ function gen_use(version, tree, depot)
     trace = tempname()
     out = gen_try_read(setenv(`$julia --startup-file=no --trace-compile=$trace -e "using GenApp; GenApp.julia_main()"`,
                               gen_env(version, tree, depot)))
-    jit = isfile(trace) ? count(l -> startswith(l, "precompile("), readlines(trace)) : -1
+    # Julia makes the file of the trace with its first statement: no file, no compilation.
+    jit = isfile(trace) ? count(l -> startswith(l, "precompile("), readlines(trace)) : 0
     rm(trace; force = true)
     use = gen_parse_use(out, jit)
     gen_cache_files(depot) == before || return merge(use, (output = "REBUILT", trace = "REBUILT"))
@@ -337,7 +338,8 @@ function gen_executable(version, scenario, step, tree, depot, store, dir)
     end
     trace = tempname()
     gen_try_read(`$exe --julia-args --trace-compile=$trace`)
-    jit = isfile(trace) ? count(l -> startswith(l, "precompile("), readlines(trace)) : -1
+    # Julia makes the file of the trace with its first statement: no file, no compilation.
+    jit = isfile(trace) ? count(l -> startswith(l, "precompile("), readlines(trace)) : 0
     rm(trace; force = true)
     use = gen_parse_use(run_out, jit)
     bytes = sum(filesize(joinpath(r, f)) for (r, _, fs) in walkdir(dir) for f in fs)

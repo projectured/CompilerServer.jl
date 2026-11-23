@@ -42,7 +42,8 @@ The measures of `measures.csv`, for each step:
                       is that of stock, in the session of use and in the
                       executable.
   use_jit             the methods that that process compiles with the JIT
-                      (`--trace-compile`), from its start to its end.
+                      (`--trace-compile`), from its start to its end. exe_jit
+                      is the same count in the executable, which must be 0.
   frame_first_ms, frame_p50_ms, frame_p99_ms
                       the time of the first frame, the median and the slowest
                       of the 60 frames (320 x 200 pixels), in that process.

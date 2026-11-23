@@ -295,20 +295,23 @@ function generate(folder::String; seed::Integer = 1, size::Symbol = :small)
                         return "none"
                     end
 
-                    # The entry of the executable: a line when it is ready, then the
-                    # output (checksums only), a stack trace and the measures of the
-                    # frames.
-                    function julia_main()::Cint
-                        println("ready")
-                        flush(stdout)
+                    # A run of the application with `n` frames, on the stream `io`: a
+                    # line when it is ready, then the output (checksums only), a stack
+                    # trace and the measures of the frames.
+                    function run_to(io::IO, n::Int)
+                        println(io, "ready")
+                        flush(io)
                         s = session()
-                        times, picture = frames(60)
+                        times, picture = frames(n)
                         sorted = sort(times)
-                        println("output ", GenLow.report(), " ", GenMid.report(), " ", report(), " ", s, " ", picture)
-                        println("trace ", trace())
-                        println("frames first ", times[1], " p50 ", sorted[30], " p99 ", sorted[end], " maxrss ", peak_bytes())
-                        return 0
-                    end""")
+                        println(io, "output ", GenLow.report(), " ", GenMid.report(), " ", report(), " ", s, " ", picture)
+                        println(io, "trace ", trace())
+                        println(io, "frames first ", times[1], " p50 ", sorted[cld(n, 2)], " p99 ", sorted[end], " maxrss ", peak_bytes())
+                        return Cint(0)
+                    end
+
+                    # The entry of the executable.
+                    julia_main()::Cint = run_to(stdout, 60)""")
             end
             println(io, "\n# The checksum of the calls of the workload of each unit, and of all units.")
             for i in 1:units
@@ -322,6 +325,33 @@ function generate(folder::String; seed::Integer = 1, size::Symbol = :small)
                 # `GEN_WORKLOAD=no` skips it, for a measure of the source alone.
                 if ccall(:jl_generating_output, Cint, ()) == 1 && get(ENV, "GEN_WORKLOAD", "yes") == "yes"
                     report()
+                    # The recorded list of this package: the calls of a recording of the
+                    # session of the application (`--trace-compile`) to a method of this
+                    # package. The frames call these functions with dynamic dispatch, and
+                    # the code of the workload inlines them.
+                    for f in ($(join((string(Dict("GenLow" => "leaf", "GenMid" => "twice", "GenApp" => "deeptop")[p], i) for i in 1:units), ", ")),)
+                        precompile(f, (Int,))
+                    end$(p == "GenApp" ? """
+
+                    # The session of use is the recording of the application: the writer
+                    # runs it once, and compiles the run for each kind of stream that the
+                    # standard output of a process can be. So a run of the application
+                    # compiles nothing.
+                    run_to(IOBuffer(), 2)
+                    for T in (Base.TTY, Base.PipeEndpoint, IOStream)
+                        precompile(run_to, (T, Int))
+                    end
+                    # The recorded list: the calls that a recording of the session
+                    # (`--trace-compile`) has and that the run above does not keep. A
+                    # package file keeps the code of a callee of a dynamic call only
+                    # when a statement names it.
+                    precompile(julia_main, ())
+                    precompile(&, (Int, UInt32))
+                    for T in (Base.TTY, Base.PipeEndpoint, IOStream), X in (UInt64, Float64, Int)
+                        precompile(print, (T, X))
+                    end
+                    precompile(repr, (Char,))
+                    precompile(setproperty!, (Module, Symbol, String))""" : "")
                 end
 
                 end""")
@@ -343,10 +373,22 @@ function generate(folder::String; seed::Integer = 1, size::Symbol = :small)
     end
     workload = joinpath(folder, "workload.jl")
     write(workload, """
-        # The workload of the generated project: one line of checksums.
+        # The workload of the generated project: one line of checksums, and a run of
+        # the application on a file, for the recording of the executable.
         using GenLow, GenMid, GenApp
         println(GenLow.report(), " ", GenMid.report(), " ", GenApp.report())
+        mktemp() do path, io
+            GenApp.run_to(io, 2)
+        end
         """)
+    # The recorded list of the executable: the calls of a recording of the session
+    # that no run of the workload compiles. The standard output of a process is a
+    # terminal, a pipe or a file, and the output of a number is a dynamic call for
+    # each of them; the start code of the executable sets a global of a module.
+    write(joinpath(folder, "statements.jl"), join(vcat(
+        ["precompile(Tuple{typeof(Base.setproperty!), Module, Symbol, String})"],
+        [string("precompile(Tuple{typeof(Base.print), ", T, ", ", X, "})") for T in ("Base.TTY", "Base.PipeEndpoint", "Base.IOStream")
+                                                         for X in ("UInt64", "Float64", "Int64")]), "\n") * "\n")
     return (packages = GEN_PACKAGES, workload = workload, units = units)
 end
 

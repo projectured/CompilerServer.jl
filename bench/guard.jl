@@ -180,6 +180,15 @@ function gen_guard(file)
             ok || push!(failures, string(where, ": ", text))
         end
     end
+    # The executable compiles nothing in its session of use: its packages and its
+    # recorded lists have each call of the session.
+    for m in measures
+        m["version"] == "parts" && m["measure"] == "exe_jit" || continue
+        where = string(m["scenario"], ": ", strip(m["step"], '"'))
+        ok = m["value"] == "0"
+        push!(lines, string(ok ? "pass " : "FAIL ", rpad(where, 70), "exe_jit ", m["value"], " == 0"))
+        ok || push!(failures, string(where, ": exe_jit ", m["value"], ", and the session of use must compile nothing"))
+    end
     for m in measures
         m["version"] == "stock" || continue
         m["measure"] in ("test_verdict", "use_output", "exe_output") || continue
