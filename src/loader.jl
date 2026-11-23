@@ -73,6 +73,9 @@ function rc_load_package(pkg::Base.PkgId, copy_of::Dict{String, String})
     old_uuid = ccall(:jl_module_uuid, NTuple{2, UInt64}, (Any,), toplevel)
     old_edition = Core.get_edition(toplevel)
     RC_COPY_OF[] = copy_of
+    # The origin of the package, as a load of Base sets it: `pkgdir` and the
+    # names of the source files relative to the package come from it.
+    @lock Base.require_lock Base.set_pkgorigin_version_path(pkg, spec.path)
     ccall(:jl_set_module_uuid, Cvoid, (Any, NTuple{2, UInt64}), toplevel, uuid)
     Core.set_edition(toplevel, spec.julia_edition)
     try

@@ -141,8 +141,10 @@ function main()
     println(rpad("step", 64), rpad("apply", 9), lpad("apply s", 7), lpad("work s", 9), lpad("parts s", 8), lpad("new", 6),
             lpad("held", 7), "  | ", lpad("wr s", 6), lpad("new", 5), "  the writers built")
     none = (built = "-", seconds = 0.0, kept = 0, new = 0)
-    row("the parts of the loaded process, no edit", "-", 0.0, 0.0, server_parts(), none)
-    row("the same again", "-", 0.0, 0.0, server_parts(), none)
+    # The packages are newer than the world of this function: each call that
+    # reads them runs in the latest world.
+    row("the parts of the loaded process, no edit", "-", 0.0, 0.0, Base.invokelatest(server_parts), none)
+    row("the same again", "-", 0.0, 0.0, Base.invokelatest(server_parts), none)
     k = 0
     for (name, _) in GEN_EDITS
         take_back = gen_apply_edit!(tree, name)
@@ -157,7 +159,7 @@ function main()
                 break
             end
             work_s = try workload() catch e; println("  the workload fails: ", first(sprint(showerror, e), 200)); NaN end
-            parts = server_parts()
+            parts = Base.invokelatest(server_parts)
             row(label, "applied", apply_s, work_s, parts, writers())
         end
     end
