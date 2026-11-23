@@ -153,6 +153,20 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             @test readchomp(cmd) == string("true 8 7 false ", sum(i * i + 1 for i in 1:20))
         end
     end
+    @testset "the settings of a store belong to the process" begin
+        # The package file holds no hash of the settings of the process that
+        # compiled the package: a part name of two processes with the same
+        # settings is the same.
+        env = copy(ENV)
+        env["JULIA_LOAD_PATH"] = join([dirname(dirname(pathof(CompilerServer))), "@stdlib"], Sys.iswindows() ? ';' : ':')
+        code = "using CompilerServer; print(CompilerServer.APART_SETTINGS_HASH[] === nothing, ' ', CompilerServer.apart_settings_hash())"
+        answers = [split(readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no $flags -e $code`, env))) for flags in (``, `--pkgimages=no`)]
+        @test answers[1][1] == "true" && answers[2][1] == "true"
+        @test answers[1][2] == answers[2][2] == string(hash(CS.apart_settings()))
+        # The name of the processor does not come from a global that an image
+        # build empties.
+        @test CS.apart_settings().cpu == ccall(:jl_get_cpu_name, Ref{String}, ()) != ""
+    end
     @testset "a part serves the method that dispatch finds" begin
         # A process that defines a method again holds both methods, with the same
         # place and the same types, and so with one part name.

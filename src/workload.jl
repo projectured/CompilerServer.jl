@@ -68,6 +68,10 @@ if ccall(:jl_generating_output, Cint, ()) == 1
                           file = joinpath(store, "emission"))
         finally
             rm(store; recursive = true, force = true)
+            # The package file saves each global of this package: the workload
+            # leaves nothing of its process in them.
+            apart_forget_caches!()
+            APART_SETTINGS_HASH[] = nothing
         end
     end
 end

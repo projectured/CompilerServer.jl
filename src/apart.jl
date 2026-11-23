@@ -432,8 +432,12 @@ end
 # The settings of a process that change its code.
 function apart_settings()
     flags = Base.CacheFlags()
+    # The name of the processor comes from the runtime, not from `Sys.CPU_NAME`:
+    # a process that writes an image empties that global before it calls the
+    # provider (`Sys.__uninit_build`), and a process that forks for the write
+    # does not.
     return (julia = string(VERSION), commit = Base.GIT_VERSION_INFO.commit,
-            system_image = Base.module_build_id(Base), cpu = Sys.CPU_NAME,
+            system_image = Base.module_build_id(Base), cpu = ccall(:jl_get_cpu_name, Ref{String}, ()),
             features = ccall(:jl_get_cpu_features, Ref{String}, ()), debug_level = flags.debug_level,
             check_bounds = flags.check_bounds, inline = flags.inline, opt_level = flags.opt_level,
             coverage = flags.coverage,
@@ -784,6 +788,9 @@ function apart_part_name(ci::Core.CodeInstance)
 end
 
 # The hash of the settings of this process, which do not change while it runs.
+# It belongs to one process: the workload that runs when this package compiles
+# empties it at its end, so that the package file holds no hash of the settings
+# of the process that compiled it.
 const APART_SETTINGS_HASH = Ref{Union{UInt, Nothing}}(nothing)
 
 # Empty the caches of the code of this file. A system image saves each object
