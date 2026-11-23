@@ -165,6 +165,7 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
                                 root::Union{String, Nothing} = nothing)
     C = Base.Compiler
     world = Base.get_world_counter()
+    apart_for_image!(system_image)
     # Also the code that the writer compiles itself names the files of the
     # packages relative to them, with parts held or new alike.
     apart_set_source_names()

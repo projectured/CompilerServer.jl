@@ -430,6 +430,31 @@ end
 # Each print is text that does not depend on the names that `Main` sees.
 
 # The settings of a process that change its code.
+# Whether the parts that this process names now are those of a system image
+# (`apart_for_image!`).
+const APART_FOR_IMAGE = Ref(false)
+
+"""
+    apart_for_image!(system_image::Bool)
+
+Say for which kind of product this process names its parts from now on: a
+system image, or a package file and a running process. The kind is one of the
+settings of a store, so a part serves only the kind of product whose writer
+made it.
+
+The reason is a fault that is open: a part that a package writer makes can call
+a function under a name with a suffix (`japart_<hash>.2`), which the package
+writer resolves by an alias and which a system image does not define, so an
+image that takes such a part does not load.
+"""
+function apart_for_image!(system_image::Bool)
+    APART_FOR_IMAGE[] == system_image && return nothing
+    APART_FOR_IMAGE[] = system_image
+    APART_SETTINGS_HASH[] = nothing
+    empty!(APART_PART_NAMES)
+    return nothing
+end
+
 function apart_settings()
     flags = Base.CacheFlags()
     # The name of the processor comes from the runtime, not from `Sys.CPU_NAME`:
@@ -443,7 +468,9 @@ function apart_settings()
             coverage = flags.coverage,
             # the debug info names a source file of a package relative to it
             # (`apart_set_source_names`)
-            source_names = :package)
+            source_names = :package,
+            # the kind of product of the parts (`apart_for_image!`)
+            image = APART_FOR_IMAGE[])
 end
 
 # The text of a type by the full paths of its type names. `APART_TYPE_STRINGS`

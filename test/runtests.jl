@@ -162,10 +162,18 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         code = "using CompilerServer; print(CompilerServer.APART_SETTINGS_HASH[] === nothing, ' ', CompilerServer.apart_settings_hash())"
         answers = [split(readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no $flags -e $code`, env))) for flags in (``, `--pkgimages=no`)]
         @test answers[1][1] == "true" && answers[2][1] == "true"
+        CS.apart_for_image!(false)
         @test answers[1][2] == answers[2][2] == string(hash(CS.apart_settings()))
         # The name of the processor does not come from a global that an image
         # build empties.
         @test CS.apart_settings().cpu == ccall(:jl_get_cpu_name, Ref{String}, ()) != ""
+        # A part serves the kind of product whose writer made it: the kind is a
+        # setting, so it is in each part name.
+        package_kind = CS.apart_settings_hash()
+        CS.apart_for_image!(true)
+        @test CS.apart_settings().image && CS.apart_settings_hash() != package_kind
+        CS.apart_for_image!(false)
+        @test !CS.apart_settings().image && CS.apart_settings_hash() == package_kind
     end
     @testset "a part serves the method that dispatch finds" begin
         # A process that defines a method again holds both methods, with the same

@@ -72,6 +72,7 @@ if ccall(:jl_generating_output, Cint, ()) == 1
             # leaves nothing of its process in them.
             apart_forget_caches!()
             APART_SETTINGS_HASH[] = nothing
+            APART_FOR_IMAGE[] = false
         end
     end
 end
