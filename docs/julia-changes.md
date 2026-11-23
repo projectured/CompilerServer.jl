@@ -1,7 +1,7 @@
 # The changes of Julia that CompilerServer.jl needs
 
 Status on 2026-11-23: the branch `pr-linked-products` of `levy/julia` at
-`ff99565fbb`, on the upstream master `2aa7c9fd5b`: 29 commits, 23 files, 1,640
+`d697d45a14`, on the upstream master `2aa7c9fd5b`: 30 commits, 23 files, 1,674
 lines added and 47 removed.
 
 This list holds each change of that branch, by the reason why it exists. Keep it
@@ -19,7 +19,7 @@ The groups:
 5. **Tools**: aids for the work on the other groups; not for upstream.
 
 The lines of a change are the added lines of its commits. A later commit replaces
-some lines of an earlier one, so the sum (1,805) is above the net count. All
+some lines of an earlier one, so the sum (1,840) is above the net count. All
 changes were built and run only on Linux x86-64.
 
 ## 1. The minimum
@@ -53,10 +53,10 @@ Sum: 1,132 lines.
 | 18 | With that option, a process writes no byte that it did not set: a new object starts with zero bytes, and the writer writes zeros in the bytes that no field holds | `src/gc-stock.c`, `src/staticdata.c` | 89 | `08c3a570ea` | not sent |
 | 19 | While the provider runs, an object gets no fixed id (`jl_freeze_object_ids`) | `src/builtins.c`, `src/staticdata.c` | 17 | `e2c61fc4af` (the freeze) | not sent |
 | 20 | The writer computes each memoized fact of a `UnionAll` before it saves it | `src/subtype.c`, `src/staticdata.c` | 17 | `6f0e495eaf` | not sent |
-
 | 22 | With deterministic object ids, the instance of a type that the GC keeps for ever (the empty memory of a memory type, the instance of a mutable type with no field) has a key of its kind, from its type, and an object with a key of its kind gets its id also while the ids are frozen; a module that a writer of a system image makes gets its build id from its name and its parent, not from the clock (`jl_deterministic_key_id`) | `src/builtins.c`, `src/module.c` | 38 | `459678ed26` | not sent |
+| 24 | A definition that a part keeps for itself (an adapter of a `@cfunction`, a constant) gets the name `jl_local#<index>`, by its place in the module of the part | `src/aotcompile.cpp`, `test/compile_apart.jl` | 35 | `d697d45a14` | not sent. Stock codegen names the adapters of a `@cfunction` with a counter of the process (`j_13_gfthunk`), so the object of a part with a C callback depended on which parts the process emitted before it: one part, emitted two times in one process, gave two objects that differed in 1 byte. A build that listed such functions in another order than the build that made their parts differed from a whole build: the image of the executable of a second worktree of the test project in 112 bytes (50 as between two stock builds, and 62 in the names of 30 adapters). With the change the image of that executable is 44,016 bytes smaller (201,686,216 against 201,730,232), and a build of the package files with each part in the store takes the same time (3.48 s against 3.53 s, the median of 8 builds each, in turn). The harness on `d697d45a14` passes all 369 checks: its second worktree listed the four functions with a C callback at another place again (text symbols 3,950 to 3,997 of the image against 13,977 to 23,025 in the first worktree), and its image differs from a whole build in 49 bytes. It has a test in `compile_apart`. |
 
-Sum: 492 lines. None has a test in the Julia tree.
+Sum: 527 lines. Only change 24 has a test in the Julia tree.
 
 What equal bytes give:
 
@@ -67,10 +67,10 @@ What equal bytes give:
   do: the name of the temporary folder of PackageCompiler and what follows from
   it. No change of Julia is only for the executable: CompilerServer.jl writes the
   image in a process that only takes parts (`apart_image_passes`), so the run of
-  the provider leaves the same objects in each build. One fault is open
-  (2026-11-23): the object of a part with a C callback depends on the process
-  that made it, and a build in a second worktree differed from a whole build in
-  112 bytes. Its probe is the first row of group 4.
+  the provider leaves the same objects in each build. Change 24 belongs to
+  it: without it, a build that lists a function with a C callback at another
+  place than the build that made its part differs from a whole build in the
+  names of the adapters of the callback.
 - One gain of build time rests on it. CompilerServer.jl gives a package file a
   build id from its content. A rebuild with the same content then has the same
   id, and the packages above it stay valid. After an edit of only a comment,
@@ -88,7 +88,6 @@ What equal bytes give:
 
 | change | group | state |
 |---|---|---|
-| A definition that a part keeps for itself gets its name from its place in the module of the part | equal bytes: the object of a part must not depend on the process that made it | A probe of 2026-11-23, `docs/probes/local-names-from-the-part.patch`: 10 changed lines in `emit_part_module`, in code that the branch added, and a test in `compile_apart`. Stock codegen names the adapters of a `@cfunction` with a counter of the process (`j_13_gfthunk`), and a part keeps them as local definitions. So the bytes of a part with a C callback depend on which parts the process made before it. The smallest example: one part, emitted two times in one process, gives two objects that differ in 1 byte; with the probe they are equal. The fault shows when a build lists such functions in another order than the build that made their parts. In the harness run on `ff99565fbb`, the image of the executable of the second worktree differed from a whole build in 112 bytes (the bound is 64): 50 bytes as between two stock builds, and 62 bytes in the numbers of the names of 30 adapters of four functions that write to a terminal or a pipe. With the probe each such definition has the name `jl_local#<index>`. Measured with it: the image of the executable is 44,016 bytes smaller (201,686,216 against 201,730,232); the output and the stack trace of the executable are the same; a build of the package files with each part in the store takes the same time (3.48 s against 3.53 s, the median of 8 builds each, in turn); the 166 tests of CompilerServer.jl and the `compile_apart` tests pass. A harness run with a first form of the probe (names that also hold the name of the part, which made the image 0.46 MB larger): 366 of 369 checks pass, and the image of each step differs from a whole build in 48 to 50 bytes; in that run the second worktree listed the code in the order of the first, so that run does not test the fix; the 3 checks that fail are times, above their bounds by 0.1 to 4.5 %, on a machine that was busier. Waits for the owner's word. |
 | The debug information of a part in a form that costs less: no name tables, and a table of the address ranges of the units | a smaller image, and less memory at the first stack trace | Not tried. An image with parts has a compile unit for each part (4.5 MB more debug sections in the executable of the test project). The first stack trace of a process reads them: 49.4 ms and 69 MiB against 35.9 ms and 34 MiB of stock. |
 | An image saves a method instance only when it has code for it or something refers to it: the pruning of `--trim` (`jl_prune_method_specializations`) for each system image with a selection of code | a smaller image (not needed for equal bytes: see below the table) | A probe of 2026-11-22, not finished (`docs/probes/weak-specializations.patch`, 39 changed lines). With it an executable builds and runs, 2,623 method instances with no code go that stock also has, and the image goes from 203.6 MB to 201.9 MB. It is not correct yet: see the two rows below. |
 | The same rule for the dispatch cache: an entry is saved only when the image has code for its method instance | a smaller image | With the probe above, the entries of the dispatch cache keep 2,121 method instances with no code. With the whole dispatch cache dropped (a measurement only), the image is 195.1 MB. Not written: the dispatch cache has its own structure in `src/gf.c`. |
