@@ -24,6 +24,7 @@ include("store.jl")
 include("provider.jl")
 include("write_parts.jl")
 include("image.jl")
+include("changes.jl")
 include("link.jl")
 include("workload.jl")
 

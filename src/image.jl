@@ -104,7 +104,14 @@ function image_install_driver!(writer::ImageWriter)
             empty!(w.session.parts)
         end
         apart_forget_caches!()
-        ready === nothing ? IMAGE_STOCK_DRIVER[](worlds, trim, external, newmodules, mod_array, all, init_order, foreign) : ready
+        ready === nothing && return IMAGE_STOCK_DRIVER[](worlds, trim, external, newmodules, mod_array, all, init_order, foreign)
+        # The driver of Julia is a root of the image. The image must hold the
+        # stock driver: the machine code of this one is in the memory of this
+        # process only, and a process that starts from the image and writes a
+        # product of its own would call it.
+        ccall(:jl_set_compile_and_emit_func, Cvoid, (Any,), IMAGE_STOCK_DRIVER[])
+        IMAGE_DRIVER[] = nothing
+        ready
     end
     ccall(:jl_set_compile_and_emit_func, Cvoid, (Any,), IMAGE_DRIVER[])
     return nothing

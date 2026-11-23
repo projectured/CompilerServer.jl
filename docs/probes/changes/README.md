@@ -1,5 +1,10 @@
 # Probe: a file of changes beside the image of the first build
 
+The mechanism that came from this probe is `src/changes.jl`, with the gate
+`test/gates/changes.jl`. The Julia change of the probe is on the Julia branch
+as `27c6d4974d`. The scripts here stay as the small form of the idea: they
+evaluate the changed expression directly, with no apply of the server.
+
 The question of the probe (2026-11-23, plan `test-project-builds.md`, parts C1
 and C2): can the binary keep the image of its first build, and load a small
 file with the changed code when it starts? Then an edit writes some hundred
@@ -33,11 +38,11 @@ Julia of 25 lines.
 
 | file | what it is |
 |---|---|
-| `session-methods.patch` | the probe patch of Julia: `jl_set_session_methods`. Not committed to the Julia branch. |
+| `session-methods.patch` | the probe patch of Julia: `jl_set_session_methods`. It is on the Julia branch now (`27c6d4974d`). |
 | `P/`, `write.jl`, `load.jl`, `link.jl`, `kinds.sh` | the small probe: five kinds of edit of a package of five functions |
 | `scale.jl`, `scale_write.jl`, `scale_load.jl` | the probe with the generated test project of `bench/` |
 
-Run them with a Julia that has the patch:
+Run them with the Julia of the branch:
 
     docs/probes/changes/kinds.sh <julia> <work dir>
     <julia> --project=. docs/probes/changes/scale.jl <work dir> "<edit of bench/edits.jl>" [reuse]

@@ -447,4 +447,67 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             write(file, source)
         end
     end
+
+    @testset "a file of changes" begin
+        # A process that has ChangesApp from its package file changes it, and
+        # writes the changes as a package file (`changes_write!`). A new process
+        # with the same package file loads them (`changes_load`): each code
+        # instance of the file is valid, the calls give the results of the
+        # edit, a specialization that the file does not have compiles, and a
+        # moved method has its new line.
+        dir = mktempdir()
+        depot = mkpath(joinpath(dir, "depot"))
+        env = copy(ENV)
+        env["JULIA_LOAD_PATH"] = join([PACKAGES, dirname(@__DIR__), "@stdlib"], ':')
+        env["JULIA_DEPOT_PATH"] = join([depot, DEPOT_PATH...], ':')
+        writer = joinpath(dir, "write.jl")
+        write(writer, """
+            using CompilerServer, ChangesApp
+            const CS = CompilerServer
+            const edits = Dict(
+                "body" => [:(f(x) = x + 10)],
+                "closure" => [:(f(x) = sum(y -> y + x, (10, 0)))],
+                "new function" => [:(k(x) = x + 10), :(f(x) = k(x))],
+                "constant" => [:(const LIMIT = 10), :(f(x) = x + LIMIT)],
+                "struct" => [:(struct S; a::Float64; end), :(s(x::S) = x.a + 1)],
+                "deleted method" => [:(Base.delete_method(which(d, (Int,))))],
+                "moved method" => [:(\$CS.rc_move_place!(which(f, (Any,)), :line, 99))])
+            function main(out, kind)
+                CS.changes_begin!(out)
+                for ex in edits[kind]
+                    Core.eval(ChangesApp, ex)
+                end
+                Base.invokelatest(CS.changes_compile_again!)
+                selection = Base.invokelatest(CS.changes_select, CS.changes_modules(Module[ChangesApp]))
+                isempty(selection.left) || error("a name that the file does not carry")
+                CS.changes_write!(out, selection) || error("no change")
+                exit(0)
+            end
+            main(ARGS...)
+            """)
+        loader = joinpath(dir, "load.jl")
+        write(loader, """
+            using CompilerServer, ChangesApp
+            r = CompilerServer.changes_load(ARGS[1])
+            call(f, args...) = Base.invokelatest(f, args...)
+            print(call(ChangesApp.h, [1, 2, 3]), " ", call(ChangesApp.s_of_one), " ", call(ChangesApp.f, 1.5), " ",
+                  call(ChangesApp.d_of_one), " ", which(ChangesApp.f, (Any,)).line == 99, " ", r.code > 0 || r.valid == 0, " ", r.code == r.valid)
+            """)
+        julia = `$(Base.julia_cmd()) --startup-file=no --threads=1`
+        for (kind, answer) in ("body" => "72 2 11.5 2 false true true", "closure" => "84 2 13.0 2 false true true",
+                               "new function" => "72 2 11.5 2 false true true", "constant" => "72 2 11.5 2 false true true",
+                               "struct" => "18 2.0 2.5 2 false true true", "deleted method" => "18 2 2.5 1 false true true",
+                               "moved method" => "18 2 2.5 2 true true true")
+            out = mkpath(joinpath(dir, replace(kind, ' ' => '-')))
+            run(setenv(`$julia $writer $out $kind`, env))
+            CS.changes_link(out)
+            @test readchomp(setenv(`$julia $loader $out`, env)) == answer
+        end
+        # A file names the first image that it belongs to (here: none). The
+        # program refuses a file of another image before it restores it.
+        out = joinpath(dir, "body")
+        @test read(joinpath(out, CS.CHANGES_ID), String) == ""
+        write(joinpath(out, CS.CHANGES_ID), "another image")
+        @test !success(pipeline(setenv(`$julia $loader $out`, env); stdout = devnull, stderr = devnull))
+    end
 end

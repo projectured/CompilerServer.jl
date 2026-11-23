@@ -1,0 +1,175 @@
+# The gate of the file of changes (`src/changes.jl`): the executable of the
+# generated test project of `bench/`, with the image of its first build and a
+# file of changes for an edit, gives the output of the edited sources, and
+# compiles no function of the project when it runs.
+#
+#   julia --project=<CompilerServer.jl> test/gates/changes.jl <work dir> [reuse] [<edit> ...]
+#
+# The first build: the executable in the normal way (the app folder, the
+# store), then the loaded process of `bench/changes_base.jl`, whose fork writes
+# the image of the executable; the image holds the program and this package.
+# Then, for each edit of `bench/edits.jl` (or the edits given): the edit goes
+# into the worktree, a new process starts from the image and writes the file of
+# changes (`CompilerServer.changes_build`), the gate links it and puts it beside
+# the image, and the executable runs. Its first two lines (ready, and the
+# checksums) are compared with a session from the edited sources. Each edit
+# starts from the sources of the first build; the last case has two edits.
+# With `reuse`, the first build of the work dir stays. It needs Linux and the
+# Julia of this package.
+using CompilerServer
+const CS = CompilerServer
+const work = abspath(ARGS[1])
+const reuse = "reuse" in ARGS
+const server = dirname(dirname(@__DIR__))
+const bench = joinpath(server, "bench")
+include(joinpath(bench, "edits.jl"))
+const given = String[a for a in ARGS[2:end] if a != "reuse"]
+const cases = isempty(given) ? vcat([[first(e)] for e in GEN_EDITS], [["the body of a leaf function", "a new function"]]) :
+              [[e] for e in given]
+const julia = Base.julia_cmd().exec[1]
+const tree, store, app, out, base = (joinpath(work, name) for name in ("tree", "store", "app", "out", "base"))
+const exe = joinpath(app, "bin", "GenApp")
+const image = joinpath(app, "lib", "julia", "sys.so")
+const package = joinpath(tree, "GenApp")
+depot(name) = join([joinpath(work, name), DEPOT_PATH...], ':')
+first_lines(text) = join(first(split(text, '\n'), 2), '\n')
+# The third line of the output is a stack trace, with the line of each frame.
+trace_line(text) = get(split(text, '\n'), 3, "")
+function environment(load_path, depot_name)
+    env = copy(ENV)
+    env["JULIA_LOAD_PATH"] = load_path
+    env["JULIA_DEPOT_PATH"] = depot(depot_name)
+    env["JULIA_PKG_PRECOMPILE_AUTO"] = "0"
+    env["JULIA_IMAGE_THREADS"] = string(Sys.CPU_THREADS)
+    return env
+end
+session(depot_name) = read(setenv(`$julia --startup-file=no -e 'using GenApp; GenApp.julia_main()'`,
+                                  environment("$tree:@stdlib", depot_name)), String)
+fastest(f, n) = minimum(@elapsed(f()) for _ in 1:n)
+
+if !(reuse && isfile(joinpath(work, "first.done")))
+    rm(work; recursive = true, force = true)
+    mkpath(work)
+    println("=== the project and the normal build of its executable")
+    run(pipeline(`$julia --startup-file=no $(joinpath(bench, "generate.jl")) $tree`; stdout = devnull))
+    cp(tree, joinpath(work, "tree-first"))
+    t = @elapsed run(pipeline(setenv(`$julia --startup-file=no --project=$server $(joinpath(bench, "run.jl")) app parts $tree $app $store`,
+                                     environment("$server:@stdlib", "app-depot")); stdout = devnull))
+    println("    ", round(t; digits = 1), " s, image ", filesize(image), " bytes")
+    write(joinpath(work, "reference-first.txt"), read(`$exe`, String))
+
+    println("=== the first image: the loaded process and its fork")
+    base_image = unsafe_string(Base.JLOptions().image_file)
+    loaded = `$julia --startup-file=no --pkgimages=no --cpu-target=native --deterministic-object-ids=yes --sysimage=$base_image
+              --output-o=$(joinpath(out, "unused.o.a")) --threads=1 --gcthreads=1,0
+              $(joinpath(bench, "changes_base.jl")) $tree $store $(joinpath(work, "loaded-depot")) $out $base`
+    mkpath(out)
+    t = @elapsed for line in eachline(setenv(loaded, environment("$tree:$server:@stdlib", "loaded-depot")))
+        startswith(line, "CB ") && println("    ", line)
+    end
+    isfile(joinpath(out, "image.o.a")) || error("the fork wrote no archive, see ", joinpath(out, "image.o.a.log"))
+    PC = Base.require(Base.PkgId(Base.UUID("9b87118b-4619-50d2-8e1e-99f35a4d4d9d"), "PackageCompiler"))
+    linked = joinpath(out, "first", "sys.so")
+    tl = @elapsed Base.invokelatest(PC.create_sysimg_from_object_file, [joinpath(out, "image.o.a")], linked; version = nothing,
+                                    compat_level = "major", soname = nothing)
+    cp(linked, image; force = true)
+    println("    the loaded process ", round(t; digits = 1), " s, the link ", round(tl; digits = 1), " s, image ", filesize(image), " bytes")
+    touch(joinpath(work, "first.done"))
+end
+# The process of the changes starts from the image by another path: it has no
+# file of changes beside it.
+const base_image_link = joinpath(base, "sys.so")
+islink(base_image_link) || symlink(image, base_image_link)
+rm(tree; recursive = true, force = true)
+cp(joinpath(work, "tree-first"), tree)
+rm(CS.changes_folder(image); recursive = true, force = true)
+
+failures = String[]
+reference_first = first_lines(read(joinpath(work, "reference-first.txt"), String))
+first_output = first_lines(read(`$exe`, String))
+first_output == reference_first || push!(failures, "the executable with the first image and no file of changes: the output is\n$first_output\nand that of the normal build is\n$reference_first")
+t_first = fastest(() -> read(`$exe`), 5)
+println("=== the executable with the first image: the output ", first_output == reference_first ? "is that of the normal build" : "DIFFERS",
+        "; a run takes ", round(t_first; digits = 3), " s")
+
+const build_code = """
+let CS = Base.root_module(Base.PkgId(Base.UUID("$(Base.PkgId(CS).uuid)"), "CompilerServer")),
+    t = time(), r = CS.changes_build(ARGS[1], ARGS[2], ARGS[3])
+    println("CH ", round(time() - t; digits = 2), " ", r)
+    flush(stdout)
+    r.status === :written ? exit(0) : ccall(:_exit, Cvoid, (Cint,), r.status === :nothing ? 10 : 11)
+end
+"""
+
+println("=== a file of changes for each edit")
+for (k, edits) in enumerate(cases)
+    what = join(edits, " + ")
+    undo = [gen_apply_edit!(tree, edit) for edit in edits]
+    folder = joinpath(work, "changes-$k")
+    rm(folder; recursive = true, force = true)
+    mkpath(folder)
+    log = joinpath(folder, "process.log")
+    cmd = setenv(`$julia --startup-file=no --sysimage=$base_image_link --threads=1 --gcthreads=1,0 -e $build_code $package $base $folder`,
+                 environment("$tree:@stdlib", "changes-depot"))
+    code = 0
+    t_process = @elapsed open(log, "w") do io
+        code = run(pipeline(ignorestatus(cmd); stdout = io, stderr = io)).exitcode
+    end
+    answer = filter(l -> startswith(l, "CH "), readlines(log))
+    status = code == 0 ? "written" : code == 10 ? "nothing" : code == 11 ? "whole image" : "FAILED ($code)"
+    t_link = 0.0
+    if code == 0
+        t_link = @elapsed CS.changes_link(folder)
+        CS.changes_put(folder, image)
+    else
+        rm(CS.changes_folder(image); recursive = true, force = true)
+    end
+    println("--- ", what, ": ", status, "; the process ", round(t_process; digits = 2), " s",
+            code == 0 ? string(", the link ", round(t_link; digits = 3), " s, the file ",
+                               filesize(joinpath(folder, "Changes.so")), " bytes") : "")
+    isempty(answer) || println("    ", last(answer))
+    if code in (0, 10)
+        whole_reference = session("session-depot")
+        reference = first_lines(whole_reference)
+        whole_output = try
+            read(`$exe`, String)
+        catch
+            "the executable failed"
+        end
+        output = whole_output == "the executable failed" ? whole_output : first_lines(whole_output)
+        ok = output == reference
+        # A run of the entry in a Julia process with the image and the file,
+        # with a pipe as its output as the run of the executable has: the trace
+        # has each function that the run compiles, and no file when it compiles
+        # nothing.
+        trace = joinpath(folder, "trace.txt")
+        traced = `$julia --startup-file=no --sysimage=$image --trace-compile=$trace -e 'GenApp.julia_main()'`
+        entry_output = try
+            first_lines(read(pipeline(traced; stderr = joinpath(folder, "trace-run.log")), String))
+        catch
+            "the entry failed"
+        end
+        compiled = entry_output != output ? String["the run of the entry gives another output: " * entry_output] :
+                   isfile(trace) ? filter(l -> occursin("Gen", l), readlines(trace)) : String[]
+        t_run = output == "the executable failed" ? NaN : fastest(() -> read(`$exe`), 5)
+        println("    the output ", ok ? "is that of its sources" : "DIFFERS", ok && output == reference_first ? " (and that of the first build)" : "",
+                "; functions of the project compiled at the run: ", length(compiled), "; a run takes ", round(t_run; digits = 3), " s")
+        # For information: the gate does not fail on the stack trace.
+        trace_line(whole_output) == trace_line(whole_reference) ||
+            println("    the stack trace is not that of its sources:\n      ", first(trace_line(whole_output), 300), "\n      ",
+                    first(trace_line(whole_reference), 300))
+        ok || push!(failures, "$what: the output is\n$output\nand the reference is\n$reference")
+        isempty(compiled) || push!(failures, "$what: the run compiles\n" * join(first(compiled, 5), '\n'))
+    elseif code != 11
+        push!(failures, "$what: the process of the changes failed, see $log")
+    end
+    foreach(f -> f(), reverse(undo))
+    rm(CS.changes_folder(image); recursive = true, force = true)
+end
+if isempty(failures)
+    println("=== CHANGES GATE: each executable gives the output of its sources")
+else
+    foreach(println, failures)
+    println("=== CHANGES GATE FAILED")
+    exit(1)
+end

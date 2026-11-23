@@ -1063,6 +1063,7 @@ end
 # machine code was compiled from them, and the lookup of a frame takes the
 # place of the method now (decision D14).
 function rc_move_place!(method::Method, field::Symbol, place)
+    changes_record_move!(method, field, place)
     if field === :line
         rc_move_lines!(method, Int(place) - Int(method.line), nothing)
     elseif field === :file
@@ -1265,6 +1266,7 @@ function rc_remove_name!(removal::RcNameRemoval)
     if removal.how === :exported
         Base.isexported(mod, name) || return false
         Base.set_binding_visibility!(mod, name, :none)
+        changes_record_removal!(mod, name, :exported)
         return true
     end
     # A removed `using` and a name that a used module exports again are refused
@@ -1273,6 +1275,7 @@ function rc_remove_name!(removal::RcNameRemoval)
     removal.how === :replaced && return false
     rc_holds_name(mod, removal) || return false
     Base.delete_binding(mod, name)
+    changes_record_removal!(mod, name, :deleted)
     return true
 end
 

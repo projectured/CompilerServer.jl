@@ -167,6 +167,8 @@ All of them are in the folder `reactive-store/` inside the app folder.
 | `<store>/products/<product>` | the provider | the manifest of one product: the parts that its last build took, and the counts of that build | the cleanup; the tools |
 | `<store>/preludes/<hash>.jl` | the build of an executable | a small script that tells the image process which provider to call | the image process |
 | package files and the app folder | writers | the same formats as stock Julia | Julia, with no change of its loader |
+| `<base>/base.toml`, `<base>/snapshot/` | the loaded process that writes the first image of a file of changes | a copy of the sources of the image, their module paths, and the prints of the project files | the process of the changes, for its apply |
+| `<image>.changes/Changes.so`, `Changes.ji` | the process of the changes (a package file of stock Julia) and the link | the new methods and code of an edit, and the list of what the program must do again at its start | the program, when it starts |
 
 All formats of the store belong to CompilerServer.jl. Julia reads none of
 them: it sees only object files and ordinary package files.
@@ -534,12 +536,12 @@ these:
 |---|---|---|---|
 | what an edit writes | the package files of the edited package and of those above it | the whole image, 200 MB | one small file |
 | who writes it | today: a writer for each stale package. Later: a link from parts and definitions, with no writer. | a new linker of CompilerServer.jl, which must also write the heap of all objects | the loaded process |
-| the start of the binary | 133 ms here (measured on a busy machine). It grows with the count of the packages. | 78 ms | about 80 ms and the load of the file: 1 to 3 ms (measured in a probe) |
+| the start of the binary | 133 ms here (measured on a busy machine). It grows with the count of the packages. | 78 ms | 5 to 20 ms more than with the image alone (measured by the gate) |
 | is the product what a whole build gives? | yes, file by file | yes | no: the image keeps the old code until the next whole build |
 | serves the package binaries too | yes, it is the same mechanism | no | no |
-| what must be built | faster package files: no inference in a writer (records), then the link | definitions as parts, and a writer of the image format of Julia in our package: the largest work | a package file of the changes in the format of stock Julia, with one change of Julia (a probe works; see below) |
+| what must be built | faster package files: no inference in a writer (records), then the link | definitions as parts, and a writer of the image format of Julia in our package: the largest work | built: `src/changes.jl`, with one change of Julia (see below) |
 | nearest to | stock Julia | the plan of 2026-11-20 ("a product is a link of parts") | the merged branch |
-| time for an edit, when built (my estimate, not measured) | 1 to 3 s for the small project; for a large project, the cascade needs the link | some seconds: the write and the link of 200 MB | the write of the file takes 0.8 to 1.5 s in a probe (the apply of the server is not in that time) |
+| time for an edit, when built (my estimate, not measured) | 1 to 3 s for the small project; for a large project, the cascade needs the link | some seconds: the write and the link of 200 MB | measured: 0.6 to 5.4 s, of which the apply is 0.3 to 3.2 s |
 
 The shapes do not exclude each other (the owner, 2026-11-23: "all shapes
 should be possible like in merged branch"). In the merged branch the form of
@@ -607,34 +609,89 @@ reference of its sources, with no edit and after an edit.
 What the time is now: 14 of the 19.6 s are the save and the link of one image
 of 200 MB. An edit of one function still writes all of it.
 
-**The second writer, as a probe (2026-11-23): shape 3 in the package file
-format of stock Julia.** The file of changes is a package file of one module,
-`Changes`. A process that has the program from images evaluates the changed
-expressions, compiles again the code that the edit made invalid, and writes
-that package file. It holds the new methods, the new code instances with their
-machine code, and the new or changed names of the modules of the program. The
-program with the first image restores it with the stock loader
-(`docs/probes/changes`).
+**The second writer (2026-11-23): shape 3, the file of changes.** The binary
+keeps the image of its first build, and it loads a small package file with the
+changed code when it starts (`src/changes.jl`).
 
-| | value (the test project; 6 kinds of edit) |
-|---|---|
-| the process of the changes, from its start to its exit | 0.8 to 1.5 s |
-| of that: its start from the image of the executable | 0.27 s |
-| of that: compile again (0 to 53 specializations) | 0 to 0.29 s |
-| of that: the write at the exit | about 0.5 s |
-| the file of changes | 73 to 128 KB (the image: 201 MB) |
-| the link of the file | 0.012 s |
-| the load of the file in the program | restore 0.6 to 1.5 ms, check 0.5 to 0.9 ms |
-| the output of the program with the first image and the file | that of the edited sources |
-| functions of the project that the program compiles at its run | 0 |
+![The file of changes](diagrams/changes-file.svg)
 
-It needs one change of Julia: the writer of a package file lists a new method
-for the load only when no image holds its module. `jl_set_session_methods`
-gives it the list of the methods that the process added to modules of images
-(25 lines, a probe patch, not committed). The names need no change of Julia,
-but the loader writes into two internals after it installs a name; the clean
-form is a rule in the check of loaded code. The mechanism is not in the
-package yet: the plan has its parts (C3 to C7).
+- **The first image** is the image of a loaded process (the first writer). It
+  holds the program and CompilerServer.jl. A base folder beside the build
+  holds a copy of the sources of the image.
+- **An edit** starts a new process from that image, by another path of the
+  image. The process has the program with no load. It applies the sources of
+  now against the copy, as the server applies an edit, with its trial in a
+  fork. It compiles again each specialization whose machine code of the image
+  is invalid now, by its signature; no workload runs. Then it selects what its
+  session changed against the image, and it exits: Julia writes a package file
+  of one module, `Changes`, in the format of stock Julia.
+- **The file** holds the new methods of the program, the new code instances
+  with their machine code, and data: the deleted methods, the names with a new
+  meaning and their values, the removed names, and the new places of the
+  methods that an edit moved. It always holds all changes since the first
+  image, because each process starts from the first image.
+- **The program** finds the file in the folder `<image>.changes` when it starts
+  (the start function of CompilerServer.jl, which the image holds). The stock
+  loader restores it and makes its methods active. The install does again what
+  the data lists. Then the stock check accepts the code of the file.
+
+Measured by the gate `test/gates/changes.jl` (the test project, 8 cores; the
+first build once: the normal build 161 s, then the loaded process 69 s and the
+link 4 s):
+
+| edit | from the start of the process to the linked file | of that: the apply | compile again | the file |
+|---|---|---|---|---|
+| a comment | 1.1 s (nothing changed: no file) | 0.6 s |  |  |
+| lines that move | 0.6 s | 0.3 s | 0 | 10 KB |
+| a new method of a function of the package below | 2.0 s | 1.2 s | 0.2 s | 140 KB |
+| a file with a new name | 2.7 s | 1.5 s | 0.5 s | 216 KB |
+| a new function | 3.0 s | 1.9 s | 0.4 s | 218 KB |
+| the value of a constant | 3.1 s | 1.9 s | 0.4 s | 223 KB |
+| the bottom of a chain of inlined functions | 3.9 s | 2.6 s | 0.6 s | 294 KB |
+| the body of a function that callers inline | 4.1 s | 2.7 s | 0.6 s | 293 KB |
+| the type of a field of a struct | 4.3 s | 2.9 s | 0.6 s | 315 KB |
+| the body of a leaf function | 5.4 s | 3.2 s | 1.3 s | 304 KB |
+| two edits (a leaf function and a new function) | 3.4 s | 2.1 s | 0.5 s | 304 KB |
+
+- For each edit the executable gives the output of a session from the edited
+  sources, and it compiles no function of the project when it runs.
+- A run of the executable takes 0.56 to 0.65 s with a file, and 0.557 s with
+  the first image alone. Its stack trace is that of the edited sources, also
+  after an edit that moves lines.
+- The whole image for the same edits takes 19.6 to 21.0 s (the first writer).
+
+What the time is: the apply. Its trial takes about 2 s, and each edit also
+evaluates again the 8 generated functions of the project with their helpers
+(24 changes: their generators can run other code). That makes each file hold
+49 to 81 methods and 300 to 1,000 code instances, where the edit itself needs
+some tens.
+
+What it needs of Julia: one change, `jl_set_session_methods` (change 25). The
+stock writer of a package file lists a method for the load only when no image
+holds its module.
+
+The limits:
+
+- **An edit that the file does not carry** goes to the write of the whole
+  image: a global variable, `using`, `import`, `export`, a new module, a
+  docstring of a module, a top-level statement with a state.
+- **The names.** After the install of a name, the loader writes two things that
+  stock Julia does not write at that place: the first world of the new
+  partition (the world of the images), and the mark that the replace put on
+  the methods of the module. It also gives the code of the file the world
+  after the install. This is correct for the program. A package file that the
+  program loads later is checked as if the new names were in the first image.
+- **The image keeps the old code** until the next whole build, and it holds
+  CompilerServer.jl (246 MB against 201 MB).
+- **A file belongs to one image.** The first build gives its image a token,
+  and each file names the token of its image. The program refuses a file of
+  another image before it restores it: the module ids of two images can be
+  equal, and such a file names objects by their place in the other image.
+- **The first image must come from a loaded process**: an image of the normal
+  build does not hold CompilerServer.jl and the start function.
+- **A process for each build.** It starts in 0.3 s, and it applies all edits
+  since the first image each time. A server that stays would apply only the
+  last edit; it needs the write in a fork, which is not built.
 
 ### 11.4 Decision 2: the check of an apply with no new load
 
@@ -745,5 +802,6 @@ agree. The ways:
 | the writers and the provider | `src/write_parts.jl`, `src/provider.jl`, `src/apart.jl`, `src/store.jl`, `src/codec.jl` |
 | the loaded process | `src/loader.jl`, `src/child.jl` (the apply), `src/replay.jl` (the trial and the checks, in a fork), `src/server.jl` |
 | the image of a loaded process, written by a fork | `src/image.jl`; the gate `test/gates/fork_image.jl`; the measure `bench/fork_image.jl` |
+| the file of changes | `src/changes.jl`; the gate `test/gates/changes.jl`; the first build `bench/changes_base.jl`; the probe that came before it `docs/probes/changes` |
 | the test project, the harness, the guard | `bench/generate.jl`, `bench/run.jl`, `bench/guard.jl`, `bench/reactive.jl` |
 | the merged branch, as built | `contrib/reactive-compiler/doc/architecture.md` on the branch `merged-next` |

@@ -1,0 +1,579 @@
+# The file of changes: the binary keeps the image of its first build, and it
+# loads a small package file with the changed code when it starts. An edit then
+# writes some hundred kilobytes, and not one image for all.
+#
+# The image of the first build is the image of a loaded process (`image.jl`): it
+# holds the program, this package, and the sources that the program was loaded
+# from are in a folder beside it (`changes_base!`). For an edit, a new process
+# starts from that image (`changes_build`). It applies the sources of now as a
+# server does, compiles again the code that the apply made invalid, and writes
+# the changes of its session as a package file of one module, `Changes`, in the
+# format of stock Julia:
+#
+#   - the new methods of the modules of the program (`jl_set_session_methods`);
+#   - the new code instances of the program, with their machine code (the list
+#     of new code of a package build);
+#   - as data of the module: the methods of the image that the apply deleted,
+#     the names of the modules of the program with a new meaning and their
+#     values, the names that the apply removed, and the new places of the
+#     methods that an edit moved.
+#
+# The program loads the file from the folder `<image>.changes` when it starts
+# (`__init__` of this package): the stock loader restores it and makes its
+# methods active, `changes_install!` does again what the data lists, and the
+# stock check accepts its code.
+
+const CHANGES_SUFFIX = ".changes"
+const CHANGES_HEADER = "Changes.ji"
+const CHANGES_OBJECTS = "Changes.o.a"
+const CHANGES_LIBRARY = "Changes.so"
+const CHANGES_ID = "Changes.id"
+
+# The identity of the first image that this process holds: a token that
+# `changes_base!` makes, and that the image saves. A file of changes names the
+# image that it belongs to, and the program loads only a file of its image: the
+# module ids of two images can be equal, and a file of another image names
+# objects by their place in an image that is not there.
+const CHANGES_IMAGE = Ref{String}("")
+
+# The ids of the change catalog of an apply that a file of changes carries:
+# methods (A), types (B), constants (C1), an include (C4: the apply evaluates
+# no include, the items of the file are changes of their own), macros (D1),
+# moved lines (H1) and a file with a new name (H3). Each other change needs the
+# write of the whole image.
+changes_carries(id::AbstractString) = startswith(id, "A") || startswith(id, "B") || id in ("C1", "C4", "D1", "H1", "H3")
+
+# The session of a process that writes a file of changes: its module, the moves
+# of methods of an image and the removals of names that its apply did, which a
+# look at the program does not find.
+mutable struct ChangesSession
+    mod::Module
+    moves::Vector{Any}
+    removals::Vector{Any}
+end
+const CHANGES_SESSION = Ref{Union{ChangesSession, Nothing}}(nothing)
+
+# The list of new code that the writer of the package file reads. The runtime
+# does not keep it alive.
+const CHANGES_NEW_CODE = Any[]
+
+# The strings of the options that this process set: `jl_options` holds only
+# their pointers.
+const CHANGES_OPTION_STRINGS = String[]
+
+changes_in_image(@nospecialize(x)) = ccall(:jl_object_in_image, UInt8, (Any,), x) != 0
+
+"The folder of the file of changes of the image `image`: the image of this process when none is given."
+changes_folder(image::String = unsafe_string(Base.JLOptions().image_file)) = image * CHANGES_SUFFIX
+
+# Set one option of the running Julia: a number, a path, or no path.
+function changes_set_option!(name::Symbol, value)
+    index = findfirst(==(name), fieldnames(Base.JLOptions))::Int
+    T = fieldtype(Base.JLOptions, index)
+    place = Ptr{T}(cglobal(:jl_options, Base.JLOptions)) + fieldoffset(Base.JLOptions, index)
+    if value isa String
+        push!(CHANGES_OPTION_STRINGS, value)
+        unsafe_store!(place, T(pointer(value)))
+    else
+        unsafe_store!(place, T(value))
+    end
+    return nothing
+end
+
+"""
+    changes_begin!(out::String) -> ChangesSession
+
+Start the session of a file of changes in this process, before its first edit.
+The module of the changes is made while the options of a package build are set,
+so it is the module of the build: each new root of a method gets its key, and
+the package file saves it.
+"""
+function changes_begin!(out::String)
+    CHANGES_SESSION[] === nothing || return CHANGES_SESSION[]::ChangesSession
+    changes_set_option!(:incremental, 1)
+    changes_set_option!(:outputji, joinpath(out, CHANGES_HEADER))
+    mod = try
+        Core.eval(Base.__toplevel__, :(module Changes
+            const METHODS = Any[]
+            const DELETED = Any[]
+            const NAMES = Any[]
+            const REMOVALS = Any[]
+            const MOVES = Any[]
+        end))
+    finally
+        changes_set_option!(:outputji, C_NULL)
+        changes_set_option!(:incremental, 0)
+    end
+    session = ChangesSession(mod, Any[], Any[])
+    CHANGES_SESSION[] = session
+    return session
+end
+
+# The apply moved a method (`rc_move_place!`) or removed a name
+# (`rc_remove_name!`): the session keeps it for the file.
+function changes_record_move!(method::Method, field::Symbol, place)
+    session = CHANGES_SESSION[]
+    session === nothing || !changes_in_image(method) || push!(session.moves, (method, field, place))
+    return nothing
+end
+function changes_record_removal!(mod::Module, name::Symbol, how::Symbol)
+    session = CHANGES_SESSION[]
+    session === nothing || push!(session.removals, (mod, name, how))
+    return nothing
+end
+
+# The modules of the program: the root modules `roots` and the modules inside them.
+function changes_modules(roots)
+    mods = Base.IdSet{Module}()
+    function walk(mod::Module)
+        mod in mods && return
+        push!(mods, mod)
+        for name in names(mod; all = true)
+            isdefinedglobal(mod, name) || continue
+            value = getglobal(mod, name)
+            value isa Module && parentmodule(value) === mod && value !== mod && walk(value)
+        end
+    end
+    foreach(walk, roots)
+    return mods
+end
+
+# Whether dispatch finds the method `m` for its own signature now; and when it
+# does not, whether a method with the same signature is in its place.
+function changes_method_state(m::Method)
+    iszero(m.dispatch_status & 0x1) || return :current
+    found = Base._which(m.sig; world = Base.get_world_counter(), raise = false)
+    found === nothing && return :deleted
+    found.method === m && return :current
+    return found.method.sig == m.sig ? :replaced : :deleted
+end
+
+"""
+    changes_stale() -> Vector{Any}
+
+The specializations that have machine code in an image and whose code is
+invalid now, or whose method an edit replaced, as method instances.
+"""
+function changes_stale()
+    todo = Any[]
+    Base.visit(Core.methodtable) do m
+        state = nothing
+        for mi in Base.specializations(m)
+            isdefined(mi, :cache) || continue
+            ci = mi.cache
+            valid = had = false
+            while true
+                if ci.owner === nothing
+                    ci.max_world == typemax(UInt) && (valid = true)
+                    changes_in_image(ci) && getfield(ci, :invoke) != C_NULL && (had = true)
+                end
+                isdefined(ci, :next) || break
+                ci = ci.next
+            end
+            had || continue
+            if valid
+                changes_in_image(m) || continue
+                state === nothing && (state = changes_method_state(m))
+                state === :replaced || continue
+            end
+            push!(todo, mi)
+        end
+    end
+    return todo
+end
+
+"""
+    changes_compile_again!(before = Any[]) -> (found, compiled)
+
+Compile again each specialization of `changes_stale` that is not in `before`,
+the answer of `changes_stale` at the start of the session, by its signature:
+the method that dispatch finds now gets the code. No run of a workload is in
+it. The image of a loaded process can hold code that was invalid before the
+image was written; the program does not need it, and no build makes it again.
+"""
+function changes_compile_again!(before = Any[])
+    known = Base.IdSet{Any}(before)
+    todo = Any[mi.specTypes for mi in changes_stale() if !(mi in known)]
+    compiled = 0
+    for sig in todo
+        precompile(sig) && (compiled += 1)
+    end
+    return (found = length(todo), compiled = compiled)
+end
+
+"""
+    changes_select(mods) -> NamedTuple
+
+What the session of this process changed in the program of its images, for the
+modules `mods` of the program:
+
+- `methods`: the current methods of the modules that no image holds;
+- `deleted`: the methods of the modules in an image that dispatch does not
+  find, and that have no method with the same signature in their place;
+- `names`: each name of the modules whose meaning is new, as
+  `(module, name, kind, value, visibility)`;
+- `code`: the valid code instances that no image holds, of a method of the
+  modules, of a method for a type of the modules, or in the place of code of
+  an image that is invalid now (and was valid at the start of the session:
+  not in `before`, the answer of `changes_stale` then);
+- `left`: the names with a new meaning of a kind that a file does not carry.
+"""
+function changes_select(mods, before = Any[])
+    known = Base.IdSet{Any}(before)
+    methods = Any[]
+    deleted = Any[]
+    code = Any[]
+    Base.visit(Core.methodtable) do m
+        program = m.module in mods
+        if program
+            state = changes_method_state(m)
+            if changes_in_image(m)
+                state === :deleted && push!(deleted, m)
+            elseif state === :current
+                push!(methods, m)
+            else
+                return
+            end
+        end
+        for mi in Base.specializations(m)
+            isdefined(mi, :cache) || continue
+            ci = mi.cache
+            new = nothing
+            invalid_of_image = false
+            while true
+                if ci.owner === nothing
+                    if !changes_in_image(ci)
+                        new === nothing && ci.max_world == typemax(UInt) && (new = ci)
+                    elseif ci.max_world != typemax(UInt)
+                        invalid_of_image = true
+                    end
+                end
+                isdefined(ci, :next) || break
+                ci = ci.next
+            end
+            new === nothing && continue
+            (program || (invalid_of_image && !(mi in known)) || any(tn -> tn.module in mods, apart_typenames_of(mi.specTypes))) &&
+                push!(code, new)
+        end
+    end
+    names = Any[]
+    left = Any[]
+    for mod in mods, name in Base.unsorted_names(mod; all = true, imported = true)
+        binding = convert(Core.Binding, GlobalRef(mod, name))
+        isdefined(binding, :partitions) || continue
+        partition = binding.partitions
+        (changes_in_image(partition) || partition.max_world != typemax(UInt)) && continue
+        kind = Base.binding_kind(partition)
+        if kind == Base.PARTITION_KIND_CONST || kind == Base.PARTITION_KIND_CONST_IMPORT ||
+           kind == Base.PARTITION_KIND_EXPLICIT || kind == Base.PARTITION_KIND_IMPORTED
+            visibility = Base.isexported(mod, name) ? :export : Base.ispublic(mod, name) ? :public : :none
+            push!(names, (mod, name, Int(kind), partition.restriction, visibility))
+        elseif kind == Base.PARTITION_KIND_GLOBAL || kind == Base.PARTITION_KIND_DECLARED
+            push!(left, (mod, name))
+        end
+    end
+    return (methods = methods, deleted = deleted, names = names, code = code, left = left)
+end
+
+"""
+    changes_write!(out::String, selection) -> Bool
+
+Give Julia the changes of the session and set the options of a package build:
+the exit of this process with the code 0 then writes the package file of the
+module of the changes into `out` (`$CHANGES_HEADER` and `$CHANGES_OBJECTS`).
+Answer `false`, and set nothing, when the session changed nothing.
+"""
+function changes_write!(out::String, selection)
+    session = CHANGES_SESSION[]::ChangesSession
+    isempty(selection.methods) && isempty(selection.deleted) && isempty(selection.names) && isempty(selection.code) &&
+        isempty(session.moves) && isempty(session.removals) && return false
+    mod = session.mod
+    append!(empty!(Base.invokelatest(getglobal, mod, :METHODS)::Vector{Any}), selection.methods)
+    append!(empty!(Base.invokelatest(getglobal, mod, :DELETED)::Vector{Any}), selection.deleted)
+    append!(empty!(Base.invokelatest(getglobal, mod, :NAMES)::Vector{Any}), selection.names)
+    append!(empty!(Base.invokelatest(getglobal, mod, :REMOVALS)::Vector{Any}), session.removals)
+    append!(empty!(Base.invokelatest(getglobal, mod, :MOVES)::Vector{Any}), session.moves)
+    empty!(CHANGES_NEW_CODE)
+    ccall(:jl_set_newly_inferred, Cvoid, (Any,), CHANGES_NEW_CODE)
+    ccall(:jl_tag_newly_inferred_enable, Cvoid, ())
+    for ci in selection.code
+        ccall(:jl_push_newly_inferred, Cvoid, (Any,), ci)
+    end
+    ccall(:jl_tag_newly_inferred_disable, Cvoid, ())
+    ccall(:jl_set_session_methods, Cvoid, (Any,), Base.invokelatest(getglobal, mod, :METHODS))
+    write(joinpath(out, CHANGES_ID), CHANGES_IMAGE[])
+    changes_set_option!(:incremental, 1)
+    changes_set_option!(:outputo, joinpath(out, CHANGES_OBJECTS))
+    changes_set_option!(:outputji, joinpath(out, CHANGES_HEADER))
+    return true
+end
+
+"""
+    changes_base!(app::String, base::String) -> (state, seconds)
+
+Load the tracked packages of the application `app` into this process from a
+copy of their sources in `base`, and write there what a later process needs to
+apply the sources of its time (`base.toml`): the files, their module paths,
+their copies and the prints of the project files. The image that this process
+writes then (`image_save`) is the first image of a file of changes.
+"""
+function changes_base!(app::String, base::String)
+    mkpath(base)
+    tracked = chain_tracked(app)
+    snapshot = joinpath(base, "snapshot")
+    files, roots, copies = chain_snapshot(tracked, snapshot)
+    seconds = @elapsed rc_load_tracked(files, rc_root_paths(roots), copies)
+    projects = chain_projects(tracked)
+    CHANGES_IMAGE[] = string(hash((time_ns(), ccall(:getpid, Cint, ()), base)); base = 16)
+    open(joinpath(base, "base.toml"), "w") do io
+        TOML.print(io, Dict{String, Any}("files" => files, "roots" => roots, "copies" => copies, "image" => CHANGES_IMAGE[],
+                                         "reads" => joinpath(snapshot, "reads.txt"), "projects" => projects))
+    end
+    changes_warm()
+    return (files = files, roots = roots, copies = copies, snapshot = snapshot, projects = projects), seconds
+end
+
+"""
+    changes_build(app::String, base::String, out::String) -> NamedTuple
+
+The work of the process of a file of changes, which started from the first
+image: apply the sources of now of the application `app` against the sources
+of the image (`base`, of `changes_base!`), compile again, and prepare the write
+into `out`. Answer `status` and the times:
+
+- `:written`: the options of the write are set. The caller exits with the code
+  0, and Julia writes the file.
+- `:nothing`: the sources of now are the sources of the image.
+- `:whole`: the edit needs the write of the whole image; `reason` says why.
+"""
+function changes_build(app::String, base::String, out::String)
+    mkpath(out)
+    changes_begin!(out)
+    before = changes_stale()
+    state = TOML.parsefile(joinpath(base, "base.toml"))
+    state["image"] == CHANGES_IMAGE[] ||
+        return (status = :whole, reason = "the base folder is not that of the image of this process", apply = 0.0, again = 0.0, select = 0.0)
+    projects = Dict{String, String}(state["projects"])
+    stopped, now = chain_inputs(app, chain_tracked, projects)
+    (now === nothing || !isempty(stopped)) &&
+        return (status = :whole, reason = string("an input of the build changed: ", join(stopped, ", ")), apply = 0.0, again = 0.0, select = 0.0)
+    files = String[abspath(file) for (file, _) in now]
+    roots = String[root for (_, root) in now]
+    spec, refusal, trace = joinpath(out, "spec.toml"), joinpath(out, "refusal.txt"), joinpath(out, "trace.jl")
+    touch(trace)
+    _reactive_write_spec(spec, String.(state["files"]), String.(state["roots"]), String.(state["copies"]), files, roots,
+                         String(state["reads"]), joinpath(out, "reads.txt"), refusal, trace)
+    refused = false
+    apply = @elapsed try
+        open(joinpath(out, "apply.log"), "w") do io
+            redirect_stdout(() -> rc_apply_request(spec), io)
+        end
+    catch e
+        e isa RcRefusal || rethrow()
+        refused = true
+    end
+    refused && return (status = :whole, reason = string("the apply refused the edit: ",
+                                                        isfile(refusal) ? first(split(read(refusal, String), '\n')) : ""),
+                       apply = apply, again = 0.0, select = 0.0)
+    listing = joinpath(out, "changes.txt")
+    ids = isfile(listing) ? String[String(first(split(line, '\t'))) for line in eachline(listing) if !isempty(line)] : String[]
+    session = CHANGES_SESSION[]::ChangesSession
+    # An apply that only moves lines lists no change.
+    isempty(ids) && isempty(session.moves) && isempty(session.removals) &&
+        return (status = :nothing, reason = "", apply = apply, again = 0.0, select = 0.0)
+    other = unique!(String[id for id in ids if !changes_carries(id)])
+    isempty(other) || return (status = :whole, reason = string("a change that a file of changes does not carry: ", join(other, ", ")),
+                              apply = apply, again = 0.0, select = 0.0)
+    again = @elapsed compiled = Base.invokelatest(changes_compile_again!, before)
+    mods = Base.invokelatest(changes_modules, Module[Base.root_module(Base.identify_package(name))
+                                                     for (name, _) in rc_tracked_packages(files, rc_root_paths(roots))])
+    select = @elapsed selection = Base.invokelatest(changes_select, mods, before)
+    isempty(selection.left) || return (status = :whole, reason = string("a global variable with a new declaration: ",
+                                                                        join((string(m, ".", n) for (m, n) in selection.left), ", ")),
+                                       apply = apply, again = again, select = select)
+    written = changes_write!(out, selection)
+    return (status = written ? :written : :nothing, reason = "", apply = apply, again = again, select = select,
+            changes = length(ids), compiled = compiled.compiled, methods = length(selection.methods),
+            deleted = length(selection.deleted), names = length(selection.names), code = length(selection.code),
+            moves = length(session.moves), removals = length(session.removals))
+end
+
+"Link the package file of a file of changes in `out` into `$CHANGES_LIBRARY`."
+function changes_link(out::String)
+    Base.Linking.link_image(joinpath(out, CHANGES_OBJECTS), joinpath(out, CHANGES_LIBRARY))
+    return joinpath(out, CHANGES_LIBRARY)
+end
+
+"""
+    changes_put(out::String, image::String)
+
+Put the linked file of changes of `out` beside the image `image`, in the place
+of the one before it: the program with that image loads it at its next start.
+"""
+function changes_put(out::String, image::String)
+    folder = changes_folder(image)
+    draft = folder * ".draft"
+    rm(draft; recursive = true, force = true)
+    mkpath(draft)
+    for name in (CHANGES_ID, CHANGES_HEADER, CHANGES_LIBRARY)
+        cp(joinpath(out, name), joinpath(draft, name))
+    end
+    rm(folder; recursive = true, force = true)
+    mv(draft, folder)
+    return folder
+end
+
+# The methods that a replace of the binding `binding` of the module `mod` can
+# mark: the methods of the module that Julia scanned, and the methods that
+# read the name from another module.
+function changes_readers!(found::Base.IdSet{Method}, mod::Module, binding::Core.Binding)
+    for i in 1:ccall(:jl_module_scanned_methods_length, Csize_t, (Any,), mod)
+        push!(found, ccall(:jl_module_scanned_methods_getindex, Any, (Any, Csize_t), mod, i)::Method)
+    end
+    for i in 1:ccall(:jl_binding_backedges_length, Csize_t, (Any,), binding)
+        edge = ccall(:jl_binding_backedges_getindex, Any, (Any, Csize_t), binding, i)
+        edge isa Method && push!(found, edge)
+    end
+    return found
+end
+
+"""
+    changes_install!(mod::Module)
+
+Do again, in the program that restored the module `mod` of a file of changes,
+what the data of the module lists: delete the methods, give each name its new
+meaning, remove the names, and move the methods.
+
+A name gets its meaning with the stock replace of a binding, which makes the
+code that read the old meaning invalid. The code of the file was compiled with
+the new meaning. So the new partition gets the world of the images as its first
+world, and the mark that the replace put on the methods that read the name goes
+again: else the stock check refuses the code of the file.
+"""
+function changes_install!(mod::Module)
+    deleted = Base.invokelatest(getglobal, mod, :DELETED)::Vector{Any}
+    names = Base.invokelatest(getglobal, mod, :NAMES)::Vector{Any}
+    removals = Base.invokelatest(getglobal, mod, :REMOVALS)::Vector{Any}
+    moves = Base.invokelatest(getglobal, mod, :MOVES)::Vector{Any}
+    for method in deleted
+        Base.delete_method(method::Method)
+    end
+    if !isempty(names) || !isempty(removals)
+        bindings = Tuple{Module, Core.Binding}[]
+        for entry in names
+            push!(bindings, (entry[1]::Module, convert(Core.Binding, GlobalRef(entry[1]::Module, entry[2]::Symbol))))
+        end
+        for entry in removals
+            push!(bindings, (entry[1]::Module, convert(Core.Binding, GlobalRef(entry[1]::Module, entry[2]::Symbol))))
+        end
+        readers = Base.IdSet{Method}()
+        for (m, binding) in bindings
+            changes_readers!(readers, m, binding)
+        end
+        marked = Base.IdSet{Method}()
+        for method in readers
+            iszero(method.did_scan_source & 0x4) || push!(marked, method)
+        end
+        for (i, entry) in enumerate(names)
+            m, name, kind, value, visibility = entry[1]::Module, entry[2]::Symbol, entry[3]::Int, entry[4], entry[5]::Symbol
+            binding = bindings[i][2]
+            old = Base.lookup_binding_partition(Base.get_world_counter(), binding)
+            if !(Base.binding_kind(old) == kind && isdefined(old, :restriction) && old.restriction === value)
+                ccall(:jl_replace_binding, Ptr{Cvoid}, (Any, Any, Any, Cint), binding, old, value, kind) == C_NULL &&
+                    error("CompilerServer: the file of changes can not give ", m, ".", name, " its meaning")
+            end
+            now = Base.isexported(m, name) ? :export : Base.ispublic(m, name) ? :public : :none
+            now === visibility || Base.set_binding_visibility!(m, name, visibility)
+        end
+        for entry in removals
+            m, name, how = entry[1]::Module, entry[2]::Symbol, entry[3]::Symbol
+            how === :exported ? Base.set_binding_visibility!(m, name, :none) : Base.delete_binding(m, name)
+        end
+        first_world = Base.get_require_world()
+        offset = fieldoffset(Core.BindingPartition, findfirst(==(:min_world), fieldnames(Core.BindingPartition))::Int)
+        for (m, binding) in bindings
+            changes_readers!(readers, m, binding)
+            isdefined(binding, :partitions) || continue
+            partition = binding.partitions
+            partition.min_world > first_world &&
+                unsafe_store!(Ptr{UInt}(pointer_from_objref(partition)) + offset, first_world)
+        end
+        for method in readers
+            method in marked || iszero(method.did_scan_source & 0x4) || (@atomic method.did_scan_source &= ~0x04)
+        end
+    end
+    for entry in moves
+        rc_move_place!(entry[1]::Method, entry[2]::Symbol, entry[3])
+    end
+    return nothing
+end
+
+"""
+    changes_load(folder::String) -> NamedTuple, or nothing
+
+Load the file of changes of `folder` into this program: restore the package
+file with the stock loader, which makes its methods active; install what its
+data lists (`changes_install!`); and run the stock check of loaded code.
+Answer the counts, or `nothing` when the folder has no file.
+"""
+function changes_load(folder::String)
+    header_file = joinpath(folder, CHANGES_HEADER)
+    library = joinpath(folder, CHANGES_LIBRARY)
+    (isfile(header_file) && isfile(library)) || return nothing
+    id_file = joinpath(folder, CHANGES_ID)
+    isfile(id_file) && read(id_file, String) == CHANGES_IMAGE[] ||
+        error("CompilerServer: the file of changes ", folder, " belongs to another image than the image of this program")
+    header = open(io -> (Base.isvalid_cache_header(io); Base.parse_cache_header(io, header_file)), header_file)
+    depmods = Any[]
+    for (key, build_id) in header[3]
+        mod = Base.maybe_loaded_precompile(key, build_id)
+        mod === nothing && (mod = Base.maybe_root_module(key))
+        mod === nothing && error("CompilerServer: the file of changes ", folder, " needs the module ", key, ", which this program does not have")
+        push!(depmods, mod)
+    end
+    restored = ccall(:jl_restore_package_image_from_file, Any, (Cstring, Any, Cint, Cstring, Cint),
+                     library, depmods, false, "Changes", false)
+    restored isa Exception && error("CompilerServer: the file of changes ", folder, " is not a file of this image: ",
+                                    sprint(showerror, restored))
+    mod = ((restored::Core.SimpleVector)[1]::Vector{Any})[end]::Module
+    internal = restored[3]::Vector{Any}
+    changes_install!(mod)
+    # The restore gave the code of the file the world in which its methods got
+    # active. The install is later: the code is valid from the world of now.
+    world = Base.get_world_counter()
+    for x in internal
+        x isa Core.CodeInstance && x.min_world < world && (@atomic x.min_world = world)
+    end
+    Base.ReinferUtils.insert_backedges_typeinf(internal)
+    code = count(x -> x isa Core.CodeInstance, internal)
+    valid = count(x -> x isa Core.CodeInstance && x.max_world == typemax(UInt), internal)
+    return (code = code, valid = valid, methods = length(Base.invokelatest(getglobal, mod, :METHODS)::Vector{Any}))
+end
+
+# A program whose image holds this package loads the file of changes that is
+# beside its image.
+function __init__()
+    Base.JLOptions().image_file == C_NULL && return nothing
+    folder = changes_folder()
+    isdir(folder) && changes_load(folder)
+    return nothing
+end
+
+# The functions of the load and of the build of a file of changes, compiled in
+# the loaded process that writes the first image: the image then holds their
+# machine code, and the program and the process of the changes start with no
+# compile of them. The package file of this package does not hold that code:
+# each process that loads the package would pay for it.
+function changes_warm()
+    precompile(changes_load, (String,))
+    precompile(changes_install!, (Module,))
+    precompile(changes_readers!, (Base.IdSet{Method}, Module, Core.Binding))
+    precompile(changes_build, (String, String, String))
+    precompile(changes_begin!, (String,))
+    precompile(changes_stale, ())
+    precompile(changes_compile_again!, (Vector{Any},))
+    precompile(changes_modules, (Vector{Module},))
+    precompile(changes_select, (Base.IdSet{Module}, Vector{Any}))
+    precompile(changes_method_state, (Method,))
+    return nothing
+end
