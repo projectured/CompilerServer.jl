@@ -508,7 +508,7 @@ How to read it:
 | run the workload again | under 0.5 s | 0.4 s |
 | make the parts of the cone | under 0.5 s | 2 to 2.7 s |
 | write the package files | under 1 s | 2.6 to 3.9 s |
-| write the executable | 1 to 3 s | 57 to 110 s |
+| write the executable | 1 to 3 s | by a fork of the loaded process: 1.7 s prepare, 10.2 s save, 3.8 s link; by the writer way: 57 to 112 s |
 
 ### 11.2 Work that needs no decision
 
@@ -583,9 +583,27 @@ The executable gives the output of its sources in each case. The 10 to 13 s
 and the link are the floor of one image for all. Under that floor are only
 the shapes 1 and 3.
 
-What is not built yet: the prepare step does the whole work in the loaded
-process (40 s and more). It must do work only for the code that an edit
-changed.
+**The prepare step with work only for new code (2026-11-23).** The first
+prepare of a loaded process does the whole work once (39 s and 9 s). After
+that, Julia tells which code is new: it makes a new code instance for each
+function whose code an edit made invalid. So the loaded process infers only
+those functions, and the provider checks and makes only their parts.
+
+| step after an edit (a quiet machine) | time |
+|---|---|
+| apply | 2.6 s |
+| workload and statements again | 1.3 s |
+| prepare | 1.7 s |
+| save in a fork | 10.2 s |
+| link | 3.8 s |
+| from the edit to the executable | 19.6 s |
+
+The writer way takes 57.6 s when no part is new and 112.4 s with a new part;
+stock Julia takes 73 to 80 s. The mechanism is in the measure script
+(`bench/fork_image.jl`) and not yet in the package.
+
+What the time is now: 14 of the 19.6 s are the save and the link of one image
+of 200 MB. An edit of one function still writes all of it.
 
 ### 11.4 Decision 2: the check of an apply with no new load
 
