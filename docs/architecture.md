@@ -507,9 +507,12 @@ How to read it:
 
 ### 11.2 Work that needs no decision
 
-The loaded process gives the store only the parts of the cone. The apply
-already has the list of the cone. This takes the third row from about 2.5 s to
-under 0.5 s.
+The loaded process gives the provider only the code that is new since its
+last call: 827 functions after an edit of a body, and not all 7,168. Measured
+(`bench/reactive.jl`, CPU time, because the machine was busy): a call with no
+new code costs 0.08 s and not 2.7 s. After an edit of a body the gain is
+small, about 6.3 s against about 8 s, because most of the cost is the 680 new
+parts of 11.5. So this row needs decision 3 to go under 0.5 s.
 
 ### 11.3 Decision 1: who writes the product, and which shape it has
 
@@ -558,9 +561,12 @@ fork of a Julia process. The ways:
 Julia names an anonymous function of the top level with a counter of its
 module (`var"#159#160"`). A new evaluation in a loaded process gives it other
 numbers than a load from the start. So the parts of that code never agree
-between the loaded process and a writer: 576 parts for each edit here. A name
-from the place and the text of the expression needs a change of Julia, or a
-way for the loaded process to set the counter.
+between the loaded process and a writer: 576 parts for each edit here, and
+about 110 more parts of functions that call such code. With them, the parts
+of an edit cost about 6.3 s of CPU time; without the 576, about 2.5 s; the
+changed code alone is about 60 parts. A name from the place and the text of
+the expression needs a change of Julia, or a way for the loaded process to set
+the counter.
 
 ## 12. Where to find things
 

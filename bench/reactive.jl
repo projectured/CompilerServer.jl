@@ -75,21 +75,65 @@ function package_instances()
     return found
 end
 
+# Whether the types of a method instance name an anonymous function of the top
+# level, by the form of its name: two numbers of the counter of its module.
+top_level_anonymous(mi::Core.MethodInstance) = occursin(r"var\"#\d+#\d+\"", string(mi.specTypes))
+
+# The code instances that the last call of `server_parts` saw as the code of
+# the packages. A function whose code instance is in the set is valid and its
+# part was given before: Julia makes a new code instance for a function that an
+# edit made invalid.
+const SEEN = Base.IdSet{Core.CodeInstance}()
+
 # Give the store the parts of the code of the packages in this process: the
-# provider of a writer, with the code instances of this process. Answer the
-# counts and the time.
-function server_parts()
-    held = new = 0
+# provider of a writer, with the code instances of this process. With
+# `only_new`, the provider gets only the functions whose code instance is new
+# since the last call: the code that an apply made invalid, and the new
+# specializations. A new part can call a function that the list does not have:
+# the provider names each callee from the closure of inference. Answer the
+# counts, the functions of the list, and the time.
+#
+# With `skip_top`, the list has no function whose types name an anonymous
+# function of the top level (`var"#12#13"`): Julia names it with a counter of
+# its module, so a new evaluation in this process gives it a name that no
+# writer has, and its part serves no build. This is a filter by the form of
+# the name, for the measure only.
+function server_parts(only_new::Bool = false, skip_top::Bool = false)
+    held = new = given = 0
     reasons = ""
     seconds = @elapsed begin
         world = Base.get_world_counter()
-        codeinfos = C.typeinf_ext_toplevel(package_instances(), UInt[world], C.TRIM_NO, false)[1]
-        CS.apart_parts_for_writer(store, codeinfos, false, "server", nothing)
-        counts = CS.apart_read_last(store, "server")
-        held, new = counts.held, counts.new
-        reasons = join([string(k, " ", v) for (k, v) in sort!(collect(counts.reasons); by = last, rev = true)], ", ")
+        instances = package_instances()
+        current = Core.CodeInstance[CS.apart_cached(mi, world) for mi in instances]
+        list = only_new ? Any[mi for (mi, ci) in zip(instances, current) if !(ci in SEEN)] : instances
+        skip_top && (list = Any[mi for mi in list if !top_level_anonymous(mi)])
+        given = length(list)
+        if !isempty(list)
+            codeinfos = C.typeinf_ext_toplevel(list, UInt[world], C.TRIM_NO, false)[1]
+            if only_new
+                # Inference also answers the callees of the list: the provider
+                # gets only the code that no call gave before.
+                kept = Any[]
+                for p in CS.apart_pairs(codeinfos)
+                    p[1] in SEEN && continue
+                    skip_top && top_level_anonymous(C.get_ci_mi(p[1])) && continue
+                    push!(kept, p[1], p[2])
+                end
+                codeinfos = kept
+            end
+            CS.apart_parts_for_writer(store, codeinfos, false, "server", nothing)
+            counts = CS.apart_read_last(store, "server")
+            held, new = counts.held, counts.new
+            reasons = join([string(k, " ", v) for (k, v) in sort!(collect(counts.reasons); by = last, rev = true)], ", ")
+        end
+        empty!(SEEN)
+        foreach(ci -> push!(SEEN, ci), current)
+        for mi in package_instances()
+            ci = CS.apart_cached(mi, Base.get_world_counter())
+            ci === nothing || push!(SEEN, ci)
+        end
     end
-    return (held = held, new = new, seconds = seconds, reasons = reasons)
+    return (held = held, new = new, given = given, seconds = seconds, reasons = reasons)
 end
 
 # The state of the tracked sources that the process holds: the files, their
@@ -135,7 +179,7 @@ end
 
 function row(step, outcome, apply_s, workload_s, parts, w, reason = "")
     println(rpad(step, 64), rpad(outcome, 9), lpad(round(apply_s; digits = 2), 7), lpad(round(workload_s; digits = 2), 9),
-            lpad(round(parts.seconds; digits = 2), 8), lpad(parts.new, 6), lpad(parts.held, 7), "  | ",
+            lpad(round(parts.seconds; digits = 2), 8), lpad(parts.given, 7), lpad(parts.new, 6), lpad(parts.held, 7), "  | ",
             lpad(round(w.seconds; digits = 2), 6), lpad(w.new, 5), "  ", w.built, isempty(reason) ? "" : "  (" * reason * ")",
             isempty(parts.reasons) ? "" : "  [" * parts.reasons * "]")
     flush(stdout)
@@ -147,8 +191,8 @@ function main()
     work_s = workload()
     println("the loaded process: the load ", round(load_s; digits = 2), " s, the workload ", round(work_s; digits = 2),
             " s, resident ", resident_mib(), " MiB")
-    println(rpad("step", 64), rpad("apply", 9), lpad("apply s", 7), lpad("work s", 9), lpad("parts s", 8), lpad("new", 6),
-            lpad("held", 7), "  | ", lpad("wr s", 6), lpad("new", 5), "  the writers built")
+    println(rpad("step", 64), rpad("apply", 9), lpad("apply s", 7), lpad("work s", 9), lpad("parts s", 8), lpad("given", 7),
+            lpad("new", 6), lpad("held", 7), "  | ", lpad("wr s", 6), lpad("new", 5), "  the writers built")
     none = (built = "-", seconds = 0.0, kept = 0, new = 0)
     # The packages are newer than the world of this function: each call that
     # reads them runs in the latest world.
@@ -162,13 +206,13 @@ function main()
             k += 1
             state, outcome, apply_s, reason = apply!(state, k)
             if outcome !== :applied
-                row(label, string(outcome), apply_s, 0.0, (held = 0, new = 0, seconds = 0.0, reasons = ""), none, reason)
+                row(label, string(outcome), apply_s, 0.0, (held = 0, new = 0, given = 0, seconds = 0.0, reasons = ""), none, reason)
                 # The process holds the sources of before: the files take them again.
                 label == "edit: " * name && take_back()
                 break
             end
             work_s = try workload() catch e; println("  the workload fails: ", first(sprint(showerror, e), 200)); NaN end
-            parts = Base.invokelatest(server_parts)
+            parts = Base.invokelatest(server_parts, true)
             row(label, "applied", apply_s, work_s, parts, writers())
         end
     end
