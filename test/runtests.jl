@@ -108,6 +108,51 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             popfirst!(LOAD_PATH)
         end
     end
+    @testset "an apply, with a trial in a fork" begin
+        # The same apply in a process with one Julia thread, which can fork for
+        # its checks. The parent also compiles new code after the forks: its
+        # JIT memory must be its own.
+        if Sys.islinux()
+            packages = mktempdir()
+            cp(joinpath(PACKAGES, "ApplyApp"), joinpath(packages, "ApplyApp"))
+            root = joinpath(packages, "ApplyApp", "src", "ApplyApp.jl")
+            store = mktempdir()
+            old_copy = joinpath(store, "ApplyApp.jl")
+            cp(root, old_copy)
+            write(root, replace(read(root, String), "r^2" => "r^3", "\$k * x" => "\$k * x + 1"))
+            spec = joinpath(store, "spec.toml")
+            q(x) = repr(x)
+            write(spec, """
+                old_files = [$(q(root))]
+                old_roots = [""]
+                old_copies = [$(q(old_copy))]
+                files = [$(q(root))]
+                roots = [""]
+                old_reads = $(q(joinpath(store, "reads-old.txt")))
+                reads_out = $(q(joinpath(store, "reads.txt")))
+                refusal_out = $(q(joinpath(store, "refusal.txt")))
+                """)
+            script = joinpath(store, "apply.jl")
+            write(script, """
+                using CompilerServer
+                const CS = CompilerServer
+                pushfirst!(LOAD_PATH, $(q(packages)))
+                can_fork = CS.rc_fork_handle() >= 0
+                redirect_stdout(devnull) do
+                    CS.rc_apply_request($(q(spec)))
+                end
+                app = Base.root_module(Base.identify_package("ApplyApp"))
+                # New code in the parent after the forks.
+                fresh = sum(Base.invokelatest(Core.eval(Main, :(x -> x * \$i + 1)), i) for i in 1:20)
+                print(can_fork, " ", Base.invokelatest(app.area, 2), " ", Base.invokelatest(app.triple, 2), " ",
+                      isfile($(q(joinpath(store, "refusal.txt")))), " ", fresh)
+                """)
+            env = copy(ENV)
+            env["JULIA_LOAD_PATH"] = join([dirname(dirname(pathof(CompilerServer))), "@stdlib"], ':')
+            cmd = setenv(`$(Base.julia_cmd()) --startup-file=no --threads=1 $script`, env)
+            @test readchomp(cmd) == string("true 8 7 false ", sum(i * i + 1 for i in 1:20))
+        end
+    end
     @testset "the format of a store" begin
         # Each kind of value of a record reads back, with the same bytes each
         # time; the codec makes no specialization for each type value, as

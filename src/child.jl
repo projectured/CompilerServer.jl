@@ -2096,7 +2096,7 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
             end
         end
         isempty(refusals) || rc_stop(refusals, refusal_out)
-        # D4: the trial evaluated the edit in a fork and stopped. The process
+        # D4: the trial evaluated the edit in a copy and stopped. The process
         # evaluated nothing of the edit, so it is as before the request.
         stopped === nothing ||
             error("rc: the edit is not applied, because its trial stopped: ", stopped, "; see ", replay_log)

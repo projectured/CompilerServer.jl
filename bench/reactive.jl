@@ -11,7 +11,9 @@
 # process made each part that the edit needs before a product is written.
 #
 #   JULIA_LOAD_PATH=<worktree>:<CompilerServer.jl>:@stdlib \
-#       julia bench/reactive.jl <worktree> <store> <depot>
+#       julia --threads=1 bench/reactive.jl <worktree> <store> <depot>
+#
+# With one Julia thread, the checks of an apply run in a fork of this process.
 #
 # The store and the depot must be empty folders or new paths.
 
@@ -191,6 +193,7 @@ function main()
     work_s = workload()
     println("the loaded process: the load ", round(load_s; digits = 2), " s, the workload ", round(work_s; digits = 2),
             " s, resident ", resident_mib(), " MiB")
+    println("the checks of an apply run in ", CS.rc_fork_handle() >= 0 ? "a fork" : "new processes (start with --threads=1 for a fork)")
     println(rpad("step", 64), rpad("apply", 9), lpad("apply s", 7), lpad("work s", 9), lpad("parts s", 8), lpad("given", 7),
             lpad("new", 6), lpad("held", 7), "  | ", lpad("wr s", 6), lpad("new", 5), "  the writers built")
     none = (built = "-", seconds = 0.0, kept = 0, new = 0)

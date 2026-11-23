@@ -20,7 +20,7 @@
 #     evaluated at once, as a change, so the candidates after it see its new
 #     result. A whole build gives an item the code that it loads before the
 #     item, and the trial gives it the same.
-# The trial runs in a process of its own (`rc_in_process`). It writes the items
+# The trial runs in a copy of the process (`rc_in_copy`). It writes the items
 # that differ, and the process applies the edit with those items among its
 # changes (`rc_replay!`). Nothing that the trial evaluates stays in the
 # process: no second effect of an initializer, no type of a closure, no
@@ -42,7 +42,7 @@
 # holds the whole program, and a live process can not give the item the state
 # of its place in the load order. So the items that the apply evaluates again
 # with the text of before have a check (`rc_again_check!`): each one is
-# evaluated in a second fork, in the state of before the changes, and the
+# evaluated in a second copy, in the state of before the changes, and the
 # methods that it defines there must be the methods that the program holds for
 # it. An item that fails reads something that the apply can not give it again:
 # a definition that comes after it, a counter, the time. The apply refuses,
@@ -54,7 +54,7 @@
 # reads what the apply can not give it, and its edit is refused.
 #
 # The text of now of such an item, and the text of a new item, have a check of
-# their own at the end of the trial (`rc_order_check!`). The fork takes the
+# their own at the end of the trial (`rc_order_check!`). The copy takes the
 # result of the item in the whole program, then takes out of the program each
 # method that an item after it in the load order defined, and each name that a
 # later `const`, `global` or type gives its module, and takes the result again.
@@ -556,7 +556,7 @@ end
 # The trial of an apply: write to `report` a line `differs <index> <how>` for
 # each moved item whose expansion holds its place, and for each candidate whose
 # result the changes of `evaluation` change. The trial evaluates the changes of
-# the queue as the apply does, and each item that differs, so it runs in a fork
+# the queue as the apply does, and each item that differs, so it runs in a copy
 # and never in the process that writes an image.
 #
 # A candidate has a print of before the changes when a change comes before it
@@ -567,7 +567,7 @@ end
 # `refuse <text>` is the refusal of the check of the statement group, which
 # the apply of the process takes as its own. A line `again <index> <id>` names
 # a change that evaluates an item with the text of before; the process checks
-# each one in a second fork (`rc_again_check!`), with the text of before of
+# each one in a second copy (`rc_again_check!`), with the text of before of
 # each item that the edit changes. A line `early <index> <id>` names an item
 # with a text of the edit whose result differs in a program with nothing after
 # it (`rc_order_check!`). The trial starts with an empty
@@ -811,7 +811,7 @@ end
 # `unordered <text>` for a check that fails. The candidates go from the last
 # one to the first one, so each method leaves the program one time. A result
 # that differs between two evaluations of the same program is no result of the
-# load order. The check ends the trial: the fork holds a part of the program
+# load order. The check ends the trial: the copy holds a part of the program
 # after it.
 function rc_order_check!(report::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate},
                          problems::Vector{String})
@@ -974,7 +974,7 @@ function rc_again_refusal(check::RcAgain, how::AbstractString)
     return "its evaluation in the program of before the edit defines other methods than the program holds for it"
 end
 
-# Run the check of the expressions of before the edit in a fork, and add a
+# Run the check of the expressions of before the edit in a copy, and add a
 # refusal for the first one that the check names. `again` holds the index and
 # the id of the change of each item that the apply evaluates again, as the
 # trial wrote them; the text of before of each item that the edit changes
@@ -988,7 +988,7 @@ function rc_check_again!(evaluation::RcEvaluation, again::Vector{Tuple{Int, Stri
     append!(checks, rc_edited_checks(evaluation))
     isempty(checks) && return nothing
     sort!(checks; by = check -> rc_order(order, check.home))
-    report = rc_in_process(log) do io
+    report = rc_in_copy(log) do io
         rc_with_empty_task_storage(() -> rc_again_check!(io, evaluation, checks))
     end
     if report === nothing
@@ -1036,22 +1036,134 @@ function rc_replay_change(item::RcItem, how::Char)
     return RcChange("D2", item, "defines other methods or names")
 end
 
-# Run `produce(io)` in a fork of the process, and answer the text that it wrote
-# to `io`, or `nothing` when the fork ends with no answer. What the fork prints
-# goes to the file `output`: Julia keeps its own copies of the standard
-# streams, so the streams of Julia are redirected, and the descriptors with
-# them. The fork leaves through `_exit`, so it never comes back into the
-# caller.
-# ── a check in a process of its own ───────────────────────────────────────
+# ── a check in a copy of the process ──────────────────────────────────────
 
 # The trial and the checks of the replay change the program, so each one runs
-# in a process of its own, which ends after its answer. Stock Julia supports no
-# fork of a Julia process (D7), so the process is a new one. It loads the
-# program of the request from the stored copies, runs the same apply up to the
-# same check, writes the answer, and exits. The apply changes nothing in the
-# program before its checks end, so the new process reaches the state that the
-# server has at that check. A check before it in the same apply takes the
-# answer that the server got.
+# in a copy of the process, which ends after its answer (`rc_in_copy`). The
+# copy is a fork where the process can fork (`rc_fork_handle`), and else a new
+# process that loads the program again (`rc_in_process`).
+
+# The way of the copies: `:auto` is a fork where the process can fork;
+# `:process` is a new process in each case.
+const RC_COPY_WAY = Ref(:auto)
+
+const RC_O_RDWR = Cint(0o2)
+const RC_O_SYNC = Cint(0o4010000)
+const RC_O_CLOEXEC = Cint(0o2000000)
+
+# The handle through which the JIT of this process writes new machine code, or
+# -1 when the process can not fork for a check.
+#
+# A fork copies no memory: parent and child share each page until one of them
+# writes to it, so a write of the child to normal memory never reaches the
+# parent. The JIT of Julia is the exception on Linux. It opens `/proc/self/mem`
+# once, when it starts, and writes each new function through that handle. After
+# a fork, the handle of the child still names the memory of the parent: code
+# that the child compiles would go into the parent, and the child would have
+# nothing at that place. So the child gives the handle its own memory before it
+# does other work (`rc_in_fork`).
+#
+# A process can fork for a check when it has that handle (Linux, and a JIT that
+# writes through `/proc/self/mem`) and one Julia thread (`--threads=1`): a
+# thread that the child does not have could hold a lock at the fork, and a task
+# for it would never run.
+function rc_fork_handle()
+    Sys.islinux() && RC_COPY_WAY[] === :auto || return Cint(-1)
+    Threads.nthreads(:default) + Threads.nthreads(:interactive) == 1 || return Cint(-1)
+    target = string("/proc/", getpid(), "/mem")
+    for name in readdir("/proc/self/fd")
+        link = try
+            readlink(joinpath("/proc/self/fd", name))
+        catch
+            continue
+        end
+        link == target && return parse(Cint, name)
+    end
+    return Cint(-1)
+end
+
+# Run `produce(io)` in a fork of the process, and answer the text that it wrote
+# to `io`, or `nothing` when the fork ends with no answer. `handle` is the
+# handle of the JIT (`rc_fork_handle`). What the fork prints goes to the file
+# `output`: Julia keeps its own copies of the standard streams, so the streams
+# of Julia are redirected, and the descriptors with them. The fork collects no
+# garbage: it does not have the threads of the collector, and it ends after its
+# answer. It leaves through `_exit`: it never comes back into the caller, and it
+# runs no exit hook of the process.
+function rc_in_fork(produce, output::String, handle::Cint)
+    pipe = zeros(Cint, 2)
+    ccall(:pipe, Cint, (Ptr{Cint},), pipe) == 0 || error("rc: pipe: ", Libc.strerror())
+    flush(stdout)
+    flush(stderr)
+    pid = ccall(:fork, Cint, ())
+    if pid == 0
+        # First of all: the JIT of the child writes the memory of the child.
+        own = @ccall open("/proc/self/mem"::Cstring, (RC_O_RDWR | RC_O_SYNC | RC_O_CLOEXEC)::Cint; 0::Cint)::Cint
+        (own >= 0 && ccall(:dup3, Cint, (Cint, Cint, Cint), own, handle, RC_O_CLOEXEC) == handle) ||
+            ccall(:_exit, Cvoid, (Cint,), 3)
+        ccall(:close, Cint, (Cint,), own)
+        status = 1
+        try
+            GC.enable(false)
+            ccall(:close, Cint, (Cint,), pipe[1])
+            log = open(output, "w")
+            redirect_stdout(log)
+            redirect_stderr(log)
+            try
+                io = IOBuffer()
+                produce(io)
+                rc_write_all(pipe[2], String(take!(io)))
+                status = 0
+            catch e
+                showerror(log, e, catch_backtrace())
+            finally
+                flush(log)
+            end
+        catch
+        end
+        ccall(:_exit, Cvoid, (Cint,), status)
+    end
+    ccall(:close, Cint, (Cint,), pipe[2])
+    if pid < 0
+        ccall(:close, Cint, (Cint,), pipe[1])
+        return nothing
+    end
+    data = UInt8[]
+    chunk = Vector{UInt8}(undef, 1 << 16)
+    while true
+        count = ccall(:read, Cssize_t, (Cint, Ptr{UInt8}, Csize_t), pipe[1], chunk, length(chunk))
+        count < 0 && Libc.errno() == Libc.EINTR && continue
+        count > 0 || break
+        append!(data, view(chunk, 1:count))
+    end
+    ccall(:close, Cint, (Cint,), pipe[1])
+    status = Ref{Cint}(0)
+    ccall(:waitpid, Cint, (Cint, Ptr{Cint}, Cint), pid, status, 0)
+    return status[] == 0 ? String(data) : nothing
+end
+
+# Run `produce(io)`, a check of the apply, in a copy of the process, and answer
+# what it wrote to `io`, or `nothing` when the copy failed. What the check
+# prints goes to the file `output`.
+function rc_in_copy(produce, output::String)
+    # The process of a check, in the way with new processes: a check answers
+    # there.
+    RC_CHECK_PROCESS[] === nothing || return rc_in_process(produce, output)
+    handle = rc_fork_handle()
+    handle < 0 && return rc_in_process(produce, output)
+    answer = rc_in_fork(produce, output, handle)
+    push!(RC_ANSWERS, answer)
+    return answer
+end
+
+# ── a check in a process of its own ───────────────────────────────────────
+
+# The way of a process that can not fork. The process of a check is a new one.
+# It loads the program of the request from the stored copies, runs the same
+# apply up to the same check, writes the answer, and exits. The apply changes
+# nothing in the program before its checks end, so the new process reaches the
+# state that the server has at that check. A check before it in the same apply
+# takes the answer that the server got.
 
 # The request of the apply that runs now, and the answers of its checks so far.
 const RC_REQUEST = Ref{Union{Nothing, String}}(nothing)
@@ -1138,20 +1250,20 @@ function rc_check_main(args::Vector{String})
     exit(2)
 end
 
-# Run the trial of the apply in a fork, and add to the queue of `evaluation`
+# Run the trial of the apply in a copy, and add to the queue of `evaluation`
 # the change of each candidate that the trial names, and to its refusals the
 # refusal of the check of the statement group. What the evaluations of the
 # trial print goes to the file `log`: the apply prints the same for each
 # change, and a candidate printed it in the whole build. The trial evaluates
 # each change of the queue, so it runs for each apply that has one: an edit
-# that can not be evaluated stops in the fork, and the process stays as it
+# that can not be evaluated stops in the copy, and the process stays as it
 # was (decision D4). Answer the error or the refusal that stopped the trial
 # early, also for a trial that ends with no answer, or `nothing`.
 function rc_replay!(evaluation::RcEvaluation, log::String)
     t0 = time()
     stopped = nothing
     candidates = rc_candidates(evaluation.items, evaluation.queue.order)
-    report = rc_in_process(io -> rc_trial!(io, evaluation, candidates), log)
+    report = rc_in_copy(io -> rc_trial!(io, evaluation, candidates), log)
     report === nothing && return string("the trial ended with no answer, see ", log)
     again = Tuple{Int, String}[]
     for line in split(report, '\n'; keepempty = false)

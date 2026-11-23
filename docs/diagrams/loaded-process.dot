@@ -13,15 +13,15 @@ digraph loaded_process {
     style="rounded,filled"; fillcolor="#eef4ff"; color="#1f4fbf";
     node [shape=box, style="filled", fillcolor="#dbe9ff"];
     a1 [label="apply\n1  diff by expression: 0.05 s\n2  classify, or refuse"];
-    a2 [label="3  evaluate the changed\n    expressions: 0.40 s\n    (the edit and 24 results\n    that depend on it)"];
+    a2 [label="3  evaluate the changed\n    expressions: 0.30 s\n    (the edit and 24 results\n    that depend on it)"];
     a3 [label="4  run the workload again: 0.4 s\n    the JIT compiles the invalid code"];
-    a4 [label="5  provider: all 7,168 functions\n    of the process: 2 to 2.7 s\n    636 new parts, 576 of them useless", penwidth=2, color="#b00000"];
+    a4 [label="5  provider: the 827 functions with new code\n    672 new parts; 576 of them serve no build\n    about 6 s of CPU time", penwidth=2, color="#b00000"];
     a1 -> a2 -> a3 -> a4;
   }
 
   node [shape=box, style="rounded,filled", fillcolor="#d9f0ff"];
-  c1 [label="check process 1: the trial\na NEW Julia process\nloads the whole project again: 4.5 s", penwidth=2, color="#b00000"];
-  c2 [label="check process 2: the order check\na NEW Julia process\nloads the whole project again: 3.9 s", penwidth=2, color="#b00000"];
+  c1 [label="fork 1: the trial\na copy of the loaded process\nevaluates the 97 expressions that can\ndepend on an edit, compares: 2.1 s"];
+  c2 [label="fork 2: the order check\na copy of the loaded process\n0.3 s"];
   w  [label="3 writer processes\n(one for each stale package)\n2.6 to 3.9 s"];
   x  [label="executable build\n57 to 110 s", penwidth=2, color="#b00000"];
 
@@ -31,9 +31,8 @@ digraph loaded_process {
   app [label="app folder"];
 
   src -> a1; cp -> a1;
-  a1 -> c1 [style=dashed, color="#1f4fbf", label="starts, waits"];
-  a2 -> c2 [style=dashed, color="#1f4fbf", label="starts, waits"];
-  cp -> c1; cp -> c2;
+  a1 -> c1 [style=dashed, color="#1f4fbf", label="forks, waits"];
+  a2 -> c2 [style=dashed, color="#1f4fbf", label="forks, waits"];
   a4 -> st [penwidth=2];
   st -> w; w -> pf [penwidth=2];
   st -> x; x -> app [penwidth=2];

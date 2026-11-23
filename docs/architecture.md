@@ -379,10 +379,13 @@ fork.
 - It loads the project from a copy of the sources (5.5 s), not from an image.
 - It applies an edit with the same rules as the merged branch. Its own work
   is 0.40 s.
-- For the trial and for the check of the load order, it uses no fork today.
-  It starts a **new process** for each, and each one loads the whole project
-  again: 4.5 s and 3.9 s here, and minutes for a large project. A fork is
-  possible on stock Julia (11.4), so these two processes can go.
+- For the trial and for the check of the load order, it forks, when it has
+  one Julia thread (11.4). The trial is the larger one: it evaluates again
+  each expression whose result can depend on an edit (97 here) and compares
+  the results: 2.1 s. The check of the load order takes 0.3 s.
+- A process that can not fork starts a **new process** for each check, and
+  each one loads the whole project again: 4.5 s and 3.9 s here, and minutes
+  for a large project.
 - It can not write an image or a package file. The products come from the
   writers of 8.3 and 8.4, which load the project once more.
 
@@ -445,9 +448,9 @@ This is the case that the goal is about.
 | step | process | what happens | time |
 |---|---|---|---|
 | 1 | loaded process | diff, classify | 0.05 s |
-| 2 | check process 1 (new) | loads the project again, does the trial | 4.5 s |
-| 3 | loaded process | evaluates 25 expressions | 0.40 s |
-| 4 | check process 2 (new) | loads the project again, checks the load order | 3.9 s |
+| 2 | fork 1 | the trial: evaluates the 97 expressions that can depend on an edit, compares the results | 2.1 s |
+| 3 | loaded process | evaluates 25 expressions | 0.30 s |
+| 4 | fork 2 | checks the load order | 0.3 s |
 | 5 | loaded process | runs the workload; the JIT compiles the cone | 0.4 s |
 | 6 | loaded process | the provider gets all 7,168 functions; 636 new parts, of which 576 serve no build | 2 to 2.7 s |
 | 7 | 3 writers | as above, but they make 2 new parts and not 21 | 2.6 to 3.9 s |
@@ -474,15 +477,15 @@ runs again.
 
 | stage | stock Julia | CompilerServer.jl, writers | CompilerServer.jl, loaded process | merged branch |
 |---|---|---|---|---|
-| 1 start processes | 3 writers; 3 more for the executable | the same | 2 check processes, then the writers | 1 client; the server stays |
-| 2 load dependencies | each writer | each writer | each check process loads the whole project | none |
-| 3 evaluate source | all code of 3 packages | all code of 3 packages | **only the changed expressions**, but the check processes and the writers evaluate all | **only the changed expressions** |
+| 1 start processes | 3 writers; 3 more for the executable | the same | 2 forks with no load, then the writers | 1 client; the server stays |
+| 2 load dependencies | each writer | each writer | none in the loaded process; each writer | none |
+| 3 evaluate source | all code of 3 packages | all code of 3 packages | **only the changed expressions**; the trial evaluates the 97 that can depend on an edit; the writers evaluate all | **only the changed expressions** |
 | 4 workload | each writer | each writer | once, and again in each writer | none: the statements are looked up |
 | 5 inference | all functions | all functions | **the cone**, and all functions again in each writer | **the cone** |
 | 6 LLVM | all functions | **only the new parts** (12 to 21) | the cone, 2 times: the JIT, then the parts | **the cone** |
 | 7 serialize, link | 3 package files; the whole image | the same | the same | the whole heap (3.4 s) and a link; in the overlay form only the changes |
-| seconds to the package files | 3.8 | 3.9 | 13 to 15 | no package files |
-| seconds to the executable | 72 | 57 to 110 | 70 to 125 | 2.5 (small app) to 12 (large app) |
+| seconds to the package files | 3.8 | 3.9 | 8 to 10 | no package files |
+| seconds to the executable | 72 | 57 to 110 | 65 to 120 | 2.5 (small app) to 12 (large app) |
 
 How to read it:
 
@@ -501,7 +504,7 @@ How to read it:
 
 | stage of the cycle | target | today |
 |---|---|---|
-| apply the edit | under 0.5 s | about 8 s (0.40 s without the two check processes) |
+| apply the edit | under 0.5 s | about 3 s on a busy machine: the trial 2.1 s, the check of the load order 0.3 s, its own work 0.3 s (before the fork: about 8 s) |
 | run the workload again | under 0.5 s | 0.4 s |
 | make the parts of the cone | under 0.5 s | 2 to 2.7 s |
 | write the package files | under 1 s | 2.6 to 3.9 s |
@@ -580,8 +583,16 @@ The limits: Linux only; a process with one Julia thread and one GC thread; the
 child must not use the event loop of Julia; and upstream gives no promise, so
 a test of our own must guard it.
 
-With a fork, the two check processes of 8.5 go, and an apply takes about the
-0.40 s of its own work.
+The owner, 2026-11-23: use the fork. It is in `src/replay.jl` (`rc_in_copy`,
+`rc_fork_handle`, `rc_in_fork`). A process with one Julia thread on Linux forks
+for each check; another process starts a new process, as before. Measured on a
+busy machine: an apply of an edit of a body takes 3.0 to 4.0 s (before, on the
+same machine: 11 to 19 s). The gate of the 55 edit cases passes with the fork:
+43 applied, 12 refused, each as expected, and the program equals a fresh load.
+
+What is left of the apply is the trial itself, 2.1 s: it evaluates each
+expression whose result can depend on an edit, and it does not know yet which
+of them the edit can reach.
 
 The ways, for the record:
 

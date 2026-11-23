@@ -71,7 +71,7 @@ end
 # `rc_apply_tracked` and the trace. The tracked packages of the old sources
 # load first from their stored copies, when this process does not hold them
 # yet (`rc_load_tracked`): a server that starts, and the process of a check.
-# Each check of the apply then runs in a process of its own (`rc_in_process`).
+# Each check of the apply then runs in a copy of the process (`rc_in_copy`).
 function rc_apply_request(spec::String; keep_ledger::Bool = true)
     s = Base.parsed_toml(spec)
     old_files = String.(s["old_files"])
