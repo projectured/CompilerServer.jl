@@ -534,12 +534,12 @@ these:
 |---|---|---|---|
 | what an edit writes | the package files of the edited package and of those above it | the whole image, 200 MB | one small file |
 | who writes it | today: a writer for each stale package. Later: a link from parts and definitions, with no writer. | a new linker of CompilerServer.jl, which must also write the heap of all objects | the loaded process |
-| the start of the binary | 133 ms here (measured on a busy machine). It grows with the count of the packages. | 78 ms | about 80 ms and the install of the changes (not measured) |
+| the start of the binary | 133 ms here (measured on a busy machine). It grows with the count of the packages. | 78 ms | about 80 ms and the load of the file: 1 to 3 ms (measured in a probe) |
 | is the product what a whole build gives? | yes, file by file | yes | no: the image keeps the old code until the next whole build |
 | serves the package binaries too | yes, it is the same mechanism | no | no |
-| what must be built | faster package files: no inference in a writer (records), then the link | definitions as parts, and a writer of the image format of Julia in our package: the largest work | the apply at the start of the program, with `jl_install_objects` |
+| what must be built | faster package files: no inference in a writer (records), then the link | definitions as parts, and a writer of the image format of Julia in our package: the largest work | a package file of the changes in the format of stock Julia, with one change of Julia (a probe works; see below) |
 | nearest to | stock Julia | the plan of 2026-11-20 ("a product is a link of parts") | the merged branch |
-| time for an edit, when built (my estimate, not measured) | 1 to 3 s for the small project; for a large project, the cascade needs the link | some seconds: the write and the link of 200 MB | under 1 s |
+| time for an edit, when built (my estimate, not measured) | 1 to 3 s for the small project; for a large project, the cascade needs the link | some seconds: the write and the link of 200 MB | the write of the file takes 0.8 to 1.5 s in a probe (the apply of the server is not in that time) |
 
 The shapes do not exclude each other (the owner, 2026-11-23: "all shapes
 should be possible like in merged branch"). In the merged branch the form of
@@ -606,6 +606,35 @@ reference of its sources, with no edit and after an edit.
 
 What the time is now: 14 of the 19.6 s are the save and the link of one image
 of 200 MB. An edit of one function still writes all of it.
+
+**The second writer, as a probe (2026-11-23): shape 3 in the package file
+format of stock Julia.** The file of changes is a package file of one module,
+`Changes`. A process that has the program from images evaluates the changed
+expressions, compiles again the code that the edit made invalid, and writes
+that package file. It holds the new methods, the new code instances with their
+machine code, and the new or changed names of the modules of the program. The
+program with the first image restores it with the stock loader
+(`docs/probes/changes`).
+
+| | value (the test project; 6 kinds of edit) |
+|---|---|
+| the process of the changes, from its start to its exit | 0.8 to 1.5 s |
+| of that: its start from the image of the executable | 0.27 s |
+| of that: compile again (0 to 53 specializations) | 0 to 0.29 s |
+| of that: the write at the exit | about 0.5 s |
+| the file of changes | 73 to 128 KB (the image: 201 MB) |
+| the link of the file | 0.012 s |
+| the load of the file in the program | restore 0.6 to 1.5 ms, check 0.5 to 0.9 ms |
+| the output of the program with the first image and the file | that of the edited sources |
+| functions of the project that the program compiles at its run | 0 |
+
+It needs one change of Julia: the writer of a package file lists a new method
+for the load only when no image holds its module. `jl_set_session_methods`
+gives it the list of the methods that the process added to modules of images
+(25 lines, a probe patch, not committed). The names need no change of Julia,
+but the loader writes into two internals after it installs a name; the clean
+form is a rule in the check of loaded code. The mechanism is not in the
+package yet: the plan has its parts (C3 to C7).
 
 ### 11.4 Decision 2: the check of an apply with no new load
 
