@@ -55,10 +55,10 @@ const GEN_MEASURE_BOUNDS = [
     (measure = "package_ji_bytes", tolerance = 1.0, bound = 1.01, why = "a package file names the parts of its code"),
     (measure = "package_so_bytes", tolerance = 1.0, bound = 1.13,
      why = "the code of a package is one object for each part: more symbols, slots and debug information"),
-    (measure = "exe_image_bytes", tolerance = 1.0, bound = 1.09,
+    (measure = "exe_image_bytes", tolerance = 1.0, bound = 1.07,
      why = "a slot with its symbol and a unit of debug information for each part, and what the run of the provider leaves"),
     (measure = "exe_app_bytes", tolerance = 1.0, bound = 1.02, why = "the image of the executable"),
-    (measure = "exe_build_seconds", tolerance = 1.03, bound = 3.7,
+    (measure = "exe_build_seconds", tolerance = 1.03, bound = 2.2,
      why = "a first build compiles each function as a part, and a build that makes a part writes the image twice"),
     (measure = "exe_build_peak_mib", tolerance = 1.03, bound = 1.03, why = ""),
     (measure = "exe_start_ms", tolerance = 1.05, bound = 1.05, why = ""),
@@ -71,15 +71,10 @@ const GEN_MEASURE_BOUNDS = [
 # The known failures: a measure that is not that of stock, with the reason and
 # what removes it. A known failure does not fail the guard, and a run that
 # passes it says so, so that it can go from this list.
-const GEN_KNOWN_FAILURES = Dict(
-    "exe_trace" => "the table of an image names a function of a part once for each time that the list of the " *
-                   "writer names its code instance, and the lookup of a frame takes the first index, which has " *
-                   "no code instance; the probe docs/probes/one-table-index-for-each-code-instance.patch of the " *
-                   "Julia branch removes it",
-)
+const GEN_KNOWN_FAILURES = Dict{String, String}()
 
 # The build of an executable after the first one: the bound of its gap.
-const GEN_EXECUTABLE_REBUILD_BOUND = 1.7
+const GEN_EXECUTABLE_REBUILD_BOUND = 1.6
 
 # The steps that rebuild code that the pool already has: no new part, no
 # function compiled with LLVM.
