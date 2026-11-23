@@ -562,11 +562,30 @@ process that writes the product, as in the merged branch.
 | of that: the heap and the objects | 8.9 to 9.4 s |
 | the link | 3.8 s |
 
-So it works with no change of Julia, and it is not faster yet. The 50 to 59 s
-are work for code that did not change. They go when the provider answers
-before inference, from a table that the loaded process keeps; that is a change
-of our hook in the Julia branch. About 13 s are then left, which is the floor
-of one image for all. Under that floor are only the shapes 1 and 3.
+So it works with no change of Julia, and in this first form it is not faster.
+The 50 to 59 s are work for code that did not change.
+
+**The same with prepared answers (the probe of 2026-11-23).** The image writer
+calls two functions before it writes: the driver of the build, which selects
+and infers the code, and the provider. Stock Julia lets a process put its own
+function in place of the driver. So the loaded process does the work of both
+(`prepare!`) and keeps the two answers, and its fork gets them with no work: a
+fork has the memory of its parent. No change of Julia.
+
+| step (a quiet machine) | time |
+|---|---|
+| a save where the fork does the whole work | 62.0 s |
+| a save with prepared answers, no edit | 9.96 s |
+| a save with prepared answers, after an edit | 13.1 s |
+| the link | 3.6 to 3.8 s |
+
+The executable gives the output of its sources in each case. The 10 to 13 s
+and the link are the floor of one image for all. Under that floor are only
+the shapes 1 and 3.
+
+What is not built yet: the prepare step does the whole work in the loaded
+process (40 s and more). It must do work only for the code that an edit
+changed.
 
 ### 11.4 Decision 2: the check of an apply with no new load
 
