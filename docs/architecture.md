@@ -592,17 +592,47 @@ The ways, for the record:
 | A second loaded process that waits for the next trial | the memory of the project a second time, and a new load in the background after each trial |
 | Apply at once, and do the trial after the products, in the background | A product has no check for some seconds. A trial that fails needs a whole build. |
 
-### 11.5 Decision 3: names that come from a counter
+### 11.5 Decision 3: names that come from the history of the process
 
-Julia names an anonymous function of the top level with a counter of its
-module (`var"#159#160"`). A new evaluation in a loaded process gives it other
-numbers than a load from the start. So the parts of that code never agree
-between the loaded process and a writer: 576 parts for each edit here, and
-about 110 more parts of functions that call such code. With them, the parts
-of an edit cost about 6.3 s of CPU time; without the 576, about 2.5 s; the
-changed code alone is about 60 parts. A name from the place and the text of
-the expression needs a change of Julia, or a way for the loaded process to set
-the counter.
+The owner, 2026-11-23: fix it. The way is not chosen yet.
+
+Julia gives a closure (an anonymous function, a `do` block, a generator) a
+name that depends on what the process evaluated before. It has two rules:
+
+1. **At the top level:** a counter of the module, as in `var"#159#160"`.
+2. **Inside a function `f`:** the first name of the form `f##0`, `f##1`, ...
+   that the module does not have yet.
+
+Measured: the same definition, evaluated three times in one process.
+
+```julia
+f(v) = map(x -> x + 1, v)
+```
+
+| evaluation | name of the closure |
+|---|---|
+| 1 | `var"#f##0#f##1"` |
+| 2 | `var"#f##2#f##3"` |
+| 3 | `var"#f##4#f##5"` |
+
+A writer process loads the source once, so it gives the name of evaluation 1.
+A loaded process that applies an edit of `f` gives the name of evaluation 2.
+So the code of the closure, and the code of Base for it (`map`, `iterate`),
+have other names in the two processes, and their parts can not go from one to
+the other. This holds for each edit of a function that has a closure, which is
+most real code. In the test project it shows as 576 parts for each edit, and
+about 110 more parts of functions that call such code. With them, the parts of
+an edit cost about 6.3 s of CPU time; without the 576, about 2.5 s; the
+changed code alone is about 60 parts.
+
+The names matter only when two processes evaluate the same source and must
+agree. The ways:
+
+| way | what it needs |
+|---|---|
+| The loaded process gives an expression that it evaluates again the names of its first evaluation. | A way to set the counter of a module, and a way to make the old names free again: two small changes of Julia. |
+| Julia makes the name from the place of the definition, not from the history. | A change of the lowering of Julia, which upstream is replacing now. |
+| The loaded process writes the products itself, in a fork, as the merged branch does. | No name must agree in the cycle of the person. The names still differ from a whole build, and from the batch writers of agents. |
 
 ## 12. Where to find things
 
