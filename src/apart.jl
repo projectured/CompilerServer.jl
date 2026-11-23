@@ -898,8 +898,10 @@ the definitions are looked up once for each batch. With a `sink`, each part goes
 to `sink(part)` as soon as it is made, and the answer keeps what the sink answers
 in place of the part, so no object stays in memory. The optimization and the
 machine code of the objects run on `threads` threads (`apart_threads()` for 0),
-for chunks of a few objects for each thread. Answer the parts, the Julia objects
-of the slots of each part, the tables and the times.
+in groups of 32 objects for each thread: a call makes the code of its group on
+the thread of the caller, then the threads compile it, so a larger group keeps
+the threads busy for longer and holds more modules at the same time. Answer the
+parts, the Julia objects of the slots of each part, the tables and the times.
 """
 function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
                           sink = nothing, batch::Int = 2000, threads::Int = 0)
@@ -910,7 +912,7 @@ function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
     for (ci, name) in zip(cis, names)
         haskey(ci_of, name) || (ci_of[name] = ci)
     end
-    chunk = 4 * threads
+    chunk = 32 * threads
     world = Base.get_world_counter()
     parts = Any[]
     slot_objects = Any[]

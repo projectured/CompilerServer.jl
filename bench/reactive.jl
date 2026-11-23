@@ -1,0 +1,166 @@
+# A first measure of the reactive cycle (Step S6 of the plan
+# test-project-builds.md). One process keeps the three packages of a worktree
+# loaded from their sources, as the compiler server does. For each edit of
+# `edits.jl` it applies the edit, runs the workload of the packages again, and
+# gives the store the parts of the code that it compiled. Then the writers of the
+# package files build, each in a process of its own, as in `run.jl`.
+#
+# The measure of each step: the time of the apply, of the workload and of the
+# parts in the loaded process, the parts that it made, and the parts that the
+# writers still made after it. With no part left for the writers, the loaded
+# process made each part that the edit needs before a product is written.
+#
+#   JULIA_LOAD_PATH=<worktree>:<CompilerServer.jl>:@stdlib \
+#       julia bench/reactive.jl <worktree> <store> <depot>
+#
+# The store and the depot must be empty folders or new paths.
+
+using CompilerServer
+const CS = CompilerServer
+const C = Base.Compiler
+
+include(joinpath(@__DIR__, "generate.jl"))
+include(joinpath(@__DIR__, "edits.jl"))
+
+const tree, store, depot = abspath.(ARGS[1:3])
+const app = joinpath(tree, "GenApp")
+const server = dirname(@__DIR__)
+const work = mktempdir()
+
+# The writers of the stale package files of the worktree, as `run.jl` runs them.
+function writers()
+    env = copy(ENV)
+    env["JULIA_LOAD_PATH"] = join([tree, server, "@stdlib"], ':')
+    env["JULIA_DEPOT_PATH"] = join([depot, DEPOT_PATH...], ':')
+    env["JULIA_PKG_PRECOMPILE_AUTO"] = "0"
+    out = read(setenv(`$(Base.julia_cmd()) --startup-file=no $(joinpath(@__DIR__, "run.jl")) build parts $store $server`, env), String)
+    lines = filter(l -> startswith(l, "RESULT "), split(out, '\n'))
+    isempty(lines) && return (built = "FAILED", seconds = NaN, kept = 0, new = -1)
+    built, seconds, _, _, _, kept, new = split(chopprefix(last(lines), "RESULT "), "|")
+    return (built = isempty(built) ? "-" : String(built), seconds = parse(Float64, seconds), kept = parse(Int, kept),
+            new = parse(Int, new))
+end
+
+modules() = Module[Base.root_module(Base.identify_package(p)) for p in GEN_PACKAGES]
+
+# The workload of each package, in the loaded process: the code that an edit
+# made invalid compiles again.
+function workload()
+    return @elapsed for m in modules()
+        Base.invokelatest(Base.invokelatest(getglobal, m, :report))
+    end
+end
+
+# The method instances with code of this process that belong to the packages: a
+# method of a package, or a method of another module for a type of a package.
+function package_instances()
+    world = Base.get_world_counter()
+    mods = Set{Module}(modules())
+    found = Any[]
+    Base.visit(Core.methodtable) do m
+        for mi in Base.specializations(m)
+            ci = CS.apart_cached(mi, world)
+            (ci === nothing || CS.apart_from_image(ci)) && continue
+            (m.module in mods || any(tn -> tn.module in mods, CS.apart_typenames_of(mi.specTypes))) && push!(found, mi)
+        end
+    end
+    return found
+end
+
+# Give the store the parts of the code of the packages in this process: the
+# provider of a writer, with the code instances of this process. Answer the
+# counts and the time.
+function server_parts()
+    held = new = 0
+    reasons = ""
+    seconds = @elapsed begin
+        world = Base.get_world_counter()
+        codeinfos = C.typeinf_ext_toplevel(package_instances(), UInt[world], C.TRIM_NO, false)[1]
+        CS.apart_parts_for_writer(store, codeinfos, false, "server", nothing)
+        counts = CS.apart_read_last(store, "server")
+        held, new = counts.held, counts.new
+        reasons = join([string(k, " ", v) for (k, v) in sort!(collect(counts.reasons); by = last, rev = true)], ", ")
+    end
+    return (held = held, new = new, seconds = seconds, reasons = reasons)
+end
+
+# The state of the tracked sources that the process holds: the files, their
+# module paths, their copies, the folder of the snapshot, and the prints of the
+# project files.
+function load!()
+    tracked = CS.chain_tracked(app)
+    snapshot = joinpath(work, "s0")
+    files, roots, copies = CS.chain_snapshot(tracked, snapshot)
+    seconds = @elapsed CS.rc_load_tracked(files, CS.rc_root_paths(roots), copies)
+    return (files = files, roots = roots, copies = copies, snapshot = snapshot, projects = CS.chain_projects(tracked)), seconds
+end
+
+# Apply the sources of now to the process, as a server applies an edit
+# (`check_chain` of CompilerServer.jl). Answer the new state, the outcome, the
+# time and the reason of a refusal.
+function apply!(state, k::Int)
+    stopped, now = CS.chain_inputs(app, CS.chain_tracked, state.projects)
+    now === nothing && return state, :stopped, 0.0, join(stopped, ", ")
+    files = String[abspath(f) for (f, _) in now]
+    roots = String[r for (_, r) in now]
+    dir = mkpath(joinpath(work, "step-$k"))
+    spec, refusal, trace = joinpath(dir, "spec.toml"), joinpath(dir, "refusal.txt"), joinpath(work, "trace.jl")
+    touch(trace)
+    CS._reactive_write_spec(spec, state.files, state.roots, state.copies, files, roots,
+                            joinpath(state.snapshot, "reads.txt"), joinpath(dir, "reads.txt"), refusal, trace)
+    isempty(stopped) || return state, :stopped, 0.0, join(stopped, ", ")
+    outcome, reason = :applied, ""
+    seconds = @elapsed try
+        open(joinpath(dir, "apply.log"), "w") do io
+            redirect_stdout(() -> CS.rc_apply_request(spec), io)
+        end
+    catch e
+        outcome = e isa CS.RcRefusal ? :refused : :fault
+        reason = e isa CS.RcRefusal ? (isfile(refusal) ? String(first(split(read(refusal, String), '\n'))) : "refused") :
+                 first(sprint(showerror, e), 200)
+    end
+    outcome === :applied || return state, outcome, seconds, reason
+    snapshot = joinpath(dir, "snapshot")
+    f, r, c = CS.chain_snapshot(now, snapshot)
+    return (files = f, roots = r, copies = c, snapshot = snapshot, projects = state.projects), outcome, seconds, reason
+end
+
+function row(step, outcome, apply_s, workload_s, parts, w, reason = "")
+    println(rpad(step, 64), rpad(outcome, 9), lpad(round(apply_s; digits = 2), 7), lpad(round(workload_s; digits = 2), 9),
+            lpad(round(parts.seconds; digits = 2), 8), lpad(parts.new, 6), lpad(parts.held, 7), "  | ",
+            lpad(round(w.seconds; digits = 2), 6), lpad(w.new, 5), "  ", w.built, isempty(reason) ? "" : "  (" * reason * ")",
+            isempty(parts.reasons) ? "" : "  [" * parts.reasons * "]")
+    flush(stdout)
+end
+
+function main()
+    println("the first build by the writers, with an empty store: ", writers())
+    state, load_s = load!()
+    work_s = workload()
+    println("the loaded process: the load ", round(load_s; digits = 2), " s, the workload ", round(work_s; digits = 2), " s")
+    println(rpad("step", 64), rpad("apply", 9), lpad("apply s", 7), lpad("work s", 9), lpad("parts s", 8), lpad("new", 6),
+            lpad("held", 7), "  | ", lpad("wr s", 6), lpad("new", 5), "  the writers built")
+    none = (built = "-", seconds = 0.0, kept = 0, new = 0)
+    row("the parts of the loaded process, no edit", "-", 0.0, 0.0, server_parts(), none)
+    row("the same again", "-", 0.0, 0.0, server_parts(), none)
+    k = 0
+    for (name, _) in GEN_EDITS
+        take_back = gen_apply_edit!(tree, name)
+        for (label, change) in (("edit: " * name, nothing), ("taking back: " * name, take_back))
+            change === nothing || change()
+            k += 1
+            state, outcome, apply_s, reason = apply!(state, k)
+            if outcome !== :applied
+                row(label, string(outcome), apply_s, 0.0, (held = 0, new = 0, seconds = 0.0, reasons = ""), none, reason)
+                # The process holds the sources of before: the files take them again.
+                label == "edit: " * name && take_back()
+                break
+            end
+            work_s = try workload() catch e; println("  the workload fails: ", first(sprint(showerror, e), 200)); NaN end
+            parts = server_parts()
+            row(label, "applied", apply_s, work_s, parts, writers())
+        end
+    end
+end
+
+main()
