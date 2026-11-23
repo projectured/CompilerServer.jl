@@ -548,6 +548,26 @@ too, the three shapes are three writers behind one front: the loaded process
 that applies the edit and makes the parts of the cone. So the decision is only
 the order in which the writers are built.
 
+**The first writer, measured (2026-11-23): a fork of the loaded process writes
+shape 2.** The loaded process runs in the output mode of an image build. For a
+save it forks, and the fork calls the image writer of stock Julia
+(`bench/fork_image.jl`). The process that knows the program is then the
+process that writes the product, as in the merged branch.
+
+| | value |
+|---|---|
+| the executable with such an image, no edit and after an edit | the output of its sources |
+| a save | 59.5 to 68.6 s on a busy machine |
+| of that: before the write (the fork infers each of the 36,700 functions again, and the provider checks each record again) | 50.6 to 59.2 s |
+| of that: the heap and the objects | 8.9 to 9.4 s |
+| the link | 3.8 s |
+
+So it works with no change of Julia, and it is not faster yet. The 50 to 59 s
+are work for code that did not change. They go when the provider answers
+before inference, from a table that the loaded process keeps; that is a change
+of our hook in the Julia branch. About 13 s are then left, which is the floor
+of one image for all. Under that floor are only the shapes 1 and 3.
+
 ### 11.4 Decision 2: the check of an apply with no new load
 
 The trial needs a copy of the program of before the edit. The merged branch
