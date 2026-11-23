@@ -277,8 +277,27 @@ function generate(folder::String; seed::Integer = 1, size::Symbol = :small)
                         return Int(Sys.maxrss())
                     end
 
+                    # A stack trace of an error in compiled code: the frames from the
+                    # error to this function, each with its name, the base name of its
+                    # file, its line, and a mark when the frame is inlined. A build
+                    # must keep them: Julia finds the inlined frames through the code
+                    # instance of the address of a frame.
+                    @noinline trace_thrower(text::String) = parse(Int, text)
+                    function trace()
+                        try
+                            trace_thrower(string("x", length(PAINTERS)))
+                        catch
+                            frames = stacktrace(catch_backtrace())
+                            last = something(findfirst(f -> f.func === :trace, frames), length(frames))
+                            return join([string(f.func, "@", basename(string(f.file)), ":", f.line, f.inlined ? "i" : "")
+                                         for f in frames[1:last]], ">")
+                        end
+                        return "none"
+                    end
+
                     # The entry of the executable: a line when it is ready, then the
-                    # output (checksums only) and the measures of the frames.
+                    # output (checksums only), a stack trace and the measures of the
+                    # frames.
                     function julia_main()::Cint
                         println("ready")
                         flush(stdout)
@@ -286,6 +305,7 @@ function generate(folder::String; seed::Integer = 1, size::Symbol = :small)
                         times, picture = frames(60)
                         sorted = sort(times)
                         println("output ", GenLow.report(), " ", GenMid.report(), " ", report(), " ", s, " ", picture)
+                        println("trace ", trace())
                         println("frames first ", times[1], " p50 ", sorted[30], " p99 ", sorted[end], " maxrss ", peak_bytes())
                         return 0
                     end""")

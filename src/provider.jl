@@ -183,7 +183,7 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
             taken[name] = p
             push!(order, name)
         end
-        push!(get!(Vector{Any}, cis_of, name), p[1])
+        apart_push_once!(get!(Vector{Any}, cis_of, name), p[1])
     end
     settings = apart_settings()
     reasons = Dict{Symbol, Int}()
@@ -344,6 +344,15 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
     t_write = @elapsed apart_write_manifest(store, product; settings, root, counts, parts = taken_parts)
     @debug "CompilerServer: the parts that the writer takes" functions = length(taken) held = length(held) new = length(r.parts) linked = count(linked) aliases = length(aliases) reasons = collect(reasons) held_seconds = t_held infer_seconds = t_infer emit_seconds = r.emit_seconds store_seconds = t_store[] globals_seconds = t_globals write_seconds = t_write names_seconds = t_names table_seconds = t_table records_seconds = r.keys_seconds + r.reads_seconds
     return table
+end
+
+# Push `x` into `v` unless `v` has that very object: the list of the writer can
+# name a code instance more than once.
+function apart_push_once!(v::Vector{Any}, @nospecialize(x))
+    for y in v
+        y === x && return v
+    end
+    return push!(v, x)
 end
 
 # Whether the code of `ci` comes from an image that this process loaded.
@@ -508,6 +517,7 @@ precompile(apart_record_holds, (String, String, String, Any, Core.CodeInstance, 
                                 ApartGlobalPrints, UInt, IdDict{Core.MethodInstance, Core.CodeInstance},
                                 Dict{Symbol, Int}))
 precompile(apart_code_identity, (Core.CodeInstance, Set{String}, UInt))
+precompile(apart_push_once!, (Vector{Any}, Any))
 precompile(apart_callee_mi, (Any, String, UInt))
 precompile(apart_versions, (String, String))
 precompile(apart_read_record, (String, String, String))

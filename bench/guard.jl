@@ -62,11 +62,22 @@ const GEN_MEASURE_BOUNDS = [
      why = "a first build compiles each function as a part, and a build that makes a part writes the image twice"),
     (measure = "exe_build_peak_mib", tolerance = 1.03, bound = 1.03, why = ""),
     (measure = "exe_start_ms", tolerance = 1.05, bound = 1.05, why = ""),
-    (measure = "exe_maxrss_mib", tolerance = 1.02, bound = 1.02, why = ""),
+    (measure = "exe_maxrss_mib", tolerance = 1.02, bound = 1.2,
+     why = "the first stack trace reads the debug information of the image, which has a unit for each part"),
     (measure = "exe_jit", tolerance = 1.0, bound = 1.0, why = ""),
     (measure = "use_jit", tolerance = 1.0, bound = 1.0, why = ""),
     (measure = "use_maxrss_mib", tolerance = 1.02, bound = 1.02, why = ""),
 ]
+# The known failures: a measure that is not that of stock, with the reason and
+# what removes it. A known failure does not fail the guard, and a run that
+# passes it says so, so that it can go from this list.
+const GEN_KNOWN_FAILURES = Dict(
+    "exe_trace" => "the table of an image names a function of a part once for each time that the list of the " *
+                   "writer names its code instance, and the lookup of a frame takes the first index, which has " *
+                   "no code instance; the probe docs/probes/one-table-index-for-each-code-instance.patch of the " *
+                   "Julia branch removes it",
+)
+
 # The build of an executable after the first one: the bound of its gap.
 const GEN_EXECUTABLE_REBUILD_BOUND = 1.7
 
@@ -125,9 +136,15 @@ function gen_guard(file)
     measures = gen_read_measures(joinpath(dirname(file), "measures.csv"))
     for m in measures
         m["version"] == "parts" || continue
-        m["measure"] in ("test_verdict", "use_output", "exe_output", "whole_bytes_differ") || continue
+        m["measure"] in ("test_verdict", "use_output", "exe_output", "use_trace", "exe_trace", "whole_bytes_differ") || continue
         where = string(m["scenario"], ": ", strip(m["step"], '"'))
         ok = m["value"] == (m["measure"] == "whole_bytes_differ" ? "0" : "the same")
+        known = get(GEN_KNOWN_FAILURES, m["measure"], nothing)
+        if known !== nothing
+            push!(lines, string(ok ? "pass " : "known ", rpad(where, 70), m["measure"], " ", m["value"]))
+            ok && push!(gaps_closed, string(where, ": ", m["measure"], " (a known failure: ", known, ")"))
+            continue
+        end
         push!(lines, string(ok ? "pass " : "FAIL ", rpad(where, 70), m["measure"], " ", m["value"]))
         ok || push!(failures, string(where, ": ", m["measure"], " ", m["value"]))
     end

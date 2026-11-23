@@ -267,7 +267,7 @@ function gen_use(version, tree, depot)
     jit = isfile(trace) ? count(l -> startswith(l, "precompile("), readlines(trace)) : -1
     rm(trace; force = true)
     use = gen_parse_use(out, jit)
-    gen_cache_files(depot) == before || return merge(use, (output = "REBUILT",))
+    gen_cache_files(depot) == before || return merge(use, (output = "REBUILT", trace = "REBUILT"))
     return use
 end
 
@@ -275,9 +275,12 @@ function gen_parse_use(out, jit)
     lines = split(out, '\n')
     output = something(findfirst(l -> startswith(l, "output "), lines), 0)
     frames = something(findfirst(l -> startswith(l, "frames "), lines), 0)
-    (output == 0 || frames == 0) && return (output = "FAILED", jit = jit, first = NaN, p50 = NaN, p99 = NaN, maxrss_mib = 0)
+    (output == 0 || frames == 0) &&
+        return (output = "FAILED", trace = "FAILED", jit = jit, first = NaN, p50 = NaN, p99 = NaN, maxrss_mib = 0)
+    trace = something(findfirst(l -> startswith(l, "trace "), lines), 0)
     f = split(lines[frames])
-    return (output = String(lines[output]), jit = jit, first = parse(Float64, f[3]), p50 = parse(Float64, f[5]),
+    return (output = String(lines[output]), trace = trace == 0 ? "FAILED" : String(lines[trace]), jit = jit,
+            first = parse(Float64, f[3]), p50 = parse(Float64, f[5]),
             p99 = parse(Float64, f[7]), maxrss_mib = round(Int, parse(Int, f[9]) / 2^20))
 end
 
@@ -301,6 +304,7 @@ function gen_after_build(version, scenario, step, tree, depot)
     gen_measure(version, scenario, step, "test_verdict", gen_same(version, scenario, step, "tests", join(t.failed, "+")))
     u = gen_use(version, tree, depot)
     gen_measure(version, scenario, step, "use_output", gen_same(version, scenario, step, "use", u.output))
+    gen_measure(version, scenario, step, "use_trace", gen_same(version, scenario, step, "use_trace", u.trace))
     gen_measure(version, scenario, step, "use_jit", u.jit)
     gen_measure(version, scenario, step, "frame_first_ms", round(u.first; digits = 2))
     gen_measure(version, scenario, step, "frame_p50_ms", round(u.p50; digits = 2))
@@ -345,6 +349,7 @@ function gen_executable(version, scenario, step, tree, depot, store, dir)
                              ("exe_image_bytes", filesize(image)), ("exe_app_bytes", bytes),
                              ("exe_start_ms", round(sort(starts)[3]; digits = 1)),
                              ("exe_output", gen_same(version, scenario, step, "exe", use.output)),
+                             ("exe_trace", gen_same(version, scenario, step, "exe_trace", use.trace)),
                              ("exe_jit", use.jit), ("exe_frame_first_ms", round(use.first; digits = 2)),
                              ("exe_frame_p99_ms", round(use.p99; digits = 2)), ("exe_maxrss_mib", use.maxrss_mib))
         gen_measure(version, scenario, step, measure, value)
