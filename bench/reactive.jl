@@ -222,4 +222,4 @@ function main()
     println("the loaded process at the end: resident ", resident_mib(), " MiB, peak ", Sys.maxrss() ÷ 2^20, " MiB")
 end
 
-main()
+abspath(PROGRAM_FILE) == (@__FILE__) && main()

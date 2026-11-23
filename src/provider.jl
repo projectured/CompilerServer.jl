@@ -172,16 +172,28 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
     # The code that the writer takes, by the name of its part, in the order of the
     # list: a method instance can have two code instances here, with other return
     # types, so other names and other functions. A name can stand for more than
-    # one code instance of the list; they have the same function.
+    # one code instance of the list; they have the same function, so the same
+    # method instance.
+    #
+    # A process that defined a method again holds two methods with the same place
+    # and the same types: the method that dispatch finds, and the one that it
+    # replaced, whose code instances Julia keeps. Their functions have one name
+    # and other code. The part serves the function of the method that dispatch
+    # finds; the writer compiles the other one itself.
     taken = Dict{String, Any}()
     cis_of = Dict{String, Vector{Any}}()
     order = String[]
     pair_names = Vector{Any}(undef, length(pairs))
     t_names = @elapsed for (k, p) in enumerate(pairs)
         name = pair_names[k] = apart_part_name(p[1])
-        if !haskey(taken, name)
+        first = get(taken, name, nothing)
+        if first === nothing
             taken[name] = p
             push!(order, name)
+        elseif C.get_ci_mi(first[1]) !== C.get_ci_mi(p[1])
+            apart_dispatch_finds(C.get_ci_mi(p[1]), world) && !apart_dispatch_finds(C.get_ci_mi(first[1]), world) || continue
+            taken[name] = p
+            empty!(cis_of[name])
         end
         apart_push_once!(get!(Vector{Any}, cis_of, name), p[1])
     end
@@ -256,6 +268,9 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
     by_name = Dict{String, Any}()
     for (ci, name) in zip(cis, names)
         by_name[name] = ci
+    end
+    for (name, p) in taken
+        by_name[name] = p[1]
     end
     # The callees of the parts that serve: the functions that this build does
     # not have in its list.
@@ -344,6 +359,15 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
     t_write = @elapsed apart_write_manifest(store, product; settings, root, counts, parts = taken_parts)
     @debug "CompilerServer: the parts that the writer takes" functions = length(taken) held = length(held) new = length(r.parts) linked = count(linked) aliases = length(aliases) reasons = collect(reasons) held_seconds = t_held infer_seconds = t_infer emit_seconds = r.emit_seconds store_seconds = t_store[] globals_seconds = t_globals write_seconds = t_write names_seconds = t_names table_seconds = t_table records_seconds = r.keys_seconds + r.reads_seconds
     return table
+end
+
+# Whether the method of `mi` is the method that dispatch finds for its signature
+# in `world`: not a method that the process deleted or defined again.
+function apart_dispatch_finds(mi::Core.MethodInstance, world::UInt)
+    m = mi.def
+    m isa Method || return true
+    match = Base._which(m.sig; world, raise = false)
+    return match !== nothing && match.method === m
 end
 
 # Push `x` into `v` unless `v` has that very object: the list of the writer can

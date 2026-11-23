@@ -153,6 +153,21 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             @test readchomp(cmd) == string("true 8 7 false ", sum(i * i + 1 for i in 1:20))
         end
     end
+    @testset "a part serves the method that dispatch finds" begin
+        # A process that defines a method again holds both methods, with the same
+        # place and the same types, and so with one part name.
+        m = Module()
+        Core.eval(m, :(f(x) = x + 1))
+        @test Base.invokelatest(m.f, 1) == 2
+        old = only(Base.specializations(only(Base.invokelatest(methods, m.f))))
+        Core.eval(m, :(f(x) = x + 2))
+        @test Base.invokelatest(m.f, 1) == 3
+        new = only(Base.specializations(only(Base.invokelatest(methods, m.f))))
+        world = Base.get_world_counter()
+        @test old !== new
+        @test CS.apart_dispatch_finds(new, world)
+        @test !CS.apart_dispatch_finds(old, world)
+    end
     @testset "the format of a store" begin
         # Each kind of value of a record reads back, with the same bytes each
         # time; the codec makes no specialization for each type value, as
