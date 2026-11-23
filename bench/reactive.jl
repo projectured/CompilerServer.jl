@@ -43,6 +43,14 @@ end
 
 modules() = Module[Base.root_module(Base.identify_package(p)) for p in GEN_PACKAGES]
 
+# The resident memory of this process now, in MiB (`VmRSS` on Linux).
+function resident_mib()
+    for line in eachline("/proc/self/status")
+        startswith(line, "VmRSS:") && return parse(Int, split(line)[2]) ÷ 1024
+    end
+    return 0
+end
+
 # The workload of each package, in the loaded process: the code that an edit
 # made invalid compiles again.
 function workload()
@@ -137,7 +145,8 @@ function main()
     println("the first build by the writers, with an empty store: ", writers())
     state, load_s = load!()
     work_s = workload()
-    println("the loaded process: the load ", round(load_s; digits = 2), " s, the workload ", round(work_s; digits = 2), " s")
+    println("the loaded process: the load ", round(load_s; digits = 2), " s, the workload ", round(work_s; digits = 2),
+            " s, resident ", resident_mib(), " MiB")
     println(rpad("step", 64), rpad("apply", 9), lpad("apply s", 7), lpad("work s", 9), lpad("parts s", 8), lpad("new", 6),
             lpad("held", 7), "  | ", lpad("wr s", 6), lpad("new", 5), "  the writers built")
     none = (built = "-", seconds = 0.0, kept = 0, new = 0)
@@ -163,6 +172,7 @@ function main()
             row(label, "applied", apply_s, work_s, parts, writers())
         end
     end
+    println("the loaded process at the end: resident ", resident_mib(), " MiB, peak ", Sys.maxrss() ÷ 2^20, " MiB")
 end
 
 main()
