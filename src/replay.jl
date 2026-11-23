@@ -1082,6 +1082,16 @@ function rc_fork_handle()
     return Cint(-1)
 end
 
+# In a fork, first of all: give the handle of the JIT (`rc_fork_handle`) the
+# memory of this process. The fork ends when it can not.
+function rc_own_jit_memory!(handle::Cint)
+    own = @ccall open("/proc/self/mem"::Cstring, (RC_O_RDWR | RC_O_SYNC | RC_O_CLOEXEC)::Cint; 0::Cint)::Cint
+    (own >= 0 && ccall(:dup3, Cint, (Cint, Cint, Cint), own, handle, RC_O_CLOEXEC) == handle) ||
+        ccall(:_exit, Cvoid, (Cint,), 3)
+    ccall(:close, Cint, (Cint,), own)
+    return nothing
+end
+
 # Run `produce(io)` in a fork of the process, and answer the text that it wrote
 # to `io`, or `nothing` when the fork ends with no answer. `handle` is the
 # handle of the JIT (`rc_fork_handle`). What the fork prints goes to the file
@@ -1097,11 +1107,7 @@ function rc_in_fork(produce, output::String, handle::Cint)
     flush(stderr)
     pid = ccall(:fork, Cint, ())
     if pid == 0
-        # First of all: the JIT of the child writes the memory of the child.
-        own = @ccall open("/proc/self/mem"::Cstring, (RC_O_RDWR | RC_O_SYNC | RC_O_CLOEXEC)::Cint; 0::Cint)::Cint
-        (own >= 0 && ccall(:dup3, Cint, (Cint, Cint, Cint), own, handle, RC_O_CLOEXEC) == handle) ||
-            ccall(:_exit, Cvoid, (Cint,), 3)
-        ccall(:close, Cint, (Cint,), own)
+        rc_own_jit_memory!(handle)
         status = 1
         try
             GC.enable(false)

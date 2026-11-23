@@ -599,8 +599,10 @@ those functions, and the provider checks and makes only their parts.
 | from the edit to the executable | 19.6 s |
 
 The writer way takes 57.6 s when no part is new and 112.4 s with a new part;
-stock Julia takes 73 to 80 s. The mechanism is in the measure script
-(`bench/fork_image.jl`) and not yet in the package.
+stock Julia takes 73 to 80 s. The mechanism is in the package (`src/image.jl`:
+`ImageWriter`, `image_prepare!`, `image_save`). `test/gates/fork_image.jl` runs
+the whole sequence and compares the output of the executable with the
+reference of its sources, with no edit and after an edit.
 
 What the time is now: 14 of the 19.6 s are the save and the link of one image
 of 200 MB. An edit of one function still writes all of it.
@@ -712,6 +714,7 @@ agree. The ways:
 | the design of the parts and of the install | `docs/compile-apart.md` |
 | the design of a link of package files | `docs/linked-products.md` |
 | the writers and the provider | `src/write_parts.jl`, `src/provider.jl`, `src/apart.jl`, `src/store.jl`, `src/codec.jl` |
-| the loaded process | `src/loader.jl`, `src/child.jl` (the apply), `src/replay.jl` (the trial and its check processes), `src/server.jl` |
+| the loaded process | `src/loader.jl`, `src/child.jl` (the apply), `src/replay.jl` (the trial and the checks, in a fork), `src/server.jl` |
+| the image of a loaded process, written by a fork | `src/image.jl`; the gate `test/gates/fork_image.jl`; the measure `bench/fork_image.jl` |
 | the test project, the harness, the guard | `bench/generate.jl`, `bench/run.jl`, `bench/guard.jl`, `bench/reactive.jl` |
 | the merged branch, as built | `contrib/reactive-compiler/doc/architecture.md` on the branch `merged-next` |
