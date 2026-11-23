@@ -292,7 +292,8 @@ Measured, with a server:
 - It is a patch of the Julia runtime: about 4,600 lines of C, with an image
   format of its own. Upstream Julia will not take it.
 - A fork of a Julia process is not supported by upstream Julia, and its
-  reviewers said that it will not be.
+  reviewers said that it will not be. The branch has its own function for it.
+  A package can do the same with no change of Julia: see 11.4.
 - A store belongs to one app folder and one checkout: it holds absolute paths.
   Worktrees and agents do not share it.
 - The image of a rebuild keeps some data of dead functions until the next
@@ -378,9 +379,10 @@ fork.
 - It loads the project from a copy of the sources (5.5 s), not from an image.
 - It applies an edit with the same rules as the merged branch. Its own work
   is 0.40 s.
-- For the trial and for the check of the load order, it has no fork. It
-  starts a **new process** for each, and each one loads the whole project
-  again: 4.5 s and 3.9 s here, and minutes for a large project.
+- For the trial and for the check of the load order, it uses no fork today.
+  It starts a **new process** for each, and each one loads the whole project
+  again: 4.5 s and 3.9 s here, and minutes for a large project. A fork is
+  possible on stock Julia (11.4), so these two processes can go.
 - It can not write an image or a package file. The products come from the
   writers of 8.3 and 8.4, which load the project once more.
 
@@ -536,25 +538,59 @@ these:
 | nearest to | stock Julia | the plan of 2026-11-20 ("a product is a link of parts") | the merged branch |
 | time for an edit, when built (my estimate, not measured) | 1 to 3 s for the small project; for a large project, the cascade needs the link | some seconds: the write and the link of 200 MB | under 1 s |
 
-My recommendation is shape 1 for the cycle, with the one-image executable as
-the release build on request. It is the only shape that also gives the package
-binaries, and each file is what a whole build gives. Its weak point is the
-start time of a large project with many packages.
+The shapes do not exclude each other (the owner, 2026-11-23: "all shapes
+should be possible like in merged branch"). In the merged branch the form of
+the image is a setting of the build: whole, by pages, or as an overlay. Here
+too, the three shapes are three writers behind one front: the loaded process
+that applies the edit and makes the parts of the cone. So the decision is only
+the order in which the writers are built.
 
 ### 11.4 Decision 2: the check of an apply with no new load
 
 The trial needs a copy of the program of before the edit. The merged branch
-gets it from a fork. In the Julia fork, a plain fork damaged the parent: the
-child wrote the code that it compiled into the memory of the parent, and the
-branch has a repair for that. Upstream Julia said that it will not support a
-fork of a Julia process. The ways:
+gets it from a fork. A fork copies no memory: parent and child share each page
+until one of them writes to it, and then that one gets its own copy
+(copy-on-write). So a write of the child to normal memory never reaches the
+parent.
+
+The one exception is the JIT of Julia. On Linux it writes new machine code
+through a file handle, not through a pointer:
+
+1. At its start, the process opens the file `/proc/self/mem`. The handle then
+   means "the memory of process 100", the process that opened it.
+2. After a fork, the child (process 200) has the same handle. It still means
+   "the memory of process 100".
+3. The child compiles a function. The JIT writes the bytes through the handle,
+   so they go into the parent. In the child, the place of the function stays
+   empty.
+
+Measured on the Julia branch (2026-11-23; 40 forks; parent and child each
+compile 30 new functions at the same time; one Julia thread, one GC thread):
+
+| | children that fail | the parent |
+|---|---|---|
+| a plain fork | most of them: "illegal instruction" or a segmentation fault | ends with a segmentation fault |
+| the child first opens its own `/proc/self/mem` and puts it on the same handle number | 0 of 40 | all its 1,200 functions give the right value |
+
+The repair is three system calls in the child (`open`, `dup3`, `close`), from
+the code of the package. It needs no change of Julia. The merged branch does
+the same in C (`jl_reactive_fork`).
+
+The limits: Linux only; a process with one Julia thread and one GC thread; the
+child must not use the event loop of Julia; and upstream gives no promise, so
+a test of our own must guard it.
+
+With a fork, the two check processes of 8.5 go, and an apply takes about the
+0.40 s of its own work.
+
+The ways, for the record:
 
 | way | cost |
 |---|---|
+| A fork with the repair of the handle (my recommendation) | milliseconds; the limits above |
 | A new process that loads the project (today) | 4 s for each check here; minutes for a large project |
 | A second loaded process that waits for the next trial | the memory of the project a second time, and a new load in the background after each trial |
 | Apply at once, and do the trial after the products, in the background | A product has no check for some seconds. A trial that fails needs a whole build. |
-| A fork, with a change of Julia | Upstream said no to it. |
 
 ### 11.5 Decision 3: names that come from a counter
 
