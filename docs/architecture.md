@@ -629,9 +629,22 @@ changed code when it starts (`src/changes.jl`).
   of one module, `Changes`, in the format of stock Julia.
 - **The file** holds the new methods of the program, the new code instances
   with their machine code, and data: the deleted methods, the names with a new
-  meaning and their values, the removed names, and the new places of the
-  methods that an edit moved. It always holds all changes since the first
-  image, because each process starts from the first image.
+  meaning and their values, the removed names, the new places of the methods
+  that an edit moved, and the new docstrings. It always holds all changes
+  since the first image, because each process starts from the first image.
+- **A docstring** is data in the store of its module, not code: the doc macro
+  of Julia puts it there when the definition is evaluated. The selection takes
+  each docstring of the program that no image holds, with its binding and its
+  signature, and the install puts it into the store of its module in the
+  program.
+- **A global variable with a hidden name** stays out of the file. A macro
+  expansion that assigns to a variable of its own at the top level makes a
+  global with the name `#<number>#<name>`, and each expansion gets a new
+  number. The doc macro makes one for each documented definition (`#1#val`).
+  No source text can name such a global but the expansion that made it. A
+  function that the same expansion defines can name it: the selection reads
+  the source of each new method, and a hidden global that a method names goes
+  to the whole image, as each other global variable does.
 - **The program** finds the file in the folder `<image>.changes` when it starts
   (the start function of CompilerServer.jl, which the image holds). The stock
   loader restores it and makes its methods active. The install does again what
@@ -659,6 +672,12 @@ the loaded process 64 s and the link 3 s.
 
 - For each edit the executable gives the output of a session from the edited
   sources, and it compiles no function of the project when it runs.
+- The docstrings of the project in a process with the image and the file are
+  those of a session from the edited sources, for each edit. Two more edits of
+  the gate concern a docstring (the medium test project, the second pass,
+  wall time from the start of the process to the written file): a new
+  function with a docstring 0.49 s, and a new text of the docstring of a
+  struct 0.79 s.
 - A run of the executable takes 0.56 to 0.58 s with a file, and 0.561 s with
   the first image alone (on the quiet machine). Its stack trace is that of the
   edited sources, also after an edit that moves lines.
@@ -797,10 +816,11 @@ trial has 2,565 candidates.
   of the reach gives no gain there: 2,502 candidates can reach a function that
   looks a name up when it runs (the kernel reads fields with
   `getfield(x, :name)`).
-- Each edit of a definition with a docstring answers "whole image": the doc
-  macro of Julia makes a hidden global (`#1#val`) at each evaluation, and the
-  selection takes it for a global variable. The two times above are with this
-  point changed in the process.
+- At the time of the measure, each edit of a definition with a docstring
+  answered "whole image": the doc macro of Julia makes a hidden global
+  (`#1#val`) at each evaluation, and the selection took it for a global
+  variable. The two times above are with this point changed in the process.
+  Since 2026-11-24 the file leaves that global out and carries the docstring.
 - The loaded process needs the package files of the packages that are not
   tracked before it starts, with its flags: a process in the output mode of an
   image loads a package with no such file from its source and runs no
@@ -824,8 +844,12 @@ holds its module.
 The limits:
 
 - **An edit that the file does not carry** goes to the write of the whole
-  image: a global variable, `using`, `import`, `export`, a new module, a
-  docstring of a module, a top-level statement with a state.
+  image: a global variable that code can name, `using`, `import`, `export`, a
+  new module, a docstring of a module, a top-level statement with a state.
+- **A docstring that an edit removes** stays in the store of its module, in
+  the program with a file of changes and in a loaded process: the apply
+  removes the methods of a definition, and not its docstring. The whole build
+  does not have it.
 - **The names.** After the install of a name, the loader writes two things that
   stock Julia does not write at that place: the first world of the new
   partition (the world of the images), and the mark that the replace put on

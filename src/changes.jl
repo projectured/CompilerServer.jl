@@ -99,6 +99,7 @@ function changes_begin!(out::String)
             const NAMES = Any[]
             const REMOVALS = Any[]
             const MOVES = Any[]
+            const DOCS = Any[]
         end))
     finally
         changes_set_option!(:outputji, C_NULL)
@@ -202,6 +203,81 @@ function changes_compile_again!(before = Any[])
 end
 
 """
+    changes_hidden_name(name::Symbol) -> Bool
+
+Is `name` a name that Julia gives to a variable of a macro expansion
+(`#<number>#<name>`)? An expansion that assigns to a variable of its own at the
+top level makes a global variable with such a name, and each expansion gets a
+new number. So no source text names that variable but the expansion that made
+it. The doc macro of Julia makes one for each documented definition (`#1#val`,
+which holds the value of the definition).
+"""
+function changes_hidden_name(name::Symbol)
+    s = String(name)
+    n = ncodeunits(s)
+    (n > 3 && codeunit(s, 1) == UInt8('#')) || return false
+    i = 2
+    while i < n && UInt8('0') <= codeunit(s, i) <= UInt8('9')
+        i += 1
+    end
+    return i > 2 && i < n && codeunit(s, i) == UInt8('#')
+end
+
+# Add to `found` each name of `wanted` that the code `x` holds: in a reference
+# to a global, as a quoted symbol (the write of a global names it so), or in a
+# quoted expression.
+function changes_names_in!(found::Set{Symbol}, wanted::Set{Symbol}, @nospecialize(x))
+    if x isa GlobalRef
+        x.name in wanted && push!(found, x.name)
+    elseif x isa Symbol
+        x in wanted && push!(found, x)
+    elseif x isa QuoteNode
+        changes_names_in!(found, wanted, x.value)
+    elseif x isa Expr
+        for a in x.args
+            changes_names_in!(found, wanted, a)
+        end
+    end
+    return nothing
+end
+
+"""
+    changes_named_by(methods, wanted::Set{Symbol}) -> Set{Symbol}
+
+The names of `wanted` that the source of a method of `methods` holds. A method
+with no source that this process can read counts as a method that holds each
+name.
+"""
+function changes_named_by(methods::Vector{Any}, wanted::Set{Symbol})
+    found = Set{Symbol}()
+    for m in methods
+        source = isdefined(m::Method, :source) ? m.source : nothing
+        code = source isa String ? ccall(:jl_uncompress_ir, Ref{Core.CodeInfo}, (Any, Ptr{Cvoid}, Any), m, C_NULL, source) : source
+        code isa Core.CodeInfo || return copy(wanted)
+        for statement in code.code
+            changes_names_in!(found, wanted, statement)
+        end
+        length(found) == length(wanted) && break
+    end
+    return found
+end
+
+# The docstrings of the module `mod` that no image holds: the session made
+# them. A docstring is in the store of the module that documents the binding.
+function changes_docs!(docs::Vector{Any}, mod::Module)
+    store = Base.Docs.meta(mod; autoinit = false)
+    store === nothing && return docs
+    for (binding, multidoc) in store
+        multidoc isa Base.Docs.MultiDoc || continue
+        for sig in multidoc.order
+            docstring = get(multidoc.docs, sig, nothing)
+            docstring === nothing || changes_in_image(docstring) || push!(docs, (mod, binding, sig, docstring))
+        end
+    end
+    return docs
+end
+
+"""
     changes_select(mods) -> NamedTuple
 
 What the session of this process changed in the program of its images, for the
@@ -216,7 +292,13 @@ modules `mods` of the program:
   modules, of a method for a type of the modules, or in the place of code of
   an image that is invalid now (and was valid at the start of the session:
   not in `before`, the answer of `changes_stale` then);
-- `left`: the names with a new meaning of a kind that a file does not carry.
+- `docs`: the docstrings of the modules that no image holds, as
+  `(module, binding, signature, docstring)`; the docstrings of one binding are
+  in the order of its store;
+- `left`: the names with a new meaning of a kind that a file does not carry:
+  the global variables;
+- `hidden`: the global variables that the file leaves out: each has a hidden
+  name (`changes_hidden_name`), and no method of `methods` names it.
 """
 function changes_select(mods, before = Any[])
     known = Base.IdSet{Any}(before)
@@ -258,6 +340,7 @@ function changes_select(mods, before = Any[])
     end
     names = Any[]
     left = Any[]
+    hidden = Any[]
     for mod in mods, name in Base.unsorted_names(mod; all = true, imported = true)
         binding = convert(Core.Binding, GlobalRef(mod, name))
         isdefined(binding, :partitions) || continue
@@ -269,10 +352,23 @@ function changes_select(mods, before = Any[])
             visibility = Base.isexported(mod, name) ? :export : Base.ispublic(mod, name) ? :public : :none
             push!(names, (mod, name, Int(kind), partition.restriction, visibility))
         elseif kind == Base.PARTITION_KIND_GLOBAL || kind == Base.PARTITION_KIND_DECLARED
-            push!(left, (mod, name))
+            push!(changes_hidden_name(name) ? hidden : left, (mod, name))
         end
     end
-    return (methods = methods, deleted = deleted, names = names, code = code, left = left)
+    if !isempty(hidden)
+        # A method of the session can still name a hidden global: a function
+        # that the same expansion defines. Then the program needs the variable.
+        named = changes_named_by(methods, Set{Symbol}(Symbol[name for (_, name) in hidden]))
+        if !isempty(named)
+            append!(left, Any[entry for entry in hidden if entry[2] in named])
+            filter!(entry -> !(entry[2] in named), hidden)
+        end
+    end
+    docs = Any[]
+    for mod in mods
+        changes_docs!(docs, mod)
+    end
+    return (methods = methods, deleted = deleted, names = names, code = code, docs = docs, left = left, hidden = hidden)
 end
 
 """
@@ -286,13 +382,14 @@ Answer `false`, and set nothing, when the session changed nothing.
 function changes_write!(out::String, selection)
     session = CHANGES_SESSION[]::ChangesSession
     isempty(selection.methods) && isempty(selection.deleted) && isempty(selection.names) && isempty(selection.code) &&
-        isempty(session.moves) && isempty(session.removals) && return false
+        isempty(selection.docs) && isempty(session.moves) && isempty(session.removals) && return false
     mod = session.mod
     append!(empty!(Base.invokelatest(getglobal, mod, :METHODS)::Vector{Any}), selection.methods)
     append!(empty!(Base.invokelatest(getglobal, mod, :DELETED)::Vector{Any}), selection.deleted)
     append!(empty!(Base.invokelatest(getglobal, mod, :NAMES)::Vector{Any}), selection.names)
     append!(empty!(Base.invokelatest(getglobal, mod, :REMOVALS)::Vector{Any}), session.removals)
     append!(empty!(Base.invokelatest(getglobal, mod, :MOVES)::Vector{Any}), session.moves)
+    append!(empty!(Base.invokelatest(getglobal, mod, :DOCS)::Vector{Any}), selection.docs)
     empty!(CHANGES_NEW_CODE)
     ccall(:jl_set_newly_inferred, Cvoid, (Any,), CHANGES_NEW_CODE)
     ccall(:jl_tag_newly_inferred_enable, Cvoid, ())
@@ -396,7 +493,8 @@ function changes_build(app::String, base::String, out::String)
     return (status = written ? :written : :nothing, reason = "", apply = apply, again = again, select = select,
             changes = length(ids), compiled = compiled.compiled, methods = length(selection.methods),
             deleted = length(selection.deleted), names = length(selection.names), code = length(selection.code),
-            moves = length(session.moves), removals = length(session.removals))
+            moves = length(session.moves), removals = length(session.removals), docs = length(selection.docs),
+            hidden = length(selection.hidden))
 end
 
 """
@@ -418,7 +516,7 @@ function changes_main(args::Vector{String})
           " again ", round(r.again; digits = 2), " select ", round(r.select; digits = 2))
     if r.status === :written
         print(io, " changes ", r.changes, " compiled ", r.compiled, " methods ", r.methods, " deleted ", r.deleted, " names ",
-              r.names, " code ", r.code, " moves ", r.moves, " removals ", r.removals)
+              r.names, " code ", r.code, " moves ", r.moves, " removals ", r.removals, " docs ", r.docs, " hidden ", r.hidden)
     end
     isempty(r.reason) || print(io, " reason: ", r.reason)
     println(io)
@@ -470,7 +568,8 @@ end
 
 Do again, in the program that restored the module `mod` of a file of changes,
 what the data of the module lists: delete the methods, give each name its new
-meaning, remove the names, and move the methods.
+meaning, remove the names, move the methods, and put the docstrings into the
+stores of their modules.
 
 A name gets its meaning with the stock replace of a binding, which makes the
 code that read the old meaning invalid. The code of the file was compiled with
@@ -533,6 +632,22 @@ function changes_install!(mod::Module)
     for entry in moves
         rc_move_place!(entry[1]::Method, entry[2]::Symbol, entry[3])
     end
+    for entry in Base.invokelatest(getglobal, mod, :DOCS)::Vector{Any}
+        changes_install_doc!(entry[1]::Module, entry[2], entry[3], entry[4])
+    end
+    return nothing
+end
+
+# Put the docstring `docstring` of a file of changes into the store of the
+# module `mod`, for the binding and the signature that it documents. A
+# docstring that the store has for them goes: this is what `Base.Docs.doc!`
+# does, with no warning about the docstring that it replaces.
+function changes_install_doc!(mod::Module, binding, @nospecialize(sig), docstring)
+    Base.Docs.initmeta(mod)
+    mod in Base.Docs.modules || push!(Base.Docs.modules, mod)
+    multidoc = get!(Base.Docs.MultiDoc, Base.Docs.meta(mod), binding)::Base.Docs.MultiDoc
+    haskey(multidoc.docs, sig) || push!(multidoc.order, sig)
+    multidoc.docs[sig] = docstring
     return nothing
 end
 
@@ -605,6 +720,11 @@ function changes_warm()
     precompile(changes_compile_again!, (Vector{Any},))
     precompile(changes_modules, (Vector{Module},))
     precompile(changes_select, (Base.IdSet{Module}, Vector{Any}))
+    precompile(changes_hidden_name, (Symbol,))
+    precompile(changes_names_in!, (Set{Symbol}, Set{Symbol}, Any))
+    precompile(changes_named_by, (Vector{Any}, Set{Symbol}))
+    precompile(changes_docs!, (Vector{Any}, Module))
+    precompile(changes_install_doc!, (Module, Any, Any, Any))
     precompile(changes_method_state, (Method,))
     precompile(rc_reach, (RcEvaluation, Vector{RcCandidate}))
     precompile(rc_reach_missing, (RcReach, RcEvaluation, RcChange, Int, Vector{Method}, UInt))

@@ -12,7 +12,8 @@
 # into the worktree, a new process starts from the image and writes the file of
 # changes (`CompilerServer.changes_build`), the gate links it and puts it beside
 # the image, and the executable runs. Its first two lines (ready, and the
-# checksums) are compared with a session from the edited sources. Each edit
+# checksums) are compared with a session from the edited sources, and so are
+# the docstrings of the project in a process with the image and the file. Each edit
 # starts from the sources of the first build; the last case has two edits.
 # With `reuse`, the first build of the work dir stays. With `reuse-build`, the
 # normal build stays and the first image is made again: the image holds the
@@ -32,8 +33,12 @@ include(joinpath(bench, "edits.jl"))
 const project_size = "medium" in ARGS ? "medium" : "small"
 const check_reach = "check-reach" in ARGS
 const given = String[a for a in ARGS[2:end] if !(a in ("reuse", "reuse-build", "medium", "check-reach"))]
-const cases = isempty(given) ? vcat([[first(e)] for e in GEN_EDITS], [["the body of a leaf function", "a new function"]]) :
+const cases = isempty(given) ? vcat([[first(e)] for e in GEN_EDITS], [[first(e)] for e in GEN_DOC_EDITS],
+                                     [["the body of a leaf function", "a new function"]]) :
               [[e] for e in given]
+# The edits that a file of changes must carry: the answer "whole image" is a
+# failure of the gate for them.
+const carried = String[first(e) for e in GEN_DOC_EDITS]
 const julia = Base.julia_cmd().exec[1]
 const tree, store, app, out, base = (joinpath(work, name) for name in ("tree", "store", "app", "out", "base"))
 const exe = joinpath(app, "bin", "GenApp")
@@ -53,6 +58,20 @@ function environment(load_path, depot_name)
 end
 session(depot_name) = read(setenv(`$julia --startup-file=no -e 'using GenApp; GenApp.julia_main()'`,
                                   environment("$tree:@stdlib", depot_name)), String)
+# The docstrings of the project in a process: one line for each, with its
+# binding, its signature and its text.
+const docs_code = """
+texts = String[]
+for mod in Base.Docs.modules
+    startswith(String(nameof(Base.moduleroot(mod))), "Gen") || continue
+    for (binding, multidoc) in Base.Docs.meta(mod), sig in multidoc.order
+        push!(texts, string(binding, " :: ", sig, " :: ", repr(join(multidoc.docs[sig].text))))
+    end
+end
+foreach(println, sort!(texts))
+"""
+session_docs(depot_name) = read(setenv(`$julia --startup-file=no -e $("using GenApp\n" * docs_code)`,
+                                       environment("$tree:@stdlib", depot_name)), String)
 fastest(f, n) = minimum(@elapsed(f()) for _ in 1:n)
 
 if !(reuse_build && isfile(joinpath(work, "build.done")))
@@ -185,9 +204,23 @@ for (k, edits) in enumerate(cases)
             println("    the stack trace is not that of its sources:\n      ", first(trace_line(whole_output), 300), "\n      ",
                     first(trace_line(whole_reference), 300))
         ok || push!(failures, "$what: the output is\n$output\nand the reference is\n$reference")
+        # The docstrings of the program with the image and the file are those
+        # of a session from the edited sources.
+        docs_reference = session_docs("session-depot")
+        docs = try
+            read(pipeline(`$julia --startup-file=no --sysimage=$image -e $docs_code`; stderr = joinpath(folder, "docs-run.log")), String)
+        catch
+            "the read of the docstrings failed"
+        end
+        if docs != docs_reference
+            println("    the docstrings DIFFER from those of its sources")
+            push!(failures, "$what: the docstrings are\n$docs\nand those of its sources are\n$docs_reference")
+        end
         isempty(compiled) || push!(failures, "$what: the run compiles\n" * join(first(compiled, 5), '\n'))
     elseif code != 11
         push!(failures, "$what: the process of the changes failed, see $log")
+    elseif any(in(carried), edits)
+        push!(failures, "$what: the answer is the whole image, and a file of changes must carry this edit")
     end
     foreach(f -> f(), reverse(undo))
     rm(CS.changes_folder(image); recursive = true, force = true)

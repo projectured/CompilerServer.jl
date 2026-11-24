@@ -27,10 +27,21 @@ const GEN_EDITS = [
     "a file with a new name" => ("GenMid/src/part2.jl", nothing),
 ]
 
+# The edits that only the gate of the file of changes runs
+# (`test/gates/changes.jl`): the harness does not measure them. The doc macro of
+# Julia makes a hidden global at each evaluation of a documented definition, and
+# a docstring is data of the store of its module, not code.
+const GEN_DOC_EDITS = [
+    "a new function with a docstring" => ("GenLow/src/part3.jl",
+        text -> text * "\n\"A function that the edit adds.\"\nadded_documented(x) = 3x\n"),
+    "the text of a docstring" => ("GenLow/src/part1.jl",
+        text -> replace(text, "A box of unit 1 of" => "An edited box of unit 1 of"; count = 1)),
+]
+
 # Apply the edit `name` to the project in `folder`, and answer a function that
 # takes it back. An edit must change its file.
 function gen_apply_edit!(folder::String, name::String)
-    file, rule = Dict(GEN_EDITS)[name]
+    file, rule = Dict(vcat(GEN_EDITS, GEN_DOC_EDITS))[name]
     path = joinpath(folder, file)
     if rule === nothing
         # The file gets a new name, and the include of the module follows it.

@@ -539,6 +539,59 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         end
     end
 
+    @testset "the global variables that a file of changes leaves out" begin
+        @test CS.changes_hidden_name(Symbol("#1#val"))
+        @test CS.changes_hidden_name(Symbol("#27#count"))
+        @test !any(CS.changes_hidden_name, (:val, Symbol("#f"), Symbol("#f#12"), Symbol("##meta#12"), Symbol("#12#"), Symbol("#12")))
+        # The write of a global names it with a quoted symbol.
+        wanted = Set{Symbol}([Symbol("#1#store")])
+        found = Set{Symbol}()
+        CS.changes_names_in!(found, wanted, Expr(:call, GlobalRef(Core, :setglobal!), Main, QuoteNode(Symbol("#1#store")), 1))
+        @test found == wanted
+        # A module of this process: no image holds it, so the selection takes
+        # all of it for the changes of a session.
+        mod = Module(:HiddenGlobals)
+        Base.include_string(mod, raw"""
+            macro read_later()
+                quote
+                    count = 3
+                    $(esc(:read_count))() = count
+                end
+            end
+            macro read_once()
+                quote
+                    once = 41
+                    const $(esc(:ONCE)) = once + 1
+                end
+            end
+            @read_later
+            @read_once
+            "A docstring."
+            documented(x) = x + 1
+            plain = 1
+            """)
+        selection = CS.changes_select(Base.IdSet{Module}(Module[mod]))
+        ends(entries, suffix) = count(entry -> entry[1] === mod && endswith(String(entry[2]), suffix), entries)
+        # A function of the expansion reads `count`, and a person can name `plain`.
+        @test length(selection.left) == 2
+        @test ends(selection.left, "#count") == 1 && (mod, :plain) in selection.left
+        # No method names the two others: the global of the docstring and `once`.
+        @test length(selection.hidden) == 2
+        @test ends(selection.hidden, "#val") == 1 && ends(selection.hidden, "#once") == 1
+        @test Base.invokelatest(getglobal, mod, :read_count)() == 3 && Base.invokelatest(getglobal, mod, :ONCE) == 42
+        # The docstring is a change of the session, with its binding and its signature.
+        @test length(selection.docs) == 1
+        owner, binding, sig, docstring = selection.docs[1]
+        @test owner === mod && binding == Base.Docs.Binding(mod, :documented) && sig == Tuple{Any} && join(docstring.text) == "A docstring."
+        # The install into a module with no store, and in the place of a docstring.
+        other = Module(:HiddenGlobalsOther)
+        CS.changes_install_doc!(other, binding, sig, docstring)
+        CS.changes_install_doc!(other, binding, sig, docstring)
+        multidoc = Base.Docs.meta(other)[binding]
+        @test multidoc.order == Type[Tuple{Any}] && multidoc.docs[sig] === docstring && other in Base.Docs.modules
+        filter!(m -> m !== mod && m !== other, Base.Docs.modules)
+    end
+
     @testset "a file of changes" begin
         # A process that has ChangesApp from its package file changes it, and
         # writes the changes as a package file (`changes_write!`). A new process
@@ -562,7 +615,8 @@ const PACKAGES = joinpath(@__DIR__, "packages")
                 "constant" => [:(const LIMIT = 10), :(f(x) = x + LIMIT)],
                 "struct" => [:(struct S; a::Float64; end), :(s(x::S) = x.a + 1)],
                 "deleted method" => [:(Base.delete_method(which(d, (Int,))))],
-                "moved method" => [:(\$CS.rc_move_place!(which(f, (Any,)), :line, 99))])
+                "moved method" => [:(\$CS.rc_move_place!(which(f, (Any,)), :line, 99))],
+                "docstring" => [Meta.parse("\\"The text of the edit.\\"\\nf(x) = x + 10")])
             function main(out, kind)
                 CS.changes_begin!(out)
                 for ex in edits[kind]
@@ -581,14 +635,21 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             using CompilerServer, ChangesApp
             r = CompilerServer.changes_load(ARGS[1])
             call(f, args...) = Base.invokelatest(f, args...)
+            store = Base.Docs.meta(ChangesApp; autoinit = false)
+            texts = store === nothing ? "-" : join((join(d.text) for m in values(store) for d in values(m.docs)), "|")
             print(call(ChangesApp.h, [1, 2, 3]), " ", call(ChangesApp.s_of_one), " ", call(ChangesApp.f, 1.5), " ",
-                  call(ChangesApp.d_of_one), " ", which(ChangesApp.f, (Any,)).line == 99, " ", r.code > 0 || r.valid == 0, " ", r.code == r.valid)
+                  call(ChangesApp.d_of_one), " ", which(ChangesApp.f, (Any,)).line == 99, " ", r.code > 0 || r.valid == 0, " ", r.code == r.valid,
+                  " ", texts)
             """)
         julia = `$(Base.julia_cmd()) --startup-file=no --threads=1`
-        for (kind, answer) in ("body" => "72 2 11.5 2 false true true", "closure" => "84 2 13.0 2 false true true",
-                               "new function" => "72 2 11.5 2 false true true", "constant" => "72 2 11.5 2 false true true",
-                               "struct" => "18 2.0 2.5 2 false true true", "deleted method" => "18 2 2.5 1 false true true",
-                               "moved method" => "18 2 2.5 2 true true true")
+        # The package has no docstring: the last case gives it one. The doc
+        # macro of Julia makes a hidden global there, which the file leaves
+        # out, and the file carries the docstring.
+        for (kind, answer) in ("body" => "72 2 11.5 2 false true true -", "closure" => "84 2 13.0 2 false true true -",
+                               "new function" => "72 2 11.5 2 false true true -", "constant" => "72 2 11.5 2 false true true -",
+                               "struct" => "18 2.0 2.5 2 false true true -", "deleted method" => "18 2 2.5 1 false true true -",
+                               "moved method" => "18 2 2.5 2 true true true -",
+                               "docstring" => "72 2 11.5 2 false true true The text of the edit.")
             out = mkpath(joinpath(dir, replace(kind, ' ' => '-')))
             run(setenv(`$julia $writer $out $kind`, env))
             CS.changes_link(out)
