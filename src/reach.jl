@@ -115,9 +115,15 @@ function rc_reach_tracked(evaluation::RcEvaluation)
 end
 
 # Add to `out` the name of each type of a tracked package that the type `t`
-# holds. The type of a function `f` has the name `#f`: it adds `f`.
+# holds. The type of a function `f` has the name `#f`: it adds `f`. The `where`
+# levels of a type are no depth: the type of a closure has one for each
+# variable that it captures, and a closure of real code captures more than 12.
 function rc_reach_type_names!(out::Vector{Symbol}, @nospecialize(t), tracked::Base.IdSet{Module}, depth::Int = 0)
     depth > 12 && return nothing
+    while t isa UnionAll
+        rc_reach_type_names!(out, t.var.ub, tracked, depth + 1)
+        t = t.body
+    end
     if t isa DataType
         if Base.moduleroot(t.name.module) in tracked
             name = String(t.name.name)
@@ -126,9 +132,6 @@ function rc_reach_type_names!(out::Vector{Symbol}, @nospecialize(t), tracked::Ba
         for parameter in t.parameters
             rc_reach_type_names!(out, parameter, tracked, depth + 1)
         end
-    elseif t isa UnionAll
-        rc_reach_type_names!(out, t.var.ub, tracked, depth + 1)
-        rc_reach_type_names!(out, t.body, tracked, depth + 1)
     elseif t isa Union
         rc_reach_type_names!(out, t.a, tracked, depth + 1)
         rc_reach_type_names!(out, t.b, tracked, depth + 1)

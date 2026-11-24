@@ -75,6 +75,20 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         @test CS.RC_WARMED[]
     end
 
+    @testset "the rule of the reach names a closure with many captured variables" begin
+        # The type of a closure has a `where` level for each captured variable.
+        mod = Core.eval(Main, :(module ReachClosure
+            make(a, b, c, d, e, f, g, h, i, j, k, l, m, n) = () -> (a, b, c, d, e, f, g, h, i, j, k, l, m, n)
+        end))
+        closure = Base.invokelatest(mod.make, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+        @test length(Base.unwrap_unionall(typeof(closure).name.wrapper).parameters) == 14
+        tracked = Base.IdSet{Module}()
+        push!(tracked, Base.moduleroot(mod))
+        gives = Symbol[]
+        @test CS.rc_reach_method_gives!(gives, only(methods(closure)), tracked)
+        @test length(gives) == 1
+    end
+
     @testset "an apply, with a trial in a process of its own" begin
         # The package lives in a folder of its own: the edit writes its files.
         packages = mktempdir()

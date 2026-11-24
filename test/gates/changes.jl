@@ -91,10 +91,13 @@ if !(reuse && isfile(joinpath(work, "first.done")))
     println("    the loaded process ", round(t; digits = 1), " s, the link ", round(tl; digits = 1), " s, image ", filesize(image), " bytes")
     touch(joinpath(work, "first.done"))
 end
-# The process of the changes starts from the image by another path: it has no
-# file of changes beside it.
+# The process of the changes starts from the image by another name, which has
+# no file of changes beside it: a hard link. Julia names its image by the real
+# path, so a process that starts from a symbolic link loads the file of
+# changes of the build before.
 const base_image_link = joinpath(base, "sys.so")
-islink(base_image_link) || symlink(image, base_image_link)
+rm(base_image_link; force = true)
+hardlink(image, base_image_link)
 rm(tree; recursive = true, force = true)
 cp(joinpath(work, "tree-first"), tree)
 rm(CS.changes_folder(image); recursive = true, force = true)

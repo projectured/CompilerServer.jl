@@ -618,8 +618,10 @@ changed code when it starts (`src/changes.jl`).
 - **The first image** is the image of a loaded process (the first writer). It
   holds the program and CompilerServer.jl. A base folder beside the build
   holds a copy of the sources of the image.
-- **An edit** starts a new process from that image, by another path of the
-  image. The process has the program with no load. It applies the sources of
+- **An edit** starts a new process from that image, by a hard link of the
+  image: that name has no file of changes beside it. (Julia names its image by
+  the real path, so a symbolic link does not hide the file of the build
+  before.) The process has the program with no load. It applies the sources of
   now against the copy, as the server applies an edit, with its trial in a
   fork. It compiles again each specialization whose machine code of the image
   is invalid now, by its signature; no workload runs. Then it selects what its
@@ -753,6 +755,37 @@ The check of the rule is an option of the apply (`RC_REACH_CHECK`; the option
 each candidate as before, and it reports each candidate that differs and that
 the rule left out. The gate of the 55 edit cases, the hazard gate and the gate
 of the file of changes run with it, and they fail on such a report.
+
+**Measured on projectured** (2026-11-24, as a measure only; the sources of
+`main`, Julia 1.15-DEV, 6 to 7 cores, a busy machine). The binary package
+loads 194 modules; 924 source files with 263,644 lines are tracked, and the
+trial has 2,565 candidates.
+
+| stage | wall time | memory |
+|---|---|---|
+| the stock build of the executable (PackageCompiler, one pass) | 1,007 s | largest process 16.2 GB |
+| the normal build with parts (two passes, 75,238 parts) | 2,025 s | largest process 14.0 GB |
+| the loaded process and the first image (148,683 functions) | 1,394 s; the link 14 s | resident 11.5 GB; 25.7 GB with the fork |
+| a file of changes for an edit of a function body | 26 to 46 s | 4 to 6 GB |
+| a file of changes for a new comment line | 5.5 s | 1.1 GB |
+
+- The chain works: the executable with the first image and the file prints
+  the edited text.
+- The trial compares 1,253 to 2,520 candidates at 10 to 15 ms each. The rule
+  of the reach gives no gain there: 2,502 candidates can reach a function that
+  looks a name up when it runs (the kernel reads fields with
+  `getfield(x, :name)`).
+- Each edit of a definition with a docstring answers "whole image": the doc
+  macro of Julia makes a hidden global (`#1#val`) at each evaluation, and the
+  selection takes it for a global variable. The two times above are with this
+  point changed in the process.
+- The loaded process needs the package files of the packages that are not
+  tracked before it starts, with its flags: a process in the output mode of an
+  image loads a package with no such file from its source and runs no
+  `__init__`. The script of the measure made them (41 s).
+- Projectured itself needs a change for Julia 1.15: `Type{T}` is no `DataType`
+  there, and six functions that read a method table by that test answer empty
+  lists.
 
 What it needs of Julia: one change, `jl_set_session_methods` (change 25). The
 stock writer of a package file lists a method for the load only when no image
