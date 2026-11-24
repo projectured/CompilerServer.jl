@@ -630,8 +630,9 @@ changed code when it starts (`src/changes.jl`).
 - **The file** holds the new methods of the program, the new code instances
   with their machine code, and data: the deleted methods, the names with a new
   meaning and their values, the removed names, the new places of the methods
-  that an edit moved, and the new docstrings. It always holds all changes
-  since the first image, because each process starts from the first image.
+  that an edit moved, the new docstrings, and the docstrings that left. It
+  always holds all changes since the first image, because each process starts
+  from the first image.
 - **A docstring** is data in the store of its module, not code: the doc macro
   of Julia puts it there when the definition is evaluated. The selection takes
   each docstring of the program that no image holds, with its binding and its
@@ -821,6 +822,15 @@ trial has 2,565 candidates.
   (`#1#val`) at each evaluation, and the selection took it for a global
   variable. The two times above are with this point changed in the process.
   Since 2026-11-24 the file leaves that global out and carries the docstring.
+- Measured again on 2026-11-24 at 23:05, with the three changes of the trial
+  and the docstrings in the file, and with no change in the process (7 cores,
+  load average 2.5 to 4): the normal build 1,755 s, the loaded process 1,120 s
+  (the first prepare 1,007 s), the link 12 s. A file of changes for the body
+  of a kernel function that has a docstring: 30.8 s from the start of the
+  process to the written file, with a peak of 4.0 GB resident. A new comment
+  line: 4.2 s. The trial takes 25.5 of the 30.8 s: it compares 2,468
+  candidates, in 11.7 s for the prints of before the edit and 13.3 s for the
+  evaluation of the edit and the prints of after it.
 - The loaded process needs the package files of the packages that are not
   tracked before it starts, with its flags: a process in the output mode of an
   image loads a package with no such file from its source and runs no
@@ -846,10 +856,16 @@ The limits:
 - **An edit that the file does not carry** goes to the write of the whole
   image: a global variable that code can name, `using`, `import`, `export`, a
   new module, a docstring of a module, a top-level statement with a state.
-- **A docstring that an edit removes** stays in the store of its module, in
-  the program with a file of changes and in a loaded process: the apply
-  removes the methods of a definition, and not its docstring. The whole build
-  does not have it.
+- **The docstrings after an apply** are those of a load of the edited sources
+  (2026-11-25). A docstring records the file and the line of its expression,
+  so the apply finds the docstrings of an expression by its place: those of an
+  expression that the edit removes or replaces go, those of an expression
+  that moves get the new line, and those of an expression that is evaluated
+  again go before its evaluation makes them again. Two limits. A docstring
+  that a macro of the project makes records the place of the macro, so it
+  does not go with the expression that calls the macro. And the file of
+  changes does not carry a new line of a docstring: the program has the line
+  of the first image there.
 - **The names.** After the install of a name, the loader writes two things that
   stock Julia does not write at that place: the first world of the new
   partition (the world of the images), and the mark that the replace put on
@@ -867,6 +883,48 @@ The limits:
 - **A process for each build.** It starts in 0.3 s, and it applies all edits
   since the first image each time. A server that stays would apply only the
   last edit; it needs the write in a fork, which is not built.
+
+**One command for the executable (2026-11-25).** `executable_build` joins the
+builders behind one front (`src/executable.jl`). It refuses no edit: when a
+fast way can not carry an edit, the command takes the next way by itself, and
+it answers the way that it took and the reason.
+
+| way | when | what runs |
+|---|---|---|
+| the first build | no first image; or an input of the build changed (the manifest of the application, a project file of a tracked package, the workload, an option, Julia, this package) | the normal build with parts, the package files of the packages that are not tracked, the loaded process with its fork, the link |
+| a file of changes | the process of the changes writes a file | the process, the link of the file, its place beside the image |
+| nothing | the sources are those of the first image | the process; a file of a build before goes |
+| the whole image | the process answers that a file can not carry the edit, or the apply refuses the edit, or the process fails | the first image again from the sources of now: the loaded process with its fork, the link. The app folder of the normal build stays. |
+
+The folder `<app_dir>.build` holds the state: the store of the parts, the base
+folder, the work folders, the prints of the inputs, and the record of the
+builds (one line for each build, with its way and its reason). After a whole
+image, the base folder holds the sources of that image, so the next small edit
+gives a file of changes again.
+
+Measured by the gate `test/gates/executable.jl` (the small test project, 6
+cores of a machine with other work, wall time of the command in a process of
+its own; 2026-11-25):
+
+| build | way | time |
+|---|---|---|
+| the first build | the first build | 243.6 s: the normal build 170.2 s, the loaded process 68.8 s, the link 3.5 s |
+| no edit; the sources of the first build again | nothing | 0.5 to 0.8 s |
+| the body of a leaf function; a new function | a file of changes | 1.3 to 1.6 s |
+| a new global variable; an `export`; a new signature of a C entry (the apply refuses it); a base folder with no state (the process fails) | the whole image | 64.6 to 65.6 s: the loaded process 59.8 to 60.7 s, the link 3.8 s |
+| a changed workload | the first build | 121.4 s: the normal build 58.1 s (each part holds), the loaded process 59.1 s |
+
+- After each build the executable gives the output of a session from the
+  sources of now, and the docstrings of the project are those of that session.
+- The whole image takes about 65 s because a new process does the whole
+  prepare again (45 to 47 s of the 60 s). A loaded process that stays does it
+  only for new code (19.6 s from the edit to the executable, above); the
+  command does not keep one.
+- The image writers emit code with as many threads as the process can use
+  (`executable_threads`), not with the count of the machine: with 32 threads
+  in a job of 4 cores, the fork that writes the image took more than 8 GB.
+- The command line (`julia -m CompilerServer build`) still runs the front of
+  the first plan (`src/driver.jl`); the command is a function.
 
 ### 11.4 Decision 2: the check of an apply with no new load
 
@@ -977,6 +1035,7 @@ agree. The ways:
 | the writers and the provider | `src/write_parts.jl`, `src/provider.jl`, `src/apart.jl`, `src/store.jl`, `src/codec.jl` |
 | the loaded process | `src/loader.jl`, `src/child.jl` (the apply), `src/replay.jl` (the trial and the checks, in a fork), `src/reach.jl` (the candidates that an edit can reach), `src/server.jl` |
 | the image of a loaded process, written by a fork | `src/image.jl`; the gate `test/gates/fork_image.jl`; the measure `bench/fork_image.jl` |
+| the one command for the executable | `src/executable.jl`; the gate `test/gates/executable.jl` |
 | the file of changes | `src/changes.jl`; the gate `test/gates/changes.jl`; the first build `bench/changes_base.jl`; the probe that came before it `docs/probes/changes` |
 | the test project, the harness, the guard | `bench/generate.jl`, `bench/run.jl`, `bench/guard.jl`, `bench/reactive.jl` |
 | the merged branch, as built | `contrib/reactive-compiler/doc/architecture.md` on the branch `merged-next` |

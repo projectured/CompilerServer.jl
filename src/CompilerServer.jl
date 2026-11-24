@@ -26,6 +26,7 @@ include("provider.jl")
 include("write_parts.jl")
 include("image.jl")
 include("changes.jl")
+include("executable.jl")
 include("link.jl")
 include("workload.jl")
 

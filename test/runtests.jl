@@ -665,6 +665,43 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         filter!(m -> m !== mod && m !== other, Base.Docs.modules)
     end
 
+    @testset "the places and the inputs of the builds of an executable" begin
+        dir = mktempdir()
+        places = CS.executable_places(joinpath(dir, "app"))
+        @test places.state == joinpath(dir, "app.build") && places.store == joinpath(dir, "app.build", "store")
+        @test places.image == joinpath(dir, "app", "lib", "julia", "sys.so") && dirname(places.link) == places.base
+        # The packages of a manifest that are no path packages come from their package files.
+        package = mkpath(joinpath(dir, "App"))
+        write(joinpath(package, "Project.toml"), "name = \"App\"\nuuid = \"0f3c5a6e-2b1d-4c7a-9e8f-1a2b3c4d5e6f\"\n")
+        write(joinpath(package, "Manifest.toml"), """
+            julia_version = "1.15.0"
+            manifest_format = "2.0"
+
+            [[deps.Lower]]
+            path = "../Lower"
+            uuid = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+            version = "0.1.0"
+
+            [[deps.Other]]
+            git-tree-sha1 = "0000000000000000000000000000000000000000"
+            uuid = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e"
+            version = "1.2.3"
+            """)
+        @test CS.executable_untracked_packages(package) == [("Other", "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e")]
+        # A changed manifest, workload or option is a changed input.
+        workload = joinpath(dir, "workload.jl")
+        write(workload, "1 + 1\n")
+        inputs = CS.executable_inputs(package, workload, String[], "options")
+        @test inputs == CS.executable_inputs(package, workload, String[], "options")
+        differ(other) = sort!(String[key for key in keys(inputs) if inputs[key] != get(other, key, "")])
+        @test differ(CS.executable_inputs(package, workload, String[], "other options")) == ["the options of the build"]
+        write(workload, "1 + 2\n")
+        @test differ(CS.executable_inputs(package, workload, String[], "options")) == [string("the workload ", workload)]
+        write(joinpath(package, "Manifest.toml"), "julia_version = \"1.15.0\"\nmanifest_format = \"2.0\"\n")
+        @test "the manifest of the application" in differ(CS.executable_inputs(package, workload, String[], "options"))
+        @test CS.executable_threads() >= 1
+    end
+
     @testset "a file of changes" begin
         # A process that has ChangesApp from its package file changes it, and
         # writes the changes as a package file (`changes_write!`). A new process

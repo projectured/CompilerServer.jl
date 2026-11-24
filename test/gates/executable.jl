@@ -1,0 +1,165 @@
+# The gate of the one command for the executable (`src/executable.jl`): a
+# chain of edits of the generated test project of `bench/`, and after each one
+# a call of `CompilerServer.executable_build` in a process of its own. The
+# command must take the expected way, and the executable must give the output
+# of a session from the sources of now.
+#
+#   julia --project=<CompilerServer.jl> test/gates/executable.jl <work dir> [medium]
+#
+# The chain: the first build; no edit; an edit that a file of changes carries;
+# a second one on top of it; the sources of the first build again; then edits
+# that a file can not carry, each followed by an edit that it carries: a new
+# global variable, an `export`, an edit that the apply refuses, a base folder
+# with no state (the process of the changes fails), a changed workload (an
+# input of the build). The docstrings of the project in a process with the
+# image are compared too. It needs Linux and the Julia of this package.
+using CompilerServer
+const CS = CompilerServer
+const work = abspath(ARGS[1])
+const server = dirname(dirname(@__DIR__))
+const bench = joinpath(server, "bench")
+include(joinpath(bench, "edits.jl"))
+const project_size = "medium" in ARGS ? "medium" : "small"
+const julia = Base.julia_cmd().exec[1]
+const tree, app = joinpath(work, "tree"), joinpath(work, "app")
+const package = joinpath(tree, "GenApp")
+const places = CS.executable_places(app)
+const exe = joinpath(app, "bin", "GenApp")
+first_lines(text) = join(first(split(text, '\n'), 2), '\n')
+function environment(load_path, depot_name)
+    env = copy(ENV)
+    env["JULIA_LOAD_PATH"] = load_path
+    env["JULIA_DEPOT_PATH"] = join([joinpath(work, depot_name), DEPOT_PATH...], ':')
+    env["JULIA_PKG_PRECOMPILE_AUTO"] = "0"
+    return env
+end
+session(code) = read(setenv(`$julia --startup-file=no -e $code`, environment("$tree:@stdlib", "session-depot")), String)
+# The docstrings of the project in a process: one line for each, with its
+# binding, its signature and its text.
+const docs_code = """
+texts = String[]
+for mod in Base.Docs.modules
+    startswith(String(nameof(Base.moduleroot(mod))), "Gen") || continue
+    for (binding, multidoc) in Base.Docs.meta(mod), sig in multidoc.order
+        push!(texts, string(binding, " :: ", sig, " :: ", repr(join(multidoc.docs[sig].text))))
+    end
+end
+foreach(println, sort!(texts))
+"""
+# One call of the command, in a process of its own: the way and the reason.
+const build_code = """
+using CompilerServer
+r = CompilerServer.executable_build(ARGS[1], ARGS[2]; workload = ARGS[3], statements = [ARGS[4]], check_reach = true)
+println("WAY ", r.way, '\\t', r.reason, '\\t', join((string(name, " ", round(value; digits = 2)) for (name, value) in r.steps), ", "))
+"""
+function build()
+    cmd = `$julia --startup-file=no --project=$server -e $build_code $package $app $(joinpath(tree, "workload.jl")) $(joinpath(tree, "statements.jl"))`
+    log = joinpath(work, "build.log")
+    seconds = @elapsed code = open(log, "w") do io
+        run(pipeline(ignorestatus(setenv(cmd, environment("$server:@stdlib", "build-depot"))); stdout = io, stderr = io)).exitcode
+    end
+    lines = filter(line -> startswith(line, "WAY "), readlines(log))
+    (code == 0 && !isempty(lines)) || return (way = "FAILED", reason = "see $log", steps = "", seconds = seconds)
+    way, reason, steps = split(chopprefix(last(lines), "WAY "), '\t')
+    return (way = String(way), reason = String(reason), steps = String(steps), seconds = seconds)
+end
+
+# Write `rule(text)` into the file `file` of the worktree.
+edit!(file, rule) = (path = joinpath(tree, file); text = read(path, String); new = rule(text);
+                     new == text && error("the edit changes nothing in ", file); write(path, new); nothing)
+const leaf = ("GenLow/src/part1.jl", text -> replace(text, r"(leaf1\(x\) = x \* \d+) \+ (\d+)" => m -> begin
+    found = match(r"^(.*) \+ (\d+)$", m)
+    string(found[1], " + ", parse(Int, found[2]) + 1)
+end; count = 1))
+
+failures = String[]
+rm(work; recursive = true, force = true)
+mkpath(work)
+run(pipeline(`$julia --startup-file=no $(joinpath(bench, "generate.jl")) $tree 1 $project_size`; stdout = devnull))
+first_tree = joinpath(work, "tree-first")
+cp(tree, first_tree)
+
+# One step of the chain: the edit, the build, and the checks. `probe` is code
+# for a process with the image, and `answer` what it must print.
+function step(what, expected, edit; reason = "", probe = "", answer = "")
+    edit()
+    r = build()
+    println("--- ", what, ": ", r.way, ", ", round(r.seconds; digits = 1), " s", isempty(r.reason) ? "" : string("; ", r.reason))
+    isempty(r.steps) || println("    ", r.steps)
+    r.way == expected || push!(failures, "$what: the way is $(r.way) ($(r.reason)), and it must be $expected")
+    occursin(reason, r.reason) || push!(failures, "$what: the reason is `$(r.reason)`, and it must hold `$reason`")
+    r.way == "FAILED" && return nothing
+    # The trial of the apply compared each candidate: none that differs is one that the rule of the reach left out.
+    apply_log = joinpath(places.changes, "apply.log")
+    misses = isfile(apply_log) ? filter(line -> occursin("REACH MISS", line), readlines(apply_log)) : String[]
+    isempty(misses) || push!(failures, "$what: the rule of the reach left out a candidate that differs:\n" * join(misses, '\n'))
+    reference = first_lines(session("using GenApp; GenApp.julia_main()"))
+    output = try
+        first_lines(read(`$exe`, String))
+    catch
+        "the executable failed"
+    end
+    output == reference || push!(failures, "$what: the output is\n$output\nand that of its sources is\n$reference")
+    docs = try
+        read(pipeline(`$julia --startup-file=no --sysimage=$(places.image) -e $docs_code`; stderr = devnull), String)
+    catch
+        "the read of the docstrings failed"
+    end
+    docs_reference = session("using GenApp\n" * docs_code)
+    docs == docs_reference || push!(failures, "$what: the docstrings are\n$docs\nand those of its sources are\n$docs_reference")
+    if !isempty(probe)
+        printed = try
+            read(pipeline(`$julia --startup-file=no --sysimage=$(places.image) -e $probe`; stderr = devnull), String)
+        catch
+            "the probe failed"
+        end
+        printed == answer || push!(failures, "$what: the program prints `$printed` for `$probe`, and it must print `$answer`")
+    end
+    println("    the output ", output == reference ? "is that of its sources" : "DIFFERS", "; the docstrings ",
+            docs == docs_reference ? "are those of its sources" : "DIFFER")
+    return nothing
+end
+
+println("=== the chain of builds of the ", project_size, " project")
+step("the first build", "first", () -> nothing; reason = "no first build")
+if !isempty(failures)
+    # Each later step would make the first build again.
+    foreach(println, failures)
+    println("=== EXECUTABLE GATE FAILED")
+    exit(1)
+end
+step("no edit", "nothing", () -> nothing)
+step("the body of a leaf function", "changes", () -> edit!(leaf...))
+step("a new function on top of it", "changes", () -> edit!("GenLow/src/part3.jl", text -> text * "\nadded_function(x) = 2x\n");
+     probe = "print(GenApp.GenLow.added_function(4))", answer = "8")
+step("the sources of the first build again", "nothing", () -> (rm(tree; recursive = true); cp(first_tree, tree); nothing))
+step("a new global variable", "whole",
+     () -> edit!("GenLow/src/part3.jl", text -> text * "\nadded_global = 41\nread_added_global() = added_global\n");
+     reason = "a change that a file of changes does not carry: C2", probe = "print(GenApp.GenLow.read_added_global())", answer = "41")
+step("the body of a leaf function, after the whole image", "changes", () -> edit!(leaf...);
+     probe = "print(GenApp.GenLow.read_added_global())", answer = "41")
+step("an export", "whole", () -> edit!("GenLow/src/GenLow.jl", text -> replace(text, r"\nend\s*$" => "\nexport leaf1\nend\n"));
+     reason = "a change that a file of changes does not carry: C3", probe = "print(Base.isexported(GenApp.GenLow, :leaf1))", answer = "true")
+step("the body of a leaf function, after the export", "changes", () -> edit!(leaf...))
+step("an edit that the apply refuses (the signature of a C entry)", "whole",
+     () -> edit!("GenApp/src/GenApp.jl", text -> replace(text, "function genapp_main()::Cint\n    return Cint(length(GenApp.report()))" =>
+                                                         "function genapp_main(x::Cint)::Cint\n    return Cint(length(GenApp.report())) + x"));
+     reason = "the apply refused the edit")
+step("the body of a leaf function, after the refused edit", "changes", () -> edit!(leaf...))
+step("a base folder with no state", "whole", () -> (rm(joinpath(places.base, "base.toml")); edit!(leaf...));
+     reason = "the process of the changes failed")
+step("a changed workload", "first",
+     () -> (path = joinpath(tree, "workload.jl"); write(path, read(path, String) * "# A comment of the gate.\n"); nothing);
+     reason = "an input of the build changed: the workload")
+step("the body of a leaf function, after the first build", "changes", () -> edit!(leaf...))
+println("    the record of the builds:")
+for line in readlines(joinpath(places.state, "builds.txt"))
+    println("      ", join(first(split(line, '\t'), 4), "  "))
+end
+if isempty(failures)
+    println("=== EXECUTABLE GATE: each build takes the expected way, and each executable gives the output of its sources")
+else
+    foreach(println, failures)
+    println("=== EXECUTABLE GATE FAILED")
+    exit(1)
+end

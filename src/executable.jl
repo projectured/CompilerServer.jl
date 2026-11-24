@@ -1,0 +1,373 @@
+# One command for the executable of an application: `executable_build`. It
+# joins the builders of this package behind one front, and it refuses no edit:
+# when a fast way can not carry an edit, the command takes the next way by
+# itself, and it says which way it took.
+#
+#   the first build    the normal build of the application with parts
+#                      (`create_app_with_parts`), and then the first image: a
+#                      loaded process loads the tracked packages from a copy of
+#                      their sources, a fork of it writes the image
+#                      (`src/image.jl`), and that image takes the place of the
+#                      image of the normal build. It holds the program and this
+#                      package.
+#   a file of changes  a process from the first image applies the sources of
+#                      now, and it writes a small file beside the image
+#                      (`src/changes.jl`).
+#   nothing            the sources are those of the first image: the file of a
+#                      build before goes.
+#   the whole image    the first image again, from the sources of now: when the
+#                      process of the changes answers that a file can not
+#                      carry the edit, or when it fails.
+#
+# After a change of an input of the build (the manifest of the application, a
+# project file of a tracked package, the workload, an option, Julia, this
+# package), the command makes the first build again.
+#
+# The folder `<app_dir>.build` holds the state of the builds of an application:
+# the store of the parts, the base folder of the first image, the work folders,
+# the prints of the inputs, and the record of the builds (`builds.txt`, one
+# line for each build with its way and its reason).
+
+const EXECUTABLE_INPUTS_FILE = "inputs.toml"
+
+# The folders and the files of the builds of the application in `app_dir`.
+function executable_places(app_dir::AbstractString)
+    app = String(abspath(app_dir))
+    state = app * ".build"
+    base = joinpath(state, "base")
+    return (app = app, state = state, store = joinpath(state, "store"), base = base, out = joinpath(state, "image"),
+            changes = joinpath(state, "changes"), image = _reactive_sysimage(app),
+            link = joinpath(base, "sys." * Libdl.dlext), inputs = joinpath(state, EXECUTABLE_INPUTS_FILE))
+end
+
+executable_file_print(file) = isfile(file) ? rc_text_print(read(file, String)) : "absent"
+
+# The count of the processor threads that this process can use: the image
+# writers of a build emit code with that many threads. It follows the
+# processors that the process is bound to, which can be fewer than those of
+# the machine.
+executable_threads() = max(1, Int(ccall(:jl_effective_threads, Cint, ())))
+
+# The prints of the inputs of a build that the process of the changes does not
+# check, by a name for the report. The first image holds the code of this
+# package, so the sources of this package are an input too.
+function executable_inputs(package_dir::String, workload, statements::Vector{String}, options::String)
+    inputs = Dict{String, String}()
+    project = Base.env_project_file(package_dir)
+    manifest = project isa String ? Base.project_file_manifest_path(project) : nothing
+    inputs["the manifest of the application"] = manifest === nothing ? "absent" : executable_file_print(manifest)
+    workload === nothing || (inputs[string("the workload ", workload)] = executable_file_print(workload))
+    for file in statements
+        inputs[string("the statements ", file)] = executable_file_print(file)
+    end
+    inputs["the options of the build"] = options
+    inputs["Julia"] = string(VERSION, " ", Base.GIT_VERSION_INFO.commit)
+    source = @__DIR__
+    inputs["CompilerServer.jl"] = rc_text_print(join((read(joinpath(source, file), String)
+                                                      for file in sort!(readdir(source)) if endswith(file, ".jl")), '\0'))
+    return inputs
+end
+
+# The environment of a child process of a build: the project of the
+# application first, then this package, then the standard libraries.
+function executable_environment(threads::Int)
+    env = copy(ENV)
+    env["JULIA_LOAD_PATH"] = join(["@", dirname(@__DIR__), "@stdlib"], ':')
+    env["JULIA_DEPOT_PATH"] = join(DEPOT_PATH, ':')
+    env["JULIA_PKG_PRECOMPILE_AUTO"] = "0"
+    env["JULIA_IMAGE_THREADS"] = string(threads)
+    delete!(env, "JULIA_PROJECT")
+    return env
+end
+
+# Run `cmd` with its output in the file `log`, and answer its exit code.
+function executable_run(cmd::Cmd, log::String)
+    return open(log, "w") do io
+        run(pipeline(ignorestatus(cmd); stdout = io, stderr = io)).exitcode
+    end
+end
+
+# The lines of the file `log` that start with `prefix`, without it.
+executable_lines(log::String, prefix::String) =
+    isfile(log) ? String[String(chopprefix(line, prefix)) for line in eachline(log) if startswith(line, prefix)] : String[]
+
+"""
+    executable_build(package_dir, app_dir; workload = nothing, statements = String[], executables = nothing,
+                     sysimage_build_args = ``, cpu_target = "native", threads = executable_threads(),
+                     first = false, whole = false, check_reach = false, io = stdout) -> NamedTuple
+
+Make the executable of the application of `package_dir` in `app_dir` for the
+sources of now, in the fastest way that can carry what changed since the build
+before. The command refuses no edit. Answer the way that it took (`way`), the
+reason of a slower way (`reason`), the time (`seconds`) and the times of its
+steps (`steps`):
+
+- `:first`: the first build. No first image is there, or an input of the build
+  changed, or `first = true`.
+- `:changes`: a file of changes beside the first image.
+- `:nothing`: the sources are those of the first image.
+- `:whole`: the first image again from the sources of now. A file of changes
+  can not carry the edit, or its process failed, or `whole = true`.
+
+`workload` is a script that runs the application, and `statements` are files
+of `precompile` statements: the image holds the code that they compile.
+`executables` are `name => entry` pairs, the name of the package and
+`julia_main` when not given. `threads` is the count of the threads with which
+an image writer emits code; the memory of a writer grows with it. With
+`check_reach`, the trial of an apply compares each candidate
+(`RC_REACH_CHECK`).
+"""
+function executable_build(package_dir::AbstractString, app_dir::AbstractString;
+                          workload::Union{Nothing, AbstractString} = nothing, statements::Vector{String} = String[],
+                          executables::Union{Nothing, Vector{Pair{String, String}}} = nothing,
+                          sysimage_build_args::Cmd = ``, cpu_target::String = "native", threads::Int = executable_threads(),
+                          first::Bool = false, whole::Bool = false, check_reach::Bool = false, io::IO = stdout)
+    package_dir = String(abspath(package_dir))
+    places = executable_places(app_dir)
+    name = String(TOML.parsefile(joinpath(package_dir, "Project.toml"))["name"])
+    executables === nothing && (executables = [name => "julia_main"])
+    workload === nothing || (workload = String(abspath(workload)))
+    statements = String[abspath(file) for file in statements]
+    options = (name = name, workload = workload, statements = statements, executables = executables,
+               sysimage_build_args = sysimage_build_args, cpu_target = cpu_target, threads = threads, check_reach = check_reach)
+    inputs = executable_inputs(package_dir, workload, statements,
+                               string(executables, " ", sysimage_build_args.exec, " ", cpu_target))
+    started = time()
+    steps = Pair{String, Float64}[]
+    way, reason = :changes, ""
+    recorded = isfile(places.inputs) ? TOML.parsefile(places.inputs) : nothing
+    if first
+        way, reason = :first, "asked"
+    elseif recorded === nothing || !isfile(places.image)
+        way, reason = :first, "no first build"
+    else
+        changed = sort!(String[key for key in union(keys(inputs), keys(recorded)) if get(inputs, key, "") != get(recorded, key, "")])
+        if !isempty(changed)
+            way, reason = :first, string("an input of the build changed: ", join(changed, ", "))
+        elseif whole
+            way, reason = :whole, "asked"
+        end
+    end
+    way === :changes && ((way, reason) = executable_changes!(places, package_dir, options, steps))
+    if way === :first
+        # The prints go only after the build: a first build that fails is no first build.
+        rm(places.inputs; force = true)
+        executable_normal_build!(places, package_dir, options, steps)
+        executable_first_image!(places, package_dir, options, steps)
+        open(io -> TOML.print(io, inputs), places.inputs, "w")
+    elseif way === :whole
+        executable_first_image!(places, package_dir, options, steps)
+    end
+    seconds = time() - started
+    _reactive_record!(places.state, String(way), "seconds" => round(seconds; digits = 2), "reason" => reason,
+                      (name => round(value; digits = 2) for (name, value) in steps)...)
+    println(io, "CompilerServer: the executable in ", places.app, ": ", executable_way_text(way), ", ", round(seconds; digits = 2), " s",
+            isempty(reason) ? "" : string("; ", reason))
+    return (way = way, reason = reason, seconds = seconds, steps = steps)
+end
+
+executable_way_text(way::Symbol) = way === :first ? "the first build" : way === :changes ? "a file of changes" :
+                                   way === :nothing ? "nothing changed" : "the whole image"
+
+# The normal build of the application, with the parts of the store.
+function executable_normal_build!(places, package_dir::String, options, steps)
+    mkpath(places.state)
+    keywords = Dict{Symbol, Any}(:incremental => true, :cpu_target => options.cpu_target, :executables => options.executables,
+                                 :force => true)
+    options.workload === nothing || (keywords[:precompile_execution_file] = options.workload)
+    isempty(options.statements) || (keywords[:precompile_statements_file] = options.statements)
+    seconds = @elapsed withenv("JULIA_IMAGE_THREADS" => string(options.threads)) do
+        Base.invokelatest(create_app_with_parts, package_dir, places.app, places.store;
+                          sysimage_build_args = options.sysimage_build_args, keywords...)
+    end
+    push!(steps, "normal_build" => seconds)
+    return nothing
+end
+
+# The packages of the manifest of the application that are no path packages,
+# as `(name, uuid)` pairs: the build tracks the sources of the path packages,
+# and each other package comes from its package file.
+function executable_untracked_packages(package_dir::String)
+    found = Tuple{String, String}[]
+    project = Base.env_project_file(package_dir)
+    manifest = project isa String ? Base.project_file_manifest_path(project) : nothing
+    manifest !== nothing && isfile(manifest) || return found
+    for (name, entries) in get(TOML.parsefile(manifest), "deps", Dict{String, Any}()), entry in entries
+        haskey(entry, "path") && continue
+        uuid = get(entry, "uuid", nothing)
+        uuid isa String && push!(found, (name, uuid))
+    end
+    return sort!(found)
+end
+
+# The package files of the packages that are not tracked, made in a process
+# with the flags of the loaded process, which gets them as arguments (a name
+# and a UUID for each). A process in the output mode of an image loads a
+# package from its package file when one holds for its flags, and else from
+# its source, with no call of `__init__`. A package that fails is printed, and
+# the loaded process then loads it from its source.
+const EXECUTABLE_PACKAGES_CODE = """
+let made = 0
+    for i in 1:2:length(ARGS)
+        pkg = Base.PkgId(Base.UUID(ARGS[i + 1]), ARGS[i])
+        (Base.in_sysimage(pkg) || Base.locate_package(pkg) === nothing || Base.isprecompiled(pkg)) && continue
+        try
+            Base.compilecache(pkg)
+            made += 1
+        catch e
+            println("EP FAILED ", ARGS[i], ": ", first(sprint(showerror, e), 400))
+        end
+    end
+    println("EP ", made)
+end
+"""
+
+"""
+    executable_first_image!(places, package_dir, options, steps)
+
+Make the first image of the application from the sources of now, and put it in
+the place of the image of the application: the package files of the packages
+that are not tracked, the loaded process with its fork
+(`executable_loaded_main`), and the link. The base folder holds the sources of
+the image, and a hard link of the image for the processes of the changes. A
+file of changes of the image before goes.
+"""
+function executable_first_image!(places, package_dir::String, options, steps)
+    isfile(places.image) || error("CompilerServer: the application ", places.app, " has no image: the normal build comes first")
+    out = places.out
+    rm(out; recursive = true, force = true)
+    mkpath(out)
+    rm(places.base; recursive = true, force = true)
+    julia = Base.julia_cmd().exec[1]
+    flags = `--startup-file=no --project=$package_dir --pkgimages=no --cpu-target=$(options.cpu_target)
+             --deterministic-object-ids=yes --sysimage=$(unsafe_string(Base.JLOptions().image_file)) $(options.sysimage_build_args)`
+    env = executable_environment(options.threads)
+    untracked = executable_untracked_packages(package_dir)
+    if !isempty(untracked)
+        log = joinpath(out, "packages.log")
+        arguments = String[text for pair in untracked for text in pair]
+        seconds = @elapsed code = executable_run(setenv(`$julia $flags -e $EXECUTABLE_PACKAGES_CODE $arguments`, env), log)
+        code == 0 || error("CompilerServer: the package files of the packages that are not tracked failed, see ", log)
+        push!(steps, "package_files" => seconds)
+    end
+    log = joinpath(out, "loaded.log")
+    archive = joinpath(out, "image.o.a")
+    loaded = `$julia $flags --output-o=$(joinpath(out, "unused.o.a")) --threads=1 --gcthreads=1,0
+              -e 'using CompilerServer; CompilerServer.executable_loaded_main(ARGS)'
+              $package_dir $(places.app) $(places.store) $out $(places.base) $(options.name) $(something(options.workload, ""))
+              $(options.statements)`
+    seconds = @elapsed code = executable_run(setenv(loaded, env), log)
+    code == 0 && isfile(archive) || error("CompilerServer: the loaded process wrote no image, see ", log)
+    push!(steps, "loaded_process" => seconds)
+    for line in executable_lines(log, "EL ")
+        parts = split(line, '\t')
+        length(parts) == 2 && push!(steps, String(parts[1]) => parse(Float64, parts[2]))
+    end
+    linked = joinpath(out, "sys." * Libdl.dlext)
+    seconds = @elapsed Base.invokelatest(package_compiler().create_sysimg_from_object_file, [archive], linked; version = nothing,
+                                         compat_level = "major", soname = nothing)
+    push!(steps, "link" => seconds)
+    cp(linked, places.image; force = true)
+    rm(changes_folder(places.image); recursive = true, force = true)
+    # A process of the changes starts from the image by another name, which
+    # has no file of changes beside it: Julia names its image by the real path.
+    rm(places.link; force = true)
+    try
+        hardlink(places.image, places.link)
+    catch
+        # The two folders are on two file systems: a copy has a name of its own too.
+        cp(places.image, places.link)
+    end
+    for file in (archive, linked, joinpath(out, "unused.o.a"))
+        rm(file; force = true)
+    end
+    return nothing
+end
+
+"""
+    executable_loaded_main(args::Vector{String})
+
+The work of the loaded process of a first image, in the output mode of an image
+build (`--output-o`) with one Julia thread. The arguments: the package folder
+of the application, its app folder, the store, the work folder, the base
+folder, the name of the package, the workload file (empty for none), and the
+statements files. It loads the tracked packages from a copy of their sources
+(`changes_base!`), compiles what the workload and the statements need, and a
+fork of it writes the archive of the image into the work folder. It prints a
+line `EL <step><tab><seconds>` for each step, and it ends the process.
+"""
+function executable_loaded_main(args::Vector{String})
+    package_dir, app_dir, store, out, base, name, workload = args[1:7]
+    statements = args[8:end]
+    step(what, seconds) = (println("EL ", what, '\t', round(seconds; digits = 2)); flush(stdout))
+    status = 1
+    try
+        writer = image_writer_for_app(store, app_dir)
+        _, seconds = changes_base!(package_dir, base)
+        step("load", seconds)
+        # The launcher of the application calls the entry of the package through the main module.
+        Core.eval(Main, Expr(:import, Expr(:., Symbol(name))))
+        step("workload", @elapsed executable_cover(workload, statements))
+        step("prepare", @elapsed Base.invokelatest(image_prepare!, writer))
+        saved = Base.invokelatest(image_save, writer, joinpath(out, "image.o.a"))
+        step("save", saved.seconds)
+        status = saved.status
+        status == 0 || println("CompilerServer: the fork wrote no image, see ", joinpath(out, "image.o.a.log"))
+    catch e
+        println("CompilerServer: the loaded process failed: ", sprint(showerror, e, catch_backtrace()))
+    end
+    flush(stdout)
+    # This process is in the output mode: a normal exit would write its image.
+    ccall(:_exit, Cvoid, (Cint,), status)
+end
+
+# Compile what the executable needs, as its normal build does: the workload
+# runs, and each statement of the statements files is evaluated.
+function executable_cover(workload::String, statements::Vector{String})
+    isempty(workload) || Base.include(Module(:Workload), workload)
+    for file in statements, line in eachline(file)
+        try
+            Core.eval(Main, Meta.parse(line))
+        catch
+        end
+    end
+    return nothing
+end
+
+# The process of the changes, and what follows its answer: the link of its file
+# and the place beside the image, or the end of a file of before. Answer the
+# way of the build and the reason of a slower way.
+function executable_changes!(places, package_dir::String, options, steps)
+    work = places.changes
+    rm(work; recursive = true, force = true)
+    mkpath(work)
+    isfile(places.link) || return (:whole, "the base folder has no image")
+    code = """
+        let CS = Base.root_module(Base.PkgId(Base.UUID("$(Base.PkgId(@__MODULE__).uuid)"), "CompilerServer")), code = CS.changes_main(ARGS)
+            code == 0 ? exit(0) : ccall(:_exit, Cvoid, (Cint,), code)
+        end
+        """
+    julia = Base.julia_cmd().exec[1]
+    cmd = `$julia --startup-file=no --project=$package_dir --sysimage=$(places.link) --threads=1 --gcthreads=1,0 -e $code
+           $package_dir $(places.base) $work $(options.check_reach ? ["--check-reach"] : String[])`
+    log = joinpath(work, "process.log")
+    seconds = @elapsed exit_code = executable_run(setenv(cmd, executable_environment(options.threads)), log)
+    push!(steps, "changes_process" => seconds)
+    answer = executable_lines(log, "CH ")
+    if exit_code == 0
+        seconds = @elapsed begin
+            changes_link(work)
+            changes_put(work, places.image)
+        end
+        push!(steps, "changes_link" => seconds)
+        return (:changes, "")
+    elseif exit_code == 10
+        rm(changes_folder(places.image); recursive = true, force = true)
+        return (:nothing, "")
+    elseif exit_code == 11 && !isempty(answer)
+        found = match(r" reason: (.*)$", last(answer))
+        reason = found === nothing ? "the process of the changes gave no reason" : String(found[1])
+        return (startswith(reason, "an input of the build changed") ? :first : :whole, reason)
+    end
+    return (:whole, string("the process of the changes failed with the exit code ", exit_code, ", see ", log))
+end
