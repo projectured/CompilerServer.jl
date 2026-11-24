@@ -692,6 +692,19 @@ Two rules of the apply made it 2 to 3 times slower before 2026-11-24 (0.6 to
   comparison of all 433 candidates of the medium project takes 1.4 s (before:
   3.1 s), and the copy runs 14 functions of the package in the interpreter
   (before: 33).
+- **The print of an expansion** was the print of a value, which numbers each
+  object that it reads. It is one hash for each expression now
+  (`rc_code_print`).
+
+**A call that an expansion runs is compared too** (2026-11-24). The trial
+compares a candidate that expands a macro by its expansion. An equal expansion
+gives equal definitions, but an expansion can also run a call when it is
+evaluated: the value of a constant, or a call at its top level
+(`rc_expansion_calls!`). The trial evaluates each such expression alone and
+compares its value. On projectured 754 of the 2,171 macro candidates have one:
+`@document` gives each struct a constant whose type holds a call of a function
+of types. An edit that made that function answer `Float32` for `Float64` was
+not seen before; now the trial finds the 4 candidates that differ.
 
 **The trial compares only the candidates that the edit can reach**
 (2026-11-24, `src/reach.jl`). Before, the trial evaluated each candidate that
@@ -792,9 +805,17 @@ trial has 2,565 candidates.
   tracked before it starts, with its flags: a process in the output mode of an
   image loads a package with no such file from its source and runs no
   `__init__`. The script of the measure made them (41 s).
-- Projectured itself needs a change for Julia 1.15: `Type{T}` is no `DataType`
-  there, and six functions that read a method table by that test answer empty
-  lists.
+- Projectured itself needed a change for Julia 1.15: `Type{T}` is no `DataType`
+  there, and six functions that read a method table by that test answered
+  empty lists. The change is on its `main` since 2026-11-24.
+- No rule that follows names or calls bounds the candidates of a program of
+  this size: from one function, "who can call it" reaches 2,517 of the 2,565
+  candidates, because functions with hundreds of methods join the program into
+  one group. So the count that the trial compares is the count of the
+  candidates after the edit in the load order: 150 for an edit in the git
+  domain (the apply takes 5 s), 1,264 for the platform (19 s), 2,520 for the
+  kernel (33 s). These times are of a loaded process with no image, after the
+  three changes of the trial of 2026-11-24.
 
 What it needs of Julia: one change, `jl_set_session_methods` (change 25). The
 stock writer of a package file lists a method for the load only when no image
