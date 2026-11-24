@@ -78,6 +78,7 @@ function rc_apply_request(spec::String; keep_ledger::Bool = true)
     old_roots = rc_root_paths(s["old_roots"])
     old_copies = String.(s["old_copies"])
     rc_load_tracked(old_files, old_roots, old_copies)
+    RC_REACH_CHECK[] = get(s, "check_reach", false)::Bool
     RC_REQUEST[] = spec
     empty!(RC_ANSWERS)
     try

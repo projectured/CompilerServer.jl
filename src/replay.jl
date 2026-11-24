@@ -623,9 +623,9 @@ end
 # the queue as the apply does, and each item that differs, so it runs in a copy
 # and never in the process that writes an image.
 #
-# A candidate has a print of before the changes when a change comes before it
-# in the load order, or the apply removes a method: no other candidate can
-# differ. A line `problem <text>` names a candidate that the trial can not
+# A candidate has a print of before the changes when the edit can reach it
+# (`rc_reach`), and a change comes before it in the load order or the apply
+# removes a method: no other candidate can differ. A line `problem <text>` names a candidate that the trial can not
 # compare, and a line `stopped <text>` the error or the refusal that ends the
 # trial early; the apply of the process meets the same one. A line
 # `refuse <text>` is the refusal of the check of the statement group, which
@@ -634,15 +634,49 @@ end
 # each one in a second copy (`rc_again_check!`), with the text of before of
 # each item that the edit changes. A line `early <index> <id>` names an item
 # with a text of the edit whose result differs in a program with nothing after
-# it (`rc_order_check!`). The trial starts with an empty
-# storage of the task, and its part after the changes with another empty one.
-function rc_trial!(report::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate})
+# it (`rc_order_check!`). A line `reach <whole> <touched> <reached> <checked>
+# <text>` tells what the rule of the reach gave (`rc_reach`); with `whole`, the
+# trial takes each candidate, as it does when it runs again after a line
+# `wide <name>`. With the check of the rule, a line `unreached <index> <how>`
+# names a candidate that differs and that the rule left out. The trial starts
+# with an empty storage of the task, and its part after the changes with
+# another empty one.
+function rc_trial!(report::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate}, whole::Bool)
     return rc_with_empty_task_storage() do
-        rc_with_fresh_log_ids(() -> rc_trial_parts!(report, evaluation, candidates))
+        rc_with_fresh_log_ids(() -> rc_trial_parts!(report, evaluation, candidates, whole))
     end
 end
 
-function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate})
+# Evaluate the next change of the queue in the trial. Answer `:ok`, `:stopped`
+# for a refusal, or `:wide` when the evaluation gave a name that the rule of the
+# reach did not touch (`rc_reach_missing`): the trial then ends, and it runs
+# again with each candidate. `reach` is the `RcReach` of the trial, a type of
+# the file that comes after this one.
+function rc_trial_evaluate!(report::IO, evaluation::RcEvaluation, reach, indices::IdDict{RcItem, Int})
+    queue = evaluation.queue
+    change = queue.changes[queue.cursor + 1]
+    rc_is_evaluated_again(evaluation, change) && haskey(indices, change.item) &&
+        println(report, "again ", indices[change.item], " ", change.id)
+    world = Base.get_world_counter()
+    defined = Method[]
+    RC_REACH_DEFINED[] = defined
+    evaluated = try
+        rc_evaluate_next!(evaluation)
+    finally
+        RC_REACH_DEFINED[] = nothing
+    end
+    if !evaluated
+        println(report, "stopped ", first(evaluation.refusals))
+        return :stopped
+    end
+    reach.whole && return :ok
+    missing = rc_reach_missing(reach, evaluation, change, get(indices, change.item, 0), defined, world)
+    missing === nothing && return :ok
+    println(report, "wide ", missing)
+    return :wide
+end
+
+function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate}, whole::Bool)
     queue = evaluation.queue
     order = queue.order
     problems = String[]
@@ -666,11 +700,20 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
     before = Dict{Int, Tuple{UInt, UInt}}()
     staged = Dict{Int, Tuple{Vector{Core.MethodInstance}, UInt}}()
     active = Set{Int}()
+    # The candidates that the edit can reach (`rc_reach`). With the check of
+    # the rule, the trial compares each candidate, and `unreached` holds the
+    # ones that the rule left out.
+    reach = whole ? rc_reach_whole("the trial runs again") : rc_reach(evaluation, candidates)
+    check = RC_REACH_CHECK[]
+    unreached = Set{Int}()
+    is_reached(candidate::RcCandidate) = reach.whole || candidate.index in reach.candidates ||
+                                         (check && (push!(unreached, candidate.index); true))
     first_change = isempty(queue.changes) ? nothing : minimum(change -> rc_order(order, change.item), queue.changes)
     for candidate in candidates
         isempty(evaluation.removals) && isempty(evaluation.names) &&
             (first_change === nothing || rc_order(order, candidate.item) < first_change) && continue
-        objectid(candidate.item) in queue.queued || push!(active, candidate.index)
+        objectid(candidate.item) in queue.queued && continue
+        is_reached(candidate) && push!(active, candidate.index)
     end
     t_before = @elapsed begin
         # A statement can do more in the whole program than it did when its
@@ -697,6 +740,7 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
         for candidate in candidates
             candidate.generated || continue
             objectid(candidate.item) in queue.queued && continue
+            is_reached(candidate) || continue
             instances = rc_staged_instances(candidate.item.methods)
             isempty(instances) && continue
             staged[candidate.index] = (instances, rc_staged_print(instances, problems, string(rc_where(candidate.item), " ",
@@ -728,12 +772,10 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
                 how === nothing && continue
                 differs += 1
                 println(report, "differs ", candidate.index, " ", how)
+                candidate.index in unreached && println(report, "unreached ", candidate.index, " ", how)
                 how == 's' || rc_enqueue!(queue, rc_replay_change(candidate.item, how))
             else
-                rc_is_evaluated_again(evaluation, change) && haskey(indices, change.item) &&
-                    println(report, "again ", indices[change.item], " ", change.id)
-                if !rc_evaluate_next!(evaluation)
-                    println(report, "stopped ", first(evaluation.refusals))
+                if rc_trial_evaluate!(report, evaluation, reach, indices) !== :ok
                     stopped = true
                     break
                 end
@@ -754,16 +796,13 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
                 rc_staged_print(instances, problems, string(rc_where(candidate.item), " ", rc_what(candidate.item))) == old && continue
                 differs += 1
                 println(report, "differs ", candidate.index, " g")
+                candidate.index in unreached && println(report, "unreached ", candidate.index, " g")
                 rc_enqueue!(queue, rc_replay_change(candidate.item, 'g'))
                 found = true
             end
             found || break
             while queue.cursor < length(queue.changes)
-                change = queue.changes[queue.cursor + 1]
-                rc_is_evaluated_again(evaluation, change) && haskey(indices, change.item) &&
-                    println(report, "again ", indices[change.item], " ", change.id)
-                if !rc_evaluate_next!(evaluation)
-                    println(report, "stopped ", first(evaluation.refusals))
+                if rc_trial_evaluate!(report, evaluation, reach, indices) !== :ok
                     stopped = true
                     break
                 end
@@ -780,6 +819,8 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
     for problem in unique!(problems)
         println(report, "problem ", problem)
     end
+    println(report, "reach ", reach.whole ? 1 : 0, " ", length(reach.touched), " ", length(reach.candidates), " ",
+            length(unreached), " ", reach.why)
     println(report, "done ", length(candidates), " ", length(active), " ", differs, " ",
             round(t_before; digits = 2), " ", round(t_trial; digits = 2), " ", length(evaluation.moved))
     return nothing
@@ -1199,6 +1240,50 @@ function rc_own_jit_memory!(handle::Cint)
     return nothing
 end
 
+# The functions of this package that this process ran in the interpreter: the
+# signature of each specialization with a code instance of the interpreter.
+# The image of a program that takes files of changes holds the machine code of
+# what a copy runs (`rc_warm`), so a copy of a process from that image has none.
+function rc_interpreted()
+    # The entry of the interpreter is no public symbol. A new function has no
+    # machine code: in a process that does not compile, its call gives its code
+    # instance that entry. A process that compiles has no interpreted function
+    # to report.
+    Base.JLOptions().compile_enabled == 3 || return String[]
+    probe = Core.eval(Module(), :(probe() = nothing))
+    Base.invokelatest(probe)
+    interpreter = first(Base.specializations(only(methods(probe)))).cache.invoke
+    found = String[]
+    rc_each_live_method() do method
+        Base.moduleroot(method.module) === @__MODULE__() || return nothing
+        for mi in Base.specializations(method)
+            mi isa Core.MethodInstance || continue
+            ci = isdefined(mi, :cache) ? mi.cache : nothing
+            while ci isa Core.CodeInstance
+                if ci.invoke == interpreter
+                    push!(found, string(mi.specTypes))
+                    break
+                end
+                ci = isdefined(ci, :next) ? ci.next : nothing
+            end
+        end
+        return nothing
+    end
+    return sort!(found)
+end
+
+# Write to `log` the line `rc: copy: interpreted <count>` and one line for each
+# function of `rc_interpreted`. A copy does it with the check of a gate
+# (`RC_REACH_CHECK`), and a gate reads the count.
+function rc_report_interpreted(log::IO)
+    found = rc_interpreted()
+    println(log, "rc: copy: interpreted ", length(found), " functions of this package")
+    for signature in found
+        println(log, "rc: copy: interpreted: ", signature)
+    end
+    return nothing
+end
+
 # Run `produce(io)` in a fork of the process, and answer the text that it wrote
 # to `io`, or `nothing` when the fork ends with no answer. `handle` is the
 # handle of the JIT (`rc_fork_handle`). What the fork prints goes to the file
@@ -1233,6 +1318,7 @@ function rc_in_fork(@nospecialize(produce), output::String, handle::Cint)
                 produce(io)
                 rc_write_all(pipe[2], String(take!(io)))
                 status = 0
+                RC_REACH_CHECK[] && rc_report_interpreted(log)
             catch e
                 showerror(log, e, catch_backtrace())
             finally
@@ -1382,8 +1468,18 @@ function rc_replay!(evaluation::RcEvaluation, log::String)
     t0 = time()
     stopped = nothing
     candidates = rc_candidates(evaluation.items, evaluation.queue.order)
-    report = rc_in_copy(io -> rc_trial!(io, evaluation, candidates), log)
+    report = rc_in_copy(io -> rc_trial!(io, evaluation, candidates, false), log)
     report === nothing && return string("the trial ended with no answer, see ", log)
+    # The evaluation of a change gave a name that the rule of the reach did
+    # not touch: this trial left out candidates that can differ. The trial
+    # runs again with each candidate.
+    wide = findfirst(line -> startswith(line, "wide "), split(report, '\n'))
+    if wide !== nothing
+        println("rc: replay: the rule of the reach did not touch the name ", SubString(split(report, '\n')[wide], 6),
+                ", which the evaluation of a change gave; the trial runs again with each candidate")
+        report = rc_in_copy(io -> rc_trial!(io, evaluation, candidates, true), string(log, ".whole"))
+        report === nothing && return string("the trial ended with no answer, see ", log, ".whole")
+    end
     again = Tuple{Int, String}[]
     for line in split(report, '\n'; keepempty = false)
         parts = split(line, ' '; limit = 3)
@@ -1411,6 +1507,15 @@ function rc_replay!(evaluation::RcEvaluation, log::String)
             push!(evaluation.refusals, String(SubString(line, 8)))
         elseif parts[1] == "problem"
             println("rc: replay: ", SubString(line, 9))
+        elseif parts[1] == "unreached"
+            item = evaluation.items[parse(Int, parts[2])]
+            println("rc: replay: REACH MISS: ", rc_where(item), " ", rc_what(item), " differs (", parts[3],
+                    "), and the rule of the reach left it out")
+        elseif parts[1] == "reach"
+            numbers = split(line, ' '; limit = 6)
+            println("rc: replay: reach: ", numbers[2] == "1" ? string("each candidate, because ", numbers[6]) :
+                    string(numbers[3], " names touched, ", numbers[4], " candidates reached (", numbers[6], ")"),
+                    RC_REACH_CHECK[] ? string("; the check compared ", numbers[5], " more") : "")
         elseif parts[1] == "stopped"
             stopped = String(SubString(line, 9))
             println("rc: replay: stopped: ", stopped)

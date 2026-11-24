@@ -256,7 +256,7 @@ function _reactive_write_spec(spec, old_files, old_roots, old_copies, files, roo
         TOML.print(io, Dict{String, Any}(
             "old_files" => old_files, "old_roots" => old_roots, "old_copies" => old_copies,
             "files" => files, "roots" => roots, "old_reads" => old_reads,
-            "reads_out" => reads, "refusal_out" => refusal, "trace" => trace))
+            "reads_out" => reads, "refusal_out" => refusal, "trace" => trace, "check_reach" => RC_REACH_CHECK[]))
     end
     return nothing
 end

@@ -329,6 +329,7 @@ function changes_base!(app::String, base::String)
         TOML.print(io, Dict{String, Any}("files" => files, "roots" => roots, "copies" => copies, "image" => CHANGES_IMAGE[],
                                          "reads" => joinpath(snapshot, "reads.txt"), "projects" => projects))
     end
+    rc_warm()
     changes_warm()
     return (files = files, roots = roots, copies = copies, snapshot = snapshot, projects = projects), seconds
 end
@@ -402,13 +403,15 @@ end
     changes_main(args::Vector{String}) -> Int
 
 The entry of the process of the changes, with the arguments of `changes_build`
-(`app`, `base`, `out`). It prints one line with the status, the times and the
-counts. Answer the exit code of the process: 0 for a file to write (the caller
+(`app`, `base`, `out`). With the option `--check-reach` after them, the trial of
+the apply checks the rule of the reach (`RC_REACH_CHECK`). It prints one line
+with the status, the times and the counts. Answer the exit code of the process: 0 for a file to write (the caller
 exits with it, and Julia writes the file), 10 when nothing changed, 11 when the
 edit needs the whole image.
 """
 function changes_main(args::Vector{String})
     started = time()
+    RC_REACH_CHECK[] = "--check-reach" in args
     r = changes_build(args[1], args[2], args[3])
     io = stdout
     print(io, "CH ", r.status, " seconds ", round(time() - started; digits = 2), " apply ", round(r.apply; digits = 2),
@@ -603,5 +606,7 @@ function changes_warm()
     precompile(changes_modules, (Vector{Module},))
     precompile(changes_select, (Base.IdSet{Module}, Vector{Any}))
     precompile(changes_method_state, (Method,))
+    precompile(rc_reach, (RcEvaluation, Vector{RcCandidate}))
+    precompile(rc_reach_missing, (RcReach, RcEvaluation, RcChange, Int, Vector{Method}, UInt))
     return nothing
 end

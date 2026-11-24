@@ -204,6 +204,8 @@ const RC_KEPT = Method[]
 # of `m`. Its code instances keep theirs, and the lookup of a frame of their
 # machine code takes the place of now (decision D14).
 function rc_method_filter(m::Method, world::UInt)
+    defined = RC_REACH_DEFINED[]
+    defined === nothing || push!(defined, m)
     isdefined(m, :generator) && return false
     isdefined(m, :source) || return false
     match = Base._which(m.sig; world = world, raise = false)
@@ -1347,8 +1349,9 @@ end
 # names of the imports that left which an import of the edited sources gives
 # again and no evaluation decided yet, the items by the names that their
 # evaluation resolves, made at the first evaluation that binds a constant
-# again, and the items that run tracked code when they are loaded and that come
-# at another place of the load order (H4).
+# again, the items that run tracked code when they are loaded and that come
+# at another place of the load order (H4), the methods that left the table, and
+# whether the ledger holds each tracked file (the rule of the reach needs it).
 mutable struct RcEvaluation
     items::Vector{RcItem}
     roots::Vector{Vector{Symbol}}
@@ -1366,13 +1369,14 @@ mutable struct RcEvaluation
     named::Union{Nothing, Dict{Symbol, Vector{RcItem}}}
     order_moved::Base.IdSet{RcItem}
     gone::Base.IdSet{Method}
+    whole_ledger::Bool
 end
 RcEvaluation(items, roots, tracked, queue, removals, refusals, group, moved, names) =
     RcEvaluation(items, roots, tracked, queue, removals, refusals, Dict{UInt, Dict{Symbol, Any}}(),
                  Core.MethodInstance[], 0, group, moved, names,
                  Set{Tuple{Vector{Symbol}, Symbol}}((removal.path, removal.name) for removal in names
                                                     if removal.how === :replaced),
-                 nothing, Base.IdSet{RcItem}(), Base.IdSet{Method}())
+                 nothing, Base.IdSet{RcItem}(), Base.IdSet{Method}(), false)
 
 # Whether the item is a statement that defines nothing: it holds no macro call
 # and no `eval`, so what it does is an effect on a value that exists. A
@@ -2086,6 +2090,7 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
     isempty(refusals) || rc_stop(refusals, refusal_out)
     evaluation = RcEvaluation(new_items, new_roots, tracked, queue, removals, refusals, group, moved, names)
     evaluation.order_moved = order_moved
+    evaluation.whole_ledger = all_files
     # The replay: the expressions whose text stays and whose result changes.
     replay_log = string(refusal_out, ".replay.log")
     stopped = nothing

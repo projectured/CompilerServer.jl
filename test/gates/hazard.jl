@@ -10,6 +10,11 @@ using CompilerServer
 import Pkg
 const CS = CompilerServer
 
+# The trial of each apply compares each candidate, and the gate fails when a
+# candidate differs that the rule of the reach left out. With the argument
+# `no-reach-check`, the trial compares only the candidates that the rule gives.
+const check_reach = !("no-reach-check" in ARGS)
+filter!(argument -> argument != "no-reach-check", ARGS)
 work = abspath(ARGS[1])
 hazard = abspath(get(ARGS, 2, joinpath(@__DIR__, "..", "fixtures", "m6_hazard")))
 rm(work; recursive = true, force = true)
@@ -86,6 +91,9 @@ report(result) = begin
             ", extra ", length(result.extra_lines))
     foreach(line -> println("    missing: ", first(line, 220)), result.missing_lines)
     foreach(line -> println("    extra:   ", first(line, 220)), result.extra_lines)
+    println("=== reach: ", check_reach ? "checked" : "not checked", "; ", count(line -> occursin("each candidate", line), result.reach),
+            " of ", length(result.reach), " trials took each candidate; misses ", length(result.reach_misses))
+    foreach(line -> println("    ", first(line, 260)), result.reach_misses)
 end
 
 if get(ARGS, 3, "") == "data"
@@ -93,14 +101,14 @@ if get(ARGS, 3, "") == "data"
     # and the fresh load reads the new text, so the two must differ.
     data = CS.ChainStep[step("data", () -> put(joinpath(hazard, "data-after.txt"), "data.txt"))]
     println("=== the chain of data.txt: 1 step")
-    result = CS.check_chain(pkg, data; digest = ["HazardApp"], output, tracked, work = joinpath(work, "data"))
+    result = CS.check_chain(pkg, data; digest = ["HazardApp"], output, tracked, work = joinpath(work, "data"), check_reach)
     report(result)
     gap = !isempty(result.missing_lines) || !isempty(result.extra_lines)
     println(gap ? "=== DATA CHAIN: the gap of D5 shows, as expected" : "=== DATA CHAIN: no difference, against D5")
 else
     println("=== the chain of HazardApp: ", length(steps), " steps")
-    chain = CS.check_chain(pkg, steps; digest = ["HazardApp"], output, must_refuse, tracked, work = joinpath(work, "chain"))
+    chain = CS.check_chain(pkg, steps; digest = ["HazardApp"], output, must_refuse, tracked, work = joinpath(work, "chain"), check_reach)
     report(chain)
-    chain_ok = isempty(chain.faults) && isempty(chain.missing_lines) && isempty(chain.extra_lines)
+    chain_ok = isempty(chain.faults) && isempty(chain.missing_lines) && isempty(chain.extra_lines) && isempty(chain.reach_misses)
     println(chain_ok ? "=== HAZARD CHAIN: the program equals the fresh load" : "=== HAZARD CHAIN: the program differs")
 end

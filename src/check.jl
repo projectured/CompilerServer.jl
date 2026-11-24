@@ -109,14 +109,20 @@ of the lines of the output, read in `Main` after a `using` of those packages.
 `tracked(app)` gives the tracked files as `file => module` pairs; the default
 is the tracked sources of `app` and of its path packages. With
 `stop_at_refusal`, the chain ends at the first step that is not applied, and
-`stopped_at` is its index.
+`stopped_at` is its index. With `check_reach`, the trial of each apply compares
+each candidate, and `reach_misses` holds a line for each candidate that differs
+and that the rule of the reach left out (`RC_REACH_CHECK`); `reach` holds what
+the rule gave for each step with a trial.
 Answer a named tuple with the outcome of each step and the differences.
 """
 function check_chain(app::String, steps::Vector{ChainStep}; digest::Vector{String}, output::String,
                      must_refuse::Set{String} = Set{String}(), work::String = mktempdir(), io::IO = stdout,
-                     tracked::Function = chain_tracked, stop_at_refusal::Bool = false)
+                     tracked::Function = chain_tracked, stop_at_refusal::Bool = false, check_reach::Bool = true)
     app = abspath(app)
     mkpath(work)
+    RC_REACH_CHECK[] = check_reach
+    reach_misses = String[]
+    reach = String[]
     trace = joinpath(work, "trace.jl")
     touch(trace)
     snapshot = joinpath(work, "s0")
@@ -145,8 +151,10 @@ function check_chain(app::String, steps::Vector{ChainStep}; digest::Vector{Strin
         _reactive_write_spec(spec, old_files, old_roots, old_copies, files, roots, joinpath(snapshot, "reads.txt"),
                              joinpath(dir, "reads.txt"), refusal, trace)
         outcome = !isempty(stopped) ? (reasons[step.name] = string("an input changed: ", join(stopped, ", ")); :refused) : try
-            redirect_stdout(open(joinpath(dir, "apply.log"), "w")) do
-                rc_apply_request(spec)
+            # The file is closed when the apply ends: the lines of the reach are
+            # read from it below.
+            open(joinpath(dir, "apply.log"), "w") do log
+                redirect_stdout(() -> rc_apply_request(spec), log)
             end
             :applied
         catch e
@@ -156,6 +164,12 @@ function check_chain(app::String, steps::Vector{ChainStep}; digest::Vector{Strin
             else
                 reasons[step.name] = sprint(showerror, e)
                 :fault
+            end
+        end
+        if isfile(joinpath(dir, "apply.log"))
+            for line in eachline(joinpath(dir, "apply.log"))
+                occursin("REACH MISS", line) && push!(reach_misses, string(step.name, ": ", line))
+                startswith(line, "rc: replay: reach: ") && push!(reach, string(step.name, ": ", SubString(line, 20)))
             end
         end
         if outcome === :applied
@@ -174,6 +188,7 @@ function check_chain(app::String, steps::Vector{ChainStep}; digest::Vector{Strin
             break
         end
     end
+    RC_REACH_CHECK[] = false
     lines, _ = Base.invokelatest(oracle_lines, chain_modules(digest))
     chain = vcat(lines, String["output " * line for line in chain_output(digest, output)])
     final = chain_fresh(app, digest, output, joinpath(work, "final.txt"); tracked)
@@ -184,5 +199,6 @@ function check_chain(app::String, steps::Vector{ChainStep}; digest::Vector{Strin
     faults = String[name for (name, outcome) in outcomes
                     if outcome !== (name in must_refuse ? :refused : :applied)]
     return (outcomes = outcomes, reasons = reasons, faults = sort!(faults), missing_lines = missing_lines,
-            extra_lines = extra_lines, noise = length(noise), lines = length(final), stopped_at = stopped_at)
+            extra_lines = extra_lines, noise = length(noise), lines = length(final), stopped_at = stopped_at,
+            reach_misses = reach_misses, reach = reach)
 end

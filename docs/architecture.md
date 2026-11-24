@@ -635,38 +635,39 @@ changed code when it starts (`src/changes.jl`).
   loader restores it and makes its methods active. The install does again what
   the data lists. Then the stock check accepts the code of the file.
 
-Measured by the gate `test/gates/changes.jl` (the test project, 8 cores; the
-first build once: the normal build 161 s, then the loaded process 64 s and the
-link 3 s):
+Measured by the gate `test/gates/changes.jl` (the small test project; the
+second pass over the edits on one first image; wall time; 7 cores, and the
+machine ran other work with a load average of 12 to 16). The first build,
+once, measured on a quiet machine with 8 cores: the normal build 161 s, then
+the loaded process 64 s and the link 3 s.
 
 | edit | from the start of the process to the linked file | of that: the apply | compile again | the file |
 |---|---|---|---|---|
-| a comment | 0.35 s (nothing changed: no file) | 0.17 s |  |  |
-| lines that move | 0.55 s | 0.26 s | 0.04 s | 10 KB |
-| a new method of a function of the package below | 0.75 s | 0.46 s | 0.04 s | 10 KB |
-| a new function | 0.90 s | 0.61 s | 0.04 s | 10 KB |
-| a file with a new name | 0.90 s | 0.62 s | 0.03 s | 10 KB |
-| the value of a constant | 1.18 s | 0.77 s | 0.07 s | 48 KB |
-| the body of a function that callers inline | 1.25 s | 0.82 s | 0.08 s | 53 KB |
-| the bottom of a chain of inlined functions | 1.33 s | 0.83 s | 0.09 s | 64 KB |
-| the body of a leaf function | 1.53 s | 0.92 s | 0.13 s | 79 KB |
-| the type of a field of a struct | 1.78 s | 1.10 s | 0.12 s | 95 KB |
-| two edits (a leaf function and a new function) | 1.55 s | 0.94 s | 0.12 s | 79 KB |
+| a comment | 0.32 s (nothing changed: no file) | 0.12 s |  |  |
+| a new function | 0.57 s | 0.25 s | 0.04 s | 10 KB |
+| lines that move | 0.64 s | 0.26 s | 0.04 s | 10 KB |
+| a new method of a function of the package below | 0.68 s | 0.30 s | 0.06 s | 10 KB |
+| the value of a constant | 0.73 s | 0.27 s | 0.07 s | 48 KB |
+| the body of a function that callers inline | 0.80 s | 0.32 s | 0.08 s | 53 KB |
+| the bottom of a chain of inlined functions | 0.91 s | 0.30 s | 0.10 s | 64 KB |
+| the body of a leaf function | 1.02 s | 0.32 s | 0.15 s | 79 KB |
+| a file with a new name | 1.26 s | 0.94 s | 0.04 s | 10 KB |
+| the type of a field of a struct | 1.41 s | 0.71 s | 0.14 s | 95 KB |
+| two edits (a leaf function and a new function) | 1.02 s | 0.34 s | 0.13 s | 79 KB |
 
 - For each edit the executable gives the output of a session from the edited
   sources, and it compiles no function of the project when it runs.
 - A run of the executable takes 0.56 to 0.58 s with a file, and 0.561 s with
-  the first image alone. Its stack trace is that of the edited sources, also
-  after an edit that moves lines.
+  the first image alone (on the quiet machine). Its stack trace is that of the
+  edited sources, also after an edit that moves lines.
 - The whole image for the same edits takes 19.6 to 21.0 s (the first writer).
 
-What the time is: the apply is 50 to 60 % of a build. Its trial evaluates each
-initializer and each macro call that an edit can reach, before and after the
-edit, to compare the results (97 candidates here: 0.5 s; with the medium size
-of the project 433 candidates, about 6 ms for each one, and a build of 0.9 to
-5.7 s: the apply grows with the project). The rest of a build:
-the start of the process 0.3 s, the compile of the invalid code 0.03 to 0.13 s,
-the selection 0.04 s, the write and the link about 0.2 s.
+What the time is, for the edit of the body of a leaf function (1.02 s): the
+apply 0.32 s, of which the trial in its copy takes 0.09 s; the compile of the
+invalid code 0.15 s; the selection 0.04 s; the start of the process from the
+image and the write of the file at its exit about 0.5 s (not split by a
+measure). Before the rule of the reach (below), the apply was 50 to 60 % of a
+build, and it grew with the project.
 
 Two rules of the apply made it 2 to 3 times slower before 2026-11-24 (0.6 to
 5.4 s for the same edits, and files of 140 to 315 KB):
@@ -680,6 +681,78 @@ Two rules of the apply made it 2 to 3 times slower before 2026-11-24 (0.6 to
   evaluation**: a top-level expression makes new closure types at each
   evaluation (240 compiles, 1.2 s for each build). The copy evaluates only to
   compare, so it now runs code that has no machine code in the interpreter.
+
+**The trial compares only the candidates that the edit can reach**
+(2026-11-24, `src/reach.jl`). Before, the trial evaluated each candidate that
+came after the first change in the load order, so its time grew with the
+project. The rule works with the names of the source, as the ledger does:
+
+| word | meaning |
+|---|---|
+| an item names | each symbol of its text |
+| an item gives | its own name, and the name of each method that the program holds for it (a macro or an `eval` gives methods that the text does not show); a method of a function of another package gives the tracked types of its signature, and not the name of the function |
+| a name is touched | a changed, new or removed item gives it; or an item that names a touched name gives it |
+| an evaluation reads | the macros that the item calls and the names of its signature, fields or initializer; each name of its text for a statement and for a generated method |
+| a candidate is reached | its evaluation reads a touched name |
+
+Example: the edit changes the body of `leaf1`. The name `leaf1` is touched. The
+functions that call `leaf1` give their names, then their callers, and so on
+(302 names in the medium test project). One candidate of 433 reads one of
+them: a constant whose initializer holds a closure that calls `leaf1`. The
+trial evaluates that candidate, and no other.
+
+Measured on the medium test project (433 candidates), with the rule and with
+each candidate (the check of the rule) in turn on one first image, two passes
+of each. Wall time from the start of the process to the linked file, and in
+parentheses the apply; 7 cores, load average of the machine 14 to 16:
+
+| edit | candidates that the rule reaches | with the rule | with each candidate |
+|---|---|---|---|
+| a new function | 0 | 0.78, 0.80 s (0.40, 0.40 s) | 4.19, 4.00 s (3.80, 3.61 s) |
+| lines that move | 0 | 0.81, 0.83 s (0.41, 0.43 s) | 0.87, 0.90 s (0.48, 0.50 s) |
+| a new method of a function of the package below | 1 | 0.83, 0.83 s (0.44, 0.44 s) | 2.30, 2.38 s (1.88, 1.99 s) |
+| the value of a constant | 1 | 0.95, 0.99 s (0.44, 0.46 s) | 5.85, 5.13 s (5.33, 4.60 s) |
+| the body of a function that callers inline | 1 | 1.14, 1.14 s (0.53, 0.55 s) | 6.12, 6.39 s (5.54, 5.80 s) |
+| the bottom of a chain of inlined functions | 1 | 1.84, 1.78 s (0.51, 0.50 s) | 6.89, 7.18 s (5.38, 5.88 s) |
+| the body of a leaf function | 1 | 1.95, 2.07 s (0.54, 0.56 s) | 5.50, 6.41 s (4.24, 5.10 s) |
+| the type of a field of a struct | 7 | 2.36, 2.23 s (1.05, 0.97 s) | 6.24, 6.21 s (4.86, 4.88 s) |
+| a file with a new name | each one: the `include` line changes | 4.14, 4.26 s (3.75, 3.88 s) | 4.32, 3.99 s (3.92, 3.59 s) |
+
+With the rule, the trial takes 0.11 to 0.37 s (with each candidate: 1.6 to
+5.4 s). What is left of a build of a body edit (about 1.9 s): the start of the
+process and the write of the file at its exit 0.9 s, the apply 0.5 s, the
+compile of the invalid code 0.3 s.
+
+Names do not bound each evaluation. The rule takes more in these cases:
+
+- **A method of a function of another package** (`Base.show(io, x::T)`), a
+  constructor, and a method of a callable object have callers that do not name
+  them. Such a method gives the tracked types of its signature: a caller has
+  its value from an item that names the type. When the signature holds no
+  tracked type, each candidate is reached, as with no rule.
+- **A function that looks a name up when it runs** (`eval`, `getfield`,
+  `names`, `methods`, `isdefined`, and the others of `RC_LOOKUP_NAMES`): a
+  candidate that can run one, through any chain of items, is reached with each
+  edit. So is each `eval` statement.
+- **A change that is no plain definition**: an `import`, an `export`, an
+  `include`, a module, a statement with a macro or an `eval`. Each candidate
+  is reached.
+- **What the evaluation of a change gives, and its text does not show.** The
+  trial looks at each change that it evaluates: the methods that the
+  evaluation defined, the constants that it bound, and the globals that its
+  code can write (a global that is no constant, or a constant whose value has a
+  part that can change). When one of these names is not touched, the trial
+  ends, and it runs again with each candidate.
+
+What the rule does not see: a value that code of another package holds and
+gives back with no name of the tracked sources. The rule for the candidates
+has the same limit: an initializer with no tracked name is no candidate.
+
+The check of the rule is an option of the apply (`RC_REACH_CHECK`; the option
+`--check-reach` of the process of the changes). With it, the trial compares
+each candidate as before, and it reports each candidate that differs and that
+the rule left out. The gate of the 55 edit cases, the hazard gate and the gate
+of the file of changes run with it, and they fail on such a report.
 
 What it needs of Julia: one change, `jl_set_session_methods` (change 25). The
 stock writer of a package file lists a method for the load only when no image
@@ -815,7 +888,7 @@ agree. The ways:
 | the design of the parts and of the install | `docs/compile-apart.md` |
 | the design of a link of package files | `docs/linked-products.md` |
 | the writers and the provider | `src/write_parts.jl`, `src/provider.jl`, `src/apart.jl`, `src/store.jl`, `src/codec.jl` |
-| the loaded process | `src/loader.jl`, `src/child.jl` (the apply), `src/replay.jl` (the trial and the checks, in a fork), `src/server.jl` |
+| the loaded process | `src/loader.jl`, `src/child.jl` (the apply), `src/replay.jl` (the trial and the checks, in a fork), `src/reach.jl` (the candidates that an edit can reach), `src/server.jl` |
 | the image of a loaded process, written by a fork | `src/image.jl`; the gate `test/gates/fork_image.jl`; the measure `bench/fork_image.jl` |
 | the file of changes | `src/changes.jl`; the gate `test/gates/changes.jl`; the first build `bench/changes_base.jl`; the probe that came before it `docs/probes/changes` |
 | the test project, the harness, the guard | `bench/generate.jl`, `bench/run.jl`, `bench/guard.jl`, `bench/reactive.jl` |

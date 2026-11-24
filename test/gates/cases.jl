@@ -2,7 +2,11 @@
 # (`tool/r1_cases` of the fork), each one applied as a server applies it, then
 # the program against fresh loads of the final sources (`check_chain`).
 #
-#   julia --project=<CompilerServer.jl> test/gates/cases.jl <work dir> [<folder r1_cases> [case ...]]   (default: test/fixtures/r1_cases)
+#   julia --project=<CompilerServer.jl> test/gates/cases.jl [no-reach-check] <work dir> [<folder r1_cases> [case ...]]   (default: test/fixtures/r1_cases)
+#
+# The trial of each apply compares each candidate, and the gate fails when a
+# candidate differs that the rule of the reach left out. With `no-reach-check`,
+# the trial compares only the candidates that the rule gives, as a build does.
 #
 # The application CaseApp loads the path package CaseLib. Each file of
 # CaseLib/src/cases holds one module with a function `shown`, and the file of
@@ -13,6 +17,8 @@ using CompilerServer
 import Pkg
 const CS = CompilerServer
 
+const check_reach = !("no-reach-check" in ARGS)
+filter!(argument -> argument != "no-reach-check", ARGS)
 work = abspath(ARGS[1])
 cases_dir = abspath(get(ARGS, 2, joinpath(@__DIR__, "..", "fixtures", "r1_cases")))
 rm(work; recursive = true, force = true)
@@ -61,7 +67,7 @@ Pkg.instantiate()
 output = "[string(\"shape: \", name, \" = \", CaseApp.shown(name)) for name in CaseLib.CASES]"
 println("=== cases: ", length(steps))
 result = CS.check_chain(joinpath(src, "CaseApp"), steps; digest = ["CaseApp", "CaseLib"], output, must_refuse,
-                        work = joinpath(work, "chain"))
+                        work = joinpath(work, "chain"), check_reach)
 applied = count(==(:applied), values(result.outcomes))
 refused = count(==(:refused), values(result.outcomes))
 faults = count(==(:fault), values(result.outcomes))
@@ -75,5 +81,8 @@ end
 for line in result.extra_lines
     println("    extra:   ", first(line, 220))
 end
-ok = isempty(result.faults) && isempty(result.missing_lines) && isempty(result.extra_lines)
+println("=== reach: ", check_reach ? "checked" : "not checked", "; ", count(line -> occursin("each candidate", line), result.reach),
+        " of ", length(result.reach), " trials took each candidate; misses ", length(result.reach_misses))
+foreach(line -> println("    ", first(line, 260)), result.reach_misses)
+ok = isempty(result.faults) && isempty(result.missing_lines) && isempty(result.extra_lines) && isempty(result.reach_misses)
 println(ok ? "=== CASES GATE: the program equals the fresh load" : "=== CASES GATE: the program differs")
