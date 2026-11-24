@@ -460,13 +460,52 @@ end
 # A candidate whose prints are started: the print of its expansion, the value
 # of its initializer (in a `Some`, or the exception of an evaluation that
 # throws; `nothing` for a candidate with no initializer), the place of that
-# evaluation in the list of `RC_WAITING` (0 for none), and the print of the
-# definitions of a statement.
+# evaluation in the list of `RC_WAITING` (0 for none), the print of the
+# definitions of a statement, and the value and the place of each call that
+# its expansion runs at the top level (`rc_expansion_calls!`).
 struct RcStarted
     expansion::UInt
     value::Any
     waiting::Int
     result::UInt
+    calls::Vector{Tuple{Any, Int}}
+end
+
+# Whether the evaluation of the expression `e` runs a call. A literal, a name,
+# a type application and a quoted value run none. A definition of a function
+# runs none either: its body runs at a call.
+function rc_runs_call(@nospecialize(e))
+    e isa Expr || return false
+    e.head in (:quote, :inert, :meta, :function, :->, :struct, :abstract, :primitive, :macro) && return false
+    e.head === :(=) && e.args[1] isa Expr && (e.args[1]::Expr).head in (:call, :where) && return false
+    e.head in (:call, :macrocall, :do, :comprehension, :generator, :typed_comprehension, :ref, :let, :for, :while, :try) &&
+        return true
+    e.head === :. && return !(length(e.args) == 2 && e.args[2] isa QuoteNode && !rc_runs_call(e.args[1]))
+    return any(rc_runs_call, e.args)
+end
+
+# The expressions that the evaluation of the expansion `e` runs at its top
+# level and whose value the program keeps or uses: the value of a constant or
+# of a global that holds a call, and a call. The definitions of an expansion
+# depend on its text and on the types that it names; these expressions depend
+# also on what the functions that they call do. `@document` gives each struct
+# a constant whose type holds a call of a function of types.
+function rc_expansion_calls!(found::Vector{Any}, @nospecialize(e))
+    e isa Expr || return found
+    if e.head === :block || e.head === :toplevel
+        for argument in e.args
+            rc_expansion_calls!(found, argument)
+        end
+    elseif e.head === :const || e.head === :global
+        for argument in e.args
+            argument isa Expr && argument.head === :(=) && rc_runs_call(argument.args[2]) && push!(found, argument.args[2])
+        end
+    elseif e.head === :(=)
+        e.args[1] isa Symbol && rc_runs_call(e.args[2]) && push!(found, e.args[2])
+    elseif e.head === :call
+        push!(found, e)
+    end
+    return found
 end
 
 # Start the prints of the candidate in the module `mod`: the print of the
@@ -481,21 +520,25 @@ function rc_candidate_start(candidate::RcCandidate, mod::Module, filter, problem
     item = candidate.item
     what = string(rc_where(item), " ", rc_what(item))
     expansion = UInt(0)
+    calls = Tuple{Any, Int}[]
     if candidate.expands
+        expanded = Ref{Any}(nothing)
         expansion = rc_guarded_print(RcPrinter(), problems, what) do printer
             relative = rc_relative_lines(item.entry.expr, item.entry.lines.start)
-            rc_code_print(printer, rc_with_fresh_log_ids(() -> Base.invokelatest(macroexpand, mod, relative)))
+            expanded[] = rc_with_fresh_log_ids(() -> Base.invokelatest(macroexpand, mod, relative))
+            rc_code_print(printer, expanded[])
+        end
+        # An equal expansion gives an equal result only when the calls that
+        # it runs give equal values: each one is evaluated alone.
+        if candidate.initializer === nothing && !candidate.statement
+            for call in rc_expansion_calls!(Any[], expanded[])
+                push!(calls, rc_waiting_evaluation(mod, item, call))
+            end
         end
     end
     if candidate.initializer !== nothing
-        waiting = RC_WAITING[]::Vector{RcWaiting}
-        count = length(waiting)
-        value = try
-            Some{Any}(rc_with_fresh_log_ids(() -> rc_evaluate_at(mod, item, candidate.initializer)))
-        catch exception
-            exception
-        end
-        return RcStarted(expansion, value, length(waiting) > count ? length(waiting) : 0, UInt(0))
+        value, place = rc_waiting_evaluation(mod, item, candidate.initializer)
+        return RcStarted(expansion, value, place, UInt(0), calls)
     elseif candidate.statement
         # The methods of a statement pass through the filter at once: the
         # statement stays in the program.
@@ -507,12 +550,27 @@ function rc_candidate_start(candidate::RcCandidate, mod::Module, filter, problem
             result = value isa Some ? rc_guarded_print(printer -> rc_definitions_print(printer, mod, copy(RC_DEFINED), left_out),
                                                        RcPrinter(copy(RC_DEFINED)), problems, what) :
                      hash(rc_identity(typeof(value)), RC_SEED_ERROR)
-            return RcStarted(expansion, nothing, 0, result)
+            return RcStarted(expansion, nothing, 0, result, calls)
         finally
             RC_WAITING[] = waiting
         end
     end
-    return RcStarted(expansion, nothing, 0, UInt(0))
+    return RcStarted(expansion, nothing, 0, UInt(0), calls)
+end
+
+# Evaluate the expression `e` of the item in `mod`, as an evaluation that waits
+# for its methods (`RC_WAITING` holds a list). Answer the value in a `Some`, or
+# the exception of an evaluation that throws, and the place of the evaluation in
+# the list (0 when it did not join).
+function rc_waiting_evaluation(mod::Module, item::RcItem, e)
+    waiting = RC_WAITING[]::Vector{RcWaiting}
+    count = length(waiting)
+    value = try
+        Some{Any}(rc_with_fresh_log_ids(() -> rc_evaluate_at(mod, item, e)))
+    catch exception
+        exception
+    end
+    return (value, length(waiting) > count ? length(waiting) : 0)
 end
 
 # The prints of a started candidate: of its expansion, and of the value of its
@@ -522,13 +580,16 @@ end
 # of a comprehension of the initializer print by their code.
 function rc_candidate_finish(candidate::RcCandidate, started::RcStarted, methods::Vector{Vector{Method}},
                              problems::Vector{String})
-    value = started.value
-    value === nothing && return (started.expansion, started.result)
     item = candidate.item
-    defined = started.waiting == 0 ? Method[] : methods[started.waiting]
-    result = value isa Some ? rc_guarded_print(printer -> rc_print(printer, something(value)), RcPrinter(defined), problems,
-                                               string(rc_where(item), " ", rc_what(item))) :
-             hash(rc_identity(typeof(value)), RC_SEED_ERROR)
+    what = string(rc_where(item), " ", rc_what(item))
+    value_print(value, place::Int) =
+        value isa Some ? rc_guarded_print(printer -> rc_print(printer, something(value)),
+                                          RcPrinter(place == 0 ? Method[] : methods[place]), problems, what) :
+        hash(rc_identity(typeof(value)), RC_SEED_ERROR)
+    result = started.value === nothing ? started.result : value_print(started.value, started.waiting)
+    for (value, place) in started.calls
+        result = hash(value_print(value, place), result)
+    end
     return (started.expansion, result)
 end
 
@@ -612,6 +673,7 @@ end
 # prints of the candidate of before the changes.
 #   'e'  the expansion gives other code
 #   'v'  the initializer gives another value
+#   'c'  a call that the expansion runs at its top level gives another value
 #   's'  the statement defines a method of other code, or binds or exports
 #        another name; the trial keeps what the statement did
 #   'g'  a generator runs in the world of its method, so a method that a
@@ -634,7 +696,7 @@ function rc_candidate_difference(candidate::RcCandidate, before::Dict{Int, Tuple
                                        " gives another result at each evaluation; it stays as it is"))
                 return nothing
             end
-            return now[1] != old[1] ? 'e' : candidate.statement ? 's' : 'v'
+            return now[1] != old[1] ? 'e' : candidate.statement ? 's' : candidate.initializer === nothing ? 'c' : 'v'
         end
     end
     # A generated method has its own pass at the end of the trial.
@@ -691,7 +753,7 @@ function rc_run_differences(candidates::Vector{RcCandidate}, next::Int, @nospeci
                                    " gives another result at each evaluation; it stays as it is"))
             continue
         end
-        return index + 1, (candidate, now[1] != old[1] ? 'e' : 'v')
+        return index + 1, (candidate, now[1] != old[1] ? 'e' : candidate.initializer === nothing ? 'c' : 'v')
     end
     return last + 1, nothing
 end
@@ -1332,6 +1394,7 @@ function rc_replay_change(item::RcItem, how::Char)
     how == 'v' && return RcChange(item.kind === :const ? "C1" : "C2", item, "the initializer gives another value")
     how == 'g' && return RcChange("A6", item, "the generator can run other code")
     how == 'l' && return RcChange("D1", item, "expands to other code at its new place")
+    how == 'c' && return RcChange("D1", item, "a call of its expansion gives another value")
     return RcChange("D2", item, "defines other methods or names")
 end
 

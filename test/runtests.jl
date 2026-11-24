@@ -89,6 +89,27 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         @test length(gives) == 1
     end
 
+    @testset "the calls that an expansion runs at its top level" begin
+        expansion = Meta.parse("""
+            begin
+                struct A
+                    x::Int
+                end
+                f(a::A) = g(a)
+                const B = Vector{h(Int)}
+                const C = Vector{Int}
+                register(A)
+                count = k(1)
+                later = () -> k(2)
+            end""")
+        @test CS.rc_expansion_calls!(Any[], expansion) == Any[:(Vector{h(Int)}), :(register(A)), :(k(1))]
+        @test !CS.rc_runs_call(:(Vector{Int}))
+        @test !CS.rc_runs_call(:(x -> f(x)))
+        @test CS.rc_runs_call(:(Vector{h(Int)}))
+        @test CS.rc_runs_call(:(a.b[1]))
+        @test !CS.rc_runs_call(:(Base.Int))
+    end
+
     @testset "an apply, with a trial in a process of its own" begin
         # The package lives in a folder of its own: the edit writes its files.
         packages = mktempdir()
