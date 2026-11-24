@@ -100,6 +100,8 @@ const RC_SEED_BOTTOM = 0x626f7474 % UInt
 const RC_SEED_ERROR = 0x6572726f % UInt
 const RC_SEED_LIMIT = 0x6c696d69 % UInt
 const RC_SEED_GENERATED = 0x67656e65 % UInt
+const RC_SEED_CODE = 0x636f6465 % UInt
+const RC_SEED_QUOTE = 0x71756f74 % UInt
 
 # The most objects that one print reads. A larger result has the print of the
 # limit, so it compares equal, and the trial names it in its report.
@@ -231,6 +233,27 @@ function rc_print(printer::RcPrinter, @nospecialize(x))::UInt
         end
     end
     return print
+end
+
+# The print of the code that an expansion gives: its expressions, names and
+# quoted values by their structure, and each other value by `rc_print`. An
+# expansion is a tree of some thousand nodes, and the walk of `rc_print` numbers
+# each mutable object that it reads and prints the type of each one; here an
+# expression costs one hash. A part that the tree holds two times prints two
+# times: code has no identity.
+function rc_code_print(printer::RcPrinter, @nospecialize(x))::UInt
+    if x isa Expr
+        (printer.count += 1) > RC_PRINT_LIMIT && throw(RcPrintLimit())
+        print = hash(rc_name_print(x.head), RC_SEED_CODE)
+        for argument in x.args
+            print = hash(rc_code_print(printer, argument), print)
+        end
+        return hash(length(x.args), print)
+    end
+    x isa Symbol && return rc_name_print(x)
+    x isa LineNumberNode && return RC_SEED_LINE
+    x isa QuoteNode && return hash(rc_code_print(printer, x.value), RC_SEED_QUOTE)
+    return rc_print(printer, x)
 end
 
 # The print of a type: the identity of its name and the prints of its
@@ -461,7 +484,7 @@ function rc_candidate_start(candidate::RcCandidate, mod::Module, filter, problem
     if candidate.expands
         expansion = rc_guarded_print(RcPrinter(), problems, what) do printer
             relative = rc_relative_lines(item.entry.expr, item.entry.lines.start)
-            rc_print(printer, rc_with_fresh_log_ids(() -> Base.invokelatest(macroexpand, mod, relative)))
+            rc_code_print(printer, rc_with_fresh_log_ids(() -> Base.invokelatest(macroexpand, mod, relative)))
         end
     end
     if candidate.initializer !== nothing
@@ -579,7 +602,7 @@ end
 function rc_expansion_print(mod::Module, e, problems::Vector{String}, what::String)
     return rc_guarded_print(RcPrinter(), problems, what) do printer
         stripped = SourceDiff.without_docstrings(e)
-        rc_print(printer, rc_with_fresh_log_ids(() -> Base.invokelatest(macroexpand, mod, stripped)))
+        rc_code_print(printer, rc_with_fresh_log_ids(() -> Base.invokelatest(macroexpand, mod, stripped)))
     end
 end
 
