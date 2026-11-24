@@ -662,7 +662,9 @@ link 3 s):
 
 What the time is: the apply is 50 to 60 % of a build. Its trial evaluates each
 initializer and each macro call that an edit can reach, before and after the
-edit, to compare the results (97 candidates here: 0.5 s). The rest of a build:
+edit, to compare the results (97 candidates here: 0.5 s; with the medium size
+of the project 433 candidates, about 6 ms for each one, and a build of 0.9 to
+5.7 s: the apply grows with the project). The rest of a build:
 the start of the process 0.3 s, the compile of the invalid code 0.03 to 0.13 s,
 the selection 0.04 s, the write and the link about 0.2 s.
 

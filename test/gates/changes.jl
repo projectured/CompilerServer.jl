@@ -3,7 +3,7 @@
 # file of changes for an edit, gives the output of the edited sources, and
 # compiles no function of the project when it runs.
 #
-#   julia --project=<CompilerServer.jl> test/gates/changes.jl <work dir> [reuse | reuse-build] [<edit> ...]
+#   julia --project=<CompilerServer.jl> test/gates/changes.jl <work dir> [reuse | reuse-build] [medium] [<edit> ...]
 #
 # The first build: the executable in the normal way (the app folder, the
 # store), then the loaded process of `bench/changes_base.jl`, whose fork writes
@@ -16,7 +16,9 @@
 # starts from the sources of the first build; the last case has two edits.
 # With `reuse`, the first build of the work dir stays. With `reuse-build`, the
 # normal build stays and the first image is made again: the image holds the
-# code of this package. It needs Linux and the Julia of this package.
+# code of this package. With `medium`, the generated project has its medium
+# size (36 units in each file group, and not 8). It needs Linux and the Julia of
+# this package.
 using CompilerServer
 const CS = CompilerServer
 const work = abspath(ARGS[1])
@@ -25,7 +27,8 @@ const reuse_build = reuse || "reuse-build" in ARGS
 const server = dirname(dirname(@__DIR__))
 const bench = joinpath(server, "bench")
 include(joinpath(bench, "edits.jl"))
-const given = String[a for a in ARGS[2:end] if !(a in ("reuse", "reuse-build"))]
+const project_size = "medium" in ARGS ? "medium" : "small"
+const given = String[a for a in ARGS[2:end] if !(a in ("reuse", "reuse-build", "medium"))]
 const cases = isempty(given) ? vcat([[first(e)] for e in GEN_EDITS], [["the body of a leaf function", "a new function"]]) :
               [[e] for e in given]
 const julia = Base.julia_cmd().exec[1]
@@ -53,7 +56,7 @@ if !(reuse_build && isfile(joinpath(work, "build.done")))
     rm(work; recursive = true, force = true)
     mkpath(work)
     println("=== the project and the normal build of its executable")
-    run(pipeline(`$julia --startup-file=no $(joinpath(bench, "generate.jl")) $tree`; stdout = devnull))
+    run(pipeline(`$julia --startup-file=no $(joinpath(bench, "generate.jl")) $tree 1 $project_size`; stdout = devnull))
     cp(tree, joinpath(work, "tree-first"))
     t = @elapsed run(pipeline(setenv(`$julia --startup-file=no --project=$server $(joinpath(bench, "run.jl")) app parts $tree $app $store`,
                                      environment("$server:@stdlib", "app-depot")); stdout = devnull))
