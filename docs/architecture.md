@@ -536,12 +536,12 @@ these:
 |---|---|---|---|
 | what an edit writes | the package files of the edited package and of those above it | the whole image, 200 MB | one small file |
 | who writes it | today: a writer for each stale package. Later: a link from parts and definitions, with no writer. | a new linker of CompilerServer.jl, which must also write the heap of all objects | the loaded process |
-| the start of the binary | 133 ms here (measured on a busy machine). It grows with the count of the packages. | 78 ms | 5 to 20 ms more than with the image alone (measured by the gate) |
+| the start of the binary | 133 ms here (measured on a busy machine). It grows with the count of the packages. | 78 ms | 0 to 15 ms more than with the image alone (measured by the gate) |
 | is the product what a whole build gives? | yes, file by file | yes | no: the image keeps the old code until the next whole build |
 | serves the package binaries too | yes, it is the same mechanism | no | no |
 | what must be built | faster package files: no inference in a writer (records), then the link | definitions as parts, and a writer of the image format of Julia in our package: the largest work | built: `src/changes.jl`, with one change of Julia (see below) |
 | nearest to | stock Julia | the plan of 2026-11-20 ("a product is a link of parts") | the merged branch |
-| time for an edit, when built (my estimate, not measured) | 1 to 3 s for the small project; for a large project, the cascade needs the link | some seconds: the write and the link of 200 MB | measured: 0.6 to 5.4 s, of which the apply is 0.3 to 3.2 s |
+| time for an edit, when built (my estimate, not measured) | 1 to 3 s for the small project; for a large project, the cascade needs the link | some seconds: the write and the link of 200 MB | measured: 0.6 to 1.8 s, of which the apply is 0.3 to 1.1 s |
 
 The shapes do not exclude each other (the owner, 2026-11-23: "all shapes
 should be possible like in merged branch"). In the merged branch the form of
@@ -636,35 +636,48 @@ changed code when it starts (`src/changes.jl`).
   the data lists. Then the stock check accepts the code of the file.
 
 Measured by the gate `test/gates/changes.jl` (the test project, 8 cores; the
-first build once: the normal build 161 s, then the loaded process 69 s and the
-link 4 s):
+first build once: the normal build 161 s, then the loaded process 64 s and the
+link 3 s):
 
 | edit | from the start of the process to the linked file | of that: the apply | compile again | the file |
 |---|---|---|---|---|
-| a comment | 1.1 s (nothing changed: no file) | 0.6 s |  |  |
-| lines that move | 0.6 s | 0.3 s | 0 | 10 KB |
-| a new method of a function of the package below | 2.0 s | 1.2 s | 0.2 s | 140 KB |
-| a file with a new name | 2.7 s | 1.5 s | 0.5 s | 216 KB |
-| a new function | 3.0 s | 1.9 s | 0.4 s | 218 KB |
-| the value of a constant | 3.1 s | 1.9 s | 0.4 s | 223 KB |
-| the bottom of a chain of inlined functions | 3.9 s | 2.6 s | 0.6 s | 294 KB |
-| the body of a function that callers inline | 4.1 s | 2.7 s | 0.6 s | 293 KB |
-| the type of a field of a struct | 4.3 s | 2.9 s | 0.6 s | 315 KB |
-| the body of a leaf function | 5.4 s | 3.2 s | 1.3 s | 304 KB |
-| two edits (a leaf function and a new function) | 3.4 s | 2.1 s | 0.5 s | 304 KB |
+| a comment | 0.35 s (nothing changed: no file) | 0.17 s |  |  |
+| lines that move | 0.55 s | 0.26 s | 0.04 s | 10 KB |
+| a new method of a function of the package below | 0.75 s | 0.46 s | 0.04 s | 10 KB |
+| a new function | 0.90 s | 0.61 s | 0.04 s | 10 KB |
+| a file with a new name | 0.90 s | 0.62 s | 0.03 s | 10 KB |
+| the value of a constant | 1.18 s | 0.77 s | 0.07 s | 48 KB |
+| the body of a function that callers inline | 1.25 s | 0.82 s | 0.08 s | 53 KB |
+| the bottom of a chain of inlined functions | 1.33 s | 0.83 s | 0.09 s | 64 KB |
+| the body of a leaf function | 1.53 s | 0.92 s | 0.13 s | 79 KB |
+| the type of a field of a struct | 1.78 s | 1.10 s | 0.12 s | 95 KB |
+| two edits (a leaf function and a new function) | 1.55 s | 0.94 s | 0.12 s | 79 KB |
 
 - For each edit the executable gives the output of a session from the edited
   sources, and it compiles no function of the project when it runs.
-- A run of the executable takes 0.56 to 0.65 s with a file, and 0.557 s with
+- A run of the executable takes 0.56 to 0.58 s with a file, and 0.561 s with
   the first image alone. Its stack trace is that of the edited sources, also
   after an edit that moves lines.
 - The whole image for the same edits takes 19.6 to 21.0 s (the first writer).
 
-What the time is: the apply. Its trial takes about 2 s, and each edit also
-evaluates again the 8 generated functions of the project with their helpers
-(24 changes: their generators can run other code). That makes each file hold
-49 to 81 methods and 300 to 1,000 code instances, where the edit itself needs
-some tens.
+What the time is: the apply is 50 to 60 % of a build. Its trial evaluates each
+initializer and each macro call that an edit can reach, before and after the
+edit, to compare the results (97 candidates here: 0.5 s). The rest of a build:
+the start of the process 0.3 s, the compile of the invalid code 0.03 to 0.13 s,
+the selection 0.04 s, the write and the link about 0.2 s.
+
+Two rules of the apply made it 2 to 3 times slower before 2026-11-24 (0.6 to
+5.4 s for the same edits, and files of 140 to 315 KB):
+
+- **Each generated function after the edit was evaluated again**, because its
+  generator can run code that the edit changed (24 functions here, for each
+  edit). Now the trial runs each generator in the world of now, for each
+  specialization that the function has, and compares the body with the one of
+  before the edit. Only a function whose body differs is evaluated again.
+- **The copy of the process that does the trial compiled each closure of each
+  evaluation**: a top-level expression makes new closure types at each
+  evaluation (240 compiles, 1.2 s for each build). The copy evaluates only to
+  compare, so it now runs code that has no machine code in the interpreter.
 
 What it needs of Julia: one change, `jl_set_session_methods` (change 25). The
 stock writer of a package file lists a method for the load only when no image

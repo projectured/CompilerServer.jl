@@ -9,7 +9,7 @@ digraph changes_file {
   src1 [label="source files of now\n(the edit is here)"];
   base [label="base folder\na copy of the sources of the image,\nbase.toml"];
   img  [label="image of the first build\n246 MB: the program\nand CompilerServer.jl"];
-  chg  [label="file of changes\n<image>.changes/Changes.so, Changes.ji\n10 to 315 KB"];
+  chg  [label="file of changes\n<image>.changes/Changes.so, Changes.ji\n10 to 95 KB"];
 
   subgraph cluster_first {
     label="1. The first build, once: about 80 s after the normal build";
@@ -21,19 +21,19 @@ digraph changes_file {
   }
 
   subgraph cluster_edit {
-    label="2. An edit: a new process that starts from the image: 0.6 to 5.4 s";
+    label="2. An edit: a new process that starts from the image: 0.6 to 1.8 s";
     style="rounded,filled"; fillcolor="#eef4ff"; color="#1f4fbf";
     node [shape=box, style="filled", fillcolor="#dbe9ff"];
     e0 [label="start from the image: 0.3 s\nit holds the program with no load"];
-    e1 [label="apply the sources of now against the copy:\ndiff, trial in a fork, evaluate\n0.3 to 3.2 s", penwidth=2, color="#b00000"];
-    e2 [label="compile again the code that the\napply made invalid: 0 to 1.3 s"];
+    e1 [label="apply the sources of now against the copy:\ndiff, trial in a fork, evaluate\n0.3 to 1.1 s", penwidth=2, color="#b00000"];
+    e2 [label="compile again the code that the\napply made invalid: 0.03 to 0.13 s"];
     e3 [label="select what changed against the image:\nmethods, names, code: 0.04 s"];
-    e4 [label="exit: Julia writes a package file\nof the module Changes: about 0.4 s\nthen the link: 0.01 s"];
+    e4 [label="exit: Julia writes a package file\nof the module Changes: about 0.2 s\nthen the link: 0.01 s"];
     e0 -> e1 -> e2 -> e3 -> e4;
   }
 
   subgraph cluster_run {
-    label="3. Each start of the program: 5 to 20 ms more than with the image alone";
+    label="3. Each start of the program: 0 to 15 ms more than with the image alone";
     style="rounded,filled"; fillcolor="#eaf7ea"; color="#2e7d32";
     node [shape=box, style="filled", fillcolor="#d2ecd2"];
     r1 [label="load the image"];

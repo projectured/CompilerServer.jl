@@ -153,6 +153,62 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             @test readchomp(cmd) == string("true 8 7 false ", sum(i * i + 1 for i in 1:20))
         end
     end
+    @testset "an apply evaluates a generated function again when its generator gives another body" begin
+        # `g` and `h` are generated functions with a specialization each. An
+        # edit of a function that the generator of `g` runs changes the body of
+        # `g`: the apply evaluates `g` again, and not `h`. An edit of another
+        # function changes no body: the apply evaluates none of them again.
+        if Sys.islinux()
+            packages = mktempdir()
+            cp(joinpath(PACKAGES, "GenDepApp"), joinpath(packages, "GenDepApp"))
+            root = joinpath(packages, "GenDepApp", "src", "GenDepApp.jl")
+            store = mktempdir()
+            q(x) = repr(x)
+            script = joinpath(store, "apply.jl")
+            write(script, """
+                using CompilerServer
+                const CS = CompilerServer
+                pushfirst!(LOAD_PATH, $(q(packages)))
+                const root, store = $(q(root)), $(q(store))
+                # Apply the text `text` of the root file, or the file as it is. Answer the
+                # count of the generated functions that the apply evaluated again.
+                function apply!(k, text)
+                    old_copy = joinpath(store, "old-\$k.jl")
+                    cp(root, old_copy; force = true)
+                    text === nothing || write(root, text)
+                    dir = mkpath(joinpath(store, "step-\$k"))
+                    spec = joinpath(dir, "spec.toml")
+                    write(spec, \"\"\"
+                        old_files = [\$(repr(root))]
+                        old_roots = [""]
+                        old_copies = [\$(repr(old_copy))]
+                        files = [\$(repr(root))]
+                        roots = [""]
+                        old_reads = \$(repr(joinpath(dir, "reads-old.txt")))
+                        reads_out = \$(repr(joinpath(dir, "reads.txt")))
+                        refusal_out = \$(repr(joinpath(dir, "refusal.txt")))
+                        \"\"\")
+                    redirect_stdout(devnull) do
+                        CS.rc_apply_request(spec)
+                    end
+                    listing = joinpath(dir, "changes.txt")
+                    return isfile(listing) ? count(startswith("A6"), readlines(listing)) : 0
+                end
+                apply!(0, nothing)
+                app = Base.root_module(Base.identify_package("GenDepApp"))
+                r0 = Base.invokelatest(app.use)
+                n1 = apply!(1, replace(read(root, String), "helper() = 1" => "helper() = 2"))
+                r1 = Base.invokelatest(app.use)
+                n2 = apply!(2, replace(read(root, String), "other() = 1" => "other() = 2"))
+                r2 = Base.invokelatest(app.use)
+                print(r0, " ", n1, " ", r1, " ", n2, " ", r2)
+                """)
+            env = copy(ENV)
+            env["JULIA_LOAD_PATH"] = join([dirname(dirname(pathof(CompilerServer))), "@stdlib"], ':')
+            cmd = setenv(`$(Base.julia_cmd()) --startup-file=no --threads=1 $script`, env)
+            @test readchomp(cmd) == "(2, 2, 1) 1 (3, 2, 1) 0 (3, 2, 2)"
+        end
+    end
     @testset "the settings of a store belong to the process" begin
         # The package file holds no hash of the settings of the process that
         # compiled the package: a part name of two processes with the same

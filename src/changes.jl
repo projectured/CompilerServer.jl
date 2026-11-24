@@ -398,6 +398,31 @@ function changes_build(app::String, base::String, out::String)
             moves = length(session.moves), removals = length(session.removals))
 end
 
+"""
+    changes_main(args::Vector{String}) -> Int
+
+The entry of the process of the changes, with the arguments of `changes_build`
+(`app`, `base`, `out`). It prints one line with the status, the times and the
+counts. Answer the exit code of the process: 0 for a file to write (the caller
+exits with it, and Julia writes the file), 10 when nothing changed, 11 when the
+edit needs the whole image.
+"""
+function changes_main(args::Vector{String})
+    started = time()
+    r = changes_build(args[1], args[2], args[3])
+    io = stdout
+    print(io, "CH ", r.status, " seconds ", round(time() - started; digits = 2), " apply ", round(r.apply; digits = 2),
+          " again ", round(r.again; digits = 2), " select ", round(r.select; digits = 2))
+    if r.status === :written
+        print(io, " changes ", r.changes, " compiled ", r.compiled, " methods ", r.methods, " deleted ", r.deleted, " names ",
+              r.names, " code ", r.code, " moves ", r.moves, " removals ", r.removals)
+    end
+    isempty(r.reason) || print(io, " reason: ", r.reason)
+    println(io)
+    flush(io)
+    return r.status === :written ? 0 : r.status === :nothing ? 10 : 11
+end
+
 "Link the package file of a file of changes in `out` into `$CHANGES_LIBRARY`."
 function changes_link(out::String)
     Base.Linking.link_image(joinpath(out, CHANGES_OBJECTS), joinpath(out, CHANGES_LIBRARY))
@@ -569,6 +594,9 @@ function changes_warm()
     precompile(changes_install!, (Module,))
     precompile(changes_readers!, (Base.IdSet{Method}, Module, Core.Binding))
     precompile(changes_build, (String, String, String))
+    precompile(changes_main, (Vector{String},))
+    precompile(rc_in_copy, (Any, String))
+    precompile(rc_in_fork, (Any, String, Cint))
     precompile(changes_begin!, (String,))
     precompile(changes_stale, ())
     precompile(changes_compile_again!, (Vector{Any},))

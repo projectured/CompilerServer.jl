@@ -24,7 +24,17 @@
 # that differ, and the process applies the edit with those items among its
 # changes (`rc_replay!`). Nothing that the trial evaluates stays in the
 # process: no second effect of an initializer, no type of a closure, no
-# compiled code.
+# compiled code. The copy runs code that has no machine code in the
+# interpreter: it evaluates only to compare, and each evaluation of a top-level
+# expression makes new closure types, whose compile would be most of its time.
+#
+# A generated method has a pass of its own at the end of the trial, in the
+# program of after the changes: its generator runs at a call and not at the
+# evaluation of its definition, so it sees the whole program. The pass runs the
+# generator in the world of now for each specialization that the method has,
+# and compares the body with the one of before the changes
+# (`rc_staged_print`). A method whose body differs is a change: its evaluation
+# gives a new method, and the code of the old body leaves the program.
 #
 # An item that the edit moves has one more result that its text does not show:
 # a macro can put the place of its call into its expansion, as a log macro does
@@ -89,6 +99,7 @@ const RC_SEED_UNION = 0x756e696f % UInt
 const RC_SEED_BOTTOM = 0x626f7474 % UInt
 const RC_SEED_ERROR = 0x6572726f % UInt
 const RC_SEED_LIMIT = 0x6c696d69 % UInt
+const RC_SEED_GENERATED = 0x67656e65 % UInt
 
 # The most objects that one print reads. A larger result has the print of the
 # limit, so it compares equal, and the trial names it in its report.
@@ -258,6 +269,17 @@ function rc_type_print(printer::RcPrinter, @nospecialize(type))::UInt
     return RC_SEED_BOTTOM
 end
 
+# The lowered code of a method, as objects that no other read of it shares. A
+# method keeps its code packed, and each read unpacks a new copy; a method that
+# a process defined while it ran new code in the interpreter keeps the code
+# itself, and each read answers that one object. A walk that reads the code of
+# a method two times must print it the same way in both cases, and it prints a
+# mutable object that it saw before as seen.
+function rc_method_code(method::Method)
+    source = Base.uncompressed_ir(method)
+    return (method.source isa Core.CodeInfo ? copy(source) : source).code
+end
+
 # The print of a type on which the evaluation of the result defined methods:
 # its name, and the signature and the code of each of those methods. Each
 # evaluation of a top-level `->` makes a new type, and two such types of the
@@ -268,7 +290,7 @@ function rc_defined_print(printer::RcPrinter, name::Core.TypeName, methods::Vect
     printer.seen[name] = length(printer.seen) + 1
     print = hash(rc_name_print(name.name), RC_SEED_DEFINED)
     for method in methods
-        code = Base.uncompressed_ir(method).code
+        code = rc_method_code(method)
         print = hash(rc_print(printer, code), hash(rc_print(printer, method.sig), print))
     end
     return print
@@ -369,6 +391,47 @@ function rc_guarded_print(evaluate, printer::RcPrinter, problems::Vector{String}
         push!(problems, string(what, " is too large to compare"))
         return RC_SEED_LIMIT
     end
+end
+
+# The specializations of the generated methods among `methods`: a generator
+# gave a body for each of them, and code can hold that body.
+function rc_staged_instances(methods::Vector{Method})
+    instances = Core.MethodInstance[]
+    for method in methods
+        isdefined(method, :generator) || continue
+        for mi in Base.specializations(method)
+            push!(instances, mi)
+        end
+    end
+    return instances
+end
+
+# The print of the bodies that the generators give now for the specializations
+# `instances`: the expression that each generator answers for the types of a
+# specialization, before it is lowered, so it holds no line, no world and no
+# type of a closure. Julia runs the generator of a method in the world in which
+# the method was defined, so the method itself always gives its body of then.
+# The print runs the generator in the world of now: it is the body that a new
+# definition of the method gives, and that a whole build has. A generator that
+# throws, and a specialization that it can not run for, have a print of their
+# own.
+function rc_staged_print(instances::Vector{Core.MethodInstance}, problems::Vector{String}, what::String)
+    world = Base.get_world_counter()
+    print = RC_SEED_GENERATED
+    for mi in instances
+        body = rc_guarded_print(RcPrinter(), problems, what) do printer
+            Base.Compiler.may_invoke_generator(mi) || return RC_SEED_UNDEFINED
+            method = mi.def::Method
+            generator = method.generator
+            types = Base.unwrap_unionall(mi.specTypes).parameters
+            result = generator isa Core.GeneratedFunctionStub ?
+                Base.invokelatest(generator.gen, mi.sparam_vals..., types...) :
+                Base.invokelatest(generator, world, method, mi.sparam_vals..., types...)
+            rc_print(printer, result isa Core.CodeInfo ? result.code : result)
+        end
+        print = hash(body, print)
+    end
+    return print
 end
 
 # The prints of the candidate in the module `mod`: of the expansion of its
@@ -493,7 +556,8 @@ function rc_candidate_difference(candidate::RcCandidate, before::Dict{Int, Tuple
             return now[1] != old[1] ? 'e' : candidate.statement ? 's' : 'v'
         end
     end
-    return candidate.generated ? 'g' : nothing
+    # A generated method has its own pass at the end of the trial.
+    return nothing
 end
 
 # The prints of the values of the tracked globals, by the index of the item
@@ -600,6 +664,7 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
         rc_enqueue!(queue, rc_replay_change(moved.item, 'l'))
     end
     before = Dict{Int, Tuple{UInt, UInt}}()
+    staged = Dict{Int, Tuple{Vector{Core.MethodInstance}, UInt}}()
     active = Set{Int}()
     first_change = isempty(queue.changes) ? nothing : minimum(change -> rc_order(order, change.item), queue.changes)
     for candidate in candidates
@@ -625,6 +690,17 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
             mod = rc_module_or_nothing(rc_module_path(evaluation.roots, candidate.item))
             mod === nothing && continue
             before[candidate.index] = rc_candidate_prints(candidate, mod, nothing, problems)
+        end
+        # The bodies of the generated methods of before the changes, for each
+        # specialization that they have. The place of a generated method in the
+        # load order does not count: its generator runs at a call.
+        for candidate in candidates
+            candidate.generated || continue
+            objectid(candidate.item) in queue.queued && continue
+            instances = rc_staged_instances(candidate.item.methods)
+            isempty(instances) && continue
+            staged[candidate.index] = (instances, rc_staged_print(instances, problems, string(rc_where(candidate.item), " ",
+                                                                                               rc_what(candidate.item))))
         end
     end
     next = 1
@@ -662,6 +738,37 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
                     break
                 end
             end
+        end
+        # The generated methods, in the whole program of after the changes: a
+        # method whose generator gives another body now for a specialization
+        # that it has is a change, and its evaluation takes the code of the old
+        # body out of the program. A method with a generator that gives a new
+        # body at each run (the type of a closure) is a change each time. The
+        # pass runs again after its changes, until no body differs.
+        pending = RcCandidate[candidate for candidate in candidates if haskey(staged, candidate.index)]
+        while !stopped && !isempty(pending)
+            found = false
+            for candidate in pending
+                objectid(candidate.item) in queue.queued && continue
+                instances, old = staged[candidate.index]
+                rc_staged_print(instances, problems, string(rc_where(candidate.item), " ", rc_what(candidate.item))) == old && continue
+                differs += 1
+                println(report, "differs ", candidate.index, " g")
+                rc_enqueue!(queue, rc_replay_change(candidate.item, 'g'))
+                found = true
+            end
+            found || break
+            while queue.cursor < length(queue.changes)
+                change = queue.changes[queue.cursor + 1]
+                rc_is_evaluated_again(evaluation, change) && haskey(indices, change.item) &&
+                    println(report, "again ", indices[change.item], " ", change.id)
+                if !rc_evaluate_next!(evaluation)
+                    println(report, "stopped ", first(evaluation.refusals))
+                    stopped = true
+                    break
+                end
+            end
+            filter!(candidate -> !(objectid(candidate.item) in queue.queued), pending)
         end
     catch e
         println(report, "stopped ", first(split(sprint(showerror, e), '\n')))
@@ -882,7 +989,7 @@ function rc_methods_print(methods::Vector{Method}, problems::Vector{String}, wha
     sum = UInt(0)
     for method in sorted
         sum += rc_guarded_print(RcPrinter(sorted), problems, what) do printer
-            code = isdefined(method, :source) ? Base.uncompressed_ir(method).code : nothing
+            code = isdefined(method, :source) ? rc_method_code(method) : nothing
             hash(rc_print(printer, code), rc_print(printer, method.sig))
         end
     end
@@ -1100,7 +1207,7 @@ end
 # garbage: it does not have the threads of the collector, and it ends after its
 # answer. It leaves through `_exit`: it never comes back into the caller, and it
 # runs no exit hook of the process.
-function rc_in_fork(produce, output::String, handle::Cint)
+function rc_in_fork(@nospecialize(produce), output::String, handle::Cint)
     pipe = zeros(Cint, 2)
     ccall(:pipe, Cint, (Ptr{Cint},), pipe) == 0 || error("rc: pipe: ", Libc.strerror())
     flush(stdout)
@@ -1111,6 +1218,12 @@ function rc_in_fork(produce, output::String, handle::Cint)
         status = 1
         try
             GC.enable(false)
+            # The copy evaluates expressions only to compare their results, and
+            # it ends after its answer. Code that has no machine code runs in
+            # the interpreter: a compile would be work for nothing. An
+            # expression at the top level makes new closure types at each
+            # evaluation, and each one would compile again.
+            changes_set_option!(:compile_enabled, 3)
             ccall(:close, Cint, (Cint,), pipe[1])
             log = open(output, "w")
             redirect_stdout(log)
@@ -1151,7 +1264,7 @@ end
 # Run `produce(io)`, a check of the apply, in a copy of the process, and answer
 # what it wrote to `io`, or `nothing` when the copy failed. What the check
 # prints goes to the file `output`.
-function rc_in_copy(produce, output::String)
+function rc_in_copy(@nospecialize(produce), output::String)
     # The process of a check, in the way with new processes: a check answers
     # there.
     RC_CHECK_PROCESS[] === nothing || return rc_in_process(produce, output)

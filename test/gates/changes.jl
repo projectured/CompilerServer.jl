@@ -3,7 +3,7 @@
 # file of changes for an edit, gives the output of the edited sources, and
 # compiles no function of the project when it runs.
 #
-#   julia --project=<CompilerServer.jl> test/gates/changes.jl <work dir> [reuse] [<edit> ...]
+#   julia --project=<CompilerServer.jl> test/gates/changes.jl <work dir> [reuse | reuse-build] [<edit> ...]
 #
 # The first build: the executable in the normal way (the app folder, the
 # store), then the loaded process of `bench/changes_base.jl`, whose fork writes
@@ -14,16 +14,18 @@
 # the image, and the executable runs. Its first two lines (ready, and the
 # checksums) are compared with a session from the edited sources. Each edit
 # starts from the sources of the first build; the last case has two edits.
-# With `reuse`, the first build of the work dir stays. It needs Linux and the
-# Julia of this package.
+# With `reuse`, the first build of the work dir stays. With `reuse-build`, the
+# normal build stays and the first image is made again: the image holds the
+# code of this package. It needs Linux and the Julia of this package.
 using CompilerServer
 const CS = CompilerServer
 const work = abspath(ARGS[1])
 const reuse = "reuse" in ARGS
+const reuse_build = reuse || "reuse-build" in ARGS
 const server = dirname(dirname(@__DIR__))
 const bench = joinpath(server, "bench")
 include(joinpath(bench, "edits.jl"))
-const given = String[a for a in ARGS[2:end] if a != "reuse"]
+const given = String[a for a in ARGS[2:end] if !(a in ("reuse", "reuse-build"))]
 const cases = isempty(given) ? vcat([[first(e)] for e in GEN_EDITS], [["the body of a leaf function", "a new function"]]) :
               [[e] for e in given]
 const julia = Base.julia_cmd().exec[1]
@@ -47,7 +49,7 @@ session(depot_name) = read(setenv(`$julia --startup-file=no -e 'using GenApp; Ge
                                   environment("$tree:@stdlib", depot_name)), String)
 fastest(f, n) = minimum(@elapsed(f()) for _ in 1:n)
 
-if !(reuse && isfile(joinpath(work, "first.done")))
+if !(reuse_build && isfile(joinpath(work, "build.done")))
     rm(work; recursive = true, force = true)
     mkpath(work)
     println("=== the project and the normal build of its executable")
@@ -57,7 +59,14 @@ if !(reuse && isfile(joinpath(work, "first.done")))
                                      environment("$server:@stdlib", "app-depot")); stdout = devnull))
     println("    ", round(t; digits = 1), " s, image ", filesize(image), " bytes")
     write(joinpath(work, "reference-first.txt"), read(`$exe`, String))
-
+    touch(joinpath(work, "build.done"))
+end
+if !(reuse && isfile(joinpath(work, "first.done")))
+    rm(joinpath(work, "first.done"); force = true)
+    rm(tree; recursive = true, force = true)
+    cp(joinpath(work, "tree-first"), tree)
+    rm(out; recursive = true, force = true)
+    rm(base; recursive = true, force = true)
     println("=== the first image: the loaded process and its fork")
     base_image = unsafe_string(Base.JLOptions().image_file)
     loaded = `$julia --startup-file=no --pkgimages=no --cpu-target=native --deterministic-object-ids=yes --sysimage=$base_image
@@ -93,11 +102,8 @@ println("=== the executable with the first image: the output ", first_output == 
         "; a run takes ", round(t_first; digits = 3), " s")
 
 const build_code = """
-let CS = Base.root_module(Base.PkgId(Base.UUID("$(Base.PkgId(CS).uuid)"), "CompilerServer")),
-    t = time(), r = CS.changes_build(ARGS[1], ARGS[2], ARGS[3])
-    println("CH ", round(time() - t; digits = 2), " ", r)
-    flush(stdout)
-    r.status === :written ? exit(0) : ccall(:_exit, Cvoid, (Cint,), r.status === :nothing ? 10 : 11)
+let CS = Base.root_module(Base.PkgId(Base.UUID("$(Base.PkgId(CS).uuid)"), "CompilerServer")), code = CS.changes_main(ARGS)
+    code == 0 ? exit(0) : ccall(:_exit, Cvoid, (Cint,), code)
 end
 """
 

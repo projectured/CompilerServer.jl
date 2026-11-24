@@ -17,12 +17,12 @@
 <g id="clust2" class="cluster">
 <title>cluster_edit</title>
 <path fill="#eef4ff" stroke="#1f4fbf" d="M347,-325.69C347,-325.69 725,-325.69 725,-325.69 731,-325.69 737,-331.69 737,-337.69 737,-337.69 737,-707.17 737,-707.17 737,-713.17 731,-719.17 725,-719.17 725,-719.17 347,-719.17 347,-719.17 341,-719.17 335,-713.17 335,-707.17 335,-707.17 335,-337.69 335,-337.69 335,-331.69 341,-325.69 347,-325.69"/>
-<text xml:space="preserve" text-anchor="middle" x="536" y="-703.77" font-family="Helvetica,sans-Serif" font-size="12.00">2. An edit: a new process that starts from the image: 0.6 to 5.4 s</text>
+<text xml:space="preserve" text-anchor="middle" x="536" y="-703.77" font-family="Helvetica,sans-Serif" font-size="12.00">2. An edit: a new process that starts from the image: 0.6 to 1.8 s</text>
 </g>
 <g id="clust3" class="cluster">
 <title>cluster_run</title>
 <path fill="#eaf7ea" stroke="#2e7d32" d="M20,-8C20,-8 449,-8 449,-8 455,-8 461,-14 461,-20 461,-20 461,-294.69 461,-294.69 461,-300.69 455,-306.69 449,-306.69 449,-306.69 20,-306.69 20,-306.69 14,-306.69 8,-300.69 8,-294.69 8,-294.69 8,-20 8,-20 8,-14 14,-8 20,-8"/>
-<text xml:space="preserve" text-anchor="middle" x="234.5" y="-291.3" font-family="Helvetica,sans-Serif" font-size="12.00">3. Each start of the program: 5 to 20 ms more than with the image alone</text>
+<text xml:space="preserve" text-anchor="middle" x="234.5" y="-291.3" font-family="Helvetica,sans-Serif" font-size="12.00">3. Each start of the program: 0 to 15 ms more than with the image alone</text>
 </g>
 <!-- src0 -->
 <g id="node1" class="node">
@@ -63,7 +63,7 @@
 <polygon fill="#dbe9ff" stroke="#b00000" stroke-width="2" points="729.45,-610.48 506.55,-610.48 506.55,-563.59 729.45,-563.59 729.45,-610.48"/>
 <text xml:space="preserve" text-anchor="middle" x="618" y="-596.66" font-family="Helvetica,sans-Serif" font-size="10.00">apply the sources of now against the copy:</text>
 <text xml:space="preserve" text-anchor="middle" x="618" y="-583.91" font-family="Helvetica,sans-Serif" font-size="10.00">diff, trial in a fork, evaluate</text>
-<text xml:space="preserve" text-anchor="middle" x="618" y="-571.16" font-family="Helvetica,sans-Serif" font-size="10.00">0.3 to 3.2 s</text>
+<text xml:space="preserve" text-anchor="middle" x="618" y="-571.16" font-family="Helvetica,sans-Serif" font-size="10.00">0.3 to 1.1 s</text>
 </g>
 <!-- src1&#45;&gt;e1 -->
 <g id="edge14" class="edge">
@@ -130,7 +130,7 @@
 <polyline fill="none" stroke="black" points="710.7,-275.89 704.7,-275.89"/>
 <text xml:space="preserve" text-anchor="middle" x="600" y="-268.07" font-family="Helvetica,sans-Serif" font-size="10.00">file of changes</text>
 <text xml:space="preserve" text-anchor="middle" x="600" y="-255.32" font-family="Helvetica,sans-Serif" font-size="10.00">&lt;image&gt;.changes/Changes.so, Changes.ji</text>
-<text xml:space="preserve" text-anchor="middle" x="600" y="-242.57" font-family="Helvetica,sans-Serif" font-size="10.00">10 to 315 KB</text>
+<text xml:space="preserve" text-anchor="middle" x="600" y="-242.57" font-family="Helvetica,sans-Serif" font-size="10.00">10 to 95 KB</text>
 </g>
 <!-- r2 -->
 <g id="node14" class="node">
@@ -180,9 +180,9 @@
 <!-- e2 -->
 <g id="node10" class="node">
 <title>e2</title>
-<polygon fill="#dbe9ff" stroke="black" points="700.83,-526.59 531.17,-526.59 531.17,-490.58 700.83,-490.58 700.83,-526.59"/>
+<polygon fill="#dbe9ff" stroke="black" points="706.08,-526.59 525.92,-526.59 525.92,-490.58 706.08,-490.58 706.08,-526.59"/>
 <text xml:space="preserve" text-anchor="middle" x="616" y="-511.84" font-family="Helvetica,sans-Serif" font-size="10.00">compile again the code that the</text>
-<text xml:space="preserve" text-anchor="middle" x="616" y="-499.09" font-family="Helvetica,sans-Serif" font-size="10.00">apply made invalid: 0 to 1.3 s</text>
+<text xml:space="preserve" text-anchor="middle" x="616" y="-499.09" font-family="Helvetica,sans-Serif" font-size="10.00">apply made invalid: 0.03 to 0.13 s</text>
 </g>
 <!-- e1&#45;&gt;e2 -->
 <g id="edge3" class="edge">
@@ -208,7 +208,7 @@
 <title>e4</title>
 <polygon fill="#dbe9ff" stroke="black" points="703.83,-380.58 516.17,-380.58 516.17,-333.69 703.83,-333.69 703.83,-380.58"/>
 <text xml:space="preserve" text-anchor="middle" x="610" y="-366.76" font-family="Helvetica,sans-Serif" font-size="10.00">exit: Julia writes a package file</text>
-<text xml:space="preserve" text-anchor="middle" x="610" y="-354.01" font-family="Helvetica,sans-Serif" font-size="10.00">of the module Changes: about 0.4 s</text>
+<text xml:space="preserve" text-anchor="middle" x="610" y="-354.01" font-family="Helvetica,sans-Serif" font-size="10.00">of the module Changes: about 0.2 s</text>
 <text xml:space="preserve" text-anchor="middle" x="610" y="-341.26" font-family="Helvetica,sans-Serif" font-size="10.00">then the link: 0.01 s</text>
 </g>
 <!-- e3&#45;&gt;e4 -->
