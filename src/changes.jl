@@ -608,5 +608,23 @@ function changes_warm()
     precompile(changes_method_state, (Method,))
     precompile(rc_reach, (RcEvaluation, Vector{RcCandidate}))
     precompile(rc_reach_missing, (RcReach, RcEvaluation, RcChange, Int, Vector{Method}, UInt))
+    # The functions of the trial: its copy compiles nothing, so a function
+    # with no machine code runs there in the interpreter.
+    precompile(rc_trial!, (IOBuffer, RcEvaluation, Vector{RcCandidate}, Bool))
+    precompile(rc_trial_parts!, (IOBuffer, RcEvaluation, Vector{RcCandidate}, Bool))
+    precompile(rc_trial_evaluate!, (IOBuffer, RcEvaluation, RcReach, IdDict{RcItem, Int}))
+    precompile(rc_run_differences, (Vector{RcCandidate}, Int, Any, Set{Int}, Dict{Int, Tuple{UInt, UInt}}, RcEvaluation,
+                                    Vector{String}))
+    for filter in (Nothing, typeof(rc_method_filter))
+        precompile(rc_candidate_start, (RcCandidate, Module, filter, Vector{String}))
+        precompile(rc_candidate_prints, (RcCandidate, Module, filter, Vector{String}))
+        precompile(rc_recorded_evaluation, (Module, RcItem, Expr, typeof(rc_record_and_keep_method), filter))
+    end
+    precompile(rc_candidate_finish, (RcCandidate, RcStarted, Vector{Vector{Method}}, Vector{String}))
+    precompile(rc_candidate_difference, (RcCandidate, Dict{Int, Tuple{UInt, UInt}}, RcEvaluation, Vector{String}))
+    precompile(rc_settle_waiting, (Vector{RcWaiting},))
+    precompile(rc_evaluate_at, (Module, RcItem, Expr))
+    precompile(rc_order_check!, (IOBuffer, RcEvaluation, Vector{RcCandidate}, Vector{String}))
+    precompile(rc_module_path, (Vector{Vector{Symbol}}, RcItem))
     return nothing
 end

@@ -434,13 +434,27 @@ function rc_staged_print(instances::Vector{Core.MethodInstance}, problems::Vecto
     return print
 end
 
-# The prints of the candidate in the module `mod`: of the expansion of its
-# expression, and of the value of its initializer or of the definitions of its
-# statement. The evaluation runs under a filter that records its methods;
-# `filter` is the filter of the trial, which is installed again after it. The
-# print of the definitions of a statement leaves out the names of `left_out`.
-function rc_candidate_prints(candidate::RcCandidate, mod::Module, filter, problems::Vector{String};
-                             left_out::Set{Symbol} = Set{Symbol}())
+# A candidate whose prints are started: the print of its expansion, the value
+# of its initializer (in a `Some`, or the exception of an evaluation that
+# throws; `nothing` for a candidate with no initializer), the place of that
+# evaluation in the list of `RC_WAITING` (0 for none), and the print of the
+# definitions of a statement.
+struct RcStarted
+    expansion::UInt
+    value::Any
+    waiting::Int
+    result::UInt
+end
+
+# Start the prints of the candidate in the module `mod`: the print of the
+# expansion of its expression, and the evaluation of its initializer, which
+# joins the list of `RC_WAITING` (the caller holds one, and gives the methods
+# of the list to `rc_candidate_finish`). A statement is evaluated and printed
+# here, under a filter that records its methods; `filter` is the filter of the
+# trial, which is installed again after it. The print of the definitions of a
+# statement leaves out the names of `left_out`.
+function rc_candidate_start(candidate::RcCandidate, mod::Module, filter, problems::Vector{String};
+                            left_out::Set{Symbol} = Set{Symbol}())
     item = candidate.item
     what = string(rc_where(item), " ", rc_what(item))
     expansion = UInt(0)
@@ -450,20 +464,64 @@ function rc_candidate_prints(candidate::RcCandidate, mod::Module, filter, proble
             rc_print(printer, rc_with_fresh_log_ids(() -> Base.invokelatest(macroexpand, mod, relative)))
         end
     end
-    result = UInt(0)
     if candidate.initializer !== nothing
-        value = rc_recorded_evaluation(mod, item, candidate.initializer, rc_record_method, filter)
-        result = value isa Some ? rc_guarded_print(printer -> rc_print(printer, something(value)),
-                                                   RcPrinter(copy(RC_DEFINED)), problems, what) :
-                 hash(rc_identity(typeof(value)), RC_SEED_ERROR)
+        waiting = RC_WAITING[]::Vector{RcWaiting}
+        count = length(waiting)
+        value = try
+            Some{Any}(rc_with_fresh_log_ids(() -> rc_evaluate_at(mod, item, candidate.initializer)))
+        catch exception
+            exception
+        end
+        return RcStarted(expansion, value, length(waiting) > count ? length(waiting) : 0, UInt(0))
     elseif candidate.statement
-        value = rc_recorded_evaluation(mod, item, item.entry.expr, rc_record_and_keep_method, filter)
-        rc_take_kept!()
-        result = value isa Some ? rc_guarded_print(printer -> rc_definitions_print(printer, mod, copy(RC_DEFINED), left_out),
-                                                   RcPrinter(copy(RC_DEFINED)), problems, what) :
-                 hash(rc_identity(typeof(value)), RC_SEED_ERROR)
+        # The methods of a statement pass through the filter at once: the
+        # statement stays in the program.
+        waiting = RC_WAITING[]
+        RC_WAITING[] = nothing
+        try
+            value = rc_recorded_evaluation(mod, item, item.entry.expr, rc_record_and_keep_method, filter)
+            rc_take_kept!()
+            result = value isa Some ? rc_guarded_print(printer -> rc_definitions_print(printer, mod, copy(RC_DEFINED), left_out),
+                                                       RcPrinter(copy(RC_DEFINED)), problems, what) :
+                     hash(rc_identity(typeof(value)), RC_SEED_ERROR)
+            return RcStarted(expansion, nothing, 0, result)
+        finally
+            RC_WAITING[] = waiting
+        end
     end
-    return (expansion, result)
+    return RcStarted(expansion, nothing, 0, UInt(0))
+end
+
+# The prints of a started candidate: of its expansion, and of the value of its
+# initializer or of the definitions of its statement. `methods` holds the
+# methods of each evaluation of the list that the candidate joined
+# (`rc_settle_waiting`): the functions of a top-level `->`, of a `do` block and
+# of a comprehension of the initializer print by their code.
+function rc_candidate_finish(candidate::RcCandidate, started::RcStarted, methods::Vector{Vector{Method}},
+                             problems::Vector{String})
+    value = started.value
+    value === nothing && return (started.expansion, started.result)
+    item = candidate.item
+    defined = started.waiting == 0 ? Method[] : methods[started.waiting]
+    result = value isa Some ? rc_guarded_print(printer -> rc_print(printer, something(value)), RcPrinter(defined), problems,
+                                               string(rc_where(item), " ", rc_what(item))) :
+             hash(rc_identity(typeof(value)), RC_SEED_ERROR)
+    return (started.expansion, result)
+end
+
+# The prints of the candidate in the module `mod`, with a walk of the method
+# table of its own (`rc_candidate_start`, `rc_candidate_finish`).
+function rc_candidate_prints(candidate::RcCandidate, mod::Module, filter, problems::Vector{String};
+                             left_out::Set{Symbol} = Set{Symbol}())
+    outer = RC_WAITING[]
+    waiting = RcWaiting[]
+    RC_WAITING[] = waiting
+    started = try
+        rc_candidate_start(candidate, mod, filter, problems; left_out = left_out)
+    finally
+        RC_WAITING[] = outer
+    end
+    return rc_candidate_finish(candidate, started, rc_settle_waiting(waiting), problems)
 end
 
 # Evaluate `e`, the expression of the item or its initializer, in `mod` under
@@ -558,6 +616,61 @@ function rc_candidate_difference(candidate::RcCandidate, before::Dict{Int, Tuple
     end
     # A generated method has its own pass at the end of the trial.
     return nothing
+end
+
+# The first candidate that differs in the run of candidates from `next` on
+# whose place in the load order is before `limit` (`nothing`: to the end), with
+# how it differs, and the index of the candidate after it; `nothing` and the
+# index after the run when none differs. The initializers of the run are
+# evaluated first, and one walk of the method table finds the methods of all
+# of them. A statement stays in the program, so it ends the run before it, and
+# it is a run of its own.
+function rc_run_differences(candidates::Vector{RcCandidate}, next::Int, @nospecialize(limit), active::Set{Int},
+                            before::Dict{Int, Tuple{UInt, UInt}}, evaluation::RcEvaluation, problems::Vector{String})
+    queue = evaluation.queue
+    order = queue.order
+    is_in_run(candidate::RcCandidate) = limit === nothing || rc_order(order, candidate.item) < limit
+    is_compared(candidate::RcCandidate) = candidate.index in active && !(objectid(candidate.item) in queue.queued) &&
+                                          haskey(before, candidate.index)
+    first_candidate = candidates[next]
+    if first_candidate.statement
+        how = is_compared(first_candidate) ? rc_candidate_difference(first_candidate, before, evaluation, problems) : nothing
+        return next + 1, how === nothing ? nothing : (first_candidate, how)
+    end
+    last = next
+    while last < length(candidates) && is_in_run(candidates[last + 1]) && !candidates[last + 1].statement
+        last += 1
+    end
+    waiting = RcWaiting[]
+    started = Tuple{Int, RcCandidate, Module, RcStarted}[]
+    outer = RC_WAITING[]
+    RC_WAITING[] = waiting
+    try
+        for index in next:last
+            candidate = candidates[index]
+            is_compared(candidate) || continue
+            mod = Base.invokelatest(rc_module_or_nothing, rc_module_path(evaluation.roots, candidate.item))
+            mod === nothing && continue
+            push!(started, (index, candidate, mod, rc_candidate_start(candidate, mod, rc_method_filter, problems)))
+        end
+    finally
+        RC_WAITING[] = outer
+    end
+    methods = rc_settle_waiting(waiting)
+    for (index, candidate, mod, part) in started
+        now = rc_candidate_finish(candidate, part, methods, problems)
+        old = before[candidate.index]
+        now == old && continue
+        # A result that differs between two evaluations of the same world is
+        # no result of the edit: a counter, a clock, a random number.
+        if rc_candidate_prints(candidate, mod, rc_method_filter, problems) != now
+            push!(problems, string(rc_where(candidate.item), " ", rc_what(candidate.item),
+                                   " gives another result at each evaluation; it stays as it is"))
+            continue
+        end
+        return index + 1, (candidate, now[1] != old[1] ? 'e' : 'v')
+    end
+    return last + 1, nothing
 end
 
 # The prints of the values of the tracked globals, by the index of the item
@@ -727,12 +840,25 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
             rc_recorded_evaluation(mod, candidate.item, candidate.item.entry.expr, rc_record_and_keep_method, nothing)
             rc_take_kept!()
         end
-        for candidate in candidates
-            candidate.index in active || continue
-            candidate.expands || candidate.initializer !== nothing || candidate.statement || continue
-            mod = rc_module_or_nothing(rc_module_path(evaluation.roots, candidate.item))
-            mod === nothing && continue
-            before[candidate.index] = rc_candidate_prints(candidate, mod, nothing, problems)
+        # The initializers of all candidates are evaluated first, and one
+        # walk of the method table finds the methods of all of them.
+        waiting = RcWaiting[]
+        started = Tuple{RcCandidate, RcStarted}[]
+        RC_WAITING[] = waiting
+        try
+            for candidate in candidates
+                candidate.index in active || continue
+                candidate.expands || candidate.initializer !== nothing || candidate.statement || continue
+                mod = rc_module_or_nothing(rc_module_path(evaluation.roots, candidate.item))
+                mod === nothing && continue
+                push!(started, (candidate, rc_candidate_start(candidate, mod, nothing, problems)))
+            end
+        finally
+            RC_WAITING[] = nothing
+        end
+        methods = rc_settle_waiting(waiting)
+        for (candidate, part) in started
+            before[candidate.index] = rc_candidate_finish(candidate, part, methods, problems)
         end
         # The bodies of the generated methods of before the changes, for each
         # specialization that they have. The place of a generated method in the
@@ -765,11 +891,13 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
             change === nothing && candidate === nothing && break
             if candidate !== nothing &&
                (change === nothing || rc_order(order, candidate.item) < rc_order(order, change.item))
-                next += 1
-                candidate.index in active || continue
-                objectid(candidate.item) in queue.queued && continue
-                how = rc_candidate_difference(candidate, before, evaluation, problems)
-                how === nothing && continue
+                # The candidates up to the next change, or up to the first one
+                # that differs: a difference is a change of the queue, and the
+                # candidates after it see that change.
+                limit = change === nothing ? nothing : rc_order(order, change.item)
+                next, found = rc_run_differences(candidates, next, limit, active, before, evaluation, problems)
+                found === nothing && continue
+                candidate, how = found
                 differs += 1
                 println(report, "differs ", candidate.index, " ", how)
                 candidate.index in unreached && println(report, "unreached ", candidate.index, " ", how)

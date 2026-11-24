@@ -684,6 +684,15 @@ Two rules of the apply made it 2 to 3 times slower before 2026-11-24 (0.6 to
   evaluation (240 compiles, 1.2 s for each build). The copy evaluates only to
   compare, so it now runs code that has no machine code in the interpreter.
 
+- **Each evaluation of the trial that defined a method walked the whole
+  method table** to find its methods: 9 ms with the 35,000 methods of the
+  medium test project, for each initializer that holds a closure. Now the
+  initializers of the candidates up to the next change are evaluated first,
+  and one walk finds the methods of all of them (`RC_WAITING`). The
+  comparison of all 433 candidates of the medium project takes 1.4 s (before:
+  3.1 s), and the copy runs 14 functions of the package in the interpreter
+  (before: 33).
+
 **The trial compares only the candidates that the edit can reach**
 (2026-11-24, `src/reach.jl`). Before, the trial evaluated each candidate that
 came after the first change in the load order, so its time grew with the

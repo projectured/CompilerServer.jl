@@ -116,10 +116,26 @@ function rc_marked_include(form, includes::Bool)
     return Expr(form.head, Any[rc_marked_include(a, includes) for a in form.args]...)
 end
 
+# One evaluation that waits for its methods: its marks, and the worlds before
+# and after it.
+struct RcWaiting
+    marks::Vector{RcMark}
+    from::UInt
+    to::UInt
+end
+
+# While this holds a list, the outermost marked evaluation does not look for
+# its methods when it ends: it joins the list, and `rc_settle_waiting` finds
+# the methods of all of them with one walk of the method table. The walk reads
+# each method of the program, so one walk for each evaluation is the largest
+# cost of a group of small evaluations.
+const RC_WAITING = Ref{Union{Nothing, Vector{RcWaiting}}}(nothing)
+
 # Evaluate `e` in `mod`, as the loader of a file does, with the place `file`
 # and `line` before it, and with marks (`rc_with_marks`). When the outermost
 # marked evaluation ends, each method that it defined gets the place of the
-# last mark before its world, and then passes through the filter.
+# last mark before its world, and then passes through the filter; or the
+# evaluation waits for that (`RC_WAITING`).
 function rc_marked_eval(mod::Module, file::Symbol, line::Integer, e; includes::Bool = false)
     outermost = RC_DEPTH[] == 0
     start = length(RC_MARKS)
@@ -130,8 +146,43 @@ function rc_marked_eval(mod::Module, file::Symbol, line::Integer, e; includes::B
         return Core.eval(mod, Expr(:toplevel, LineNumberNode(Int(line), file), rc_with_marks(e, includes)))
     finally
         RC_DEPTH[] -= 1
-        outermost && rc_settle!(start, from)
+        if outermost
+            waiting = RC_WAITING[]
+            if waiting === nothing
+                rc_settle!(start, from)
+            else
+                push!(waiting, RcWaiting(RC_MARKS[(start + 1):end], from, Base.get_world_counter()))
+                resize!(RC_MARKS, start)
+            end
+        end
     end
+end
+
+# The methods of each evaluation of `waiting`, in the order of their worlds,
+# found with one walk of the method table. Each method gets the place of the
+# last mark of its evaluation before its world, as `rc_settle!` gives it. No
+# filter sees the methods: the caller has them.
+function rc_settle_waiting(waiting::Vector{RcWaiting})
+    methods = Vector{Method}[Method[] for _ in waiting]
+    isempty(waiting) && return methods
+    k = 1
+    i = 1
+    for m in rc_methods_defined(first(waiting).from, last(waiting).to)
+        world = rc_world_of(m)
+        while k <= length(waiting) && world > waiting[k].to
+            k += 1
+            i = 1
+        end
+        k > length(waiting) && break
+        world > waiting[k].from || continue
+        marks = waiting[k].marks
+        while i < length(marks) && marks[i + 1].world < world
+            i += 1
+        end
+        RC_DEFINER[m] = (marks[i].file, marks[i].line)
+        push!(methods[k], m)
+    end
+    return methods
 end
 
 # Give the place of its mark to each method that the evaluation defined since
