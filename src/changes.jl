@@ -50,6 +50,7 @@ mutable struct ChangesSession
     mod::Module
     moves::Vector{Any}
     removals::Vector{Any}
+    doc_removals::Vector{Any}
 end
 const CHANGES_SESSION = Ref{Union{ChangesSession, Nothing}}(nothing)
 
@@ -100,12 +101,13 @@ function changes_begin!(out::String)
             const REMOVALS = Any[]
             const MOVES = Any[]
             const DOCS = Any[]
+            const DOC_REMOVALS = Any[]
         end))
     finally
         changes_set_option!(:outputji, C_NULL)
         changes_set_option!(:incremental, 0)
     end
-    session = ChangesSession(mod, Any[], Any[])
+    session = ChangesSession(mod, Any[], Any[], Any[])
     CHANGES_SESSION[] = session
     return session
 end
@@ -120,6 +122,12 @@ end
 function changes_record_removal!(mod::Module, name::Symbol, how::Symbol)
     session = CHANGES_SESSION[]
     session === nothing || push!(session.removals, (mod, name, how))
+    return nothing
+end
+# The apply took a docstring out of the store of a module (`rc_remove_doc!`).
+function changes_record_doc_removal!(mod::Module, binding, @nospecialize(sig))
+    session = CHANGES_SESSION[]
+    session === nothing || push!(session.doc_removals, (mod, binding, sig))
     return nothing
 end
 
@@ -382,7 +390,8 @@ Answer `false`, and set nothing, when the session changed nothing.
 function changes_write!(out::String, selection)
     session = CHANGES_SESSION[]::ChangesSession
     isempty(selection.methods) && isempty(selection.deleted) && isempty(selection.names) && isempty(selection.code) &&
-        isempty(selection.docs) && isempty(session.moves) && isempty(session.removals) && return false
+        isempty(selection.docs) && isempty(session.moves) && isempty(session.removals) && isempty(session.doc_removals) &&
+        return false
     mod = session.mod
     append!(empty!(Base.invokelatest(getglobal, mod, :METHODS)::Vector{Any}), selection.methods)
     append!(empty!(Base.invokelatest(getglobal, mod, :DELETED)::Vector{Any}), selection.deleted)
@@ -390,6 +399,7 @@ function changes_write!(out::String, selection)
     append!(empty!(Base.invokelatest(getglobal, mod, :REMOVALS)::Vector{Any}), session.removals)
     append!(empty!(Base.invokelatest(getglobal, mod, :MOVES)::Vector{Any}), session.moves)
     append!(empty!(Base.invokelatest(getglobal, mod, :DOCS)::Vector{Any}), selection.docs)
+    append!(empty!(Base.invokelatest(getglobal, mod, :DOC_REMOVALS)::Vector{Any}), session.doc_removals)
     empty!(CHANGES_NEW_CODE)
     ccall(:jl_set_newly_inferred, Cvoid, (Any,), CHANGES_NEW_CODE)
     ccall(:jl_tag_newly_inferred_enable, Cvoid, ())
@@ -477,9 +487,11 @@ function changes_build(app::String, base::String, out::String)
     ids = isfile(listing) ? String[String(first(split(line, '\t'))) for line in eachline(listing) if !isempty(line)] : String[]
     session = CHANGES_SESSION[]::ChangesSession
     # An apply that only moves lines lists no change.
-    isempty(ids) && isempty(session.moves) && isempty(session.removals) &&
+    isempty(ids) && isempty(session.moves) && isempty(session.removals) && isempty(session.doc_removals) &&
         return (status = :nothing, reason = "", apply = apply, again = 0.0, select = 0.0)
-    other = unique!(String[id for id in ids if !changes_carries(id)])
+    # A change that a file does not carry, with its id of the catalog and its place.
+    other = unique!(String[join(first(split(line, '\t'), 2), ' ') for line in eachline(listing)
+                           if !isempty(line) && !changes_carries(first(split(line, '\t')))])
     isempty(other) || return (status = :whole, reason = string("a change that a file of changes does not carry: ", join(other, ", ")),
                               apply = apply, again = 0.0, select = 0.0)
     again = @elapsed compiled = Base.invokelatest(changes_compile_again!, before)
@@ -494,7 +506,7 @@ function changes_build(app::String, base::String, out::String)
             changes = length(ids), compiled = compiled.compiled, methods = length(selection.methods),
             deleted = length(selection.deleted), names = length(selection.names), code = length(selection.code),
             moves = length(session.moves), removals = length(session.removals), docs = length(selection.docs),
-            hidden = length(selection.hidden))
+            doc_removals = length(session.doc_removals), hidden = length(selection.hidden))
 end
 
 """
@@ -516,7 +528,8 @@ function changes_main(args::Vector{String})
           " again ", round(r.again; digits = 2), " select ", round(r.select; digits = 2))
     if r.status === :written
         print(io, " changes ", r.changes, " compiled ", r.compiled, " methods ", r.methods, " deleted ", r.deleted, " names ",
-              r.names, " code ", r.code, " moves ", r.moves, " removals ", r.removals, " docs ", r.docs, " hidden ", r.hidden)
+              r.names, " code ", r.code, " moves ", r.moves, " removals ", r.removals, " docs ", r.docs, " doc_removals ", r.doc_removals,
+              " hidden ", r.hidden)
     end
     isempty(r.reason) || print(io, " reason: ", r.reason)
     println(io)
@@ -568,8 +581,8 @@ end
 
 Do again, in the program that restored the module `mod` of a file of changes,
 what the data of the module lists: delete the methods, give each name its new
-meaning, remove the names, move the methods, and put the docstrings into the
-stores of their modules.
+meaning, remove the names, move the methods, take the docstrings that left
+out of the stores of their modules, and put the new docstrings in.
 
 A name gets its meaning with the stock replace of a binding, which makes the
 code that read the old meaning invalid. The code of the file was compiled with
@@ -631,6 +644,11 @@ function changes_install!(mod::Module)
     end
     for entry in moves
         rc_move_place!(entry[1]::Method, entry[2]::Symbol, entry[3])
+    end
+    # The docstrings that left go before the new ones come: an expression that
+    # the edit replaces loses its docstring and its new text gives one again.
+    for entry in Base.invokelatest(getglobal, mod, :DOC_REMOVALS)::Vector{Any}
+        rc_remove_doc!(entry[1]::Module, entry[2], entry[3])
     end
     for entry in Base.invokelatest(getglobal, mod, :DOCS)::Vector{Any}
         changes_install_doc!(entry[1]::Module, entry[2], entry[3], entry[4])
@@ -725,6 +743,9 @@ function changes_warm()
     precompile(changes_named_by, (Vector{Any}, Set{Symbol}))
     precompile(changes_docs!, (Vector{Any}, Module))
     precompile(changes_install_doc!, (Module, Any, Any, Any))
+    precompile(rc_docs_at, (Module, String, UnitRange{Int}))
+    precompile(rc_remove_doc!, (Module, Any, Any))
+    precompile(rc_remove_docs_at!, (Module, String, UnitRange{Int}))
     precompile(changes_method_state, (Method,))
     precompile(rc_reach, (RcEvaluation, Vector{RcCandidate}))
     precompile(rc_reach_missing, (RcReach, RcEvaluation, RcChange, Int, Vector{Method}, UInt))

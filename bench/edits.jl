@@ -36,6 +36,8 @@ const GEN_DOC_EDITS = [
         text -> text * "\n\"A function that the edit adds.\"\nadded_documented(x) = 3x\n"),
     "the text of a docstring" => ("GenLow/src/part1.jl",
         text -> replace(text, "A box of unit 1 of" => "An edited box of unit 1 of"; count = 1)),
+    "a docstring that leaves" => ("GenLow/src/part1.jl",
+        text -> replace(text, r"\"\"\"\n    Box1\{T\}\n\nA box of unit 1 of \w+\.\n\"\"\"\n" => ""; count = 1)),
 ]
 
 # Apply the edit `name` to the project in `folder`, and answer a function that

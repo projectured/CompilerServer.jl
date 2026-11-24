@@ -188,6 +188,79 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             @test readchomp(cmd) == string("true 8 7 false ", sum(i * i + 1 for i in 1:20))
         end
     end
+    @testset "an apply keeps the docstrings that a load of the edited sources gives" begin
+        # The edit gives one docstring a new text, takes one docstring away,
+        # changes the signature of a documented method, removes a documented
+        # function, and moves each expression by one line. The stores of the
+        # process that applies the edit then hold the docstrings of a process
+        # that loads the edited sources: the binding, the signature, the text,
+        # the file and the line of each one.
+        if Sys.islinux()
+            packages = mktempdir()
+            cp(joinpath(PACKAGES, "DocEditApp"), joinpath(packages, "DocEditApp"))
+            root = joinpath(packages, "DocEditApp", "src", "DocEditApp.jl")
+            store = mktempdir()
+            old_copy = joinpath(store, "DocEditApp.jl")
+            cp(root, old_copy)
+            text = read(root, String)
+            edited = replace(text, "module DocEditApp\n" => "module DocEditApp\n# A line that moves each expression.\n",
+                             "The text of before." => "The text of now.",
+                             "\"A text that the edit removes.\"\n" => "",
+                             "new_signature(x::Int)" => "new_signature(x::Float64)",
+                             "\"A text of a function that the edit removes.\"\nremoved(x) = x + 4\n" => "",
+                             "x + 6" => "x + 7")
+            @test count("\n", edited) == count("\n", text) + 1 - 1 - 2
+            write(root, edited)
+            spec = joinpath(store, "spec.toml")
+            q(x) = repr(x)
+            write(spec, """
+                old_files = [$(q(root))]
+                old_roots = [""]
+                old_copies = [$(q(old_copy))]
+                files = [$(q(root))]
+                roots = [""]
+                old_reads = $(q(joinpath(store, "reads-old.txt")))
+                reads_out = $(q(joinpath(store, "reads.txt")))
+                refusal_out = $(q(joinpath(store, "refusal.txt")))
+                """)
+            listing = """
+                function docstrings(mod)
+                    lines = String[]
+                    for (binding, multidoc) in Base.Docs.meta(mod), sig in multidoc.order
+                        d = multidoc.docs[sig]
+                        push!(lines, string(binding, " :: ", sig, " :: ", join(d.text), " :: ", basename(d.data[:path]), ":", d.data[:linenumber]))
+                    end
+                    return join(sort!(lines), "\\n")
+                end
+                """
+            apply = joinpath(store, "apply.jl")
+            write(apply, """
+                using CompilerServer
+                const CS = CompilerServer
+                pushfirst!(LOAD_PATH, $(q(packages)))
+                $listing
+                redirect_stdout(devnull) do
+                    CS.rc_apply_request($(q(spec)))
+                end
+                app = Base.root_module(Base.identify_package("DocEditApp"))
+                print(isfile($(q(joinpath(store, "refusal.txt")))), "\\n", Base.invokelatest(docstrings, app))
+                """)
+            load = joinpath(store, "load.jl")
+            write(load, """
+                pushfirst!(LOAD_PATH, $(q(packages)))
+                $listing
+                using DocEditApp
+                print(docstrings(DocEditApp))
+                """)
+            env = copy(ENV)
+            env["JULIA_LOAD_PATH"] = join([dirname(dirname(pathof(CompilerServer))), "@stdlib"], ':')
+            julia = `$(Base.julia_cmd()) --startup-file=no --threads=1`
+            loaded = readchomp(setenv(`$julia --compiled-modules=no $load`, env))
+            applied = readchomp(pipeline(setenv(`$julia $apply`, env); stderr = devnull))
+            @test count("\n", loaded) == 3 && occursin("The text of now.", loaded) && occursin("Tuple{Float64}", loaded)
+            @test applied == "false\n" * loaded
+        end
+    end
     @testset "an apply evaluates a generated function again when its generator gives another body" begin
         # `g` and `h` are generated functions with a specialization each. An
         # edit of a function that the generator of `g` runs changes the body of

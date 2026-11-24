@@ -909,6 +909,67 @@ function rc_set_module_doc!(target::Module, header)
     return nothing
 end
 
+# ── the docstrings of the expressions ──────────────────────────────────────
+#
+# A docstring is data in the store of the module that documents the binding
+# (`Base.Docs.meta`), and the doc macro of Julia puts it there when the
+# documented expression is evaluated. It records the file and the line of its
+# expression (the keys `:path` and `:linenumber` of its data). So the
+# docstrings of an expression are those of the store of its module whose place
+# is inside the lines of the expression. A whole load of the edited sources
+# gives the docstrings of the expressions of now, each at its line of now, and
+# the apply gives the same: the docstrings of an expression that the edit
+# removes or replaces go, the docstrings of an expression that moves get the
+# new line, and the docstrings of an expression that is evaluated again go
+# before its evaluation makes them again.
+
+# The docstrings of the store of `mod` whose place is inside the lines `lines`
+# of the file `path`, as `(binding, signature, docstring)`.
+function rc_docs_at(mod::Module, path::String, lines::UnitRange{Int})
+    found = Tuple{Any, Any, Any}[]
+    store = Base.Docs.meta(mod; autoinit = false)
+    store === nothing && return found
+    for (binding, multidoc) in store
+        multidoc isa Base.Docs.MultiDoc || continue
+        for (sig, docstring) in multidoc.docs
+            data = docstring.data
+            get(data, :linenumber, 0) in lines && get(data, :path, nothing) == path && push!(found, (binding, sig, docstring))
+        end
+    end
+    return found
+end
+
+# Take the docstring of `binding` with the signature `sig` out of the store of
+# `mod`. The key of a store is the signature as an object: when the store has
+# no such key, an equal signature counts (a signature with a type variable is
+# a new object at each evaluation).
+function rc_remove_doc!(mod::Module, binding, @nospecialize(sig))
+    store = Base.Docs.meta(mod; autoinit = false)
+    store === nothing && return false
+    multidoc = get(store, binding, nothing)
+    multidoc isa Base.Docs.MultiDoc || return false
+    key = sig
+    if !haskey(multidoc.docs, key)
+        index = findfirst(other -> other == sig, multidoc.order)
+        index === nothing && return false
+        key = multidoc.order[index]
+    end
+    delete!(multidoc.docs, key)
+    filter!(other -> other !== key, multidoc.order)
+    isempty(multidoc.docs) && delete!(store, binding)
+    return true
+end
+
+# The docstrings of the expression at the lines `lines` of the file `path` go
+# from the store of `mod`. The session of a file of changes records each one.
+function rc_remove_docs_at!(mod::Module, path::String, lines::UnitRange{Int})
+    found = rc_docs_at(mod, path, lines)
+    for (binding, sig, _) in found
+        rc_remove_doc!(mod, binding, sig) && changes_record_doc_removal!(mod, binding, sig)
+    end
+    return length(found)
+end
+
 # The id and the checks of one changed expression, with the old items of the
 # same name. Answer nothing for a refused change.
 function rc_classify(item::RcItem, old::Vector{RcItem}, new_roots, tracked, refusals)
@@ -1695,6 +1756,10 @@ function rc_evaluate_next!(evaluation::RcEvaluation)
     world = Base.get_world_counter()
     item.kind === :using && Base.invokelatest(rc_drop_replaced_imports!, evaluation, mod, item)
     Base.invokelatest(rc_drop_other_declaration!, mod, change)
+    # An expression that is evaluated again as it is makes its docstrings
+    # again: those of before go first, as those of a replaced expression went
+    # at the start of the apply.
+    any(old -> old === item, change.old_items) && rc_remove_docs_at!(mod, item.path, item.entry.lines)
     rc_evaluate_item(mod, item)
     # A kept method is a method of the sources of now: this evaluation defined
     # it again with the same code, and the filter gave it the place of that
@@ -1839,6 +1904,10 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
     # item of the ledger of before at its place (decision D4).
     place_moves = Tuple{Method, Symbol, Any}[]
     path_moves = Tuple{RcItem, String}[]
+    # The expressions that the edit leaves as they are at another line or in a
+    # file with a new name, for their docstrings: the module path, the place
+    # of before, the count of lines and the file of now.
+    doc_moves = Tuple{Vector{Symbol}, String, UnitRange{Int}, Int, String}[]
     # The methods whose text is in a file that changed, by the old path: they
     # take the new name of a renamed file and the shift of a moved expression.
     # The methods of an item are those that it defined, and their text can be
@@ -1909,6 +1978,8 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
             # with it. A file that two modules include has its methods in two
             # items: a method moves once.
             shift = item.entry.lines.start - old.entry.lines.start
+            (shift != 0 || old_files[i] != new_files[j]) &&
+                push!(doc_moves, (vcat(new_roots[j], item.entry.module_path), old_files[i], old.entry.lines, shift, new_files[j]))
             if shift != 0
                 for method in old.methods
                     push!(place_moves, (method, :toplevel_line, Int32(item.entry.lines.start)))
@@ -2113,6 +2184,28 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
     # dependents that each evaluation reveals. From here the process holds a
     # part of the edit until the apply ends.
     RC_APPLY_OPEN[] = true
+    # The docstrings, while each one still has its place of before the edit:
+    # those of the expressions that left or that the edit replaces go, and
+    # then those of the moved expressions get their place of now. The new
+    # places are read first and written after: a new line of one expression
+    # can be an old line of another.
+    for (old, path) in removed_named
+        old.kind === :module && continue
+        mod = rc_module_or_nothing(path)
+        mod === nothing || rc_remove_docs_at!(mod, old_files[old.file], old.entry.lines)
+    end
+    moved_docs = Tuple{Any, Int, String}[]
+    for (path, old_path, lines, shift, new_path) in doc_moves
+        mod = rc_module_or_nothing(path)
+        mod === nothing && continue
+        for (_, _, docstring) in rc_docs_at(mod, old_path, lines)
+            push!(moved_docs, (docstring, Int(docstring.data[:linenumber]) + shift, new_path))
+        end
+    end
+    for (docstring, line, path) in moved_docs
+        docstring.data[:linenumber] = line
+        docstring.data[:path] = path
+    end
     for (method, field, place) in place_moves
         rc_move_place!(method, field, place)
     end
