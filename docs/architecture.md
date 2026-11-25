@@ -899,10 +899,107 @@ the process of the changes, 6 cores of a machine with other work:
 No stored result differs from the result in the process of the changes, in 14
 cases with each candidate compared.
 
+Measured on projectured (2026-11-25; 2,565 candidates, and the file holds a
+result for each; five calls of the command as in the measure of the command
+below, in a job of 7 cores on a machine with other work; wall times; the
+memory is the largest resident size of one process of the command):
+
+| what | with the results of the image | before |
+|---|---|---|
+| the results process, one time for each image | 13.1 to 13.9 s, of which the evaluations 11.5 to 12.3 s; the file has 106 KB | |
+| a small edit (a new body of a kernel function), the command | 17.9 s and 18.1 s | 31.5 s and 32.0 s |
+| the process of the changes of that edit | 16.8 s: the apply 14.7 s, of which the trial 12.4 s | 31.4 s: the apply 28.2 s, of which the trial 25.9 s |
+| the first half of that trial (2,468 candidates compared, each one from the file) | 0.9 s | 11.9 s |
+| the second half of that trial | 11.0 s | 13.4 s |
+| the memory of that command | 2.7 GB | 4.0 GB |
+| the same edit with the check of the stored results | 29.5 s; 0 of the 2,468 stored results differ | |
+| the first build | 2,679.3 s, of which the results process 13.6 s | 2,768.6 s |
+| the whole image (a new global variable) | 910.5 s, of which the results process 14.4 s | 937.2 s |
+
+So no result of projectured depends on the process, and a store that keeps
+only a result on which two processes agree is not necessary there. What is
+left of a small edit is the second half of the trial: 11.0 of the 17.9 s.
+
 The limit: a result that depends on the process (its id, the time, a random
 number) is not the same in the results process and in the process of the
 changes. The trial then takes the candidate as one that differs, at each edit,
 and the apply evaluates it again. The check reports such a form.
+
+**A record of what a form ran (a probe, 2026-11-25; not built).** With the
+results of the image, the second half of the trial is what is left: each
+candidate that the rule of the reach can not leave out is evaluated after the
+changes. The rule works from the names of the source text, and on a large
+program it leaves out almost nothing. A record would bound it from what
+happened: for each candidate, what its evaluation ran in the program of the
+image. A candidate whose record holds nothing that the edit changed has the
+same result, with no evaluation.
+
+What the record of one candidate must hold:
+
+| part | why |
+|---|---|
+| each method whose code ran, also as a part of other compiled code | an edit of its body changes the result |
+| each choice of a method by a call (the function and the types of the arguments) | a new or removed method can change the choice with no change of a method that ran |
+| each global that the code read | a new value or a new declaration changes the result |
+
+What stock Julia 1.15-DEV gives, by a probe:
+
+| part | stock Julia | probe |
+|---|---|---|
+| a call that compiled code makes with no dispatch, the choices that the compiler made, and the globals of compiled code | Complete. Compiled code lists them (`CodeInstance.edges`), and Julia marks compiled code invalid after a redefinition of what it lists, also through callers. | `outer(x) = inner(x) * 2`: after a new body of `inner`, the code of `outer` has a finite `max_world`. |
+| a dynamic call | Not for each candidate. The dispatch trace (`jl_force_trace_dispatch_enable`) marks the method instance of a callee only in the slow path of the lookup (`jl_lookup_generic_slow`). A call that the call-site cache serves gets no mark. | Of 1,002 calls at one call site that ran before, 0 are marked. |
+| a macro call by the runtime | No. `jl_invoke_julia_macro` looks the method up with `for_call = 0`, and the trace marks only a lookup for a call. | Medium test project: 0 of the 108 macros that the candidates expand are marked. |
+| a global that the interpreter reads | No record. | |
+
+So stock Julia gives the static part of a record, and not the dynamic part
+for each candidate. The union over all candidates can be measured in one
+process, because each call site marks its callee one time: the tracked
+methods that the evaluation of any candidate reaches, by a mark, by the name
+of a macro in its text, and by the lists of the compiled code from there.
+
+| project | tracked methods | candidates | tracked methods that a candidate reaches |
+|---|---|---|---|
+| the medium test project | 5,239 | 433 | 216 (4 %): 108 constructors by a dynamic call, 108 macros by their name |
+| projectured | 52,921 | 2,565 | 947 (1.8 %): 425 by a dynamic call, the others by the name of a macro and by the lists of the compiled code |
+
+On projectured the process of the probe holds 503,450 method instances; the
+evaluations of the 2,565 candidates take 13.2 s and mark 3,786 of them. One
+candidate alone, in a process of its own, reaches few methods. Five
+candidates, taken at equal distances in the list:
+
+| candidate | tracked methods that it reaches |
+|---|---|
+| a constant (`_SESSION_UPDATE_VARIANTS`) | 0 |
+| a type of the platform that a macro makes (`WidgetBadgeStyle`) | 123 |
+| a type of a domain that a macro makes (`TaskGroupList`) | 123 |
+| a method with a macro call in its body (`map_reference_backward`) | 110 |
+| a projection type that a macro makes (`ProcessWhileToSyntaxLabel`) | 44 |
+
+The 947 methods are a lower bound: a call site that ran before the first
+candidate gives no mark, and the probe has no record of a global that the
+interpreter reads. Most of them are in the kernel: the references (202), the
+documents (120), the cells (108).
+
+An edit of a method outside that set changes the result of no candidate: a
+complete record would let the trial evaluate none. The kernel function of the
+measure above (`set_clock_time!`) is outside it. So a complete record would
+take the second half of that trial away: 11.0 of the 17.9 s of the edit.
+
+What a Julia change would be, as a sketch: a switch of a task that, while it
+is on, makes the lookup of a call pass the call-site cache by, and appends to
+a list of the task each method instance that a dynamic call, an `invoke` or a
+macro call enters, and each global that the interpreter reads. With the
+switch off, the cost is one test in the lookup. The results process would
+turn it on for the evaluation of each candidate and store the list beside
+the result; an object of the image has a place that each process shares, so a
+file can hold the list. The trial would evaluate a candidate only when Julia
+marked code of its list invalid after the changes, or when a new or removed
+method meets a call of its list, or when a global of its list changed.
+
+The risk of a record is a way to run code that it does not hold: the trial
+would then leave out a candidate that differs. The check that compares each
+candidate (as `--check-reach` does for the rule of the reach) guards it in
+the gates.
 
 What it needs of Julia: one change, `jl_set_session_methods` (change 25). The
 stock writer of a package file lists a method for the load only when no image
@@ -1002,7 +1099,8 @@ resident size of one process of the command):
 - The whole image takes one third of the first build. Its cost is the prepare
   of the loaded process (776 of the 937 s), as on the small project.
 - A small edit takes 32 s, and 26 s of them are the trial of the apply (2,468
-  of 2,565 candidates compared).
+  of 2,565 candidates compared). With the results of the image (the block "The
+  trial takes the results of the image" above) the same edit takes 18 s.
 - The memory of the job (each process, and the file cache that the kernel
   counts for it) reached 31.7 GB.
 - The package files step made no file in these calls (0.3 s), because the
