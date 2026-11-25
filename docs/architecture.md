@@ -1056,7 +1056,36 @@ can start. The record now walks the edges of such code (`rc_code_entries`).
 The same measure also showed that one function of Julia serves each call with
 keywords, so a query entry by that function was touched by the end of the
 code of any keyword method; the record now names the function of the call
-(the `K` and `L` entries). A measure with both corrections is not made yet.
+(the `K` and `L` entries).
+
+Measured on projectured with both corrections (2026-11-26). This measure has
+no new first build: a first build needs a job of 29 GB, and the machine had no
+such room. Each process started from the first image above, whose package is
+the one of before the corrections, and loaded the record code of now into it
+(`src/record.jl`) before its work. So the counts are those of the code of
+now, and the times are near those of a build with it, but they are not from
+one. One thread, a machine with other work, wall times:
+
+| what | with the corrected record | first version | before the record |
+|---|---|---|---|
+| the results process: time, and largest resident size | 22.3 s (the evaluations 20.4 s); 2.6 GB | 26.8 s | 14.3 s; 2.5 GB |
+| forms with a record, and open forms | 2,565, and 0 open | 1,816, and 749 open | |
+| the record file | 3.3 MB: 16,816 entries (B 13,789; I 2,117; N 411; M 307; E 139; F 47; C 4; K 1; U 1), 555,650 uses in all | 2.3 MB | |
+| a new body of a kernel function that no form uses (`set_clock_time!`): the process of the changes | 6.3 to 7.0 s: the apply 4.5 to 4.7 s, of which the trial 2.0 s | 12.4 s | 16.8 s |
+| the second half of that trial | 0.5 s: 2,467 of 2,468 candidates spared | 6.4 s: 1,720 spared | 11.0 s |
+| the entries that this edit touched | 1: the names of the module of the function (the docstring of the definition makes a hidden name there), which 1 candidate lists | | |
+| a new body of a function that many forms use (`_is_method_signature`): the process of the changes | 15.6 s: the apply 14.0 s, of which the trial 11.5 s | | |
+| the second half of that trial | 10.0 s: 1,260 of 2,469 spared, 1,209 evaluated; none differs | | |
+| the entries that this edit touched | 11: the instance of the function (1,187 candidates hold it), and the callers whose code of the image ended (a generator, two keyword methods) | | |
+| each of the two edits with the checks of the stored results and of the record | 32 to 33 s; 0 stored results differ, 0 spared candidates differ | | |
+
+The rule itself (the touch of the entries after each change) takes 0.5 s for
+16,816 entries.
+
+One more fault showed in this measure and is corrected in change 26: while a
+record was on, a call site of the interpreter made a new cache object at each
+call, and a copy of a process collects no garbage. The results process took
+11.2 GB and 28 s; with the correction it takes 2.6 GB and 22 s.
 
 
 What it needs of Julia: one change, `jl_set_session_methods` (change 25). The
