@@ -50,7 +50,7 @@ foreach(println, sort!(texts))
 const build_code = """
 using CompilerServer
 r = CompilerServer.executable_build(ARGS[1], ARGS[2]; workload = ARGS[3], statements = [ARGS[4]], check_reach = true,
-                                    check_stored = true)
+                                    check_stored = true, check_record = true)
 println("WAY ", r.way, '\\t', r.reason, '\\t', join((string(name, " ", round(value; digits = 2)) for (name, value) in r.steps), ", "))
 """
 function build()
@@ -97,9 +97,14 @@ function step(what, expected, edit; reason = "", probe = "", answer = "")
     stored_misses = isfile(apply_log) ? filter(line -> occursin("STORED MISS", line), readlines(apply_log)) : String[]
     isempty(stored_misses) || push!(failures, "$what: a result of the image is not the result in the process of the changes:\n" *
                                               join(stored_misses, '\n'))
+    record_misses = isfile(apply_log) ? filter(line -> occursin("RECORD MISS", line), readlines(apply_log)) : String[]
+    isempty(record_misses) || push!(failures, "$what: the record of the image spared a candidate that differs:\n" *
+                                              join(record_misses, '\n'))
     # Each first image has its results: the trial of the next edit takes them.
     r.way in ("first", "whole") && !isfile(joinpath(places.base, CS.CHANGES_RESULTS)) &&
         push!(failures, "$what: the base folder has no results of the image")
+    r.way in ("first", "whole") && CS.rc_has_use_record() && !isfile(joinpath(places.base, CS.CHANGES_RECORD)) &&
+        push!(failures, "$what: the base folder has no record of the forms of the image")
     reference = first_lines(session("using GenApp; GenApp.julia_main()"))
     output = try
         first_lines(read(`$exe`, String))

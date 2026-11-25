@@ -836,6 +836,96 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             @test run_apply("check", "wrong") == "3 3 3 1 1 3 6 8 11 false"
         end
     end
+    @testset "the record of what a form used" begin
+        # The text of a record reads back as it was written.
+        record = CS.rc_read_record(["entry 1 I -1f", "entry 2 N 2b some name", "form a 1 2", "form b",
+                                    "form c open docs Tuple{typeof(Base.Docs.doc), Any}", "done 3 1 2"])
+        @test record.entries == [('I', -31, Symbol("")), ('N', 43, Symbol("some name"))]
+        @test record.forms == Dict(UInt(10) => Int32[1, 2], UInt(11) => Int32[])
+        @test record.open == Dict(UInt(12) => :docs)
+        # An object of the image is found again from its place.
+        @test CS.rc_image_object(CS.rc_image_place(Base)) === Base
+        @test CS.rc_image_object(CS.rc_image_place(which(sin, (Float64,)))) === which(sin, (Float64,))
+        # The record of the uses of a form, and what an edit touches of it.
+        # Base is a program of the image of the process: each form runs
+        # functions of it, and each edit changes it. With a Julia that has no
+        # record of uses, the script answers "no record".
+        if Sys.islinux()
+            script = joinpath(mktempdir(), "record.jl")
+            write(script, """
+                using CompilerServer
+                const CS = CompilerServer
+                CS.rc_has_use_record() || (print("no record"); exit())
+                record_probe_old(x) = x
+                const forms = [
+                    :(dirname("a/b")),                       # 1 code of the image that calls `splitdir` with no dispatch
+                    :(abs(-1)),                              # 2 nothing that an edit below changes
+                    :(isdefined(Main, :record_probe_name)),  # 3 a name that the module does not bind
+                    :(length(names(Main)) >= 0),             # 4 the names of a module
+                    :(hasmethod(basename, Tuple{Int})),      # 5 the methods of a function
+                    :(basename("a/b")),                      # 6 a dynamic call
+                    :(map(x -> x + 1, (1, 2))),              # 7 a function of the form itself
+                    :(record_probe_old(1)),                  # 8 a method that the image does not hold
+                    :([abs(x) for x in (1, 2)]),             # 9 type inference gives the element type
+                ]
+                evaluate_form(recorder, index) = CS.rc_recorded_uses(() -> Core.eval(Main, forms[index]), recorder, index)
+                # The record of the forms, the sparing of a trial from it, and
+                # three edits. All of it runs in this function: a global of the
+                # script is a new name of the module of the forms.
+                function run_edits(recorder)
+                    io = IOBuffer()
+                    CS.rc_record_report!(io, recorder, Dict(index => UInt(index) for index in eachindex(forms)))
+                    lines = String[String(SubString(line, 5)) for line in split(String(take!(io)), '\\n'; keepempty = false)]
+                    # What opened a form, for a reader of a failed test.
+                    foreach(line -> occursin(" open ", line) && println(stderr, line), lines)
+                    record = CS.rc_read_record(lines)
+                    sparing = CS.rc_sparing(record, Dict(Int(key) => uses for (key, uses) in record.forms))
+                    spared() = join(sort!(Int[index for index in eachindex(forms) if CS.rc_is_spared!(sparing, index)]), ',')
+                    opened = join(sort!(String[string(Int(key), ":", why) for (key, why) in record.open]), ',')
+                    before = spared()
+                    # The code of the image that form 1 runs.
+                    uses = record.forms[UInt(1)]
+                    instance = findfirst(id -> record.entries[id][1] == 'I' && sparing.objects[id].def.name === :dirname, uses)
+                    static = instance !== nothing &&
+                             CS.rc_image_place(CS.rc_running_code(sparing.objects[uses[instance]], sparing.world)) != 0
+                    # A new method that takes the call of form 6: a method of
+                    # the function whose methods form 5 reads.
+                    Core.eval(Base.Filesystem, :(basename(path::String) = splitdir(path)[2]))
+                    CS.rc_touch_methods!(sparing, Method[which(basename, (String,))])
+                    CS.rc_touch_changed!(sparing)
+                    after_method = spared()
+                    # A new name of the module of forms 3 and 4.
+                    Core.eval(Main, :(record_probe_name() = 1))
+                    CS.rc_touch_changed!(sparing)
+                    after_name = spared()
+                    # The method that the code of form 1 calls with no
+                    # dispatch, with the code that it has: only the mark of
+                    # Julia tells.
+                    Core.eval(Base.Filesystem, :(function splitdir(path::String)
+                        a, b = splitdrive(path)
+                        _splitdir_nodrive(a, b)
+                    end))
+                    CS.rc_touch_changed!(sparing)
+                    shared = count(entry -> entry[1] == 'U', record.entries)
+                    print("open ", opened, " | ", before, " | ", after_method, " | ", after_name, " | static ", static, " | ", spared(),
+                          " | shared ", shared)
+                end
+                # The functions of this script have machine code before the
+                # record starts; a copy of a process runs other new code in the
+                # interpreter, and so does this process from here on.
+                evaluate_form(CS.RcRecorder(), 2)
+                CS.changes_set_option!(:compile_enabled, 3)
+                const recorder = CS.RcRecorder()
+                foreach(index -> evaluate_form(recorder, index), eachindex(forms))
+                run_edits(recorder)
+                """)
+            env = copy(ENV)
+            env["JULIA_LOAD_PATH"] = join([dirname(dirname(pathof(CompilerServer))), "@stdlib"], ':')
+            answer = String(last(split(readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no --threads=1 $script`, env)), '\n')))
+            @test answer in ("no record", "open 8:noplace | 1,2,3,4,5,6,7,9 | 1,2,3,4,7 | 1,2,7 | static true | 2,7 | shared 1")
+            CS.rc_has_use_record() && @test answer != "no record"
+        end
+    end
     @testset "a file of changes" begin
         # A process that has ChangesApp from its package file changes it, and
         # writes the changes as a package file (`changes_write!`). A new process

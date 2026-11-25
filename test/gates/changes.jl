@@ -4,7 +4,7 @@
 # compiles no function of the project when it runs.
 #
 #   julia --project=<CompilerServer.jl> test/gates/changes.jl <work dir> [reuse | reuse-build] [medium] [check-reach]
-#         [check-stored | no-results] [<edit> ...]
+#         [check-stored | no-results] [check-record] [<edit> ...]
 #
 # The first build: the executable in the normal way (the app folder, the
 # store), then the loaded process of `bench/changes_base.jl`, whose fork writes
@@ -28,8 +28,14 @@
 # each edit takes them in place of its first half. With `check-stored`, each
 # trial computes these results too, and the gate fails when one differs
 # (`CompilerServer.RC_STORED_CHECK`). With `no-results`, the base folder has no
-# results, and each trial computes its first half. It needs Linux and the
-# Julia of this package.
+# results, and each trial computes its first half.
+#
+# The results process writes the record of each form too (what its evaluation
+# used), and the trial of each edit spares a candidate whose record holds
+# nothing that the edit touched. With `check-record`, each trial evaluates the
+# spared candidates too, and the gate fails when one differs
+# (`CompilerServer.RC_RECORD_CHECK`). It needs Linux and the Julia of this
+# package.
 using CompilerServer
 const CS = CompilerServer
 const work = abspath(ARGS[1])
@@ -42,8 +48,11 @@ const project_size = "medium" in ARGS ? "medium" : "small"
 const check_reach = "check-reach" in ARGS
 const check_stored = "check-stored" in ARGS
 const no_results = "no-results" in ARGS
-const given = String[a for a in ARGS[2:end] if !(a in ("reuse", "reuse-build", "medium", "check-reach", "check-stored", "no-results"))]
+const check_record = "check-record" in ARGS
+const given = String[a for a in ARGS[2:end] if !(a in ("reuse", "reuse-build", "medium", "check-reach", "check-stored", "no-results",
+                                                       "check-record"))]
 const cases = isempty(given) ? vcat([[first(e)] for e in GEN_EDITS], [[first(e)] for e in GEN_DOC_EDITS],
+                                     [[first(e)] for e in GEN_RECORD_EDITS],
                                      [["the body of a leaf function", "a new function"]]) :
               [[e] for e in given]
 # The edits that a file of changes must carry: the answer "whole image" is a
@@ -134,8 +143,10 @@ rm(CS.changes_folder(image); recursive = true, force = true)
 failures = String[]
 # The results of the image, by a process from it.
 const results_file = joinpath(base, CS.CHANGES_RESULTS)
+const record_file = joinpath(base, CS.CHANGES_RECORD)
 if no_results
     rm(results_file; force = true)
+    rm(record_file; force = true)
     println("=== no results of the image: each trial computes its first half")
 else
     results_code = """
@@ -153,6 +164,7 @@ else
     answer = filter(l -> startswith(l, "CR "), readlines(results_log))
     println("=== the results of the image: the process ", round(t_results; digits = 2), " s", isempty(answer) ? "" : string("; ", last(answer)))
     code == 0 && isfile(results_file) || push!(failures, "the results process failed with the exit code $code, see $results_log")
+    CS.rc_has_use_record() && !isfile(record_file) && push!(failures, "the results process wrote no record of the forms, see $results_log")
 end
 reference_first = first_lines(read(joinpath(work, "reference-first.txt"), String))
 first_output = first_lines(read(`$exe`, String))
@@ -176,7 +188,8 @@ for (k, edits) in enumerate(cases)
     mkpath(folder)
     log = joinpath(folder, "process.log")
     cmd = setenv(`$julia --startup-file=no --sysimage=$base_image_link --threads=1 --gcthreads=1,0 -e $build_code $package $base $folder
-                  $(check_reach ? ["--check-reach"] : String[]) $(check_stored ? ["--check-stored"] : String[])`,
+                  $(check_reach ? ["--check-reach"] : String[]) $(check_stored ? ["--check-stored"] : String[])
+                  $(check_record ? ["--check-record"] : String[])`,
                  environment("$tree:@stdlib", "changes-depot"))
     code = 0
     t_process = @elapsed open(log, "w") do io
@@ -198,13 +211,17 @@ for (k, edits) in enumerate(cases)
     # What the trial of the apply compared, and what its copy ran in the interpreter.
     apply_lines = isfile(joinpath(folder, "apply.log")) ? readlines(joinpath(folder, "apply.log")) : String[]
     for line in apply_lines
-        (startswith(line, "rc: replay: reach") || occursin(" candidates, ", line)) && println("    ", replace(line, "rc: replay: " => ""))
+        (startswith(line, "rc: replay: reach") || startswith(line, "rc: replay: record") || occursin(" candidates, ", line)) &&
+            println("    ", replace(line, "rc: replay: " => ""))
     end
     misses = filter(line -> occursin("REACH MISS", line), apply_lines)
     isempty(misses) || push!(failures, "$what: the rule of the reach left out a candidate that differs:\n" * join(misses, '\n'))
     stored_misses = filter(line -> occursin("STORED MISS", line), apply_lines)
     isempty(stored_misses) || push!(failures, "$what: a result of the image is not the result in the process of the changes:\n" *
                                               join(stored_misses, '\n'))
+    record_misses = filter(line -> occursin("RECORD MISS", line), apply_lines)
+    isempty(record_misses) || push!(failures, "$what: the record of the image spared a candidate that differs:\n" *
+                                              join(record_misses, '\n'))
     replay_log = joinpath(folder, "refusal.txt.replay.log")
     interpreted = isfile(replay_log) ? filter(line -> startswith(line, "rc: copy: interpreted "), readlines(replay_log)) : String[]
     isempty(interpreted) || println("    the copy of the trial: ", replace(first(interpreted), "rc: copy: " => ""))

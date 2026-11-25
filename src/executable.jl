@@ -95,6 +95,7 @@ executable_lines(log::String, prefix::String) =
     executable_build(package_dir, app_dir; workload = nothing, statements = String[], executables = nothing,
                      sysimage_build_args = ``, cpu_target = "native", threads = executable_threads(),
                      first = false, whole = false, check_reach = false, check_stored = false,
+                     check_record = false,
                      io = stdout) -> NamedTuple
 
 Make the executable of the application of `package_dir` in `app_dir` for the
@@ -118,14 +119,16 @@ an image writer emits code; the memory of a writer grows with it. With
 `check_reach`, the trial of an apply compares each candidate
 (`RC_REACH_CHECK`). With `check_stored`, it computes each result that it takes
 from the results of the image, and it reports each one that differs
-(`RC_STORED_CHECK`).
+(`RC_STORED_CHECK`). With `check_record`, it evaluates each candidate that the
+record of the image spares, and it reports each one that differs
+(`RC_RECORD_CHECK`).
 """
 function executable_build(package_dir::AbstractString, app_dir::AbstractString;
                           workload::Union{Nothing, AbstractString} = nothing, statements::Vector{String} = String[],
                           executables::Union{Nothing, Vector{Pair{String, String}}} = nothing,
                           sysimage_build_args::Cmd = ``, cpu_target::String = "native", threads::Int = executable_threads(),
                           first::Bool = false, whole::Bool = false, check_reach::Bool = false, check_stored::Bool = false,
-                          io::IO = stdout)
+                          check_record::Bool = false, io::IO = stdout)
     package_dir = String(abspath(package_dir))
     places = executable_places(app_dir)
     name = String(TOML.parsefile(joinpath(package_dir, "Project.toml"))["name"])
@@ -134,7 +137,7 @@ function executable_build(package_dir::AbstractString, app_dir::AbstractString;
     statements = String[abspath(file) for file in statements]
     options = (name = name, workload = workload, statements = statements, executables = executables,
                sysimage_build_args = sysimage_build_args, cpu_target = cpu_target, threads = threads, check_reach = check_reach,
-               check_stored = check_stored, io = io)
+               check_stored = check_stored, check_record = check_record, io = io)
     inputs = executable_inputs(package_dir, workload, statements,
                                string(executables, " ", sysimage_build_args.exec, " ", cpu_target))
     started = time()
@@ -384,7 +387,7 @@ function executable_changes!(places, package_dir::String, options, steps)
     julia = Base.julia_cmd().exec[1]
     cmd = `$julia --startup-file=no --project=$package_dir --sysimage=$(places.link) --threads=1 --gcthreads=1,0 -e $code
            $package_dir $(places.base) $work $(options.check_reach ? ["--check-reach"] : String[])
-           $(options.check_stored ? ["--check-stored"] : String[])`
+           $(options.check_stored ? ["--check-stored"] : String[]) $(options.check_record ? ["--check-record"] : String[])`
     log = joinpath(work, "process.log")
     seconds = @elapsed exit_code = executable_run(setenv(cmd, executable_environment(options.threads)), log)
     push!(steps, "changes_process" => seconds)

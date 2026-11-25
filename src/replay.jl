@@ -789,14 +789,18 @@ end
 # index after the run when none differs. The initializers of the run are
 # evaluated first, and one walk of the method table finds the methods of all
 # of them. A statement stays in the program, so it ends the run before it, and
-# it is a run of its own.
+# it is a run of its own. A candidate that the record of the image spares
+# (`rc_is_spared!` of `sparing`) is not compared; with the check of the record
+# it is.
 function rc_run_differences(candidates::Vector{RcCandidate}, next::Int, @nospecialize(limit), active::Set{Int},
-                            before::Dict{Int, Tuple{UInt, UInt}}, evaluation::RcEvaluation, problems::Vector{String})
+                            before::Dict{Int, Tuple{UInt, UInt}}, evaluation::RcEvaluation, problems::Vector{String},
+                            sparing)
     queue = evaluation.queue
     order = queue.order
     is_in_run(candidate::RcCandidate) = limit === nothing || rc_order(order, candidate.item) < limit
     is_compared(candidate::RcCandidate) = candidate.index in active && !(objectid(candidate.item) in queue.queued) &&
-                                          haskey(before, candidate.index)
+                                          haskey(before, candidate.index) &&
+                                          (!rc_is_spared!(sparing, candidate) || RC_RECORD_CHECK[])
     first_candidate = candidates[next]
     if first_candidate.statement
         how = is_compared(first_candidate) ? rc_candidate_difference(first_candidate, before, evaluation, problems) : nothing
@@ -931,13 +935,15 @@ end
 # takes its prints from there. The program gets the state of those results
 # first: each statement that the edit leaves as it is runs once, as it did in
 # the process that wrote the results. With the check of the stored results,
-# each candidate is evaluated too. Answer the count of the candidates whose key
-# `stored` holds, and the candidates whose prints differ from it.
+# each candidate is evaluated too. `form_keys` holds the key of each form
+# (`rc_form_keys`). With `recorder`, the evaluation of each candidate runs with
+# the record of uses (`rc_recorded_uses`). Answer the count of the candidates
+# whose key `stored` holds, and the candidates whose prints differ from it.
 function rc_first_half!(before::Dict{Int, Tuple{UInt, UInt}}, candidates::Vector{RcCandidate}, active::Set{Int},
                         evaluation::RcEvaluation, problems::Vector{String},
-                        stored::Union{Nothing, Dict{UInt, Tuple{UInt, UInt}}})
+                        stored::Union{Nothing, Dict{UInt, Tuple{UInt, UInt}}}, form_keys::Dict{Int, UInt},
+                        recorder = nothing)
     queue = evaluation.queue
-    form_keys = stored === nothing ? Dict{Int, UInt}() : rc_form_keys(candidates, evaluation.roots)
     check = RC_STORED_CHECK[]
     for candidate in candidates
         candidate.statement || continue
@@ -968,7 +974,8 @@ function rc_first_half!(before::Dict{Int, Tuple{UInt, UInt}}, candidates::Vector
             end
             mod = rc_module_or_nothing(rc_module_path(evaluation.roots, candidate.item))
             mod === nothing && continue
-            push!(started, (candidate, rc_candidate_start(candidate, mod, nothing, problems)))
+            push!(started, (candidate, rc_recorded_uses(() -> rc_candidate_start(candidate, mod, nothing, problems),
+                                                        recorder, candidate.index)))
         end
     finally
         RC_WAITING[] = nothing
@@ -993,14 +1000,18 @@ end
 # its first half (`RC_STORED`). It evaluates each candidate, so it runs in a
 # copy, as a trial does. A line `problem <text>` names a candidate with no
 # print, and a line `done <candidates> <results> <seconds>` ends the report.
-function rc_results!(report::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate})
+# With `recorder`, a recorder that runs (`rc_record_start!`), the evaluation of
+# each candidate has its record of uses, and the report holds the record of
+# each form (`rc_record_report!`).
+function rc_results!(report::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate}, recorder = nothing)
     return rc_with_empty_task_storage() do
         rc_with_fresh_log_ids() do
             problems = String[]
             before = Dict{Int, Tuple{UInt, UInt}}()
             active = Set{Int}(candidate.index for candidate in candidates)
-            seconds = @elapsed rc_first_half!(before, candidates, active, evaluation, problems, nothing)
             form_keys = rc_form_keys(candidates, evaluation.roots)
+            seconds = @elapsed rc_first_half!(before, candidates, active, evaluation, problems, nothing, form_keys, recorder)
+            rc_record_stop!(recorder)
             results = 0
             for candidate in candidates
                 haskey(before, candidate.index) && haskey(form_keys, candidate.index) || continue
@@ -1012,6 +1023,7 @@ function rc_results!(report::IO, evaluation::RcEvaluation, candidates::Vector{Rc
             for problem in unique!(problems)
                 println(report, "problem ", problem)
             end
+            recorder === nothing || rc_record_report!(report, recorder, form_keys)
             println(report, "done ", length(candidates), " ", results, " ", round(seconds; digits = 2))
             return nothing
         end
@@ -1027,9 +1039,10 @@ end
 # Evaluate the next change of the queue in the trial. Answer `:ok`, `:stopped`
 # for a refusal, or `:wide` when the evaluation gave a name that the rule of the
 # reach did not touch (`rc_reach_missing`): the trial then ends, and it runs
-# again with each candidate. `reach` is the `RcReach` of the trial, a type of
-# the file that comes after this one.
-function rc_trial_evaluate!(report::IO, evaluation::RcEvaluation, reach, indices::IdDict{RcItem, Int})
+# again with each candidate. `reach` is the `RcReach` of the trial and
+# `sparing` its `RcSparing` or `nothing`, types of the files that come after
+# this one: the sparing gets the methods that the change defined and replaced.
+function rc_trial_evaluate!(report::IO, evaluation::RcEvaluation, reach, indices::IdDict{RcItem, Int}, sparing)
     queue = evaluation.queue
     change = queue.changes[queue.cursor + 1]
     rc_is_evaluated_again(evaluation, change) && haskey(indices, change.item) &&
@@ -1046,6 +1059,13 @@ function rc_trial_evaluate!(report::IO, evaluation::RcEvaluation, reach, indices
         println(report, "stopped ", first(evaluation.refusals))
         return :stopped
     end
+    # A method whose definition the filter did not keep is no method of the
+    # program: the method of before stays in its place, and it answers the
+    # signature. A signature with no one answer has a new method.
+    now = Base.get_world_counter()
+    is_live(method::Method) = (match = Base._which(method.sig; world = now, raise = false);
+                               match === nothing || match.method === method)
+    rc_spare_change!(sparing, change, filter(is_live, defined), change.old_methods)
     reach.whole && return :ok
     missing = rc_reach_missing(reach, evaluation, change, get(indices, change.item, 0), defined, world)
     missing === nothing && return :ok
@@ -1093,8 +1113,9 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
         is_reached(candidate) && push!(active, candidate.index)
     end
     taken, stored_differing = 0, Int[]
+    form_keys = RC_STORED[] === nothing ? Dict{Int, UInt}() : rc_form_keys(candidates, evaluation.roots)
     t_before = @elapsed begin
-        taken, stored_differing = rc_first_half!(before, candidates, active, evaluation, problems, RC_STORED[])
+        taken, stored_differing = rc_first_half!(before, candidates, active, evaluation, problems, RC_STORED[], form_keys)
         # The bodies of the generated methods of before the changes, for each
         # specialization that they have. The place of a generated method in the
         # load order does not count: its generator runs at a call.
@@ -1116,9 +1137,19 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
     # apply (`rc_with_empty_task_storage`, `rc_with_fresh_log_ids`).
     current_task().storage = nothing
     empty!(Base.CoreLogging._log_record_ids)
+    # The candidates that the record of the image spares (`rc_trial_sparing`), from
+    # the program of before the changes. A record that can not be read spares
+    # none.
+    sparing = try
+        rc_trial_sparing(candidates, form_keys, reach.whole)
+    catch e
+        push!(problems, string("the record of the image is not used: ", first(split(sprint(showerror, e), '\n'))))
+        nothing
+    end
     stopped = false
     t_trial = @elapsed try
         rc_delete_removals!(evaluation)
+        rc_spare_removals!(sparing, evaluation)
         rc_install_filter(rc_method_filter)
         while true
             change = queue.cursor < length(queue.changes) ? queue.changes[queue.cursor + 1] : nothing
@@ -1130,15 +1161,20 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
                 # that differs: a difference is a change of the queue, and the
                 # candidates after it see that change.
                 limit = change === nothing ? nothing : rc_order(order, change.item)
-                next, found = rc_run_differences(candidates, next, limit, active, before, evaluation, problems)
+                next, found = rc_run_differences(candidates, next, limit, active, before, evaluation, problems, sparing)
                 found === nothing && continue
                 candidate, how = found
                 differs += 1
                 println(report, "differs ", candidate.index, " ", how)
                 candidate.index in unreached && println(report, "unreached ", candidate.index, " ", how)
+                sparing !== nothing && candidate.index in sparing.spared &&
+                    println(report, "unrecorded ", candidate.index, " ", how)
+                # A statement that differs stays in the program as it ran, and
+                # no record holds what it wrote.
+                how == 's' && rc_spare_end!(sparing, "a statement gives another result")
                 how == 's' || rc_enqueue!(queue, rc_replay_change(candidate.item, how))
             else
-                if rc_trial_evaluate!(report, evaluation, reach, indices) !== :ok
+                if rc_trial_evaluate!(report, evaluation, reach, indices, sparing) !== :ok
                     stopped = true
                     break
                 end
@@ -1165,7 +1201,7 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
             end
             found || break
             while queue.cursor < length(queue.changes)
-                if rc_trial_evaluate!(report, evaluation, reach, indices) !== :ok
+                if rc_trial_evaluate!(report, evaluation, reach, indices, sparing) !== :ok
                     stopped = true
                     break
                 end
@@ -1187,6 +1223,7 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
     for index in stored_differing
         println(report, "stored ", index)
     end
+    rc_sparing_report!(report, sparing)
     println(report, "done ", length(candidates), " ", length(active), " ", differs, " ",
             round(t_before; digits = 2), " ", round(t_trial; digits = 2), " ", length(evaluation.moved), " ", taken)
     return nothing
@@ -1886,6 +1923,16 @@ function rc_replay!(evaluation::RcEvaluation, log::String)
         elseif parts[1] == "stopped"
             stopped = String(SubString(line, 9))
             println("rc: replay: stopped: ", stopped)
+        elseif parts[1] == "unrecorded"
+            item = evaluation.items[parse(Int, parts[2])]
+            println("rc: replay: RECORD MISS: ", rc_where(item), " ", rc_what(item), " differs (", parts[3],
+                    "), and the record of the image spared it")
+        elseif parts[1] == "record"
+            numbers = split(line, ' '; limit = 8)
+            println("rc: replay: record: ", numbers[5], " candidates spared of ", numbers[3], " with a record (",
+                    numbers[4], " forms of the image are open), ", numbers[6], " entries touched, ", numbers[7], " s",
+                    numbers[2] == "1" ? "" : string("; the rule ended: ", numbers[8]),
+                    RC_RECORD_CHECK[] ? "; the check compared each spared candidate" : "")
         elseif parts[1] == "stored"
             item = evaluation.items[parse(Int, parts[2])]
             println("rc: replay: STORED MISS: ", rc_where(item), " ", rc_what(item),
@@ -1914,22 +1961,35 @@ end
 function rc_image_results(files::Vector{String}, roots::Vector{Vector{Symbol}}, copies::Vector{String}, log::String)
     handle = rc_fork_handle()
     handle < 0 && return nothing
-    rc_warm()
-    items, _ = rc_old_items(files, copies, eachindex(files))
-    RC_LEDGER_CACHE[] = nothing
-    queue = RcQueue(rc_load_order(files, roots, items, true))
-    evaluation = RcEvaluation(items, roots, Set(files), queue, RcChange[], String[], nothing, RcMoved[], RcNameRemoval[])
-    evaluation.whole_ledger = true
-    candidates = rc_candidates(items, queue.order)
-    report = rc_in_fork(io -> rc_results!(io, evaluation, candidates), log, handle)
+    # The record of uses runs from here to the end of the copy, when Julia has
+    # it: the copy inherits what this process compiles from here on, and the
+    # queries of the inference of that code.
+    recorder = rc_has_use_record() ? RcRecorder() : nothing
+    rc_record_start!(recorder)
+    candidates = RcCandidate[]
+    report = try
+        rc_warm()
+        items, _ = rc_old_items(files, copies, eachindex(files))
+        RC_LEDGER_CACHE[] = nothing
+        queue = RcQueue(rc_load_order(files, roots, items, true))
+        evaluation = RcEvaluation(items, roots, Set(files), queue, RcChange[], String[], nothing, RcMoved[], RcNameRemoval[])
+        evaluation.whole_ledger = true
+        candidates = rc_candidates(items, queue.order)
+        rc_in_fork(io -> rc_results!(io, evaluation, candidates, recorder), log, handle)
+    finally
+        rc_record_stop!(recorder)
+    end
     report === nothing && return nothing
     results = Dict{UInt, Tuple{UInt, UInt}}()
+    record = String[]
     seconds = 0.0
     done = false
     for line in split(report, '\n'; keepempty = false)
         parts = split(line, ' ')
         if parts[1] == "result"
             results[parse(UInt, parts[2]; base = 16)] = (parse(UInt, parts[3]; base = 16), parse(UInt, parts[4]; base = 16))
+        elseif parts[1] == "use"
+            push!(record, String(SubString(line, 5)))
         elseif parts[1] == "problem"
             println("rc: results: ", SubString(line, 9))
         elseif parts[1] == "done"
@@ -1938,5 +1998,5 @@ function rc_image_results(files::Vector{String}, roots::Vector{Vector{Symbol}}, 
         end
     end
     done || return nothing
-    return (results = results, candidates = length(candidates), seconds = seconds)
+    return (results = results, record = record, candidates = length(candidates), seconds = seconds)
 end

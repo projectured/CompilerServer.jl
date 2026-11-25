@@ -40,10 +40,19 @@ const GEN_DOC_EDITS = [
         text -> replace(text, r"\"\"\"\n    Box1\{T\}\n\nA box of unit 1 of \w+\.\n\"\"\"\n" => ""; count = 1)),
 ]
 
+# An edit that only the gate of the file of changes runs, for the record of
+# what each form used (`src/record.jl`): the edit changes code that the
+# evaluation of one form runs. The trial evaluates that form and spares the
+# others.
+const GEN_RECORD_EDITS = [
+    "the body of a macro" => ("GenLow/src/part3.jl",
+        text -> replace(text, r"(macro times1\(ex\)\n    return :\(\$\(esc\(ex\)\) \* \d+)\)" => s"\1 + 1)"; count = 1)),
+]
+
 # Apply the edit `name` to the project in `folder`, and answer a function that
 # takes it back. An edit must change its file.
 function gen_apply_edit!(folder::String, name::String)
-    file, rule = Dict(vcat(GEN_EDITS, GEN_DOC_EDITS))[name]
+    file, rule = Dict(vcat(GEN_EDITS, GEN_DOC_EDITS, GEN_RECORD_EDITS))[name]
     path = joinpath(folder, file)
     if rule === nothing
         # The file gets a new name, and the include of the module follows it.

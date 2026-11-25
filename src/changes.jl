@@ -30,6 +30,9 @@ const CHANGES_LIBRARY = "Changes.so"
 const CHANGES_ID = "Changes.id"
 # The file of the results of the image, in its base folder (`changes_results`).
 const CHANGES_RESULTS = "results.txt"
+# The file of the record of the image, in its base folder: what the evaluation
+# of each form used (`rc_record_report!`).
+const CHANGES_RECORD = "record.txt"
 
 # The identity of the first image that this process holds: a token that
 # `changes_base!` makes, and that the image saves. A file of changes names the
@@ -461,9 +464,11 @@ result itself then.
 """
 function changes_results(base::String, out::String)
     mkpath(out)
-    failed(reason) = (status = :failed, reason = reason, candidates = 0, results = 0, seconds = 0.0)
+    failed(reason) = (status = :failed, reason = reason, candidates = 0, results = 0, seconds = 0.0, forms = 0, open = 0)
     file = joinpath(base, CHANGES_RESULTS)
+    record_file = joinpath(base, CHANGES_RECORD)
     rm(file; force = true)
+    rm(record_file; force = true)
     state = TOML.parsefile(joinpath(base, "base.toml"))
     state["image"] == CHANGES_IMAGE[] || return failed("the base folder is not that of the image of this process")
     found = rc_image_results(String.(state["files"]), rc_root_paths(String.(state["roots"])), String.(state["copies"]),
@@ -478,7 +483,22 @@ function changes_results(base::String, out::String)
         end
     end
     mv(draft, file; force = true)
-    return (status = :written, reason = "", candidates = found.candidates, results = length(found.results), seconds = found.seconds)
+    # The record of each form, when the Julia of this process records uses.
+    forms, open_forms = 0, 0
+    if !isempty(found.record)
+        draft = record_file * ".draft"
+        open(draft, "w") do io
+            println(io, "record ", CHANGES_IMAGE[])
+            for line in found.record
+                println(io, line)
+                parts = split(line, ' ')
+                parts[1] == "done" && ((forms, open_forms) = (parse(Int, parts[2]), parse(Int, parts[3])))
+            end
+        end
+        mv(draft, record_file; force = true)
+    end
+    return (status = :written, reason = "", candidates = found.candidates, results = length(found.results), seconds = found.seconds,
+            forms = forms, open = open_forms)
 end
 
 """
@@ -492,7 +512,7 @@ function changes_results_main(args::Vector{String})
     started = time()
     r = changes_results(args[1], args[2])
     print("CR ", r.status, " seconds ", round(time() - started; digits = 2), " evaluations ", round(r.seconds; digits = 2),
-          " candidates ", r.candidates, " results ", r.results)
+          " candidates ", r.candidates, " results ", r.results, " records ", r.forms, " open ", r.open)
     isempty(r.reason) || print(" reason: ", r.reason)
     println()
     flush(stdout)
@@ -515,6 +535,16 @@ function changes_read_results(base::String)
         results[parse(UInt, parts[1]; base = 16)] = (parse(UInt, parts[2]; base = 16), parse(UInt, parts[3]; base = 16))
     end
     return results
+end
+
+# The record of the image of this process from its base folder
+# (`rc_read_record`), or `nothing`: no file, or the file of another image.
+function changes_read_record(base::String)
+    file = joinpath(base, CHANGES_RECORD)
+    isfile(file) || return nothing
+    lines = readlines(file)
+    !isempty(lines) && lines[1] == string("record ", CHANGES_IMAGE[]) || return nothing
+    return rc_read_record(view(lines, 2:length(lines)))
 end
 
 """
@@ -549,6 +579,8 @@ function changes_build(app::String, base::String, out::String)
                          String(state["reads"]), joinpath(out, "reads.txt"), refusal, trace)
     refused = false
     RC_STORED[] = changes_read_results(base)
+    # The record of the image spares a candidate only with a stored result.
+    RC_RECORD[] = RC_STORED[] === nothing ? nothing : changes_read_record(base)
     apply = @elapsed try
         open(joinpath(out, "apply.log"), "w") do io
             redirect_stdout(() -> rc_apply_request(spec), io)
@@ -593,7 +625,9 @@ The entry of the process of the changes, with the arguments of `changes_build`
 (`app`, `base`, `out`). With the option `--check-reach` after them, the trial of
 the apply checks the rule of the reach (`RC_REACH_CHECK`). With the option
 `--check-stored`, the trial computes each result that it takes from the results
-of the image, and it reports each one that differs (`RC_STORED_CHECK`). It prints one line
+of the image, and it reports each one that differs (`RC_STORED_CHECK`). With the option
+`--check-record`, the trial evaluates each candidate that the record of the image spares, and
+it reports each one that differs (`RC_RECORD_CHECK`). It prints one line
 with the status, the times and the counts. Answer the exit code of the process: 0 for a file to write (the caller
 exits with it, and Julia writes the file), 10 when nothing changed, 11 when the
 edit needs the whole image.
@@ -602,6 +636,7 @@ function changes_main(args::Vector{String})
     started = time()
     RC_REACH_CHECK[] = "--check-reach" in args
     RC_STORED_CHECK[] = "--check-stored" in args
+    RC_RECORD_CHECK[] = "--check-record" in args
     r = changes_build(args[1], args[2], args[3])
     io = stdout
     print(io, "CH ", r.status, " seconds ", round(time() - started; digits = 2), " apply ", round(r.apply; digits = 2),
@@ -835,19 +870,64 @@ function changes_warm()
     precompile(changes_results_main, (Vector{String},))
     precompile(changes_read_results, (String,))
     precompile(rc_image_results, (Vector{String}, Vector{Vector{Symbol}}, Vector{String}, String))
-    precompile(rc_results!, (IOBuffer, RcEvaluation, Vector{RcCandidate}))
-    precompile(rc_first_half!, (Dict{Int, Tuple{UInt, UInt}}, Vector{RcCandidate}, Set{Int}, RcEvaluation, Vector{String}, Nothing))
+    for recorder in (Nothing, RcRecorder)
+        precompile(rc_results!, (IOBuffer, RcEvaluation, Vector{RcCandidate}, recorder))
+    end
+    precompile(rc_record_start!, (RcRecorder,))
+    precompile(rc_record_stop!, (RcRecorder,))
+    for stored in (Nothing, Dict{UInt, Tuple{UInt, UInt}}), recorder in (Nothing, RcRecorder)
+        precompile(rc_first_half!, (Dict{Int, Tuple{UInt, UInt}}, Vector{RcCandidate}, Set{Int}, RcEvaluation, Vector{String},
+                                    stored, Dict{Int, UInt}, recorder))
+    end
     precompile(rc_first_half!, (Dict{Int, Tuple{UInt, UInt}}, Vector{RcCandidate}, Set{Int}, RcEvaluation, Vector{String},
-                                Dict{UInt, Tuple{UInt, UInt}}))
+                                Dict{UInt, Tuple{UInt, UInt}}, Dict{Int, UInt}))
+    precompile(rc_first_half!, (Dict{Int, Tuple{UInt, UInt}}, Vector{RcCandidate}, Set{Int}, RcEvaluation, Vector{String},
+                                Nothing, Dict{Int, UInt}))
+    # The record of the uses, in the results process and in the trial.
+    precompile(rc_has_use_record, ())
+    precompile(RcRecorder, ())
+    precompile(rc_take_uses!, (RcRecorder, Int))
+    precompile(rc_use_entries!, (Vector{RcUseEntry}, Any, UInt, RcRecorder))
+    precompile(rc_running_code, (Core.MethodInstance, UInt))
+    precompile(rc_reads_docs, (Method,))
+    precompile(rc_is_of_compiler, (Module,))
+    precompile(rc_function_type, (Any,))
+    precompile(rc_record_report!, (IOBuffer, RcRecorder, Dict{Int, UInt}))
+    precompile(changes_read_record, (String,))
+    precompile(rc_read_record, (SubArray{String, 1, Vector{String}, Tuple{UnitRange{Int}}, true},))
+    precompile(rc_image_object, (Int,))
+    precompile(rc_trial_sparing, (Vector{RcCandidate}, Dict{Int, UInt}, Bool))
+    precompile(rc_sparing, (RcRecord, Dict{Int, Vector{Int32}}))
+    precompile(rc_count_names, (Module,))
+    precompile(rc_touch_methods!, (RcSparing, Vector{Method}))
+    precompile(rc_touch_changed!, (RcSparing,))
+    precompile(rc_code_ended, (Core.MethodInstance, UInt))
+    precompile(rc_function_code_ended, (Any, UInt))
+    precompile(rc_functions_apart, (Any, Any))
+    precompile(rc_spare_end!, (RcSparing, String))
+    precompile(rc_touch_shared!, (RcSparing,))
+    precompile(rc_is_query, (RcSparing, Int))
+    precompile(rc_use_text, (Any, Ptr{Cvoid}))
+    precompile(rc_code_made_here, (Core.MethodInstance, Ptr{Cvoid}))
+    precompile(rc_has_image_code, (Core.MethodInstance,))
+    precompile(rc_is_type_egal, (Any,))
+    precompile(rc_is_made_since, (Any, UInt, UInt))
+    precompile(rc_spare_removals!, (RcSparing, RcEvaluation))
+    precompile(rc_spare_change!, (RcSparing, RcChange, Vector{Method}, Vector{Method}))
+    precompile(rc_is_spared!, (RcSparing, RcCandidate))
+    precompile(rc_is_spared!, (RcSparing, Int))
+    precompile(rc_sparing_report!, (IOBuffer, RcSparing))
     precompile(rc_form_keys, (Vector{RcCandidate}, Vector{Vector{Symbol}}))
     precompile(rc_form_print, (Any, UInt))
     precompile(rc_identity, (Any,))
     precompile(rc_image_place, (Any,))
     precompile(rc_trial!, (IOBuffer, RcEvaluation, Vector{RcCandidate}, Bool))
     precompile(rc_trial_parts!, (IOBuffer, RcEvaluation, Vector{RcCandidate}, Bool))
-    precompile(rc_trial_evaluate!, (IOBuffer, RcEvaluation, RcReach, IdDict{RcItem, Int}))
-    precompile(rc_run_differences, (Vector{RcCandidate}, Int, Any, Set{Int}, Dict{Int, Tuple{UInt, UInt}}, RcEvaluation,
-                                    Vector{String}))
+    for sparing in (Nothing, RcSparing)
+        precompile(rc_trial_evaluate!, (IOBuffer, RcEvaluation, RcReach, IdDict{RcItem, Int}, sparing))
+        precompile(rc_run_differences, (Vector{RcCandidate}, Int, Any, Set{Int}, Dict{Int, Tuple{UInt, UInt}}, RcEvaluation,
+                                        Vector{String}, sparing))
+    end
     for filter in (Nothing, typeof(rc_method_filter))
         precompile(rc_candidate_start, (RcCandidate, Module, filter, Vector{String}))
         precompile(rc_candidate_prints, (RcCandidate, Module, filter, Vector{String}))
