@@ -925,81 +925,139 @@ number) is not the same in the results process and in the process of the
 changes. The trial then takes the candidate as one that differs, at each edit,
 and the apply evaluates it again. The check reports such a form.
 
-**A record of what a form ran (a probe, 2026-11-25; not built).** With the
-results of the image, the second half of the trial is what is left: each
-candidate that the rule of the reach can not leave out is evaluated after the
-changes. The rule works from the names of the source text, and on a large
-program it leaves out almost nothing. A record would bound it from what
-happened: for each candidate, what its evaluation ran in the program of the
-image. A candidate whose record holds nothing that the edit changed has the
-same result, with no evaluation.
+**The trial spares a form by the record of what it used** (2026-11-25,
+`src/record.jl`). With the results of the image, the second half of the trial
+is what is left: each candidate that the rule of the reach can not leave out
+is evaluated after the changes. The rule works from the names of the source
+text, and on a large program it leaves out almost nothing: 2,468 of 2,565
+candidates on projectured stay. A record bounds the trial from what happened:
+for each candidate, what its evaluation used in the program of the image. A
+candidate whose record holds nothing that the edit touched has the result of
+the image, with no evaluation.
 
-What the record of one candidate must hold:
+Two sources give the things that an evaluation depends on:
 
-| part | why |
-|---|---|
-| each method whose code ran, also as a part of other compiled code | an edit of its body changes the result |
-| each choice of a method by a call (the function and the types of the arguments) | a new or removed method can change the choice with no change of a method that ran |
-| each global that the code read | a new value or a new declaration changes the result |
+| source | what | who keeps it |
+|---|---|---|
+| compiled code | what it calls and reads with no decision of the runtime: the edges of a code instance | Julia. It marks compiled code invalid after a change of an edge, also through callers. A process from the image has the code of the image with its back edges, so the trial reads that mark (`max_world`). |
+| the runtime | the method instance of a dynamic call, of a macro call and of `invoke`; the instance whose code runs for an instance with no code; the binding that the interpreter reads or that code finds by its name; the names of a module; the methods of a function that a query reads | Change 26 of Julia. While a process sets a holder (`jl_set_use_record`), the runtime puts each such object into its table. |
 
-What stock Julia 1.15-DEV gives, by a probe:
+Stock Julia 1.15-DEV has no record of the second kind, by a probe:
 
 | part | stock Julia | probe |
 |---|---|---|
-| a call that compiled code makes with no dispatch, the choices that the compiler made, and the globals of compiled code | Complete. Compiled code lists them (`CodeInstance.edges`), and Julia marks compiled code invalid after a redefinition of what it lists, also through callers. | `outer(x) = inner(x) * 2`: after a new body of `inner`, the code of `outer` has a finite `max_world`. |
-| a dynamic call | Not for each candidate. The dispatch trace (`jl_force_trace_dispatch_enable`) marks the method instance of a callee only in the slow path of the lookup (`jl_lookup_generic_slow`). A call that the call-site cache serves gets no mark. | Of 1,002 calls at one call site that ran before, 0 are marked. |
-| a macro call by the runtime | No. `jl_invoke_julia_macro` looks the method up with `for_call = 0`, and the trace marks only a lookup for a call. | Medium test project: 0 of the 108 macros that the candidates expand are marked. |
-| a global that the interpreter reads | No record. | |
+| a dynamic call | The dispatch trace (`jl_force_trace_dispatch_enable`) marks the method instance of a callee one time for the process, and only when the lookup misses each cache. | Of 1,002 calls at one call site that ran before, 0 are marked. |
+| a macro call by the runtime | `jl_invoke_julia_macro` looks the method up with `for_call = 0`, and the trace marks only a lookup for a call. | Medium test project: 0 of the 108 macros that the candidates expand are marked. |
+| a global that the interpreter reads, a query of a method table | No record. | |
 
-So stock Julia gives the static part of a record, and not the dynamic part
-for each candidate. The union over all candidates can be measured in one
-process, because each call site marks its callee one time: the tracked
-methods that the evaluation of any candidate reaches, by a mark, by the name
-of a macro in its text, and by the lists of the compiled code from there.
+How the record is made and used:
 
-| project | tracked methods | candidates | tracked methods that a candidate reaches |
-|---|---|---|---|
-| the medium test project | 5,239 | 433 | 216 (4 %): 108 constructors by a dynamic call, 108 macros by their name |
-| projectured | 52,921 | 2,565 | 947 (1.8 %): 425 by a dynamic call, the others by the name of a macro and by the lists of the compiled code |
+1. The results process (`rc_image_results`) starts the record before its
+   copy, and the record is on to the end of the copy. For the evaluation of
+   each candidate (its expansion and its initializer, `rc_candidate_start`) the
+   runtime fills a table of its own. A copy runs a method with no machine code
+   in the interpreter, so such a method records its calls one by one.
+2. The process writes the file `record.txt` beside `results.txt`: one line for
+   each entry, and one line for each form with the numbers of its entries. An
+   entry names an object of the image by its place, which each process from
+   the image shares (`rc_image_place`).
+3. The trial of an edit reads the file (`RC_RECORD`). It evaluates the changes
+   in the load order, and after each change it touches entries
+   (`rc_touch_methods!`, `rc_touch_changed!`). It spares a candidate whose
+   record has no touched entry (`rc_is_spared!`).
 
-On projectured the process of the probe holds 503,450 method instances; the
-evaluations of the 2,565 candidates take 13.2 s and mark 3,786 of them. One
-candidate alone, in a process of its own, reaches few methods. Five
-candidates, taken at equal distances in the list:
+| entry | object | touched when |
+|---|---|---|
+| `I` | a method instance of the image | a method that a change defined, replaced or removed has a signature that meets its types (`typeintersect`); or code of the instance that was valid before the changes has an end now |
+| `M` | a method: the instance of the call is one that the results process made | the same test with the signature of the method |
+| `B`, `N` | a binding of the image, or a binding by its module and its name (code asked for a name that the module does not bind) | its partition of before the changes has an end |
+| `E` | a module whose names code listed | it has another count of names |
+| `F`, `C` | the type of a function whose methods a query read (`methods`, `hasmethod`, `which`, `applicable`, type inference); a type whose constructors a query read | a changed method is a method of such a function; or code of a method of the function has an end now |
+| `U` | one entry for all forms: the evaluation used what type inference of the results process found | an `F` or `C` entry of any record is touched; or a change defines a function that had no method |
 
-| candidate | tracked methods that it reaches |
+Type inference at run time is the reason for the `U` entry. A comprehension
+asks inference for its element type each time it runs (`Base._return_type` in
+`collect`), and the type of the result can hold the answer. A copy of a
+process also compiles a function that the interpreter can not run (a function
+with a `ccall`), with inference of its own, and no other process has the list
+of what that code calls with no dispatch. Inference reads the methods of each
+function that the inferred code can call: those queries are `F` and `C`
+entries. It also takes what an earlier inference of the process found, so the
+record of one form does not hold each query that its result depends on. The
+`U` entry stands for each query of the whole results process, which is why
+the record is on between the forms too. A method instance with valid code in
+the image (machine code, or only what inference found) needs no `U`: Julia
+marks that code invalid in the process of the changes.
+
+The rule holds while each change that the trial evaluated is a definition of
+a method or of a macro. After a change of another kind, after a statement
+that differs, and for a removal of another thing, the trial goes on with the
+rule of the reach alone: what such an evaluation writes into the program has
+no record. With a reach of each candidate ("whole") the trial spares none.
+
+A form is open when its record does not bound its evaluation; the trial then
+evaluates it as with no record:
+
+| reason | the form |
 |---|---|
-| a constant (`_SESSION_UPDATE_VARIANTS`) | 0 |
-| a type of the platform that a macro makes (`WidgetBadgeStyle`) | 123 |
-| a type of a domain that a macro makes (`TaskGroupList`) | 123 |
-| a method with a macro call in its body (`map_reference_backward`) | 110 |
-| a projection type that a macro makes (`ProcessWhileToSyntaxLabel`) | 44 |
+| `thunk` | ran a top-level expression that Julia compiled |
+| `compiled` | ran code that the process compiled before the record started |
+| `docs` | read a docstring, which a definition writes into a table of its module |
+| `noplace` | used a thing of the program that the image does not hold |
 
-The 947 methods are a lower bound: a call site that ran before the first
-candidate gives no mark, and the probe has no record of a global that the
-interpreter reads. Most of them are in the kernel: the references (202), the
-documents (120), the cells (108).
+A method, a closure type and a binding that the evaluation itself made are
+parts of the form, and they get no entry.
 
-An edit of a method outside that set changes the result of no candidate: a
-complete record would let the trial evaluate none. The kernel function of the
-measure above (`set_clock_time!`) is outside it. So a complete record would
-take the second half of that trial away: 11.0 of the 17.9 s of the edit.
+The check of the record is an option of the process of the changes
+(`--check-record`, `RC_RECORD_CHECK`): the trial evaluates each spared
+candidate too, and it reports each one that differs ("RECORD MISS"). The two
+gates run with it, and they fail on such a report.
 
-What a Julia change would be, as a sketch: a switch of a task that, while it
-is on, makes the lookup of a call pass the call-site cache by, and appends to
-a list of the task each method instance that a dynamic call, an `invoke` or a
-macro call enters, and each global that the interpreter reads. With the
-switch off, the cost is one test in the lookup. The results process would
-turn it on for the evaluation of each candidate and store the list beside
-the result; an object of the image has a place that each process shares, so a
-file can hold the list. The trial would evaluate a candidate only when Julia
-marked code of its list invalid after the changes, or when a new or removed
-method meets a call of its list, or when a global of its list changed.
+The record does not see: a callback that C code calls through a pointer of
+`@cfunction`; a value that the evaluation of a changed definition writes into
+the program (a macro of its text with a side effect); the line of a method
+that a form reads by reflection; a global that only inference read, when a
+change of another kind than a new function gives it a value.
 
-The risk of a record is a way to run code that it does not hold: the trial
-would then leave out a candidate that differs. The check that compares each
-candidate (as `--check-reach` does for the rule of the reach) guards it in
-the gates.
+Measured on the medium test project (433 candidates, 325 forms with a result
+and a record, 0 open; the results process takes 0.9 to 1.1 s with the record,
+0.6 to 0.9 s before). The gate of the file of changes passes in four passes of
+15 edit cases, and no spared candidate differs. The rule of the reach leaves
+0 or 1 candidate for most of these edits, so the pass that compares each
+candidate shows what the record does:
+
+| edit | candidates that the record spares, of 325 with a record | entries touched |
+|---|---|---|
+| the body of a leaf function; the body of a function that callers inline; the bottom of a chain of inlined functions | 325 | 0 |
+| the body of a macro | 322 | 2: the forms that call the macro are evaluated |
+| a new function | 73 | 1: the `U` entry, so the 252 forms with inference are evaluated |
+
+Measured on projectured with the first version of the record, which had no
+walk over the edges of compiled code and no entry for a keyword query
+(2026-11-25; 2,565 candidates; the command as in the measure of the command
+below, in a job of 6 cores on a machine with other work; wall times):
+
+| what | with the record | before (the results of the image only) |
+|---|---|---|
+| the results process, one time for each image | 26.8 s, of which the evaluations 24.4 s; the record file has 2.3 MB (16,282 entries; a form has 111 in the median) | 13.1 s, of which the evaluations 11.5 s |
+| forms with a record, and open forms | 1,816, and 749 open | |
+| a small edit (a new body of a kernel function), the command | 13.5 s | 17.9 s |
+| the process of the changes of that edit | 12.4 s: the apply 10.2 s, of which the trial 7.8 s | 16.8 s: the apply 14.7 s, of which the trial 12.4 s |
+| the second half of that trial | 6.4 s: 1,720 candidates spared, 748 evaluated | 11.0 s: 2,468 evaluated |
+| the rule itself (the entries that the changes touched) | 0.3 s | |
+| the memory of that command | 2.0 GB | 2.7 GB |
+| the same edit with the checks of the stored results and of the record | 30.5 s; 0 stored results differ, and 0 spared candidates differ | |
+
+The 749 open forms have one cause. Each of them has a docstring. Its
+evaluation prints the warning "Replacing docs" of Julia, and the log code of
+that warning (`IOContext(::IOBuffer, ::IOStream)`) was compiled when the
+process started, by a warning of an `__init__` function, before the record
+can start. The record now walks the edges of such code (`rc_code_entries`).
+The same measure also showed that one function of Julia serves each call with
+keywords, so a query entry by that function was touched by the end of the
+code of any keyword method; the record now names the function of the call
+(the `K` and `L` entries). A measure with both corrections is not made yet.
+
 
 What it needs of Julia: one change, `jl_set_session_methods` (change 25). The
 stock writer of a package file lists a method for the load only when no image
