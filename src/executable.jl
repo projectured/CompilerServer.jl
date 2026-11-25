@@ -94,7 +94,8 @@ executable_lines(log::String, prefix::String) =
 """
     executable_build(package_dir, app_dir; workload = nothing, statements = String[], executables = nothing,
                      sysimage_build_args = ``, cpu_target = "native", threads = executable_threads(),
-                     first = false, whole = false, check_reach = false, io = stdout) -> NamedTuple
+                     first = false, whole = false, check_reach = false, check_stored = false,
+                     io = stdout) -> NamedTuple
 
 Make the executable of the application of `package_dir` in `app_dir` for the
 sources of now, in the fastest way that can carry what changed since the build
@@ -115,13 +116,16 @@ of `precompile` statements: the image holds the code that they compile.
 `julia_main` when not given. `threads` is the count of the threads with which
 an image writer emits code; the memory of a writer grows with it. With
 `check_reach`, the trial of an apply compares each candidate
-(`RC_REACH_CHECK`).
+(`RC_REACH_CHECK`). With `check_stored`, it computes each result that it takes
+from the results of the image, and it reports each one that differs
+(`RC_STORED_CHECK`).
 """
 function executable_build(package_dir::AbstractString, app_dir::AbstractString;
                           workload::Union{Nothing, AbstractString} = nothing, statements::Vector{String} = String[],
                           executables::Union{Nothing, Vector{Pair{String, String}}} = nothing,
                           sysimage_build_args::Cmd = ``, cpu_target::String = "native", threads::Int = executable_threads(),
-                          first::Bool = false, whole::Bool = false, check_reach::Bool = false, io::IO = stdout)
+                          first::Bool = false, whole::Bool = false, check_reach::Bool = false, check_stored::Bool = false,
+                          io::IO = stdout)
     package_dir = String(abspath(package_dir))
     places = executable_places(app_dir)
     name = String(TOML.parsefile(joinpath(package_dir, "Project.toml"))["name"])
@@ -129,7 +133,8 @@ function executable_build(package_dir::AbstractString, app_dir::AbstractString;
     workload === nothing || (workload = String(abspath(workload)))
     statements = String[abspath(file) for file in statements]
     options = (name = name, workload = workload, statements = statements, executables = executables,
-               sysimage_build_args = sysimage_build_args, cpu_target = cpu_target, threads = threads, check_reach = check_reach)
+               sysimage_build_args = sysimage_build_args, cpu_target = cpu_target, threads = threads, check_reach = check_reach,
+               check_stored = check_stored, io = io)
     inputs = executable_inputs(package_dir, workload, statements,
                                string(executables, " ", sysimage_build_args.exec, " ", cpu_target))
     started = time()
@@ -228,8 +233,9 @@ end
 Make the first image of the application from the sources of now, and put it in
 the place of the image of the application: the package files of the packages
 that are not tracked, the loaded process with its fork
-(`executable_loaded_main`), and the link. The base folder holds the sources of
-the image, and a hard link of the image for the processes of the changes. A
+(`executable_loaded_main`), the link, and the results of the image
+(`executable_results!`). The base folder holds the sources of the image, a
+hard link of the image for the processes of the changes, and the results. A
 file of changes of the image before goes.
 """
 function executable_first_image!(places, package_dir::String, options, steps)
@@ -281,7 +287,35 @@ function executable_first_image!(places, package_dir::String, options, steps)
     for file in (archive, linked, joinpath(out, "unused.o.a"))
         rm(file; force = true)
     end
+    executable_results!(places, package_dir, options, steps)
     return nothing
+end
+
+"""
+    executable_results!(places, package_dir, options, steps)
+
+Write the results of the new first image into its base folder, by a process
+from that image (`changes_results_main`): the trial of each later process of
+the changes takes them in place of an evaluation of each top-level expression
+in the program of before the edit. A failure stops no build: with no results,
+each trial computes them itself. `steps` gets the times.
+"""
+function executable_results!(places, package_dir::String, options, steps)
+    out = places.out
+    code = """
+        let CS = Base.root_module(Base.PkgId(Base.UUID("$(Base.PkgId(@__MODULE__).uuid)"), "CompilerServer"))
+            ccall(:_exit, Cvoid, (Cint,), CS.changes_results_main(ARGS))
+        end
+        """
+    julia = Base.julia_cmd().exec[1]
+    cmd = `$julia --startup-file=no --project=$package_dir --sysimage=$(places.link) --threads=1 --gcthreads=1,0 -e $code
+           $(places.base) $out`
+    log = joinpath(out, "results-process.log")
+    seconds = @elapsed exit_code = executable_run(setenv(cmd, executable_environment(options.threads)), log)
+    push!(steps, "results_process" => seconds)
+    exit_code == 0 || println(options.io, "CompilerServer: the results of the image are not written (exit code ", exit_code,
+                              ", see ", log, "); each trial computes them itself")
+    return exit_code == 0
 end
 
 """
@@ -349,7 +383,8 @@ function executable_changes!(places, package_dir::String, options, steps)
         """
     julia = Base.julia_cmd().exec[1]
     cmd = `$julia --startup-file=no --project=$package_dir --sysimage=$(places.link) --threads=1 --gcthreads=1,0 -e $code
-           $package_dir $(places.base) $work $(options.check_reach ? ["--check-reach"] : String[])`
+           $package_dir $(places.base) $work $(options.check_reach ? ["--check-reach"] : String[])
+           $(options.check_stored ? ["--check-stored"] : String[])`
     log = joinpath(work, "process.log")
     seconds = @elapsed exit_code = executable_run(setenv(cmd, executable_environment(options.threads)), log)
     push!(steps, "changes_process" => seconds)

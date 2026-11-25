@@ -3,7 +3,8 @@
 # file of changes for an edit, gives the output of the edited sources, and
 # compiles no function of the project when it runs.
 #
-#   julia --project=<CompilerServer.jl> test/gates/changes.jl <work dir> [reuse | reuse-build] [medium] [check-reach] [<edit> ...]
+#   julia --project=<CompilerServer.jl> test/gates/changes.jl <work dir> [reuse | reuse-build] [medium] [check-reach]
+#         [check-stored | no-results] [<edit> ...]
 #
 # The first build: the executable in the normal way (the app folder, the
 # store), then the loaded process of `bench/changes_base.jl`, whose fork writes
@@ -20,8 +21,15 @@
 # code of this package. With `medium`, the generated project has its medium
 # size (36 units in each file group, and not 8). With `check-reach`, the trial
 # of each apply compares each candidate, and the gate fails when a candidate
-# differs that the rule of the reach left out (`CompilerServer.RC_REACH_CHECK`). It needs Linux and the Julia of
-# this package.
+# differs that the rule of the reach left out (`CompilerServer.RC_REACH_CHECK`).
+#
+# After the first image, a process from it writes the results of the image
+# into the base folder (`CompilerServer.changes_results`), and the trial of
+# each edit takes them in place of its first half. With `check-stored`, each
+# trial computes these results too, and the gate fails when one differs
+# (`CompilerServer.RC_STORED_CHECK`). With `no-results`, the base folder has no
+# results, and each trial computes its first half. It needs Linux and the
+# Julia of this package.
 using CompilerServer
 const CS = CompilerServer
 const work = abspath(ARGS[1])
@@ -32,7 +40,9 @@ const bench = joinpath(server, "bench")
 include(joinpath(bench, "edits.jl"))
 const project_size = "medium" in ARGS ? "medium" : "small"
 const check_reach = "check-reach" in ARGS
-const given = String[a for a in ARGS[2:end] if !(a in ("reuse", "reuse-build", "medium", "check-reach"))]
+const check_stored = "check-stored" in ARGS
+const no_results = "no-results" in ARGS
+const given = String[a for a in ARGS[2:end] if !(a in ("reuse", "reuse-build", "medium", "check-reach", "check-stored", "no-results"))]
 const cases = isempty(given) ? vcat([[first(e)] for e in GEN_EDITS], [[first(e)] for e in GEN_DOC_EDITS],
                                      [["the body of a leaf function", "a new function"]]) :
               [[e] for e in given]
@@ -122,6 +132,28 @@ cp(joinpath(work, "tree-first"), tree)
 rm(CS.changes_folder(image); recursive = true, force = true)
 
 failures = String[]
+# The results of the image, by a process from it.
+const results_file = joinpath(base, CS.CHANGES_RESULTS)
+if no_results
+    rm(results_file; force = true)
+    println("=== no results of the image: each trial computes its first half")
+else
+    results_code = """
+    let CS = Base.root_module(Base.PkgId(Base.UUID("$(Base.PkgId(CS).uuid)"), "CompilerServer"))
+        ccall(:_exit, Cvoid, (Cint,), CS.changes_results_main(ARGS))
+    end
+    """
+    results_log = joinpath(work, "results-process.log")
+    cmd = setenv(`$julia --startup-file=no --sysimage=$base_image_link --threads=1 --gcthreads=1,0 -e $results_code
+                  $base $(joinpath(work, "results"))`, environment("$tree:@stdlib", "changes-depot"))
+    code = 0
+    t_results = @elapsed open(results_log, "w") do io
+        code = run(pipeline(ignorestatus(cmd); stdout = io, stderr = io)).exitcode
+    end
+    answer = filter(l -> startswith(l, "CR "), readlines(results_log))
+    println("=== the results of the image: the process ", round(t_results; digits = 2), " s", isempty(answer) ? "" : string("; ", last(answer)))
+    code == 0 && isfile(results_file) || push!(failures, "the results process failed with the exit code $code, see $results_log")
+end
 reference_first = first_lines(read(joinpath(work, "reference-first.txt"), String))
 first_output = first_lines(read(`$exe`, String))
 first_output == reference_first || push!(failures, "the executable with the first image and no file of changes: the output is\n$first_output\nand that of the normal build is\n$reference_first")
@@ -144,7 +176,7 @@ for (k, edits) in enumerate(cases)
     mkpath(folder)
     log = joinpath(folder, "process.log")
     cmd = setenv(`$julia --startup-file=no --sysimage=$base_image_link --threads=1 --gcthreads=1,0 -e $build_code $package $base $folder
-                  $(check_reach ? ["--check-reach"] : String[])`,
+                  $(check_reach ? ["--check-reach"] : String[]) $(check_stored ? ["--check-stored"] : String[])`,
                  environment("$tree:@stdlib", "changes-depot"))
     code = 0
     t_process = @elapsed open(log, "w") do io
@@ -170,6 +202,9 @@ for (k, edits) in enumerate(cases)
     end
     misses = filter(line -> occursin("REACH MISS", line), apply_lines)
     isempty(misses) || push!(failures, "$what: the rule of the reach left out a candidate that differs:\n" * join(misses, '\n'))
+    stored_misses = filter(line -> occursin("STORED MISS", line), apply_lines)
+    isempty(stored_misses) || push!(failures, "$what: a result of the image is not the result in the process of the changes:\n" *
+                                              join(stored_misses, '\n'))
     replay_log = joinpath(folder, "refusal.txt.replay.log")
     interpreted = isfile(replay_log) ? filter(line -> startswith(line, "rc: copy: interpreted "), readlines(replay_log)) : String[]
     isempty(interpreted) || println("    the copy of the trial: ", replace(first(interpreted), "rc: copy: " => ""))

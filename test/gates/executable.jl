@@ -49,7 +49,8 @@ foreach(println, sort!(texts))
 # One call of the command, in a process of its own: the way and the reason.
 const build_code = """
 using CompilerServer
-r = CompilerServer.executable_build(ARGS[1], ARGS[2]; workload = ARGS[3], statements = [ARGS[4]], check_reach = true)
+r = CompilerServer.executable_build(ARGS[1], ARGS[2]; workload = ARGS[3], statements = [ARGS[4]], check_reach = true,
+                                    check_stored = true)
 println("WAY ", r.way, '\\t', r.reason, '\\t', join((string(name, " ", round(value; digits = 2)) for (name, value) in r.steps), ", "))
 """
 function build()
@@ -93,6 +94,12 @@ function step(what, expected, edit; reason = "", probe = "", answer = "")
     apply_log = joinpath(places.changes, "apply.log")
     misses = isfile(apply_log) ? filter(line -> occursin("REACH MISS", line), readlines(apply_log)) : String[]
     isempty(misses) || push!(failures, "$what: the rule of the reach left out a candidate that differs:\n" * join(misses, '\n'))
+    stored_misses = isfile(apply_log) ? filter(line -> occursin("STORED MISS", line), readlines(apply_log)) : String[]
+    isempty(stored_misses) || push!(failures, "$what: a result of the image is not the result in the process of the changes:\n" *
+                                              join(stored_misses, '\n'))
+    # Each first image has its results: the trial of the next edit takes them.
+    r.way in ("first", "whole") && !isfile(joinpath(places.base, CS.CHANGES_RESULTS)) &&
+        push!(failures, "$what: the base folder has no results of the image")
     reference = first_lines(session("using GenApp; GenApp.julia_main()"))
     output = try
         first_lines(read(`$exe`, String))

@@ -28,6 +28,8 @@ const CHANGES_HEADER = "Changes.ji"
 const CHANGES_OBJECTS = "Changes.o.a"
 const CHANGES_LIBRARY = "Changes.so"
 const CHANGES_ID = "Changes.id"
+# The file of the results of the image, in its base folder (`changes_results`).
+const CHANGES_RESULTS = "results.txt"
 
 # The identity of the first image that this process holds: a token that
 # `changes_base!` makes, and that the image saves. A file of changes names the
@@ -442,6 +444,80 @@ function changes_base!(app::String, base::String)
 end
 
 """
+    changes_results(base::String, out::String) -> NamedTuple
+
+The work of the results process, which started from the first image: evaluate
+each top-level expression of the sources of the image (`base`, of
+`changes_base!`) whose result code of the tracked packages can change, and
+write the results into the base folder (`$CHANGES_RESULTS`). The trial of each
+later process of the changes takes them in place of an evaluation in the
+program of before the edit, so one image pays for them one time. The work
+folder `out` gets the log.
+
+Answer `status`, `:written` or `:failed` with a `reason`, the count of the
+`candidates`, of the `results`, and the `seconds` of the evaluations. No result
+is a state that each process of the changes accepts: its trial computes each
+result itself then.
+"""
+function changes_results(base::String, out::String)
+    mkpath(out)
+    failed(reason) = (status = :failed, reason = reason, candidates = 0, results = 0, seconds = 0.0)
+    file = joinpath(base, CHANGES_RESULTS)
+    rm(file; force = true)
+    state = TOML.parsefile(joinpath(base, "base.toml"))
+    state["image"] == CHANGES_IMAGE[] || return failed("the base folder is not that of the image of this process")
+    found = rc_image_results(String.(state["files"]), rc_root_paths(String.(state["roots"])), String.(state["copies"]),
+                             joinpath(out, "results.log"))
+    found === nothing && return failed(string("the copy of the process gave no results, see ", joinpath(out, "results.log")))
+    draft = file * ".draft"
+    open(draft, "w") do io
+        println(io, "results ", CHANGES_IMAGE[])
+        for key in sort!(collect(keys(found.results)))
+            expansion, value = found.results[key]
+            println(io, string(key; base = 16), " ", string(expansion; base = 16), " ", string(value; base = 16))
+        end
+    end
+    mv(draft, file; force = true)
+    return (status = :written, reason = "", candidates = found.candidates, results = length(found.results), seconds = found.seconds)
+end
+
+"""
+    changes_results_main(args::Vector{String}) -> Int
+
+The entry of the results process, with the arguments of `changes_results`
+(`base`, `out`). It prints one line with the status, the counts and the times.
+Answer the exit code of the process: 0 for a written file, 12 else.
+"""
+function changes_results_main(args::Vector{String})
+    started = time()
+    r = changes_results(args[1], args[2])
+    print("CR ", r.status, " seconds ", round(time() - started; digits = 2), " evaluations ", round(r.seconds; digits = 2),
+          " candidates ", r.candidates, " results ", r.results)
+    isempty(r.reason) || print(" reason: ", r.reason)
+    println()
+    flush(stdout)
+    return r.status === :written ? 0 : 12
+end
+
+# The results of the image of this process from its base folder, by the key of
+# each form, or `nothing`: no file, or the file of another image.
+function changes_read_results(base::String)
+    file = joinpath(base, CHANGES_RESULTS)
+    isfile(file) || return nothing
+    results = Dict{UInt, Tuple{UInt, UInt}}()
+    for (number, line) in enumerate(eachline(file))
+        if number == 1
+            line == string("results ", CHANGES_IMAGE[]) || return nothing
+            continue
+        end
+        parts = split(line, ' ')
+        length(parts) == 3 || return nothing
+        results[parse(UInt, parts[1]; base = 16)] = (parse(UInt, parts[2]; base = 16), parse(UInt, parts[3]; base = 16))
+    end
+    return results
+end
+
+"""
     changes_build(app::String, base::String, out::String) -> NamedTuple
 
 The work of the process of a file of changes, which started from the first
@@ -472,6 +548,7 @@ function changes_build(app::String, base::String, out::String)
     _reactive_write_spec(spec, String.(state["files"]), String.(state["roots"]), String.(state["copies"]), files, roots,
                          String(state["reads"]), joinpath(out, "reads.txt"), refusal, trace)
     refused = false
+    RC_STORED[] = changes_read_results(base)
     apply = @elapsed try
         open(joinpath(out, "apply.log"), "w") do io
             redirect_stdout(() -> rc_apply_request(spec), io)
@@ -514,7 +591,9 @@ end
 
 The entry of the process of the changes, with the arguments of `changes_build`
 (`app`, `base`, `out`). With the option `--check-reach` after them, the trial of
-the apply checks the rule of the reach (`RC_REACH_CHECK`). It prints one line
+the apply checks the rule of the reach (`RC_REACH_CHECK`). With the option
+`--check-stored`, the trial computes each result that it takes from the results
+of the image, and it reports each one that differs (`RC_STORED_CHECK`). It prints one line
 with the status, the times and the counts. Answer the exit code of the process: 0 for a file to write (the caller
 exits with it, and Julia writes the file), 10 when nothing changed, 11 when the
 edit needs the whole image.
@@ -522,6 +601,7 @@ edit needs the whole image.
 function changes_main(args::Vector{String})
     started = time()
     RC_REACH_CHECK[] = "--check-reach" in args
+    RC_STORED_CHECK[] = "--check-stored" in args
     r = changes_build(args[1], args[2], args[3])
     io = stdout
     print(io, "CH ", r.status, " seconds ", round(time() - started; digits = 2), " apply ", round(r.apply; digits = 2),
@@ -751,6 +831,18 @@ function changes_warm()
     precompile(rc_reach_missing, (RcReach, RcEvaluation, RcChange, Int, Vector{Method}, UInt))
     # The functions of the trial: its copy compiles nothing, so a function
     # with no machine code runs there in the interpreter.
+    precompile(changes_results, (String, String))
+    precompile(changes_results_main, (Vector{String},))
+    precompile(changes_read_results, (String,))
+    precompile(rc_image_results, (Vector{String}, Vector{Vector{Symbol}}, Vector{String}, String))
+    precompile(rc_results!, (IOBuffer, RcEvaluation, Vector{RcCandidate}))
+    precompile(rc_first_half!, (Dict{Int, Tuple{UInt, UInt}}, Vector{RcCandidate}, Set{Int}, RcEvaluation, Vector{String}, Nothing))
+    precompile(rc_first_half!, (Dict{Int, Tuple{UInt, UInt}}, Vector{RcCandidate}, Set{Int}, RcEvaluation, Vector{String},
+                                Dict{UInt, Tuple{UInt, UInt}}))
+    precompile(rc_form_keys, (Vector{RcCandidate}, Vector{Vector{Symbol}}))
+    precompile(rc_form_print, (Any, UInt))
+    precompile(rc_identity, (Any,))
+    precompile(rc_image_place, (Any,))
     precompile(rc_trial!, (IOBuffer, RcEvaluation, Vector{RcCandidate}, Bool))
     precompile(rc_trial_parts!, (IOBuffer, RcEvaluation, Vector{RcCandidate}, Bool))
     precompile(rc_trial_evaluate!, (IOBuffer, RcEvaluation, RcReach, IdDict{RcItem, Int}))

@@ -847,6 +847,63 @@ trial has 2,565 candidates.
   kernel (33 s). These times are of a loaded process with no image, after the
   three changes of the trial of 2026-11-24.
 
+**The trial takes the results of the image** (2026-11-25, `rc_results!`,
+`changes_results`). The first half of a trial evaluates each candidate in the
+program of before the edit. A process of the changes starts from the first
+image and applies each change since that image, so the program of before the
+edit is the program of the image, for each edit. The result of a candidate
+there is a property of the image. One process from the image computes it one
+time, and each trial reads it:
+
+1. After the link of a first image, the command starts the results process
+   from that image (`executable_results!`). A copy of it evaluates each
+   candidate as the first half of a trial does, and the process writes one line
+   for each into the file `results.txt` of the base folder: the key of the
+   form, the print of its expansion, the print of its value.
+2. The process of the changes reads the file (`RC_STORED`). Its trial takes the
+   result of each candidate whose key the file holds, and it evaluates the
+   candidate only after the changes.
+
+No process stays between the edits: the file is the state.
+
+| word | meaning |
+|---|---|
+| the key of a form | a hash of its file, its module path, what the trial compares of it, and its parsed expression with the lines counted from its first line (`rc_form_keys`). Lines above a form do not change its key. |
+| the number of an object | A print names a module, a type name and a method by a number. An object of the system image has its place in the image as its number: its distance from the module `Core`. So each process from one image gives one print for one result. An object that the process made has a number of the process (`rc_identity`). |
+| the state of the results | An `eval` statement can do more in the whole program than at its load. The results process runs each statement one time before the prints, and a trial that takes results runs each statement that the edit left as it is one time too. |
+
+A candidate with no result in the file is computed as before: a form in a file
+with a new name, a form with another line inside it, two forms of one text in
+one file, and each form when the base folder has no file (a results process
+that failed stops no build). A generated function has no result in the file:
+its part of the trial runs its generators for the specializations of the
+process.
+
+The check of the stored results is an option of the process of the changes
+(`--check-stored`, `RC_STORED_CHECK`): the trial computes each result that the
+file holds, and it reports each one that differs ("STORED MISS"). The two
+gates run with it, and they fail on such a report.
+
+Measured on the medium test project (433 candidates, 325 results in the file:
+the other 108 are generated functions; the results process takes 0.6 to 0.9
+s, of which the evaluations 0.4 to 0.5 s). The first half of the trial, in
+the process of the changes, 6 cores of a machine with other work:
+
+| edit | candidates compared | first half with the file | first half with no file |
+|---|---|---|---|
+| a file with a new name (the rule of the reach takes each candidate after it) | 289, of which 217 from the file | 0.01 s | 0.25 s |
+| the type of a field of a struct | 7 | 0.00 s | 0.03 s |
+| each other edit of the gate (the rule reaches 0 or 1 candidate) | 0 or 1 | 0.00 s | 0.00 s |
+| each candidate, with the check of the rule of the reach and of the stored results | 433 | 0.35 to 0.40 s (each one computed too) | |
+
+No stored result differs from the result in the process of the changes, in 14
+cases with each candidate compared.
+
+The limit: a result that depends on the process (its id, the time, a random
+number) is not the same in the results process and in the process of the
+changes. The trial then takes the candidate as one that differs, at each edit,
+and the apply evaluates it again. The check reports such a form.
+
 What it needs of Julia: one change, `jl_set_session_methods` (change 25). The
 stock writer of a package file lists a method for the load only when no image
 holds its module.
@@ -891,10 +948,10 @@ it answers the way that it took and the reason.
 
 | way | when | what runs |
 |---|---|---|
-| the first build | no first image; or an input of the build changed (the manifest of the application, a project file of a tracked package, the workload, an option, Julia, this package) | the normal build with parts, the package files of the packages that are not tracked, the loaded process with its fork, the link |
+| the first build | no first image; or an input of the build changed (the manifest of the application, a project file of a tracked package, the workload, an option, Julia, this package) | the normal build with parts, the package files of the packages that are not tracked, the loaded process with its fork, the link, the results of the image |
 | a file of changes | the process of the changes writes a file | the process, the link of the file, its place beside the image |
 | nothing | the sources are those of the first image | the process; a file of a build before goes |
-| the whole image | the process answers that a file can not carry the edit, or the apply refuses the edit, or the process fails | the first image again from the sources of now: the loaded process with its fork, the link. The app folder of the normal build stays. |
+| the whole image | the process answers that a file can not carry the edit, or the apply refuses the edit, or the process fails | the first image again from the sources of now: the loaded process with its fork, the link, the results of the image. The app folder of the normal build stays. |
 
 The folder `<app_dir>.build` holds the state: the store of the parts, the base
 folder, the work folders, the prints of the inputs, and the record of the

@@ -702,6 +702,140 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         @test CS.executable_threads() >= 1
     end
 
+    @testset "the results of the image" begin
+        # An object of the system image has its place in the image as its
+        # number, and an object that the process made has a number of the process.
+        @test CS.rc_image_place(Core) == 1 && isodd(CS.rc_image_place(Base)) && isodd(CS.rc_image_place(Int.name))
+        made = Module(:Made)
+        @test CS.rc_image_place(made) == 0 && iseven(CS.rc_identity(made)) && CS.rc_identity(made) == CS.rc_identity(made)
+        @test CS.rc_identity(Base) == CS.rc_image_place(Base)
+        # Two processes that see the objects in another order give one print.
+        env = copy(ENV)
+        env["JULIA_LOAD_PATH"] = join([dirname(dirname(pathof(CompilerServer))), "@stdlib"], ':')
+        julia = `$(Base.julia_cmd()) --startup-file=no --threads=1`
+        code(seen_first) = """
+            using CompilerServer
+            const CS = CompilerServer
+            $seen_first
+            value = (Base, Core, Vector{Int}, Base.Order.Forward, :(Base.sin(1) + \$(Dict{Symbol, Int})), first(methods(sin)))
+            print(CS.rc_print(CS.RcPrinter(), value), " ", CS.rc_code_print(CS.RcPrinter(), :(f(\$(GlobalRef(Base, :sin)), \$(Vector{Int})))))
+            """
+        prints = [readchomp(setenv(`$julia -e $(code(seen_first))`, env))
+                  for seen_first in ("CS.rc_identity(Core.Compiler); CS.rc_identity(Int.name)", "CS.rc_identity(Base.Iterators)")]
+        @test prints[1] == prints[2] && length(split(prints[1])) == 2
+        # The key of a form holds its file, its module, and its expression with
+        # the lines counted from its first line.
+        dir = mktempdir()
+        path = joinpath(dir, "forms.jl")
+        roots = [Symbol[:Base]]
+        function keys_of(text)
+            write(path, text)
+            items = CS.rc_ledger([path], [path])
+            candidates = CS.rc_candidates(items, CS.rc_load_order([path], roots, items, false))
+            form_keys = CS.rc_form_keys(candidates, roots)
+            return Dict(String(candidate.item.name) => get(form_keys, candidate.index, nothing) for candidate in candidates)
+        end
+        text = "macro m(e) :(\$e + 1) end\nh() = @m 1\nstruct P; x::Int; end\nconst C = P(1)\n"
+        first_keys = keys_of(text)
+        @test sort!(collect(keys(first_keys))) == ["C", "h"] && all(key -> key isa UInt, values(first_keys))
+        # Lines above a form move it, and its key stays.
+        @test keys_of("\n\n" * text) == first_keys
+        # A new line inside a form gives it another key, and so does another text.
+        inside = keys_of(replace(text, "h() = @m 1" => "h() =\n    @m 1"))
+        @test inside["h"] != first_keys["h"] && inside["C"] == first_keys["C"]
+        @test keys_of(replace(text, "@m 1" => "@m 2"))["h"] != first_keys["h"]
+        # Two forms of one text in one file have no key.
+        twice = keys_of(text * "h() = @m 1\n")
+        @test twice["h"] === nothing && twice["C"] == first_keys["C"]
+        # The file of the results belongs to one image.
+        write(joinpath(dir, CS.CHANGES_RESULTS), string("results ", CS.CHANGES_IMAGE[], "\nff 1 2\n"))
+        @test CS.changes_read_results(dir) == Dict(UInt(255) => (UInt(1), UInt(2)))
+        write(joinpath(dir, CS.CHANGES_RESULTS), "results the-id-of-another-image\nff 1 2\n")
+        @test CS.changes_read_results(dir) === nothing
+        @test CS.changes_read_results(mktempdir()) === nothing
+    end
+    @testset "a trial takes the results of the program of before the edit" begin
+        # A process computes the results of each candidate one time
+        # (`rc_image_results`), and the trial of an edit takes them in place
+        # of its first half. The edit changes a function that no candidate
+        # runs and a function that the expansion of one candidate runs.
+        if Sys.islinux()
+            packages = mktempdir()
+            root = joinpath(mkpath(joinpath(packages, "StoredApp", "src")), "StoredApp.jl")
+            write(joinpath(packages, "StoredApp", "Project.toml"), "name = \"StoredApp\"\nuuid = \"7d9c1e7a-55b0-4c0c-9d1b-3f0a6b2c4e11\"\n")
+            write(root, """
+                module StoredApp
+                other(x) = x + 1
+                macro scaled(name, k)
+                    esc(:(\$name(x) = \$k * x))
+                end
+                factor() = 3
+                macro grown(name)
+                    esc(:(\$name(x) = \$(factor()) * x))
+                end
+                @scaled triple 3
+                @grown grow
+                limit() = 10
+                const LIMIT = limit() + 1
+                end
+                """)
+            store = mktempdir()
+            old_copy = joinpath(store, "StoredApp.jl")
+            cp(root, old_copy)
+            write(root, replace(read(root, String), "other(x) = x + 1" => "other(x) = x + 2", "factor() = 3" => "factor() = 4"))
+            spec = joinpath(store, "spec.toml")
+            q(x) = repr(x)
+            write(spec, """
+                old_files = [$(q(root))]
+                old_roots = [""]
+                old_copies = [$(q(old_copy))]
+                files = [$(q(root))]
+                roots = [""]
+                old_reads = $(q(joinpath(store, "reads-old.txt")))
+                reads_out = $(q(joinpath(store, "reads.txt")))
+                refusal_out = $(q(joinpath(store, "refusal.txt")))
+                check_reach = true
+                """)
+            script = joinpath(store, "apply.jl")
+            write(script, """
+                using CompilerServer
+                const CS = CompilerServer
+                pushfirst!(LOAD_PATH, $(q(packages)))
+                files, roots, copies = [$(q(root))], CS.rc_root_paths([""]), [$(q(old_copy))]
+                CS.rc_load_tracked(files, roots, copies)
+                found = CS.rc_image_results(files, roots, copies, $(q(joinpath(store, "results.log"))))
+                stored = found.results
+                # A result that is not that of the program: the check finds it.
+                "wrong" in ARGS && (key = first(sort!(collect(keys(stored)))); stored[key] = (stored[key][1], stored[key][2] + 1))
+                CS.RC_STORED[] = "none" in ARGS ? nothing : stored
+                CS.RC_STORED_CHECK[] = "check" in ARGS
+                log = $(q(joinpath(store, "apply.log")))
+                open(io -> redirect_stdout(() -> CS.rc_apply_request($(q(spec))), io), log, "w")
+                text = read(log, String)
+                app = Base.root_module(Base.identify_package("StoredApp"))
+                call(name, x) = Base.invokelatest(getglobal(app, name), x)
+                print(found.candidates, " ", length(found.results), " ", match(r"; (\\d+) results of the image", text)[1], " ",
+                      count("STORED MISS", text), " ", match(r", (\\d+) differ;", text)[1], " ", call(:other, 1), " ", call(:triple, 2), " ",
+                      call(:grow, 2), " ", Base.invokelatest(getglobal, app, :LIMIT), " ", isfile($(q(joinpath(store, "refusal.txt")))))
+                """)
+            env = copy(ENV)
+            env["JULIA_LOAD_PATH"] = join([dirname(dirname(pathof(CompilerServer))), "@stdlib"], ':')
+            run_apply(arguments...) = begin
+                write(root, replace(read(old_copy, String), "other(x) = x + 1" => "other(x) = x + 2", "factor() = 3" => "factor() = 4"))
+                # The last line: the warm-up of the package prints before it.
+                String(last(split(readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no --threads=1 $script $(collect(arguments))`, env)), '\n')))
+            end
+            # Three candidates, each with a result; the trial takes the three
+            # results, one candidate differs, and the program is that of the edit.
+            @test run_apply() == "3 3 3 0 1 3 6 8 11 false"
+            # With the check, each result is computed too, and none differs.
+            @test run_apply("check") == "3 3 3 0 1 3 6 8 11 false"
+            # With no results, the trial computes its first half.
+            @test run_apply("none") == "3 3 0 0 1 3 6 8 11 false"
+            # The check reports a result that is not that of the program.
+            @test run_apply("check", "wrong") == "3 3 3 1 1 3 6 8 11 false"
+        end
+    end
     @testset "a file of changes" begin
         # A process that has ChangesApp from its package file changes it, and
         # writes the changes as a package file (`changes_write!`). A new process

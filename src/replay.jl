@@ -78,8 +78,34 @@
 # module, a method. Two types of the same name are two objects after a
 # redefinition, and their names have the same hash, so the number comes from
 # this table and not from `objectid`.
+#
+# An object of the system image has its place in the image as its number (an
+# odd number): each process from one image gives it the same number, so a
+# print of one process compares with a print of another (the results of the
+# image, `rc_results!`). An object that the process made, or that a package
+# image holds, has a number of the process (an even number).
 const RC_IDENTITIES = IdDict{Any, Int}()
-rc_identity(@nospecialize(x)) = get!(() -> length(RC_IDENTITIES) + 1, RC_IDENTITIES, x)::Int
+const RC_MADE = Ref(0)
+
+function rc_identity(@nospecialize(x))
+    number = get(RC_IDENTITIES, x, 0)::Int
+    number == 0 || return number
+    number = rc_image_place(x)
+    number == 0 && (number = (RC_MADE[] += 1) << 1)
+    RC_IDENTITIES[x] = number
+    return number
+end
+
+# The place of the object in the system image, as an odd number: its distance
+# from the module `Core`, which each system image holds. 0 for an object that
+# the system image does not hold.
+function rc_image_place(@nospecialize(x))
+    ccall(:jl_object_in_image, UInt8, (Any,), x) != 0 || return 0
+    ccall(:jl_object_in_image, UInt8, (Any,), Core) != 0 || return 0
+    ccall(:jl_external_blob_index, Csize_t, (Any,), x) == ccall(:jl_external_blob_index, Csize_t, (Any,), Core) || return 0
+    distance = Int(UInt(ccall(:jl_value_ptr, Ptr{Cvoid}, (Any,), x))) - Int(UInt(ccall(:jl_value_ptr, Ptr{Cvoid}, (Any,), Core)))
+    return (distance << 1) | 1
+end
 
 # The print of each type that has no free variable and that no evaluation of
 # the replay made, and the print of each name.
@@ -390,6 +416,60 @@ function rc_relative_lines(e::Expr, start::Int)
         push!(relative.args, rc_relative_lines(argument, start))
     end
     return relative
+end
+
+# ── the results of the image ────────────────────────────────────────────────
+
+# The results of the candidates in the program of the image, by the key of
+# each form (`rc_form_keys`), or `nothing`: the file of the results of the
+# base folder, which a process from the image wrote one time (`rc_results!`).
+# The trial of an edit takes a result from here in place of an evaluation of
+# the form in the program of before the edit. With `RC_STORED_CHECK`, the trial
+# computes each such result too, and it reports each one that differs.
+const RC_STORED = Ref{Union{Nothing, Dict{UInt, Tuple{UInt, UInt}}}}(nothing)
+const RC_STORED_CHECK = Ref(false)
+
+const RC_SEED_FORM = 0x666f726d % UInt
+
+# The print of a parsed expression with its lines: each process gives the same
+# number for the same text at the same lines of the same file.
+function rc_form_print(@nospecialize(x), print::UInt)::UInt
+    if x isa Expr
+        print = hash(String(x.head), hash(length(x.args), print))
+        for argument in x.args
+            print = rc_form_print(argument, print)
+        end
+        return print
+    end
+    x isa Symbol && return hash(String(x), hash(0x01, print))
+    x isa LineNumberNode && return hash(x.line, hash(string(x.file), hash(0x02, print)))
+    x isa QuoteNode && return rc_form_print(x.value, hash(0x03, print))
+    x isa String && return hash(x, hash(0x04, print))
+    x isa GlobalRef && return hash(String(x.name), hash(join(fullname(x.mod), '.'), hash(0x05, print)))
+    return hash(repr(x), hash(string(typeof(x)), hash(0x06, print)))
+end
+
+# The key of the result of each candidate, by the index of its item: the file
+# of the form, its module, its expression with the lines counted from its
+# first line, and what the trial compares of it. A result depends on nothing
+# else of the sources of the form. Two candidates of one key have no key: the
+# place in the load order tells them apart, and a key does not hold it.
+function rc_form_keys(candidates::Vector{RcCandidate}, roots::Vector{Vector{Symbol}})
+    form_keys = Dict{Int, UInt}()
+    counts = Dict{UInt, Int}()
+    for candidate in candidates
+        item = candidate.item
+        key = hash(item.path, RC_SEED_FORM)
+        for name in rc_module_path(roots, item)
+            key = hash(String(name), key)
+        end
+        key = hash((candidate.expands, candidate.initializer !== nothing, candidate.statement), key)
+        key = rc_form_print(rc_relative_lines(item.entry.expr, item.entry.lines.start), key)
+        form_keys[candidate.index] = key
+        counts[key] = get(counts, key, 0) + 1
+    end
+    filter!(pair -> counts[pair.second] == 1, form_keys)
+    return form_keys
 end
 
 # The methods that an evaluation of the trial defined: the filter of
@@ -839,6 +919,105 @@ end
 # names a candidate that differs and that the rule left out. The trial starts
 # with an empty storage of the task, and its part after the changes with
 # another empty one.
+# The first half of a trial: the prints of the candidates of `active` in the
+# program as it is, into `before`. A generated method is no part of it.
+#
+# A statement can do more in the whole program than it did when its package
+# was loaded: a loop that exports the names of a module finds the names of the
+# files after it. Each statement of `active` runs once before the prints, so
+# the prints hold what the statements do here.
+#
+# With `stored`, the results of the image, a candidate whose key it holds
+# takes its prints from there. The program gets the state of those results
+# first: each statement that the edit leaves as it is runs once, as it did in
+# the process that wrote the results. With the check of the stored results,
+# each candidate is evaluated too. Answer the count of the candidates whose key
+# `stored` holds, and the candidates whose prints differ from it.
+function rc_first_half!(before::Dict{Int, Tuple{UInt, UInt}}, candidates::Vector{RcCandidate}, active::Set{Int},
+                        evaluation::RcEvaluation, problems::Vector{String},
+                        stored::Union{Nothing, Dict{UInt, Tuple{UInt, UInt}}})
+    queue = evaluation.queue
+    form_keys = stored === nothing ? Dict{Int, UInt}() : rc_form_keys(candidates, evaluation.roots)
+    check = RC_STORED_CHECK[]
+    for candidate in candidates
+        candidate.statement || continue
+        (stored === nothing ? candidate.index in active : !(objectid(candidate.item) in queue.queued)) || continue
+        mod = rc_module_or_nothing(rc_module_path(evaluation.roots, candidate.item))
+        mod === nothing && continue
+        rc_recorded_evaluation(mod, candidate.item, candidate.item.entry.expr, rc_record_and_keep_method, nothing)
+        rc_take_kept!()
+    end
+    taken = 0
+    differing = Int[]
+    result_of(candidate::RcCandidate) = stored === nothing || !haskey(form_keys, candidate.index) ? nothing :
+                                        get(stored, form_keys[candidate.index], nothing)
+    # The initializers of all candidates are evaluated first, and one walk of
+    # the method table finds the methods of all of them.
+    waiting = RcWaiting[]
+    started = Tuple{RcCandidate, RcStarted}[]
+    RC_WAITING[] = waiting
+    try
+        for candidate in candidates
+            candidate.index in active || continue
+            candidate.expands || candidate.initializer !== nothing || candidate.statement || continue
+            result = result_of(candidate)
+            if result !== nothing && !check
+                before[candidate.index] = result
+                taken += 1
+                continue
+            end
+            mod = rc_module_or_nothing(rc_module_path(evaluation.roots, candidate.item))
+            mod === nothing && continue
+            push!(started, (candidate, rc_candidate_start(candidate, mod, nothing, problems)))
+        end
+    finally
+        RC_WAITING[] = nothing
+    end
+    methods = rc_settle_waiting(waiting)
+    for (candidate, part) in started
+        prints = rc_candidate_finish(candidate, part, methods, problems)
+        before[candidate.index] = prints
+        result = result_of(candidate)
+        result === nothing && continue
+        taken += 1
+        result == prints || push!(differing, candidate.index)
+    end
+    return taken, differing
+end
+
+# The results of the image: write to `report` a line `result <key>
+# <expansion> <value>` for each candidate of the program as it is, with the
+# key of its form (`rc_form_keys`) and its two prints, as hexadecimal numbers.
+# A process from an image runs it one time, with the sources of the image and
+# no change, and the trial of each edit then takes these results in place of
+# its first half (`RC_STORED`). It evaluates each candidate, so it runs in a
+# copy, as a trial does. A line `problem <text>` names a candidate with no
+# print, and a line `done <candidates> <results> <seconds>` ends the report.
+function rc_results!(report::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate})
+    return rc_with_empty_task_storage() do
+        rc_with_fresh_log_ids() do
+            problems = String[]
+            before = Dict{Int, Tuple{UInt, UInt}}()
+            active = Set{Int}(candidate.index for candidate in candidates)
+            seconds = @elapsed rc_first_half!(before, candidates, active, evaluation, problems, nothing)
+            form_keys = rc_form_keys(candidates, evaluation.roots)
+            results = 0
+            for candidate in candidates
+                haskey(before, candidate.index) && haskey(form_keys, candidate.index) || continue
+                expansion, value = before[candidate.index]
+                println(report, "result ", string(form_keys[candidate.index]; base = 16), " ", string(expansion; base = 16), " ",
+                        string(value; base = 16))
+                results += 1
+            end
+            for problem in unique!(problems)
+                println(report, "problem ", problem)
+            end
+            println(report, "done ", length(candidates), " ", results, " ", round(seconds; digits = 2))
+            return nothing
+        end
+    end
+end
+
 function rc_trial!(report::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate}, whole::Bool)
     return rc_with_empty_task_storage() do
         rc_with_fresh_log_ids(() -> rc_trial_parts!(report, evaluation, candidates, whole))
@@ -913,38 +1092,9 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
         objectid(candidate.item) in queue.queued && continue
         is_reached(candidate) && push!(active, candidate.index)
     end
+    taken, stored_differing = 0, Int[]
     t_before = @elapsed begin
-        # A statement can do more in the whole program than it did when its
-        # package was loaded: a loop that exports the names of a module finds
-        # the names of the files after it. Each statement runs once before the
-        # prints, so the prints of before hold what the statements do here.
-        for candidate in candidates
-            candidate.statement && candidate.index in active || continue
-            mod = rc_module_or_nothing(rc_module_path(evaluation.roots, candidate.item))
-            mod === nothing && continue
-            rc_recorded_evaluation(mod, candidate.item, candidate.item.entry.expr, rc_record_and_keep_method, nothing)
-            rc_take_kept!()
-        end
-        # The initializers of all candidates are evaluated first, and one
-        # walk of the method table finds the methods of all of them.
-        waiting = RcWaiting[]
-        started = Tuple{RcCandidate, RcStarted}[]
-        RC_WAITING[] = waiting
-        try
-            for candidate in candidates
-                candidate.index in active || continue
-                candidate.expands || candidate.initializer !== nothing || candidate.statement || continue
-                mod = rc_module_or_nothing(rc_module_path(evaluation.roots, candidate.item))
-                mod === nothing && continue
-                push!(started, (candidate, rc_candidate_start(candidate, mod, nothing, problems)))
-            end
-        finally
-            RC_WAITING[] = nothing
-        end
-        methods = rc_settle_waiting(waiting)
-        for (candidate, part) in started
-            before[candidate.index] = rc_candidate_finish(candidate, part, methods, problems)
-        end
+        taken, stored_differing = rc_first_half!(before, candidates, active, evaluation, problems, RC_STORED[])
         # The bodies of the generated methods of before the changes, for each
         # specialization that they have. The place of a generated method in the
         # load order does not count: its generator runs at a call.
@@ -1034,8 +1184,11 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
     end
     println(report, "reach ", reach.whole ? 1 : 0, " ", length(reach.touched), " ", length(reach.candidates), " ",
             length(unreached), " ", reach.why)
+    for index in stored_differing
+        println(report, "stored ", index)
+    end
     println(report, "done ", length(candidates), " ", length(active), " ", differs, " ",
-            round(t_before; digits = 2), " ", round(t_trial; digits = 2), " ", length(evaluation.moved))
+            round(t_before; digits = 2), " ", round(t_trial; digits = 2), " ", length(evaluation.moved), " ", taken)
     return nothing
 end
 
@@ -1733,13 +1886,57 @@ function rc_replay!(evaluation::RcEvaluation, log::String)
         elseif parts[1] == "stopped"
             stopped = String(SubString(line, 9))
             println("rc: replay: stopped: ", stopped)
+        elseif parts[1] == "stored"
+            item = evaluation.items[parse(Int, parts[2])]
+            println("rc: replay: STORED MISS: ", rc_where(item), " ", rc_what(item),
+                    " gives another result in this process than the results of the image hold")
         elseif parts[1] == "done"
             numbers = split(line, ' ')
             println("rc: replay: ", numbers[2], " candidates, ", numbers[3], " compared, ", numbers[7],
                     " moved, ", numbers[4], " differ; prints ", numbers[5], " s, trial ", numbers[6], " s, in all ",
-                    round(time() - t0; digits = 2), " s")
+                    round(time() - t0; digits = 2), " s; ", numbers[8], " results of the image",
+                    RC_STORED_CHECK[] ? " (each one computed too, by the check)" : "")
         end
     end
     stopped === nothing && isempty(evaluation.refusals) && rc_check_again!(evaluation, again, string(log, ".again"))
     return stopped
+end
+
+# ── the results of the image, by a process from it ──────────────────────────
+
+# The results of the candidates of the program that this process holds, by
+# the key of each form: the sources are the files `files`, read from their
+# copies `copies`, which are the sources of the image of the process. A copy
+# of the process evaluates the candidates (`rc_results!`), with its output in
+# the file `log`. Answer the results, the count of the candidates and the
+# seconds of the evaluations; or `nothing` when the process can not fork, or
+# when its copy failed.
+function rc_image_results(files::Vector{String}, roots::Vector{Vector{Symbol}}, copies::Vector{String}, log::String)
+    handle = rc_fork_handle()
+    handle < 0 && return nothing
+    rc_warm()
+    items, _ = rc_old_items(files, copies, eachindex(files))
+    RC_LEDGER_CACHE[] = nothing
+    queue = RcQueue(rc_load_order(files, roots, items, true))
+    evaluation = RcEvaluation(items, roots, Set(files), queue, RcChange[], String[], nothing, RcMoved[], RcNameRemoval[])
+    evaluation.whole_ledger = true
+    candidates = rc_candidates(items, queue.order)
+    report = rc_in_fork(io -> rc_results!(io, evaluation, candidates), log, handle)
+    report === nothing && return nothing
+    results = Dict{UInt, Tuple{UInt, UInt}}()
+    seconds = 0.0
+    done = false
+    for line in split(report, '\n'; keepempty = false)
+        parts = split(line, ' ')
+        if parts[1] == "result"
+            results[parse(UInt, parts[2]; base = 16)] = (parse(UInt, parts[3]; base = 16), parse(UInt, parts[4]; base = 16))
+        elseif parts[1] == "problem"
+            println("rc: results: ", SubString(line, 9))
+        elseif parts[1] == "done"
+            seconds = parse(Float64, parts[4])
+            done = true
+        end
+    end
+    done || return nothing
+    return (results = results, candidates = length(candidates), seconds = seconds)
 end
