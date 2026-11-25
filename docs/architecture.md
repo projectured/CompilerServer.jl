@@ -926,6 +926,34 @@ its own; 2026-11-25):
 - The command line (`julia -m CompilerServer build`) still runs the front of
   the first plan (`src/driver.jl`); the command is a function.
 
+Measured on projectured (2026-11-25; four calls of the command, each in a
+process of its own, with `-O3 -g1` and 6 image threads, in a job of 7 cores on
+a machine with other work; wall time of the command; the memory is the largest
+resident size of one process of the command):
+
+| sources | way | time | memory |
+|---|---|---|---|
+| no first build | the first build | 2,768.6 s: the normal build 1,782.1 s, the loaded process 973.2 s (load 60.4 s, prepare 862.6 s, save 46.7 s), the link 12.2 s | 16.1 GB |
+| a new body of a kernel function that has a docstring | a file of changes | 31.5 s: the process of the changes 31.4 s (the apply 28.2 s, of which the trial 25.9 s), the link of the file 0.02 s | 4.0 GB |
+| a new global variable and a function that reads it | the whole image | 937.2 s: the process of the changes 29.4 s, the loaded process 887.4 s (load 59.9 s, prepare 775.6 s, save 49.0 s), the link 19.3 s | 16.1 GB |
+| a new body of the kernel function again | a file of changes | 32.0 s | 4.0 GB |
+
+- Each call took the expected way. A process with the image after the last
+  call holds the three edits: the new function gives the value of the new
+  global variable, the kernel function has its last body, and it has one
+  docstring with the line of the sources.
+- The whole image takes one third of the first build. Its cost is the prepare
+  of the loaded process (776 of the 937 s), as on the small project.
+- A small edit takes 32 s, and 26 s of them are the trial of the apply (2,468
+  of 2,565 candidates compared).
+- The memory of the job (each process, and the file cache that the kernel
+  counts for it) reached 31.7 GB.
+- The package files step made no file in these calls (0.3 s), because the
+  normal build makes them (156 files with no native code; a process with
+  `--pkgimages=no` takes such a file for each optimization level). With an
+  empty depot the step alone makes 117 files in 44.9 s on 4 cores, and a
+  second run makes none in 0.2 s.
+
 ### 11.4 Decision 2: the check of an apply with no new load
 
 The trial needs a copy of the program of before the edit. The merged branch
