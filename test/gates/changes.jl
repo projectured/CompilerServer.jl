@@ -159,7 +159,7 @@ else
                   $base $(joinpath(work, "results"))`, environment("$tree:@stdlib", "changes-depot"))
     code = 0
     t_results = @elapsed open(results_log, "w") do io
-        code = run(pipeline(ignorestatus(cmd); stdout = io, stderr = io)).exitcode
+        code = CS.executable_exit_code(run(pipeline(ignorestatus(cmd); stdout = io, stderr = io)))
     end
     answer = filter(l -> startswith(l, "CR "), readlines(results_log))
     println("=== the results of the image: the process ", round(t_results; digits = 2), " s", isempty(answer) ? "" : string("; ", last(answer)))
@@ -193,7 +193,7 @@ for (k, edits) in enumerate(cases)
                  environment("$tree:@stdlib", "changes-depot"))
     code = 0
     t_process = @elapsed open(log, "w") do io
-        code = run(pipeline(ignorestatus(cmd); stdout = io, stderr = io)).exitcode
+        code = CS.executable_exit_code(run(pipeline(ignorestatus(cmd); stdout = io, stderr = io)))
     end
     answer = filter(l -> startswith(l, "CH "), readlines(log))
     status = code == 0 ? "written" : code == 10 ? "nothing" : code == 11 ? "whole image" : "FAILED ($code)"

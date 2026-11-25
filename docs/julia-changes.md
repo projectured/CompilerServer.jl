@@ -1,7 +1,7 @@
 # The changes of Julia that CompilerServer.jl needs
 
 Status on 2026-11-25: the branch `pr-linked-products` of `levy/julia` at
-`e211d6fc61`, on the upstream master `2aa7c9fd5b`: 32 commits, 27 files, 1,988
+`6bc0bfa050`, on the upstream master `2aa7c9fd5b`: 32 commits, 27 files, 1,990
 lines added and 48 removed.
 
 This list holds each change of that branch, by the reason why it exists. Keep it
@@ -19,7 +19,7 @@ The groups:
 5. **Tools**: aids for the work on the other groups; not for upstream.
 
 The lines of a change are the added lines of its commits. A later commit replaces
-some lines of an earlier one, so the sum (2,154) is above the net count. All
+some lines of an earlier one, so the sum (2,157) is above the net count. All
 changes were built and run only on Linux x86-64.
 
 ## 1. The minimum
@@ -38,9 +38,9 @@ changes were built and run only on Linux x86-64.
 | 10 | The debug information of code for an image names a source file of a package relative to the package (`jl_set_image_source_paths`), and a stack trace maps the name back (`Base.fixup_package_path`) | `src/codegen.cpp`, `base/loading.jl`, `base/stacktraces.jl` | 62 | `dde6b68e60` | Wrong: 841 of 1,627 parts named the folder of the worktree that compiled them, so stack frames in another worktree named its files. | none |
 | 11 | The tests of 1 and 3 | `test/compile_apart.jl`, `test/choosetests.jl` | 108 | `14687ab4f5`, `7b54c22304` | | |
 | 25 | A package file carries the methods that its process added to a module of an image: the process names them (`jl_set_session_methods`), and the writer puts them in the list of the methods that the load makes active | `src/staticdata_utils.c` | 24 (and 81 of its test) | `27c6d4974d` | No file of changes (the binary keeps the image of its first build and loads a small package file for each edit): the load does not make a new method of a module of an image active, and the program gives the old result. | `test/compile_apart.jl`: a process adds a method to `Base.sum` and writes it; a new process restores the file, with the list and without it |
-| 26 | A record of what running code uses by a decision of the runtime, while a process sets a holder (`jl_set_use_record`): the method instance that the lookup of a call finds (a dynamic call, a macro call, `invoke`, a compiled top-level thunk), the instance whose code runs for a method instance with no compiled code, the binding that the interpreter reads or that `getglobal` and `isdefined` find by name, the module whose names a call lists, and the type of the function whose methods a query reads. The fast path of a dynamic call has no new instruction: the set of a holder empties the call-site cache, and the test is on the slow path of the lookup | `src/gf.c`, `src/interpreter.c`, `src/builtins.c`, `src/module.c`, `src/julia_internal.h` | 95 (and 114 of its test) | `e211d6fc61` | It works, but slowly: the trial of an edit evaluates each top-level form that the names of the sources can not leave out. On projectured that is 2,468 of 2,565 forms and 11.0 of the 17.9 s of a small edit. Stock Julia has no such record: its dispatch trace marks a method instance one time for the process, and only when the lookup misses each cache. | `use_record` |
+| 26 | A record of what running code uses by a decision of the runtime, while a process sets a holder (`jl_set_use_record`): the method instance that the lookup of a call finds (a dynamic call, a macro call, `invoke`, a compiled top-level thunk), the instance whose code runs for a method instance with no compiled code, the binding that the interpreter reads or that `getglobal` and `isdefined` find by name, the module whose names a call lists, and the tuple type of a query of the methods of a function. The fast path of a dynamic call has no new instruction: the set of a holder empties the call-site cache, and the test is on the slow path of the lookup | `src/gf.c`, `src/interpreter.c`, `src/builtins.c`, `src/module.c`, `src/julia_internal.h` | 92 (and 120 of its test) | `6bc0bfa050` | It works, but slowly: the trial of an edit evaluates each top-level form that the names of the sources can not leave out. On projectured that is 2,468 of 2,565 forms and 11.0 of the 17.9 s of a small edit. Stock Julia has no such record: its dispatch trace marks a method instance one time for the process, and only when the lookup misses each cache. | `use_record` |
 
-Sum: 1,341 lines.
+Sum: 1,344 lines.
 
 ## 2. Equal bytes
 

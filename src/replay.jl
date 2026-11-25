@@ -1933,6 +1933,8 @@ function rc_replay!(evaluation::RcEvaluation, log::String)
                     numbers[4], " forms of the image are open), ", numbers[6], " entries touched, ", numbers[7], " s",
                     numbers[2] == "1" ? "" : string("; the rule ended: ", numbers[8]),
                     RC_RECORD_CHECK[] ? "; the check compared each spared candidate" : "")
+        elseif parts[1] == "touched"
+            println("rc: replay: record: touched, in ", parts[2], " candidates: ", parts[3])
         elseif parts[1] == "stored"
             item = evaluation.items[parse(Int, parts[2])]
             println("rc: replay: STORED MISS: ", rc_where(item), " ", rc_what(item),

@@ -57,7 +57,8 @@ function build()
     cmd = `$julia --startup-file=no --project=$server -e $build_code $package $app $(joinpath(tree, "workload.jl")) $(joinpath(tree, "statements.jl"))`
     log = joinpath(work, "build.log")
     seconds = @elapsed code = open(log, "w") do io
-        run(pipeline(ignorestatus(setenv(cmd, environment("$server:@stdlib", "build-depot"))); stdout = io, stderr = io)).exitcode
+        CS.executable_exit_code(run(pipeline(ignorestatus(setenv(cmd, environment("$server:@stdlib", "build-depot"))); stdout = io,
+                                             stderr = io)))
     end
     lines = filter(line -> startswith(line, "WAY "), readlines(log))
     (code == 0 && !isempty(lines)) || return (way = "FAILED", reason = "see $log", steps = "", seconds = seconds)

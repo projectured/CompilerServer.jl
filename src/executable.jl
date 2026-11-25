@@ -83,9 +83,14 @@ end
 # Run `cmd` with its output in the file `log`, and answer its exit code.
 function executable_run(cmd::Cmd, log::String)
     return open(log, "w") do io
-        run(pipeline(ignorestatus(cmd); stdout = io, stderr = io)).exitcode
+        executable_exit_code(run(pipeline(ignorestatus(cmd); stdout = io, stderr = io)))
     end
 end
+
+# The exit code of a process that ended. A process that a signal ended has the
+# exit code 0 in Julia: it answers 128 and the number of the signal, as a shell
+# does, so that no caller takes it for a process that did its work.
+executable_exit_code(process::Base.Process) = process.termsignal == 0 ? process.exitcode : 128 + process.termsignal
 
 # The lines of the file `log` that start with `prefix`, without it.
 executable_lines(log::String, prefix::String) =

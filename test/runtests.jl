@@ -836,6 +836,16 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             @test run_apply("check", "wrong") == "3 3 3 1 1 3 6 8 11 false"
         end
     end
+    @testset "the exit code of a process that a signal ended" begin
+        # Julia gives such a process the exit code 0: the command must not take
+        # it for a process that wrote its file.
+        if Sys.isunix()
+            @test CS.executable_exit_code(run(ignorestatus(`sh -c "exit 3"`))) == 3
+            @test CS.executable_exit_code(run(ignorestatus(`sh -c "kill -TERM \$\$"`))) == 128 + 15
+            log = tempname()
+            @test CS.executable_run(`sh -c "kill -KILL \$\$"`, log) == 128 + 9
+        end
+    end
     @testset "the record of what a form used" begin
         # The text of a record reads back as it was written.
         record = CS.rc_read_record(["entry 1 I -1f", "entry 2 N 2b some name", "form a 1 2", "form b",
