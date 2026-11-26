@@ -60,15 +60,16 @@ struct ChangesLook
 end
 
 # The session of a process that writes a file of changes: its module, the moves
-# of methods of an image and the removals of names that its apply did, which a
-# look at the program does not find, and the look at the modules of the
-# program at the start of the session (`changes_look`), or `nothing` for a
-# session that did not look.
+# of methods of an image, the removals of names and the names of the `using`
+# and `import` lines that its apply did, which a look at the program does not
+# find, and the look at the modules of the program at the start of the session
+# (`changes_look`), or `nothing` for a session that did not look.
 mutable struct ChangesSession
     mod::Module
     moves::Vector{Any}
     removals::Vector{Any}
     doc_removals::Vector{Any}
+    imports::Vector{Any}
     look::Union{ChangesLook, Nothing}
 end
 const CHANGES_SESSION = Ref{Union{ChangesSession, Nothing}}(nothing)
@@ -129,7 +130,7 @@ function changes_begin!(out::String)
         changes_set_option!(:outputji, C_NULL)
         changes_set_option!(:incremental, 0)
     end
-    session = ChangesSession(mod, Any[], Any[], Any[], nothing)
+    session = ChangesSession(mod, Any[], Any[], Any[], Any[], nothing)
     CHANGES_SESSION[] = session
     return session
 end
@@ -144,6 +145,19 @@ end
 function changes_record_removal!(mod::Module, name::Symbol, how::Symbol)
     session = CHANGES_SESSION[]
     session === nothing || push!(session.removals, (mod, name, how))
+    return nothing
+end
+# The apply evaluated the `using` or `import` expression `e` in the module
+# `mod`: the session keeps each name that the expression binds there. No list
+# of the names of a module holds a name of a `using` line with names, unless
+# it also holds each name that each used module exports.
+function changes_record_imports!(mod::Module, e)
+    session = CHANGES_SESSION[]
+    session === nothing && return nothing
+    e isa Expr && e.head in (:using, :import) || return nothing
+    for name in rc_using_parts(e).imported
+        push!(session.imports, (mod, name))
+    end
     return nothing
 end
 # The apply took a docstring out of the store of a module (`rc_remove_doc!`).
@@ -235,7 +249,10 @@ The names of the modules `mods` that the code of a file of changes reads
 through a used module, as `(module, name)`: each name in the source of a method
 of `methods` or of the method of a code instance of `code`, and each binding
 that a code instance lists as an edge, whose meaning of now is one that Julia
-computes from the used modules and that no image holds.
+computes from the used modules and that no image holds. A name of a source
+that no code asked for yet gets its meaning here: the program compiles a new
+method at its first call, and the stock check of a new method asks for each
+name of its source.
 
 Julia computes such a meaning when code first asks for the name, and gives it
 the world of the newest `using` of its module as its first world. In the
@@ -245,8 +262,11 @@ names and gives its meaning the world of the images (`changes_install!`).
 """
 function changes_settled(methods::Vector{Any}, code::Vector{Any}, mods)
     found = Base.IdSet{Core.Binding}()
+    world = Base.get_world_counter()
     function take!(binding::Core.Binding)
-        binding.globalref.mod in mods && isdefined(binding, :partitions) || return nothing
+        binding.globalref.mod in mods || return nothing
+        Base.lookup_binding_partition(world, binding)
+        isdefined(binding, :partitions) || return nothing
         partition = binding.partitions
         partition.max_world == typemax(UInt) && !changes_in_image(partition) &&
             Base.binding_kind(partition) in CHANGES_IMPLICIT_KINDS && push!(found, binding)
@@ -452,7 +472,9 @@ modules `mods` of the program:
   answer of `changes_look` at the start of the session, as
   `(module, used module)`; none when `look` is `nothing`;
 - `names`: each name of the modules whose meaning is new, as
-  `(module, name, kind, value, visibility)`;
+  `(module, name, kind, value, visibility)`: the names that a list of the names
+  of a module holds, and the names of the `using` and `import` lines that the
+  apply of the session evaluated (`changes_record_imports!`);
 - `shown`: each name that its module shows in another way than at `look`, as
   `(module, name, how)` with `:export`, `:public` or `:none`; none when `look`
   is `nothing`;
@@ -523,6 +545,22 @@ function changes_select(mods, before = Any[], look::Union{ChangesLook, Nothing} 
             push!(names, (mod, name, Int(kind), partition.restriction, visibility))
         elseif kind == Base.PARTITION_KIND_GLOBAL || kind == Base.PARTITION_KIND_DECLARED
             push!(changes_hidden_name(name) ? hidden : left, (mod, name))
+        end
+    end
+    session = CHANGES_SESSION[]
+    if session !== nothing && !isempty(session.imports)
+        listed = Set{Tuple{Module, Symbol}}((entry[1]::Module, entry[2]::Symbol) for entry in names)
+        for (mod, name) in session.imports
+            mod in mods && !((mod, name) in listed) || continue
+            binding = ccall(:jl_get_module_binding_or_nothing, Any, (Any, Any), mod, name)
+            binding isa Core.Binding && isdefined(binding, :partitions) || continue
+            partition = binding.partitions
+            (changes_in_image(partition) || partition.max_world != typemax(UInt)) && continue
+            kind = Base.binding_kind(partition)
+            (kind == Base.PARTITION_KIND_EXPLICIT || kind == Base.PARTITION_KIND_IMPORTED ||
+             kind == Base.PARTITION_KIND_CONST_IMPORT) || continue
+            push!(names, (mod, name, Int(kind), partition.restriction, changes_shows(mod, name)))
+            push!(listed, (mod, name))
         end
     end
     if !isempty(hidden)
@@ -1050,6 +1088,7 @@ function changes_warm()
     precompile(changes_new_usings, (Base.IdSet{Module}, ChangesLook))
     precompile(changes_new_shown, (Base.IdSet{Module}, ChangesLook))
     precompile(changes_settled, (Vector{Any}, Vector{Any}, Base.IdSet{Module}))
+    precompile(changes_record_imports!, (Module, Expr))
     precompile(changes_program_modules, (Vector{String}, Vector{String}))
     precompile(changes_hidden_name, (Symbol,))
     precompile(changes_names_in!, (Set{Symbol}, Set{Symbol}, Any))

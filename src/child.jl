@@ -1761,6 +1761,7 @@ function rc_evaluate_next!(evaluation::RcEvaluation)
     # at the start of the apply.
     any(old -> old === item, change.old_items) && rc_remove_docs_at!(mod, item.path, item.entry.lines)
     rc_evaluate_item(mod, item)
+    item.kind === :using && changes_record_imports!(mod, item.entry.expr)
     # A kept method is a method of the sources of now: this evaluation defined
     # it again with the same code, and the filter gave it the place of that
     # definition. It is neither replaced nor deleted. Each change and each

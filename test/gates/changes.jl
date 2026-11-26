@@ -94,7 +94,10 @@ foreach(println, sort!(texts))
 session_docs(depot_name) = read(setenv(`$julia --startup-file=no -e $("using GenApp\n" * docs_code)`,
                                        environment("$tree:@stdlib", depot_name)), String)
 # The names of the project in a process: one line for each module, with its
-# exports, the modules that it uses, and the names that it imports.
+# exports, the modules that it uses, and the names that it binds by a `using`
+# line with names or an `import`; then the value of the function
+# `probe_reader` of each module that has one. No build compiles that function,
+# so this call compiles it in the program.
 const names_code = """
 function walk_modules!(seen, mod)
     mod in seen && return seen
@@ -112,8 +115,13 @@ for mod in Base.loaded_modules_array()
 end
 for mod in sort!(seen; by = string)
     used = sort!(String[string(m) for m in ccall(:jl_module_usings, Any, (Any,), mod)])
-    imported = sort!(setdiff(names(mod; all = true, imported = true), names(mod; all = true)))
+    imported = sort!(Symbol[name for name in names(mod; all = true, imported = true, usings = true)
+                            if Base.binding_kind(mod, name) in (Base.PARTITION_KIND_EXPLICIT, Base.PARTITION_KIND_IMPORTED,
+                                                                Base.PARTITION_KIND_CONST_IMPORT)])
     println(mod, " exports ", sort!(filter(!=(nameof(mod)), names(mod))), " uses ", used, " imports ", imported)
+end
+for mod in sort!(seen; by = string)
+    isdefined(mod, :probe_reader) && println(mod, " probe_reader gives ", Base.invokelatest(getglobal(mod, :probe_reader), 2))
 end
 """
 session_names(depot_name) = read(setenv(`$julia --startup-file=no -e $("using GenApp\n" * names_code)`,

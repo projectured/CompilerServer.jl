@@ -55,21 +55,27 @@ const GEN_RECORD_EDITS = [
 # (`import GenLow`), and each package binds the same names, so the edits add
 # names of their own. The body of `usebelow1`, which the workload calls, gets
 # a call by the short name: the checksum of the program shows how that name
-# resolves.
+# resolves in code of the file. A new function `probe_reader` reads the name
+# too, and no build compiles it: the gate calls it in the program, which then
+# compiles it and asks the module for the name.
 const GEN_NAME_CALL = "usebelow1(x) = GenLow.twice1(x) +"
 const GEN_NAME_EDITS = [
     "a new exported function, and a using of its name" => [
         ("GenLow/src/part3.jl", text -> text * "\nexport added_exported\nadded_exported(x) = 5x\n"),
         ("GenMid/src/part3.jl", text -> replace(text, GEN_NAME_CALL => "usebelow1(x) = added_exported(x) + GenLow.twice1(x) +"; count = 1) *
-                                        "\nusing GenLow: added_exported\n")],
+                                        "\nusing GenLow: added_exported\nprobe_reader(x) = added_exported(x) + 1\n")],
     "a new exported function, and a using of its module" => [
         ("GenLow/src/part3.jl", text -> text * "\nexport added_exported\nadded_exported(x) = 5x\n"),
         ("GenMid/src/GenMid.jl", text -> replace(text, "import GenLow\n" => "import GenLow\nusing GenLow\n"; count = 1)),
-        ("GenMid/src/part3.jl", text -> replace(text, GEN_NAME_CALL => "usebelow1(x) = added_exported(x) + GenLow.twice1(x) +"; count = 1))],
+        ("GenMid/src/part3.jl", text -> replace(text, GEN_NAME_CALL => "usebelow1(x) = added_exported(x) + GenLow.twice1(x) +"; count = 1) *
+                                        "\nprobe_reader(x) = added_exported(x) + 1\n")],
     "an import of a name, and a new method by that name" => [
         ("GenLow/src/part3.jl", text -> text * "\nadded_imported(x) = 7x\n"),
         ("GenMid/src/part3.jl", text -> replace(text, GEN_NAME_CALL => "usebelow1(x) = added_imported(x) + added_imported(\"ab\") + GenLow.twice1(x) +"; count = 1) *
-                                        "\nimport GenLow: added_imported\nadded_imported(x::AbstractString) = length(x)\n")],
+                                        "\nimport GenLow: added_imported\nadded_imported(x::AbstractString) = length(x)\n" *
+                                        "probe_reader(x) = added_imported(x) + 1\n")],
+    "a using of a name of the first build by another name, and a new reader" => [
+        ("GenMid/src/part3.jl", text -> text * "\nusing GenLow: lookup1 as low_lookup\nprobe_reader(x) = low_lookup(:b) + x\n")],
     "an export of a function of the first build" => [
         ("GenLow/src/part3.jl", text -> text * "\nexport lookup1\n")],
 ]
