@@ -9,10 +9,11 @@
 # The chain: the first build; no edit; an edit that a file of changes carries;
 # a second one on top of it; the sources of the first build again; then edits
 # that a file can not carry, each followed by an edit that it carries: a new
-# global variable, an `export`, an edit that the apply refuses, a base folder
-# with no state (the process of the changes fails), a changed workload (an
-# input of the build). The docstrings of the project in a process with the
-# image are compared too. It needs Linux and the Julia of this package.
+# global variable, an edit that the apply refuses, a base folder with no state
+# (the process of the changes fails), a changed workload (an input of the
+# build). An `export` and a `using` of a module are edits that a file carries.
+# The docstrings of the project in a process with the image are compared too.
+# It needs Linux and the Julia of this package.
 using CompilerServer
 const CS = CompilerServer
 const work = abspath(ARGS[1])
@@ -151,9 +152,13 @@ step("a new global variable", "whole",
      reason = "a change that a file of changes does not carry: C2", probe = "print(GenApp.GenLow.read_added_global())", answer = "41")
 step("the body of a leaf function, after the whole image", "changes", () -> edit!(leaf...);
      probe = "print(GenApp.GenLow.read_added_global())", answer = "41")
-step("an export", "whole", () -> edit!("GenLow/src/GenLow.jl", text -> replace(text, r"\nend\s*$" => "\nexport leaf1\nend\n"));
-     reason = "a change that a file of changes does not carry: C3", probe = "print(Base.isexported(GenApp.GenLow, :leaf1))", answer = "true")
-step("the body of a leaf function, after the export", "changes", () -> edit!(leaf...))
+step("an export", "changes", () -> edit!("GenLow/src/GenLow.jl", text -> replace(text, r"\nend\s*$" => "\nexport leaf1\nend\n"));
+     probe = "print(Base.isexported(GenApp.GenLow, :leaf1))", answer = "true")
+step("a using of a module, on top of the export", "changes",
+     () -> edit!("GenMid/src/GenMid.jl", text -> replace(text, "import GenLow\n" => "import GenLow\nusing GenLow\n"; count = 1));
+     probe = "print(Base.isexported(GenApp.GenLow, :leaf1), any(m -> m === GenApp.GenLow, ccall(:jl_module_usings, Any, (Any,), GenApp.GenMid)))",
+     answer = "truetrue")
+step("the body of a leaf function, after the export and the using", "changes", () -> edit!(leaf...))
 step("an edit that the apply refuses (the signature of a C entry)", "whole",
      () -> edit!("GenApp/src/GenApp.jl", text -> replace(text, "function genapp_main()::Cint\n    return Cint(length(GenApp.report()))" =>
                                                          "function genapp_main(x::Cint)::Cint\n    return Cint(length(GenApp.report())) + x"));

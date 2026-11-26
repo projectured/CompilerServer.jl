@@ -629,10 +629,27 @@ changed code when it starts (`src/changes.jl`).
   of one module, `Changes`, in the format of stock Julia.
 - **The file** holds the new methods of the program, the new code instances
   with their machine code, and data: the deleted methods, the names with a new
-  meaning and their values, the removed names, the new places of the methods
-  that an edit moved, the new docstrings, and the docstrings that left. It
-  always holds all changes since the first image, because each process starts
-  from the first image.
+  meaning and their values, the removed names, the new used modules, the names
+  that a module shows in another way, the new places of the methods that an
+  edit moved, the new docstrings, and the docstrings that left. It always
+  holds all changes since the first image, because each process starts from
+  the first image.
+- **An `export`, `using` or `import` line** changes data of its module, not
+  code. The process looks at the modules of the program before the apply and
+  after it (`changes_look`): the modules that each module uses, and each name
+  that a module exports or marks as public. What differs goes into the file,
+  and the install does it again: it adds each used module, and it shows each
+  name as its module shows it now. A name that a `using` with names or an
+  `import` binds is a name with a new meaning, as a constant is.
+- **A name that code reads through a used module** has a meaning that Julia
+  computes when code first asks for it, with the world of the newest `using`
+  of its module as its first world. In the program, that `using` can be one
+  that the install added, and the stock check then refuses the code of the
+  file that reads the name. So the file lists each such name of its code
+  (`changes_settled`: the names in the sources of its methods and the binding
+  edges of its code instances). The install asks for each one after its other
+  work and gives the meaning the world of the images, as it does for a name
+  with a new meaning.
 - **A docstring** is data in the store of its module, not code: the doc macro
   of Julia puts it there when the definition is evaluated. The selection takes
   each docstring of the program that no image holds, with its binding and its
@@ -778,9 +795,12 @@ Names do not bound each evaluation. The rule takes more in these cases:
   `names`, `methods`, `isdefined`, and the others of `RC_LOOKUP_NAMES`): a
   candidate that can run one, through any chain of items, is reached with each
   edit. So is each `eval` statement.
-- **A change that is no plain definition**: an `import`, an `export`, an
-  `include`, a module, a statement with a macro or an `eval`. Each candidate
-  is reached.
+- **A change that is no plain definition**: an `include`, a module, a
+  statement with a macro or an `eval`. Each candidate is reached.
+- **An `export`, `using` or `import` line** changes how names resolve. It
+  touches the names of the line, and for a `using` of a whole module the names
+  that the module shows (`rc_reach_line_names`). When the program does not
+  hold that module, each candidate is reached.
 - **What the evaluation of a change gives, and its text does not show.** The
   trial looks at each change that it evaluates: the methods that the
   evaluation defined, the constants that it bound, and the globals that its
@@ -970,10 +990,10 @@ How the record is made and used:
 |---|---|---|
 | `I` | a method instance of the image | a method that a change defined, replaced or removed has a signature that meets its types (`typeintersect`); or code of the instance that was valid before the changes has an end now |
 | `M` | a method: the instance of the call is one that the results process made | the same test with the signature of the method |
-| `B`, `N` | a binding of the image, or a binding by its module and its name (code asked for a name that the module does not bind) | its partition of before the changes has an end |
-| `E` | a module whose names code listed | it has another count of names |
+| `B`, `N` | a binding of the image, or a binding by its module and its name (code asked for a name that the module does not bind) | its meaning of before the changes has an end: its partition ended, and the partition of now has another kind or another value. A partition that only shows the name in another way (an export that comes or leaves) keeps the meaning. |
+| `E` | a module whose names code listed | a print of what a list of its names shows differs: the count of its names, each name that it exports or marks as public, and the count of the modules that it uses |
 | `F`, `C` | the type of a function whose methods a query read (`methods`, `hasmethod`, `which`, `applicable`, type inference); a type whose constructors a query read | a changed method is a method of such a function; or code of a method of the function has an end now |
-| `U` | one entry for all forms: the evaluation used what type inference of the results process found | an `F` or `C` entry of any record is touched; or a change defines a function that had no method |
+| `U` | one entry for all forms: the evaluation used what type inference of the results process found | an `F` or `C` entry of any record is touched; or a change defines a function that had no method; or a change is an `export`, `using` or `import` line, or a name leaves by one (inference reads the meaning of a name with no entry) |
 
 Type inference at run time is the reason for the `U` entry. A comprehension
 asks inference for its element type each time it runs (`Base._return_type` in
@@ -990,10 +1010,15 @@ the image (machine code, or only what inference found) needs no `U`: Julia
 marks that code invalid in the process of the changes.
 
 The rule holds while each change that the trial evaluated is a definition of
-a method or of a macro. After a change of another kind, after a statement
-that differs, and for a removal of another thing, the trial goes on with the
-rule of the reach alone: what such an evaluation writes into the program has
-no record. With a reach of each candidate ("whole") the trial spares none.
+a method or of a macro, or an `export`, `using` or `import` line
+(`RC_SPARING_KINDS`). Such a line changes the meaning of names, how a module
+shows its names, and which modules it uses: the record holds each binding
+that an evaluation asked for, and the names of each module that it listed.
+After a change of another kind, after a statement that differs, and for a
+removal of another thing than a name of such a line, the trial goes on with
+the rule of the reach alone: what such an evaluation writes into the program
+has no record. With a reach of each candidate ("whole") the trial spares
+none.
 
 A form is open when its record does not bound its evaluation; the trial then
 evaluates it as with no record:
@@ -1108,8 +1133,13 @@ holds its module.
 The limits:
 
 - **An edit that the file does not carry** goes to the write of the whole
-  image: a global variable that code can name, `using`, `import`, `export`, a
-  new module, a docstring of a module, a top-level statement with a state.
+  image: a global variable that code can name, a new module, a docstring of a
+  module, a top-level statement with a state. So do three forms of a `using`
+  or `import` edit that the apply refuses: a `using` of a whole module that
+  leaves (stock Julia can not take it back), a name that leaves while a used
+  module exports the same name, and an import of a name that the module binds
+  already. A `using` of a package that the image does not hold changes a
+  project file, so it is a first build.
 - **The docstrings after an apply** are those of a load of the edited sources
   (2026-11-25). A docstring records the file and the line of its expression,
   so the apply finds the docstrings of an expression by its place: those of an
