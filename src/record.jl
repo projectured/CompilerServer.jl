@@ -816,6 +816,18 @@ function rc_spare_change!(sparing::RcSparing, change::RcChange, defined::Vector{
     return nothing
 end
 
+# Whether the candidate can be one that listed the names of a module whose
+# names differ now: its record holds a touched entry of the names of a module.
+# With no record of the candidate, and after the end of the rule, the answer is
+# `true`: nothing tells that it did not.
+rc_lists_other_names(::Nothing, index::Int) = true
+function rc_lists_other_names(sparing::RcSparing, index::Int)
+    sparing.holds || return true
+    uses = get(sparing.forms, index, nothing)
+    uses === nothing && return true
+    return any(id -> sparing.touched[id] && sparing.record.entries[id][1] == 'E', uses)
+end
+
 # Whether the trial spares the candidate: the rule holds, the candidate has a
 # record, and no change touched an entry of it.
 rc_is_spared!(::Nothing, candidate::RcCandidate) = false

@@ -1,0 +1,14 @@
+# A statement exports each name that an inner module exports, by a loop. The
+# edit puts a new name into the export line of the inner module: the statement
+# gives another result, and its evaluation again exports the name.
+module ReexportStatementNameCame
+    module Inner
+        export first_name
+        first_name() = 1
+    end
+using .Inner
+for _name in names(Inner)
+    _name === :Inner || Core.eval(@__MODULE__, Expr(:export, _name))
+end
+shown() = (sort!(filter(!=(:ReexportStatementNameCame), names(@__MODULE__))), first_name())
+end

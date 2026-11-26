@@ -910,7 +910,8 @@ end
 # removes a method: no other candidate can differ. A line `problem <text>` names a candidate that the trial can not
 # compare, and a line `stopped <text>` the error or the refusal that ends the
 # trial early; the apply of the process meets the same one. A line
-# `refuse <text>` is the refusal of the check of the statement group, which
+# `refuse <text>` is the refusal of the check of the statement group, or of a
+# statement that can export a name that leaves an export line, which
 # the apply of the process takes as its own. A line `again <index> <id>` names
 # a change that evaluates an item with the text of before; the process checks
 # each one in a second copy (`rc_again_check!`), with the text of before of
@@ -1161,7 +1162,24 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
                 # that differs: a difference is a change of the queue, and the
                 # candidates after it see that change.
                 limit = change === nothing ? nothing : rc_order(order, change.item)
+                first_of_run = candidate
                 next, found = rc_run_differences(candidates, next, limit, active, before, evaluation, problems, sparing)
+                # A statement that exports the names that it lists (the names
+                # of the modules of a package, by a loop) exports a name that
+                # leaves an export line by this edit, and the evaluation of
+                # the statement again takes no export back. So its prints of
+                # now are those of before, and a load of the edited sources
+                # does not show the name. The trial can not tell what such a
+                # statement shows: the apply refuses the edit.
+                if found === nothing && first_of_run.statement && first_of_run.index in active &&
+                   !(objectid(first_of_run.item) in queue.queued) &&
+                   any(removal -> removal.how === :exported, evaluation.names) && rc_lists_other_names(sparing, first_of_run.index)
+                    println(report, "refuse C3 ", rc_where(first_of_run.item), " ", rc_what(first_of_run.item),
+                            ": a name leaves an export line, and this statement lists the names of a module; ",
+                            "it can export the name, and its evaluation takes no export back")
+                    stopped = true
+                    break
+                end
                 found === nothing && continue
                 candidate, how = found
                 differs += 1

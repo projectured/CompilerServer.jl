@@ -809,8 +809,7 @@ function changes_main(args::Vector{String})
     if r.status === :written
         print(io, " changes ", r.changes, " compiled ", r.compiled, " methods ", r.methods, " deleted ", r.deleted, " usings ",
               r.usings, " names ", r.names, " shown ", r.shown, " settled ", r.settled, " code ", r.code, " moves ", r.moves,
-              " removals ", r.removals,
-              " docs ", r.docs, " doc_removals ", r.doc_removals, " hidden ", r.hidden)
+              " removals ", r.removals, " docs ", r.docs, " doc_removals ", r.doc_removals, " hidden ", r.hidden)
     end
     isempty(r.reason) || print(io, " reason: ", r.reason)
     println(io)
@@ -1105,6 +1104,7 @@ function changes_warm()
     precompile(rc_names_print, (Module,))
     precompile(rc_meaning_ended, (Core.Binding, UInt))
     precompile(rc_reach_line_names, (RcItem, Module))
+    precompile(rc_lists_other_names, (RcSparing, Int))
     precompile(rc_touch_methods!, (RcSparing, Vector{Method}))
     precompile(rc_touch_changed!, (RcSparing,))
     precompile(rc_code_ended, (Core.MethodInstance, UInt))
