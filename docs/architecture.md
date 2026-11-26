@@ -1252,13 +1252,60 @@ it answers the way that it took and the reason.
 | the first build | no first image; or an input of the build changed (the manifest of the application, a project file of a tracked package, the workload, an option, Julia, this package) | the normal build with parts, the package files of the packages that are not tracked, the loaded process with its fork, the link, the results of the image |
 | a file of changes | the process of the changes writes a file | the process, the link of the file, its place beside the image |
 | nothing | the sources are those of the first image | the process; a file of a build before goes |
-| the whole image | the process answers that a file can not carry the edit, or the apply refuses the edit, or the process fails | the first image again from the sources of now: the loaded process with its fork, the link, the results of the image. The app folder of the normal build stays. |
+| the whole image, from the image of before | the process answers that a file can not carry the edit, or the process fails | a process that starts from the image of before applies the sources of now, and its fork writes the image; the link; the base folder and the results of the new image |
+| the whole image, from the sources | the apply refuses the edit; or the base folder has no image; or the process from the image of before fails | the loaded process with its fork, the link, the results of the image. The app folder of the normal build stays. |
 
 The folder `<app_dir>.build` holds the state: the store of the parts, the base
 folder, the work folders, the prints of the inputs, and the record of the
 builds (one line for each build, with its way and its reason). After a whole
 image, the base folder holds the sources of that image, so the next small edit
 gives a file of changes again.
+
+**The whole image from the image of before (2026-11-26).** An edit that a file
+of changes can not carry needs the whole image: a new global variable, a new
+module, a statement with a state. A load of the sources infers each function
+of the program again, and that is most of its time. The process of
+`executable_next_image!` does not load the sources: it starts from the image
+of before, in the output mode of an image build and with the flags of the
+loaded process.
+
+```
+  the image of before ──▶ the process ──▶ the fork writes the archive ──▶ link ──▶ the image
+  the store, its list ──▶  1 the pairs from the image and the list
+  the sources of now  ──▶  2 a copy of the sources, then the apply
+                           3 compile again, the workload, the prepare
+```
+
+1. **The pairs.** The image holds nothing of the writer that made it, and no
+   file beside it holds its state. `image_resume!` makes the pairs again: the
+   manifest of the product in the store names the parts of the image and the
+   system image that their names were made with, and each code instance of
+   the image with machine code whose part the manifest names is a pair with no
+   source. The manifest is a hint. The prepare checks the record of each part
+   against the code of the process, as each build does, so a manifest that is
+   not that of the image costs time and gives no wrong code.
+2. **The apply.** `changes_next_base!` copies the sources of now for the base
+   folder of the next image, applies them as the process of the changes does,
+   and then compares each source with its copy: a source that changed in that
+   time ends the process. It keeps no ledger, no result and no record of the
+   image of before, and it gives the image a new token.
+3. **The image.** The code that the edit made invalid compiles again, the
+   workload and the statements run again, and the prepare and the save are
+   those of a loaded process. A function whose record holds takes its machine
+   code from its part. A pair whose record does not hold gets its source from
+   inference again, and the writer compiles it; the next build makes its part.
+
+The command puts the new base folder in the place of the old one only when
+the image is linked, and the image of the old base folder goes first: a
+command that stops in the middle leaves a base folder with no image, and the
+next build loads the sources. When the process writes no image, for any
+reason, the command loads the sources as before. So the command still refuses
+no edit, and the line of its report says which process wrote the image.
+
+What the image of such a process keeps: each method that an edit replaced
+since the last load of the sources, as the image of a loaded process that
+applied edits does. A first build (`first = true`) makes each product again
+from the sources.
 
 Measured by the gate `test/gates/executable.jl` (the small test project, 6
 cores of a machine with other work, wall time of the command in a process of

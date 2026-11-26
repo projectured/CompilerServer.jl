@@ -9,10 +9,14 @@
 # The chain: the first build; no edit; an edit that a file of changes carries;
 # a second one on top of it; the sources of the first build again; then edits
 # that a file can not carry, each followed by an edit that it carries: a new
-# global variable, an edit that the apply refuses, a base folder with no state
-# (the process of the changes fails), a changed workload (an input of the
+# global variable, another value of it and a new module (three whole images in
+# a row, each from the image of before), an edit that the apply refuses (the
+# sources load again), a base folder with no state (the process of the changes
+# and the process from the image fail), a changed workload (an input of the
 # build). An `export` and a `using` of a module are edits that a file carries.
-# The docstrings of the project in a process with the image are compared too.
+# The docstrings of the project in a process with the image are compared too,
+# and for each new image the digest of its program with that of a load of its
+# sources (`oracle_lines`).
 # It needs Linux and the Julia of this package.
 using CompilerServer
 const CS = CompilerServer
@@ -52,8 +56,53 @@ const build_code = """
 using CompilerServer
 r = CompilerServer.executable_build(ARGS[1], ARGS[2]; workload = ARGS[3], statements = [ARGS[4]], check_reach = true,
                                     check_stored = true, check_record = true)
-println("WAY ", r.way, '\\t', r.reason, '\\t', join((string(name, " ", round(value; digits = 2)) for (name, value) in r.steps), ", "))
+println("WAY ", r.way, '\\t', r.reason, '\\t', join((string(name, " ", round(value; digits = 2)) for (name, value) in r.steps), ", "),
+        '\\t', r.from_image)
 """
+# The digest of the program of a process with the image of the application, for the packages of the arguments: the
+# lines of the methods and of the globals, then the counts.
+const image_digest_code = """
+let CS = Base.root_module(Base.PkgId(Base.UUID("$(Base.PkgId(CS).uuid)"), "CompilerServer"))
+    lines, info = CS.oracle_lines(CS.chain_modules(String.(ARGS)))
+    foreach(println, lines)
+    foreach(println, info)
+end
+"""
+# The digest of a process that loads the sources of now of the application of the first argument.
+const sources_digest_code = """
+using CompilerServer
+const CS = CompilerServer
+tracked = CS.chain_tracked(ARGS[1])
+files = String[abspath(file) for (file, _) in tracked]
+roots = String[root for (_, root) in tracked]
+CS.rc_load_tracked(files, CS.rc_root_paths(roots), files)
+lines, _ = CS.oracle_lines(CS.chain_modules(String.(ARGS[2:end])))
+foreach(println, lines)
+"""
+package_names() = sort!(String[name for name in readdir(tree) if isdir(joinpath(tree, name, "src"))])
+# A line of the digest with the words of the value of a global in a fixed order: a table by object identity prints
+# its entries in the order of their addresses, which each process gives differently.
+function digest_line(line)
+    startswith(line, "global ") || return String(line)
+    name, value = split(line, " = "; limit = 2)
+    return string(name, " = ", join(sort!(split(value, r"[(), ]+"; keepempty = false)), ' '))
+end
+function image_digest()
+    cmd = `$julia --startup-file=no --sysimage=$(places.image) -e $image_digest_code $(package_names())`
+    lines = try
+        readlines(pipeline(setenv(cmd, environment("$tree:@stdlib", "session-depot")); stderr = devnull))
+    catch
+        return String["the digest of the image failed"], String[]
+    end
+    return String[digest_line(line) for line in lines if !startswith(line, "info ")], filter(line -> startswith(line, "info "), lines)
+end
+sources_digest() = try
+    String[digest_line(line) for line in
+           readlines(pipeline(setenv(`$julia --startup-file=no -e $sources_digest_code $package $(package_names())`,
+                                     environment("$tree:$server:@stdlib", "session-depot")); stderr = devnull))]
+catch
+    String["the digest of the sources failed"]
+end
 function build()
     cmd = `$julia --startup-file=no --project=$server -e $build_code $package $app $(joinpath(tree, "workload.jl")) $(joinpath(tree, "statements.jl"))`
     log = joinpath(work, "build.log")
@@ -62,9 +111,9 @@ function build()
                                              stderr = io)))
     end
     lines = filter(line -> startswith(line, "WAY "), readlines(log))
-    (code == 0 && !isempty(lines)) || return (way = "FAILED", reason = "see $log", steps = "", seconds = seconds)
-    way, reason, steps = split(chopprefix(last(lines), "WAY "), '\t')
-    return (way = String(way), reason = String(reason), steps = String(steps), seconds = seconds)
+    (code == 0 && !isempty(lines)) || return (way = "FAILED", reason = "see $log", steps = "", seconds = seconds, from_image = false)
+    way, reason, steps, from_image = split(chopprefix(last(lines), "WAY "), '\t')
+    return (way = String(way), reason = String(reason), steps = String(steps), seconds = seconds, from_image = from_image == "true")
 end
 
 # Write `rule(text)` into the file `file` of the worktree.
@@ -83,25 +132,56 @@ first_tree = joinpath(work, "tree-first")
 cp(tree, first_tree)
 
 # One step of the chain: the edit, the build, and the checks. `probe` is code
-# for a process with the image, and `answer` what it must print.
-function step(what, expected, edit; reason = "", probe = "", answer = "")
+# for a process with the image, and `answer` what it must print. `from_image`
+# says which process must write a whole image: one that started from the image
+# of before, or one that loaded the sources.
+function step(what, expected, edit; reason = "", probe = "", answer = "", from_image = false)
     edit()
     r = build()
-    println("--- ", what, ": ", r.way, ", ", round(r.seconds; digits = 1), " s", isempty(r.reason) ? "" : string("; ", r.reason))
+    println("--- ", what, ": ", r.way, r.way == "whole" ? (r.from_image ? " from the image of before" : " from the sources") : "", ", ",
+            round(r.seconds; digits = 1), " s", isempty(r.reason) ? "" : string("; ", r.reason))
     isempty(r.steps) || println("    ", r.steps)
     r.way == expected || push!(failures, "$what: the way is $(r.way) ($(r.reason)), and it must be $expected")
     occursin(reason, r.reason) || push!(failures, "$what: the reason is `$(r.reason)`, and it must hold `$reason`")
     r.way == "FAILED" && return nothing
-    # The trial of the apply compared each candidate: none that differs is one that the rule of the reach left out.
-    apply_log = joinpath(places.changes, "apply.log")
-    misses = isfile(apply_log) ? filter(line -> occursin("REACH MISS", line), readlines(apply_log)) : String[]
-    isempty(misses) || push!(failures, "$what: the rule of the reach left out a candidate that differs:\n" * join(misses, '\n'))
-    stored_misses = isfile(apply_log) ? filter(line -> occursin("STORED MISS", line), readlines(apply_log)) : String[]
-    isempty(stored_misses) || push!(failures, "$what: a result of the image is not the result in the process of the changes:\n" *
-                                              join(stored_misses, '\n'))
-    record_misses = isfile(apply_log) ? filter(line -> occursin("RECORD MISS", line), readlines(apply_log)) : String[]
-    isempty(record_misses) || push!(failures, "$what: the record of the image spared a candidate that differs:\n" *
-                                              join(record_misses, '\n'))
+    r.from_image == from_image ||
+        push!(failures, "$what: the image is " * (r.from_image ? "from the image of before" : "from the sources") * ", and it must not be")
+    # The trial of each apply of the build compared each candidate: none that differs is one that a rule left out.
+    # The process from the image of before applies the edit too.
+    for apply_log in (joinpath(places.changes, "apply.log"), joinpath(places.next, "apply.log"))
+        # The log of an earlier build stays in the folder of a process that this build did not start.
+        isfile(apply_log) && (r.from_image || apply_log != joinpath(places.next, "apply.log")) || continue
+        lines = readlines(apply_log)
+        misses = filter(line -> occursin("REACH MISS", line), lines)
+        isempty(misses) || push!(failures, "$what: the rule of the reach left out a candidate that differs:\n" * join(misses, '\n'))
+        stored_misses = filter(line -> occursin("STORED MISS", line), lines)
+        isempty(stored_misses) || push!(failures, "$what: a result of the image is not the result in the process of the apply:\n" *
+                                                  join(stored_misses, '\n'))
+        record_misses = filter(line -> occursin("RECORD MISS", line), lines)
+        isempty(record_misses) || push!(failures, "$what: the record of the image spared a candidate that differs:\n" *
+                                                  join(record_misses, '\n'))
+    end
+    if r.from_image
+        for line in CS.executable_lines(joinpath(places.next, "process.log"), "EP ")
+            println("    ", first(line, 600))
+        end
+    end
+    # The program of each new image is the program of a load of its sources: the methods with their places and
+    # their code, and the globals.
+    if r.way in ("first", "whole")
+        digest, info = image_digest()
+        reference = sources_digest()
+        differ = symdiff(digest, reference)
+        if !isempty(differ)
+            # What two loads of the same sources give differently is no difference of the image.
+            noise = Set{String}(symdiff(reference, sources_digest()))
+            filter!(line -> !(line in noise), differ)
+        end
+        isempty(differ) || push!(failures, "$what: the digest of the program of the image differs from that of its sources in " *
+                                           "$(length(differ)) lines:\n" * join(first(sort!(differ), 12), '\n'))
+        println("    the digest: ", length(digest), " lines, ", isempty(differ) ? "those of a load of its sources" : "DIFFERS", "; ",
+                join((chopprefix(line, "info ") for line in info if startswith(line, "info shadowed") || startswith(line, "info dead")), "; "))
+    end
     # Each first image has its results: the trial of the next edit takes them.
     r.way in ("first", "whole") && !isfile(joinpath(places.base, CS.CHANGES_RESULTS)) &&
         push!(failures, "$what: the base folder has no results of the image")
@@ -149,9 +229,18 @@ step("a new function on top of it", "changes", () -> edit!("GenLow/src/part3.jl"
 step("the sources of the first build again", "nothing", () -> (rm(tree; recursive = true); cp(first_tree, tree); nothing))
 step("a new global variable", "whole",
      () -> edit!("GenLow/src/part3.jl", text -> text * "\nadded_global = 41\nread_added_global() = added_global\n");
-     reason = "a change that a file of changes does not carry: C2", probe = "print(GenApp.GenLow.read_added_global())", answer = "41")
+     reason = "a change that a file of changes does not carry: C2", probe = "print(GenApp.GenLow.read_added_global())", answer = "41",
+     from_image = true)
 step("the body of a leaf function, after the whole image", "changes", () -> edit!(leaf...);
      probe = "print(GenApp.GenLow.read_added_global())", answer = "41")
+step("another value of the global variable, on top of the file of changes", "whole",
+     () -> edit!("GenLow/src/part3.jl", text -> replace(text, "added_global = 41" => "added_global = 42"));
+     probe = "print(GenApp.GenLow.read_added_global())", answer = "42", from_image = true)
+step("a new module, on top of the whole image", "whole",
+     () -> edit!("GenLow/src/part3.jl", text -> text * "\nmodule AddedModule\nadded_in_module(x) = x + 1\nend\n");
+     probe = "print(GenApp.GenLow.AddedModule.added_in_module(1), GenApp.GenLow.read_added_global())", answer = "242", from_image = true)
+step("the body of a leaf function, after three whole images", "changes", () -> edit!(leaf...);
+     probe = "print(GenApp.GenLow.AddedModule.added_in_module(1), GenApp.GenLow.read_added_global())", answer = "242")
 step("an export", "changes", () -> edit!("GenLow/src/GenLow.jl", text -> replace(text, r"\nend\s*$" => "\nexport leaf1\nend\n"));
      probe = "print(Base.isexported(GenApp.GenLow, :leaf1))", answer = "true")
 step("a using of a module, on top of the export", "changes",
@@ -165,7 +254,7 @@ step("an edit that the apply refuses (the signature of a C entry)", "whole",
      reason = "the apply refused the edit")
 step("the body of a leaf function, after the refused edit", "changes", () -> edit!(leaf...))
 step("a base folder with no state", "whole", () -> (rm(joinpath(places.base, "base.toml")); edit!(leaf...));
-     reason = "the process of the changes failed")
+     reason = "the process from the image of before wrote no image")
 step("a changed workload", "first",
      () -> (path = joinpath(tree, "workload.jl"); write(path, read(path, String) * "# A comment of the gate.\n"); nothing);
      reason = "an input of the build changed: the workload")
