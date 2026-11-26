@@ -738,27 +738,29 @@ another module reads through its used module, and three cases with a new
 function that the program compiles.
 
 Measured on projectured by the command (2026-11-26; 2,565 candidates; a job
-of 6 cores; the machine had a load average of 22 to 38 from other work, so
-each time is high: a body edit takes 6.8 to 7.8 s on a calmer machine; wall
-times):
+of 6 cores; wall times). The fast edits are of one run on a machine with a
+load average of 10 to 22; the two export edits are of earlier runs on a
+busier machine, and each one is the time of a whole image:
 
 | edit | way | time | candidates that the trial evaluates, of 2,468 |
 |---|---|---|---|
-| a new body of a kernel function, for the same load | a file of changes | 10.2 s | 1 |
-| a `using ..ClockModule` of a whole module, and a new function that calls an exported name | a file of changes | 10.7 s | 15 |
-| a `using ..ClockModule: name`, and a new function that calls the name | a file of changes | 12.4 s | 15 |
-| an `import ..ClockModule: name`, a new method by that name, and a call | a file of changes | 12.6 s | 15 |
+| a new body of a kernel function, two calls of the same run | a file of changes | 7.3 s and 9.3 s | 1 |
+| a `using ..ClockModule` of a whole module, and a new function that calls an exported name | a file of changes | 9.0 s | 15 |
+| a `using ..ClockModule: name`, and a new function that calls the name | a file of changes | 8.2 s | 15 |
+| an `import ..ClockModule: name`, a new method by that name, and a call | a file of changes | 7.6 s | 15 |
 | a new exported function, with a `using` of its name in another module | the whole image | 1,289.8 s (load average up to 42) | |
 | a name that leaves an export line | the whole image, after a refusal | 2,031.0 s (load average 46 to 67) | |
 
-The two export edits take the whole image because projectured exports the
-names of its modules by statements (the limit "A statement that exports the
-names that it lists" below). With the checks of the stored results and of
-the record, the `using` of a whole module and the `import` edit give no miss.
-The `using` edit with a name gave a program without the name in this run;
-that fault and one more are corrected after it (the names of a `using` line,
-and the settled names of a method with no code in the file), with tests and
-gate cases, and that edit is not measured again on projectured.
+For each of the three `using` and `import` edits, a process with the image
+and the file gives the value of the new function, which the program compiles
+at that call, and the checks of the stored results and of the record give no
+miss (33.6 to 43.0 s with the checks). The two export edits take the whole
+image because projectured exports the names of its modules by statements
+(the limit "A statement that exports the names that it lists" below). An
+earlier run of the `using` edit with a name gave a program without the name:
+that fault and one more showed only in a function that the program compiles
+(the names of a `using` line, and the settled names of a method with no code
+in the file), and both are corrected, with tests and gate cases.
 
 What the time is, for the edit of the body of a leaf function (1.02 s): the
 apply 0.32 s, of which the trial in its copy takes 0.09 s; the compile of the
