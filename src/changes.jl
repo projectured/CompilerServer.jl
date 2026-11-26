@@ -648,6 +648,75 @@ function changes_base!(app::String, base::String)
     return (files = files, roots = roots, copies = copies, snapshot = snapshot, projects = projects), seconds
 end
 
+# The start of the reason of an edit that the apply refuses: no process that
+# starts from the image can take such an edit.
+const CHANGES_REFUSED = "the apply refused the edit"
+
+"""
+    changes_next_base!(app::String, base::String, next::String, out::String) -> NamedTuple
+
+The work of a process that started from the image of the base folder `base`
+and that writes the next image of the application `app`: apply the sources of
+now against the sources of the image, compile again the code that the edit made
+invalid, and write into the folder `next` what the base folder of the next
+image holds, as `changes_base!` writes it. The paths in `base.toml` are those
+that the files have when `next` has the place of `base`. The work folder `out`
+gets the logs. The program of this process is then the program of the copy of
+the sources in `next`, and the image that this process writes (`image_save`) is
+the image of that base folder.
+
+The copy of the sources is made before the apply, and each tracked file is
+compared with its copy after it: a source that changed in that time would give
+a base folder that is not the program.
+
+Answer `status`, `:applied` or `:failed` with a `reason`, and the times. The
+process keeps no ledger of the apply, no result and no record of the image:
+they are no part of the next image.
+"""
+function changes_next_base!(app::String, base::String, next::String, out::String)
+    mkpath(out)
+    failed(reason, apply = 0.0) = (status = :failed, reason = reason, apply = apply, again = 0.0, compiled = 0, files = 0)
+    state = TOML.parsefile(joinpath(base, "base.toml"))
+    state["image"] == CHANGES_IMAGE[] || return failed("the base folder is not that of the image of this process")
+    stopped, now = chain_inputs(app, chain_tracked, Dict{String, String}(state["projects"]))
+    (now === nothing || !isempty(stopped)) && return failed(string("an input of the build changed: ", join(stopped, ", ")))
+    before = changes_stale()
+    rm(next; recursive = true, force = true)
+    snapshot = joinpath(next, "snapshot")
+    files, roots, copies = chain_snapshot(now, snapshot)
+    spec, refusal, trace = joinpath(out, "spec.toml"), joinpath(out, "refusal.txt"), joinpath(out, "trace.jl")
+    touch(trace)
+    _reactive_write_spec(spec, String.(state["files"]), String.(state["roots"]), String.(state["copies"]), files, roots,
+                         String(state["reads"]), joinpath(snapshot, "reads.txt"), refusal, trace)
+    refused = false
+    RC_STORED[] = changes_read_results(base)
+    RC_RECORD[] = RC_STORED[] === nothing ? nothing : changes_read_record(base)
+    apply = @elapsed try
+        open(joinpath(out, "apply.log"), "w") do io
+            redirect_stdout(() -> rc_apply_request(spec; keep_ledger = false), io)
+        end
+    catch e
+        e isa RcRefusal || rethrow()
+        refused = true
+    finally
+        RC_STORED[] = nothing
+        RC_RECORD[] = nothing
+    end
+    refused && return failed(string(CHANGES_REFUSED, ": ", isfile(refusal) ? first(split(read(refusal, String), '\n')) : ""), apply)
+    changed = String[file for (file, copy) in zip(files, copies) if !isfile(file) || read(file) != read(copy)]
+    isempty(changed) || return failed(string("a source changed while the process applied the edit: ", join(changed, ", ")), apply)
+    again = @elapsed compiled = Base.invokelatest(changes_compile_again!, before)
+    CHANGES_IMAGE[] = string(hash((time_ns(), ccall(:getpid, Cint, ()), base)); base = 16)
+    placed = joinpath(base, "snapshot")
+    open(joinpath(next, "base.toml"), "w") do io
+        TOML.print(io, Dict{String, Any}("files" => files, "roots" => roots, "image" => CHANGES_IMAGE[],
+                                         "copies" => String[_reactive_source_copy(placed, index, file)
+                                                            for (index, file) in enumerate(files)],
+                                         "reads" => joinpath(placed, "reads.txt"), "projects" => chain_projects(now)))
+    end
+    return (status = :applied, reason = "", apply = apply, again = again, compiled = compiled.compiled, files = length(files))
+end
+
 """
     changes_results(base::String, out::String) -> NamedTuple
 
@@ -792,7 +861,7 @@ function changes_build(app::String, base::String, out::String)
         e isa RcRefusal || rethrow()
         refused = true
     end
-    refused && return (status = :whole, reason = string("the apply refused the edit: ",
+    refused && return (status = :whole, reason = string(CHANGES_REFUSED, ": ",
                                                         isfile(refusal) ? first(split(read(refusal, String), '\n')) : ""),
                        apply = apply, again = 0.0, select = 0.0)
     listing = joinpath(out, "changes.txt")

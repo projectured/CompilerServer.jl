@@ -15,18 +15,21 @@
 #                      (`src/changes.jl`).
 #   nothing            the sources are those of the first image: the file of a
 #                      build before goes.
-#   the whole image    the first image again, from the sources of now: when the
-#                      process of the changes answers that a file can not
-#                      carry the edit, or when it fails.
+#   the whole image    when the process of the changes answers that a file can
+#                      not carry the edit, or when it fails. A process from the
+#                      image of before applies the sources of now, and a fork
+#                      of it writes the image (`executable_next_image!`). When
+#                      the apply refuses the edit, or when that process fails,
+#                      the first image is made again from the sources of now.
 #
 # After a change of an input of the build (the manifest of the application, a
 # project file of a tracked package, the workload, an option, Julia, this
 # package), the command makes the first build again.
 #
 # The folder `<app_dir>.build` holds the state of the builds of an application:
-# the store of the parts, the base folder of the first image, the work folders,
-# the prints of the inputs, and the record of the builds (`builds.txt`, one
-# line for each build with its way and its reason).
+# the store of the parts, the base folder of the image, the work folders, the
+# prints of the inputs, and the record of the builds (`builds.txt`, one line
+# for each build with its way and its reason).
 
 const EXECUTABLE_INPUTS_FILE = "inputs.toml"
 
@@ -36,7 +39,7 @@ function executable_places(app_dir::AbstractString)
     state = app * ".build"
     base = joinpath(state, "base")
     return (app = app, state = state, store = joinpath(state, "store"), base = base, out = joinpath(state, "image"),
-            changes = joinpath(state, "changes"), image = _reactive_sysimage(app),
+            next = joinpath(state, "next-image"), changes = joinpath(state, "changes"), image = _reactive_sysimage(app),
             link = joinpath(base, "sys." * Libdl.dlext), inputs = joinpath(state, EXECUTABLE_INPUTS_FILE))
 end
 
@@ -113,8 +116,11 @@ steps (`steps`):
   changed, or `first = true`.
 - `:changes`: a file of changes beside the first image.
 - `:nothing`: the sources are those of the first image.
-- `:whole`: the first image again from the sources of now. A file of changes
-  can not carry the edit, or its process failed, or `whole = true`.
+- `:whole`: the whole image of the sources of now. A file of changes can not
+  carry the edit, or its process failed, or `whole = true`. `from_image` says
+  how: a process that started from the image of before wrote it (`true`), or
+  the sources were loaded again (`false`: the apply refuses the edit, or the
+  process from the image failed).
 
 `workload` is a script that runs the application, and `statements` are files
 of `precompile` statements: the image holds the code that they compile.
@@ -162,6 +168,7 @@ function executable_build(package_dir::AbstractString, app_dir::AbstractString;
         end
     end
     way === :changes && ((way, reason) = executable_changes!(places, package_dir, options, steps))
+    from_image = false
     if way === :first
         # The prints go only after the build: a first build that fails is no first build.
         rm(places.inputs; force = true)
@@ -169,18 +176,27 @@ function executable_build(package_dir::AbstractString, app_dir::AbstractString;
         executable_first_image!(places, package_dir, options, steps)
         open(io -> TOML.print(io, inputs), places.inputs, "w")
     elseif way === :whole
-        executable_first_image!(places, package_dir, options, steps)
+        # An edit that the apply refuses needs a load of the sources, and so
+        # does a base folder with no image.
+        if isfile(places.link) && !startswith(reason, CHANGES_REFUSED)
+            failure = executable_next_image!(places, package_dir, options, steps)
+            from_image = isempty(failure)
+            from_image || (reason = string(reason, "; the process from the image of before wrote no image: ", failure))
+        end
+        from_image || executable_first_image!(places, package_dir, options, steps)
     end
     seconds = time() - started
+    text = executable_way_text(way, from_image)
     _reactive_record!(places.state, String(way), "seconds" => round(seconds; digits = 2), "reason" => reason,
-                      (name => round(value; digits = 2) for (name, value) in steps)...)
-    println(io, "CompilerServer: the executable in ", places.app, ": ", executable_way_text(way), ", ", round(seconds; digits = 2), " s",
+                      "form" => text, (name => round(value; digits = 2) for (name, value) in steps)...)
+    println(io, "CompilerServer: the executable in ", places.app, ": ", text, ", ", round(seconds; digits = 2), " s",
             isempty(reason) ? "" : string("; ", reason))
-    return (way = way, reason = reason, seconds = seconds, steps = steps)
+    return (way = way, reason = reason, seconds = seconds, steps = steps, from_image = from_image)
 end
 
-executable_way_text(way::Symbol) = way === :first ? "the first build" : way === :changes ? "a file of changes" :
-                                   way === :nothing ? "nothing changed" : "the whole image"
+executable_way_text(way::Symbol, from_image::Bool = false) =
+    way === :first ? "the first build" : way === :changes ? "a file of changes" : way === :nothing ? "nothing changed" :
+    from_image ? "the whole image, from the image of before" : "the whole image, from the sources"
 
 # The normal build of the application, with the parts of the store.
 function executable_normal_build!(places, package_dir::String, options, steps)
@@ -235,15 +251,41 @@ let made = 0
 end
 """
 
+# The flags of a process that writes an image of the application, which starts
+# from the system image `sysimage`. The settings of the store hold the flags of
+# the code, so each such process of an application has the same ones.
+executable_writer_flags(package_dir::String, options, sysimage::String) =
+    `--startup-file=no --project=$package_dir --pkgimages=no --cpu-target=$(options.cpu_target)
+     --deterministic-object-ids=yes --sysimage=$sysimage $(options.sysimage_build_args)`
+
+# Put the new image `linked` of the application in the place of its image, and
+# make the image of the base folder, which is that image by another name: a
+# process of the changes starts from a name with no file of changes beside it,
+# and Julia names its image by the real path. A file of changes of the image
+# before goes.
+function executable_place_image!(places, linked::String)
+    cp(linked, places.image; force = true)
+    rm(changes_folder(places.image); recursive = true, force = true)
+    rm(places.link; force = true)
+    mkpath(places.base)
+    try
+        hardlink(places.image, places.link)
+    catch
+        # The two folders are on two file systems: a copy has a name of its own too.
+        cp(places.image, places.link)
+    end
+    return nothing
+end
+
 """
     executable_first_image!(places, package_dir, options, steps)
 
-Make the first image of the application from the sources of now, and put it in
-the place of the image of the application: the package files of the packages
-that are not tracked, the loaded process with its fork
+Make the image of the application by a load of the sources of now, and put it
+in the place of the image of the application: the package files of the
+packages that are not tracked, the loaded process with its fork
 (`executable_loaded_main`), the link, and the results of the image
-(`executable_results!`). The base folder holds the sources of the image, a
-hard link of the image for the processes of the changes, and the results. A
+(`executable_results!`). The base folder holds the sources of the image, the
+image by another name for the processes that start from it, and the results. A
 file of changes of the image before goes.
 """
 function executable_first_image!(places, package_dir::String, options, steps)
@@ -253,8 +295,7 @@ function executable_first_image!(places, package_dir::String, options, steps)
     mkpath(out)
     rm(places.base; recursive = true, force = true)
     julia = Base.julia_cmd().exec[1]
-    flags = `--startup-file=no --project=$package_dir --pkgimages=no --cpu-target=$(options.cpu_target)
-             --deterministic-object-ids=yes --sysimage=$(unsafe_string(Base.JLOptions().image_file)) $(options.sysimage_build_args)`
+    flags = executable_writer_flags(package_dir, options, unsafe_string(Base.JLOptions().image_file))
     env = executable_environment(options.threads)
     untracked = executable_untracked_packages(package_dir)
     if !isempty(untracked)
@@ -281,35 +322,150 @@ function executable_first_image!(places, package_dir::String, options, steps)
     seconds = @elapsed Base.invokelatest(package_compiler().create_sysimg_from_object_file, [archive], linked; version = nothing,
                                          compat_level = "major", soname = nothing)
     push!(steps, "link" => seconds)
-    cp(linked, places.image; force = true)
-    rm(changes_folder(places.image); recursive = true, force = true)
-    # A process of the changes starts from the image by another name, which
-    # has no file of changes beside it: Julia names its image by the real path.
-    rm(places.link; force = true)
-    try
-        hardlink(places.image, places.link)
-    catch
-        # The two folders are on two file systems: a copy has a name of its own too.
-        cp(places.image, places.link)
-    end
+    executable_place_image!(places, linked)
     for file in (archive, linked, joinpath(out, "unused.o.a"))
         rm(file; force = true)
     end
-    executable_results!(places, package_dir, options, steps)
+    executable_results!(places, package_dir, options, steps, out)
     return nothing
 end
 
 """
-    executable_results!(places, package_dir, options, steps)
+    executable_next_image!(places, package_dir, options, steps) -> String
 
-Write the results of the new first image into its base folder, by a process
-from that image (`changes_results_main`): the trial of each later process of
-the changes takes them in place of an evaluation of each top-level expression
-in the program of before the edit. A failure stops no build: with no results,
-each trial computes them itself. `steps` gets the times.
+Make the image of the application for the sources of now from its image of
+before, with no load of the sources: a process that starts from the image of
+the base folder applies the sources of now and writes the whole image
+(`executable_next_main`), then the link, the base folder of the new image, and
+its results (`executable_results!`). The parts of the store serve each function
+that the edit did not change.
+
+Answer the empty string, or the reason why no image is written: the image of
+the application and its base folder are then as before, and the caller makes
+the image from the sources. The base folder of before goes in an order that
+fails safe: its image goes first, so a command that stops after it leaves a
+base folder with no image, and the next build loads the sources.
 """
-function executable_results!(places, package_dir::String, options, steps)
-    out = places.out
+function executable_next_image!(places, package_dir::String, options, steps)
+    out = places.next
+    rm(out; recursive = true, force = true)
+    mkpath(out)
+    base = joinpath(out, "base")
+    log = joinpath(out, "process.log")
+    archive = joinpath(out, "image.o.a")
+    linked = joinpath(out, "sys." * Libdl.dlext)
+    julia = Base.julia_cmd().exec[1]
+    code = """
+        let CS = Base.root_module(Base.PkgId(Base.UUID("$(Base.PkgId(@__MODULE__).uuid)"), "CompilerServer"))
+            CS.executable_next_main(ARGS)
+        end
+        """
+    checks = String[flag for (flag, on) in ("--check-reach" => options.check_reach, "--check-stored" => options.check_stored,
+                                           "--check-record" => options.check_record) if on]
+    cmd = `$julia $(executable_writer_flags(package_dir, options, places.link)) --output-o=$(joinpath(out, "unused.o.a"))
+           --threads=1 --gcthreads=1,0 -e $code
+           $package_dir $(places.app) $(places.store) $out $(places.base) $base $(something(options.workload, ""))
+           $(options.statements) $checks`
+    seconds = @elapsed exit_code = executable_run(setenv(cmd, executable_environment(options.threads)), log)
+    push!(steps, "next_process" => seconds)
+    for line in executable_lines(log, "EL ")
+        parts = split(line, '\t')
+        length(parts) == 2 && push!(steps, String(parts[1]) => parse(Float64, parts[2]))
+    end
+    if exit_code != 0 || !isfile(archive)
+        said = executable_lines(log, "EN ")
+        return isempty(said) ? string("exit code ", exit_code, ", see ", log) : last(said)
+    end
+    try
+        seconds = @elapsed Base.invokelatest(package_compiler().create_sysimg_from_object_file, [archive], linked; version = nothing,
+                                             compat_level = "major", soname = nothing)
+        push!(steps, "link" => seconds)
+    catch e
+        return string("the link failed: ", first(sprint(showerror, e), 400))
+    end
+    rm(places.link; force = true)
+    rm(places.base; recursive = true, force = true)
+    mv(base, places.base)
+    executable_place_image!(places, linked)
+    for file in (archive, linked, joinpath(out, "unused.o.a"))
+        rm(file; force = true)
+    end
+    executable_results!(places, package_dir, options, steps, out)
+    return ""
+end
+
+"""
+    executable_next_main(args::Vector{String})
+
+The work of the process of `executable_next_image!`, which started from the
+image of the base folder in the output mode of an image build (`--output-o`)
+with one Julia thread. The arguments: the package folder of the application,
+its app folder, the store, the work folder, the base folder of the image, the
+folder for the base folder of the next image, the workload file (empty for
+none), the statements files, and the options of the checks of the trial
+(`changes_main`).
+
+It takes the pairs of the image writer from the image and the store
+(`image_resume!`), applies the sources of now (`changes_next_base!`), runs the
+workload and the statements again, and a fork of it writes the archive of the
+image into the work folder. It prints a line `EL <step><tab><seconds>` for
+each step, a line `EN <reason>` when it writes no image, and it ends the
+process.
+"""
+function executable_next_main(args::Vector{String})
+    package_dir, app_dir, store, out, base, next, workload = args[1:7]
+    statements = String[arg for arg in args[8:end] if !startswith(arg, "--")]
+    step(what, seconds) = (println("EL ", what, '\t', round(seconds; digits = 2)); flush(stdout))
+    status = 1
+    try
+        RC_REACH_CHECK[] = "--check-reach" in args
+        RC_STORED_CHECK[] = "--check-stored" in args
+        RC_RECORD_CHECK[] = "--check-record" in args
+        writer = image_writer_for_app(store, app_dir)
+        pairs = image_resume!(writer)
+        applied = pairs === nothing ? (status = :failed, reason = "the store has no manifest of the product") :
+                  changes_next_base!(package_dir, base, next, out)
+        # The image holds no option of the process that wrote it.
+        RC_REACH_CHECK[] = RC_STORED_CHECK[] = RC_RECORD_CHECK[] = false
+        if applied.status === :applied
+            step("apply", applied.apply)
+            step("compile_again", applied.again)
+            step("workload", @elapsed executable_cover(workload, statements))
+            seconds = @elapsed prepared = Base.invokelatest(image_prepare!, writer)
+            step("prepare", seconds)
+            println("EP parts ", pairs.parts, " pairs ", pairs.latest, " and ", pairs.compiler, " of ", pairs.with_code,
+                    " functions with code; compiled again ", applied.compiled, "; selected ", prepared.selected, " stay ",
+                    prepared.pairs_that_stay, " new ", prepared.new_functions, " restored ", prepared.sources_restored, " served ",
+                    prepared.served, " held ", prepared.held, " new parts ", prepared.new, " reasons ", prepared.reasons,
+                    "; driver ", round(prepared.driver_seconds; digits = 2), " s, table ", round(prepared.table_seconds; digits = 2),
+                    " s; resident ", rc_resident_kb() ÷ 1024, " MiB")
+            saved = Base.invokelatest(image_save, writer, joinpath(out, "image.o.a"))
+            step("save", saved.seconds)
+            status = saved.status
+            status == 0 || println("EN the fork wrote no image, see ", joinpath(out, "image.o.a.log"))
+        else
+            println("EN ", applied.reason)
+        end
+    catch e
+        println("EN the process failed: ", first(sprint(showerror, e), 400))
+        println(sprint(showerror, e, catch_backtrace()))
+    end
+    flush(stdout)
+    # This process is in the output mode: a normal exit would write its image.
+    ccall(:_exit, Cvoid, (Cint,), status)
+end
+
+"""
+    executable_results!(places, package_dir, options, steps, out)
+
+Write the results of the new image into its base folder, by a process from
+that image (`changes_results_main`): the trial of each later process that
+starts from the image takes them in place of an evaluation of each top-level
+expression in the program of before the edit. A failure stops no build: with
+no results, each trial computes them itself. `steps` gets the times, and the
+work folder `out` the logs.
+"""
+function executable_results!(places, package_dir::String, options, steps, out::String)
     code = """
         let CS = Base.root_module(Base.PkgId(Base.UUID("$(Base.PkgId(@__MODULE__).uuid)"), "CompilerServer"))
             ccall(:_exit, Cvoid, (Cint,), CS.changes_results_main(ARGS))
