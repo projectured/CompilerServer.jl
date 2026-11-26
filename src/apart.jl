@@ -455,14 +455,24 @@ function apart_for_image!(system_image::Bool)
     return nothing
 end
 
+# The system image that the settings of this process name; `nothing` for the
+# system image of the process. A function of that system image has its code in
+# each process of the store, and each other function has a part. A process that
+# starts from an image of a product is no process of the stock system image, so
+# it names the system image that the parts of the product were made with
+# (`image_resume!`): each function then keeps the name of its part.
+const APART_SYSTEM_IMAGE = Ref{Union{UInt128, Nothing}}(nothing)
+
 function apart_settings()
     flags = Base.CacheFlags()
+    system_image = APART_SYSTEM_IMAGE[]
     # The name of the processor comes from the runtime, not from `Sys.CPU_NAME`:
     # a process that writes an image empties that global before it calls the
     # provider (`Sys.__uninit_build`), and a process that forks for the write
     # does not.
     return (julia = string(VERSION), commit = Base.GIT_VERSION_INFO.commit,
-            system_image = Base.module_build_id(Base), cpu = ccall(:jl_get_cpu_name, Ref{String}, ()),
+            system_image = system_image === nothing ? Base.module_build_id(Base) : system_image,
+            cpu = ccall(:jl_get_cpu_name, Ref{String}, ()),
             features = ccall(:jl_get_cpu_features, Ref{String}, ()), debug_level = flags.debug_level,
             check_bounds = flags.check_bounds, inline = flags.inline, opt_level = flags.opt_level,
             coverage = flags.coverage,

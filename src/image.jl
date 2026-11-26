@@ -62,8 +62,11 @@ mutable struct ImageWriter
     # the provider; `nothing` when the program changed since the last prepare.
     ready::Any
     table::Any
+    # The names of the parts of the image that this process started from, for a
+    # writer that took its pairs from that image (`image_resume!`).
+    stored::Union{Set{String}, Nothing}
     ImageWriter(store::String, product::String, root::Union{String, Nothing}) =
-        new(abspath(store), product, root, ApartSession(), nothing, nothing, nothing)
+        new(abspath(store), product, root, ApartSession(), nothing, nothing, nothing, nothing)
 end
 
 # The image writer of this process, the stock driver, and the two functions that
@@ -101,9 +104,13 @@ function image_install_driver!(writer::ImageWriter)
             # The table stays for the provider, which the writer calls next.
             w.ready = nothing
             w.pairs = nothing
+            w.stored = nothing
             empty!(w.session.parts)
         end
         apart_forget_caches!()
+        # A process that starts from the image names its own system image.
+        APART_SYSTEM_IMAGE[] = nothing
+        APART_SETTINGS_HASH[] = nothing
         ready === nothing && return IMAGE_STOCK_DRIVER[](worlds, trim, external, newmodules, mod_array, all, init_order, foreign)
         # The driver of Julia is a root of the image. The image must hold the
         # stock driver: the machine code of this one is in the memory of this
@@ -149,12 +156,75 @@ end
 
 # Whether a pair of the last prepare stays for the pass of the world `world`:
 # its code instance is valid there (for the latest world: valid from now on),
-# and it has its source, or its part of the session under the name of now.
+# and it has its source, or its part of the session under the name of now. A
+# pair that a writer took from the image of its process (`image_resume!`) has no
+# part of a session: it stays when the image has a part under its name of now.
 function image_pair_stays(writer::ImageWriter, ci::Core.CodeInstance, @nospecialize(source), world::UInt, latest::Bool)
     (latest ? ci.max_world == typemax(UInt) : ci.min_world <= world <= ci.max_world) || return false
     source === nothing || return true
     part = get(writer.session.parts, ci, nothing)
-    return part !== nothing && part.part.name::String == apart_part_name(ci)
+    part === nothing || return part.part.name::String == apart_part_name(ci)
+    stored = writer.stored
+    return stored !== nothing && apart_part_name(ci) in stored
+end
+
+"""
+    image_resume!(writer::ImageWriter) -> NamedTuple, or nothing
+
+Give the image writer of a process that started from an image of its product
+the pairs of the writer of that image. The image holds nothing of its writer,
+so the pairs come from the image and from the manifest of the product in the
+store: each code instance with machine code of the image whose part the
+manifest names is a pair with no source. The settings of the process name the
+system image of the manifest from now on, so that each function has the name
+that its part has (`APART_SYSTEM_IMAGE`).
+
+The manifest is a hint. The next prepare checks the record of each part against
+the code of this process, as each build does: a manifest that is not that of
+the image costs time, and it gives no wrong code. Each function with no pair
+gets its source from inference again.
+
+Call it before the first `image_prepare!` of the process. Answer the counts,
+or `nothing` when the store has no manifest of the product.
+"""
+function image_resume!(writer::ImageWriter)
+    manifest = apart_read_manifest(writer.store, writer.product)
+    manifest === nothing && return nothing
+    system_image = manifest.settings.system_image
+    system_image isa UInt128 || return nothing
+    apart_forget_caches!()
+    apart_for_image!(true)
+    APART_SYSTEM_IMAGE[] = system_image
+    APART_SETTINGS_HASH[] = nothing
+    stored = Set{String}()
+    for part in manifest.parts
+        push!(stored, part[1])
+    end
+    world = Base.get_world_counter()
+    compiler_world = unsafe_load(cglobal(:jl_typeinf_world, UInt))
+    two_passes = compiler_world != 0 && compiler_world != world
+    latest, compiler = Any[], Any[]
+    with_code = Ref(0)
+    Base.visit(Core.methodtable) do m
+        for mi in Base.specializations(m)
+            isdefined(mi, :cache) || continue
+            ci = mi.cache
+            while true
+                if ci.owner === nothing && apart_from_image(ci)
+                    with_code[] += 1
+                    if apart_part_name(ci) in stored
+                        ci.max_world == typemax(UInt) && push!(latest, ci, nothing)
+                        two_passes && ci.min_world <= compiler_world <= ci.max_world && push!(compiler, ci, nothing)
+                    end
+                end
+                isdefined(ci, :next) || break
+                ci = ci.next
+            end
+        end
+    end
+    writer.stored = stored
+    writer.pairs = ImagePairs(latest, compiler)
+    return (parts = length(stored), with_code = with_code[], latest = length(latest) ÷ 2, compiler = length(compiler) ÷ 2)
 end
 
 # The work of the driver for the program of now: the pairs of the two passes,

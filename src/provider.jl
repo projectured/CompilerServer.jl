@@ -240,7 +240,11 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
     for x in made_again
         x[2] === :writer ? push!(writer_names, x[1]) : push!(again_names, x)
     end
-    new_names = String[name for name in wanted if !(name in held_names) && !(name in writer_names)]
+    # A function with no source gets no part: its code instance comes from the
+    # image of the process (`image_resume!`), and no part of the pool holds for
+    # it. The writer infers and compiles it, and the next build makes its part.
+    new_names = String[name for name in wanted
+                       if !(name in held_names) && !(name in writer_names) && taken[name][2] !== nothing]
     t_globals = @elapsed globals = isempty(new_names) ? no_globals : apart_globals()
     # The names of all code that a new part can call: the closure of inference.
     # Each callee of a system image is in the list of the writer. (The edges of
