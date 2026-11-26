@@ -1075,21 +1075,25 @@ machine with other work; wall times):
 | the largest process of that command | 1.2 GB | 2.0 GB | 2.7 GB |
 | the same edit with the checks of the stored results and of the record | 31.5 s; 0 stored results differ, 0 spared candidates differ | 30.5 s | 29.5 s |
 
-An edit of a function that many forms use is measured in another way. Each
-process started from the first image of the first version and loaded the
-record code of now (`src/record.jl`) into it before its work. So the counts
-are those of the code of now, and the times are near those of the command,
-but they are not from it. One thread, wall times:
+The same run, for an edit of a function that many forms use, and for an edit
+that a file of changes does not carry:
 
-| what | with the corrected record |
-|---|---|
-| a new body of `_is_method_signature`, which the macros of the cell structs call: the process of the changes | 15.6 s: the apply 14.0 s, of which the trial 11.5 s |
-| the second half of that trial | 10.0 s: 1,260 of 2,469 spared, 1,209 evaluated; none differs |
-| the entries that this edit touched | 11: the instance of the function (1,187 candidates hold it), and the callers whose code of the image ended (a generator, two keyword methods) |
-| the same edit with the checks of the stored results and of the record | 33 s; 0 stored results differ, 0 spared candidates differ |
+| what | with the corrected record | before the record |
+|---|---|---|
+| a new body of `_is_method_signature`, which the macros of the cell structs call: the command | 15.9 s; the largest process has 2.9 GB resident | |
+| the process of the changes of that edit | 14.9 s: the apply 13.3 s, of which the trial 11.0 s | |
+| the second half of that trial | 9.5 s: 1,260 of 2,469 candidates spared, 1,209 evaluated; none differs | |
+| the entries that this edit touched | 12: the two instances of the function (1,187 and 660 candidates hold them), the callers whose code of the image ended (a generator, two keyword methods), and the entry of type inference | |
+| the same edit with the checks of the stored results and of the record | 32.7 s; 0 stored results differ, 0 spared candidates differ | |
+| a new global variable and a function that reads it: the whole image | 929.0 s: the process of the changes 18.7 s, the loaded process 875.4 s, the link 12.6 s, the results process 21.2 s | 910.5 s |
+| a new body of `set_clock_time!` after the whole image, the command | 6.6 s: 2,467 of 2,468 candidates spared | 18.1 s |
 
-The rule itself (the touch of the entries after each change) takes 0.3 s for
-16,323 entries.
+An edit of a function that the macros call when they expand evaluates each
+form that used the function: that is the work that the edit needs. The
+record of the whole image is that of a first image: 2,565 forms, 0 open.
+
+The rule itself (the touch of the entries after each change) takes 0.3 to 0.5
+s for 16,323 entries.
 
 One more fault showed between the two measures and is corrected in change
 26: while a record was on, a call site of the interpreter made a new cache
