@@ -1164,6 +1164,19 @@ The limits:
   module exports the same name, and an import of a name that the module binds
   already. A `using` of a package that the image does not hold changes a
   project file, so it is a first build.
+- **A statement that exports the names that it lists** (2026-11-26). A
+  package can export the names of its modules by a statement: a loop over
+  `names(M)` with an `export` of each one. projectured has such a statement
+  in 47 files, and the generated test project has none. Two edits then go to
+  the whole image. A new export changes what the statement defines (the trial
+  prints the names that the module of a statement shows), the apply evaluates
+  the statement again, and a file does not carry a statement that gives
+  another result: no look at the program finds what else it wrote. An export
+  that leaves is refused: the evaluation of the statement again takes no
+  export back, so its prints of now are those of before, and the module of
+  the statement would keep the name. The trial refuses the edit at the first
+  statement whose record holds a touched entry of the names of a module, and
+  at each statement that the edit can reach when no record tells.
 - **The docstrings after an apply** are those of a load of the edited sources
   (2026-11-25). A docstring records the file and the line of its expression,
   so the apply finds the docstrings of an expression by its place: those of an
