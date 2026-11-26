@@ -14,9 +14,11 @@
 #   - the new code instances of the program, with their machine code (the list
 #     of new code of a package build);
 #   - as data of the module: the methods of the image that the apply deleted,
-#     the names of the modules of the program with a new meaning and their
-#     values, the names that the apply removed, and the new places of the
-#     methods that an edit moved.
+#     the modules that a module of the program uses and that the image does
+#     not list for it, the names of the modules of the program with a new
+#     meaning and their values, the names that the apply removed, the names
+#     that the code of the file reads through a used module, and the new
+#     places of the methods that an edit moved.
 #
 # The program loads the file from the folder `<image>.changes` when it starts
 # (`__init__` of this package): the stock loader restores it and makes its
@@ -42,20 +44,32 @@ const CHANGES_RECORD = "record.txt"
 const CHANGES_IMAGE = Ref{String}("")
 
 # The ids of the change catalog of an apply that a file of changes carries:
-# methods (A), types (B), constants (C1), an include (C4: the apply evaluates
-# no include, the items of the file are changes of their own), macros (D1),
-# moved lines (H1) and a file with a new name (H3). Each other change needs the
-# write of the whole image.
-changes_carries(id::AbstractString) = startswith(id, "A") || startswith(id, "B") || id in ("C1", "C4", "D1", "H1", "H3")
+# methods (A), types (B), constants (C1), `export`, `using` and `import` (C3),
+# an include (C4: the apply evaluates no include, the items of the file are
+# changes of their own), macros (D1), moved lines (H1) and a file with a new
+# name (H3). Each other change needs the write of the whole image.
+changes_carries(id::AbstractString) = startswith(id, "A") || startswith(id, "B") || id in ("C1", "C3", "C4", "D1", "H1", "H3")
+
+# What a look at the modules of the program gives, for a compare with a later
+# look: the modules that each module uses (the modules of its `using` lines
+# with no names, and those that Julia gives each module), and each name that a
+# module shows with how it shows it, `:export` or `:public`.
+struct ChangesLook
+    used::IdDict{Module, Vector{Any}}
+    shown::IdDict{Module, Dict{Symbol, Symbol}}
+end
 
 # The session of a process that writes a file of changes: its module, the moves
 # of methods of an image and the removals of names that its apply did, which a
-# look at the program does not find.
+# look at the program does not find, and the look at the modules of the
+# program at the start of the session (`changes_look`), or `nothing` for a
+# session that did not look.
 mutable struct ChangesSession
     mod::Module
     moves::Vector{Any}
     removals::Vector{Any}
     doc_removals::Vector{Any}
+    look::Union{ChangesLook, Nothing}
 end
 const CHANGES_SESSION = Ref{Union{ChangesSession, Nothing}}(nothing)
 
@@ -102,8 +116,11 @@ function changes_begin!(out::String)
         Core.eval(Base.__toplevel__, :(module Changes
             const METHODS = Any[]
             const DELETED = Any[]
+            const USINGS = Any[]
             const NAMES = Any[]
             const REMOVALS = Any[]
+            const SHOWN = Any[]
+            const SETTLED = Any[]
             const MOVES = Any[]
             const DOCS = Any[]
             const DOC_REMOVALS = Any[]
@@ -112,7 +129,7 @@ function changes_begin!(out::String)
         changes_set_option!(:outputji, C_NULL)
         changes_set_option!(:incremental, 0)
     end
-    session = ChangesSession(mod, Any[], Any[], Any[])
+    session = ChangesSession(mod, Any[], Any[], Any[], nothing)
     CHANGES_SESSION[] = session
     return session
 end
@@ -151,6 +168,138 @@ function changes_modules(roots)
     foreach(walk, roots)
     return mods
 end
+
+# How the module `mod` shows the name `name`: `:export`, `:public` or `:none`.
+changes_shows(mod::Module, name::Symbol) = Base.isexported(mod, name) ? :export : Base.ispublic(mod, name) ? :public : :none
+
+# The names that the module `mod` shows now, each with how.
+changes_shown(mod::Module) = Dict{Symbol, Symbol}(name => changes_shows(mod, name) for name in Base.unsorted_names(mod))
+
+"The look at the modules `mods` of the program now: the answer is a `ChangesLook`."
+function changes_look(mods)
+    look = ChangesLook(IdDict{Module, Vector{Any}}(), IdDict{Module, Dict{Symbol, Symbol}}())
+    for mod in mods
+        look.used[mod] = ccall(:jl_module_usings, Any, (Any,), mod)::Vector{Any}
+        look.shown[mod] = changes_shown(mod)
+    end
+    return look
+end
+
+# The used modules of the modules `mods` that the look `look` of the start of
+# the session does not list, as `(module, used module)` in the order in which
+# each module got them. A module that the look does not know is a module of
+# the session, which a file does not carry. A `using` that gives its names on
+# (`Base.Experimental.@reexport`) is a statement of another kind, which a file
+# does not carry either.
+function changes_new_usings(mods, look::ChangesLook)
+    usings = Any[]
+    for mod in mods
+        known = get(look.used, mod, nothing)
+        known === nothing && continue
+        # `jl_module_usings` gives the last used module first.
+        for target in Iterators.reverse(ccall(:jl_module_usings, Any, (Any,), mod)::Vector{Any})
+            any(x -> x === target, known) || push!(usings, (mod, target))
+        end
+    end
+    return usings
+end
+
+# The names of the modules `mods` that a module shows in another way than at
+# the look `look` of the start of the session, as `(module, name, how)`; a
+# name that its module shows no more has `:none`.
+function changes_new_shown(mods, look::ChangesLook)
+    shown = Any[]
+    for mod in mods
+        known = get(look.shown, mod, nothing)
+        known === nothing && continue
+        now = changes_shown(mod)
+        for (name, how) in now
+            get(known, name, :none) === how || push!(shown, (mod, name, how))
+        end
+        for name in keys(known)
+            haskey(now, name) || push!(shown, (mod, name, :none))
+        end
+    end
+    return shown
+end
+
+# The partition kinds of a name that a module takes through a used module, or
+# that it does not find.
+const CHANGES_IMPLICIT_KINDS = (Base.PARTITION_KIND_IMPLICIT_CONST, Base.PARTITION_KIND_IMPLICIT_GLOBAL,
+                                Base.PARTITION_KIND_GUARD, Base.PARTITION_KIND_FAILED)
+
+"""
+    changes_settled(methods, code, mods) -> Vector{Any}
+
+The names of the modules `mods` that the code of a file of changes reads
+through a used module, as `(module, name)`: each name in the source of a method
+of `methods` or of the method of a code instance of `code`, and each binding
+that a code instance lists as an edge, whose meaning of now is one that Julia
+computes from the used modules and that no image holds.
+
+Julia computes such a meaning when code first asks for the name, and gives it
+the world of the newest `using` of its module as its first world. In the
+program that loads the file, that `using` can be one that the install adds, and
+the stock check then refuses the code. So the install asks for each of these
+names and gives its meaning the world of the images (`changes_install!`).
+"""
+function changes_settled(methods::Vector{Any}, code::Vector{Any}, mods)
+    found = Base.IdSet{Core.Binding}()
+    function take!(binding::Core.Binding)
+        binding.globalref.mod in mods && isdefined(binding, :partitions) || return nothing
+        partition = binding.partitions
+        partition.max_world == typemax(UInt) && !changes_in_image(partition) &&
+            Base.binding_kind(partition) in CHANGES_IMPLICIT_KINDS && push!(found, binding)
+        return nothing
+    end
+    sources = Base.IdSet{Method}()
+    for m in methods
+        push!(sources, m::Method)
+    end
+    for ci in code
+        def = (ci::Core.CodeInstance).def
+        def isa Core.MethodInstance && def.def isa Method && push!(sources, def.def::Method)
+        edges = ci.edges
+        for i in 1:length(edges)
+            isassigned(edges, i) || continue
+            edge = edges[i]
+            edge isa Core.Binding && take!(edge)
+        end
+    end
+    for m in sources
+        source = isdefined(m, :source) ? m.source : nothing
+        source = source isa String ? ccall(:jl_uncompress_ir, Ref{Core.CodeInfo}, (Any, Ptr{Cvoid}, Any), m, C_NULL, source) : source
+        source isa Core.CodeInfo || continue
+        for statement in source.code
+            changes_global_names(gr -> take!(convert(Core.Binding, gr)), statement)
+        end
+    end
+    return Any[(binding.globalref.mod, binding.globalref.name) for binding in found]
+end
+
+# Call `visit` with each reference to a global that the statement `x` of the
+# source of a method holds as code. A quoted reference is data.
+function changes_global_names(visit, @nospecialize(x))
+    if x isa GlobalRef
+        visit(x)
+    elseif x isa Expr
+        for a in x.args
+            changes_global_names(visit, a)
+        end
+    elseif x isa Core.ReturnNode
+        isdefined(x, :val) && changes_global_names(visit, x.val)
+    elseif x isa Core.GotoIfNot
+        changes_global_names(visit, x.cond)
+    end
+    return nothing
+end
+
+# The modules of the program of this process: the root modules of the tracked
+# packages of the files `files` with the module paths `roots`, and the modules
+# inside them.
+changes_program_modules(files::Vector{String}, roots::Vector{String}) =
+    changes_modules(Module[Base.root_module(Base.identify_package(name))
+                           for (name, _) in rc_tracked_packages(files, rc_root_paths(roots))])
 
 # Whether dispatch finds the method `m` for its own signature now; and when it
 # does not, whether a method with the same signature is in its place.
@@ -291,7 +440,7 @@ function changes_docs!(docs::Vector{Any}, mod::Module)
 end
 
 """
-    changes_select(mods) -> NamedTuple
+    changes_select(mods, before = Any[], look = nothing) -> NamedTuple
 
 What the session of this process changed in the program of its images, for the
 modules `mods` of the program:
@@ -299,8 +448,16 @@ modules `mods` of the program:
 - `methods`: the current methods of the modules that no image holds;
 - `deleted`: the methods of the modules in an image that dispatch does not
   find, and that have no method with the same signature in their place;
+- `usings`: the used modules of the modules that `look` does not list, the
+  answer of `changes_look` at the start of the session, as
+  `(module, used module)`; none when `look` is `nothing`;
 - `names`: each name of the modules whose meaning is new, as
   `(module, name, kind, value, visibility)`;
+- `shown`: each name that its module shows in another way than at `look`, as
+  `(module, name, how)` with `:export`, `:public` or `:none`; none when `look`
+  is `nothing`;
+- `settled`: the names that the code of the file reads through a used module
+  (`changes_settled`), as `(module, name)`;
 - `code`: the valid code instances that no image holds, of a method of the
   modules, of a method for a type of the modules, or in the place of code of
   an image that is invalid now (and was valid at the start of the session:
@@ -313,7 +470,7 @@ modules `mods` of the program:
 - `hidden`: the global variables that the file leaves out: each has a hidden
   name (`changes_hidden_name`), and no method of `methods` names it.
 """
-function changes_select(mods, before = Any[])
+function changes_select(mods, before = Any[], look::Union{ChangesLook, Nothing} = nothing)
     known = Base.IdSet{Any}(before)
     methods = Any[]
     deleted = Any[]
@@ -381,7 +538,11 @@ function changes_select(mods, before = Any[])
     for mod in mods
         changes_docs!(docs, mod)
     end
-    return (methods = methods, deleted = deleted, names = names, code = code, docs = docs, left = left, hidden = hidden)
+    usings = look === nothing ? Any[] : changes_new_usings(mods, look)
+    shown = look === nothing ? Any[] : changes_new_shown(mods, look)
+    settled = changes_settled(methods, code, mods)
+    return (methods = methods, deleted = deleted, usings = usings, names = names, shown = shown, settled = settled, code = code,
+            docs = docs, left = left, hidden = hidden)
 end
 
 """
@@ -394,14 +555,17 @@ Answer `false`, and set nothing, when the session changed nothing.
 """
 function changes_write!(out::String, selection)
     session = CHANGES_SESSION[]::ChangesSession
-    isempty(selection.methods) && isempty(selection.deleted) && isempty(selection.names) && isempty(selection.code) &&
-        isempty(selection.docs) && isempty(session.moves) && isempty(session.removals) && isempty(session.doc_removals) &&
-        return false
+    isempty(selection.methods) && isempty(selection.deleted) && isempty(selection.usings) && isempty(selection.names) &&
+        isempty(selection.shown) && isempty(selection.code) && isempty(selection.docs) && isempty(session.moves) &&
+        isempty(session.removals) && isempty(session.doc_removals) && return false
     mod = session.mod
     append!(empty!(Base.invokelatest(getglobal, mod, :METHODS)::Vector{Any}), selection.methods)
     append!(empty!(Base.invokelatest(getglobal, mod, :DELETED)::Vector{Any}), selection.deleted)
+    append!(empty!(Base.invokelatest(getglobal, mod, :USINGS)::Vector{Any}), selection.usings)
     append!(empty!(Base.invokelatest(getglobal, mod, :NAMES)::Vector{Any}), selection.names)
     append!(empty!(Base.invokelatest(getglobal, mod, :REMOVALS)::Vector{Any}), session.removals)
+    append!(empty!(Base.invokelatest(getglobal, mod, :SHOWN)::Vector{Any}), selection.shown)
+    append!(empty!(Base.invokelatest(getglobal, mod, :SETTLED)::Vector{Any}), selection.settled)
     append!(empty!(Base.invokelatest(getglobal, mod, :MOVES)::Vector{Any}), session.moves)
     append!(empty!(Base.invokelatest(getglobal, mod, :DOCS)::Vector{Any}), selection.docs)
     append!(empty!(Base.invokelatest(getglobal, mod, :DOC_REMOVALS)::Vector{Any}), session.doc_removals)
@@ -573,6 +737,7 @@ function changes_build(app::String, base::String, out::String)
         return (status = :whole, reason = string("an input of the build changed: ", join(stopped, ", ")), apply = 0.0, again = 0.0, select = 0.0)
     files = String[abspath(file) for (file, _) in now]
     roots = String[root for (_, root) in now]
+    (CHANGES_SESSION[]::ChangesSession).look = changes_look(changes_program_modules(files, roots))
     spec, refusal, trace = joinpath(out, "spec.toml"), joinpath(out, "refusal.txt"), joinpath(out, "trace.jl")
     touch(trace)
     _reactive_write_spec(spec, String.(state["files"]), String.(state["roots"]), String.(state["copies"]), files, roots,
@@ -604,16 +769,16 @@ function changes_build(app::String, base::String, out::String)
     isempty(other) || return (status = :whole, reason = string("a change that a file of changes does not carry: ", join(other, ", ")),
                               apply = apply, again = 0.0, select = 0.0)
     again = @elapsed compiled = Base.invokelatest(changes_compile_again!, before)
-    mods = Base.invokelatest(changes_modules, Module[Base.root_module(Base.identify_package(name))
-                                                     for (name, _) in rc_tracked_packages(files, rc_root_paths(roots))])
-    select = @elapsed selection = Base.invokelatest(changes_select, mods, before)
+    mods = Base.invokelatest(changes_program_modules, files, roots)
+    select = @elapsed selection = Base.invokelatest(changes_select, mods, before, session.look)
     isempty(selection.left) || return (status = :whole, reason = string("a global variable with a new declaration: ",
                                                                         join((string(m, ".", n) for (m, n) in selection.left), ", ")),
                                        apply = apply, again = again, select = select)
     written = changes_write!(out, selection)
     return (status = written ? :written : :nothing, reason = "", apply = apply, again = again, select = select,
             changes = length(ids), compiled = compiled.compiled, methods = length(selection.methods),
-            deleted = length(selection.deleted), names = length(selection.names), code = length(selection.code),
+            deleted = length(selection.deleted), usings = length(selection.usings), names = length(selection.names),
+            shown = length(selection.shown), settled = length(selection.settled), code = length(selection.code),
             moves = length(session.moves), removals = length(session.removals), docs = length(selection.docs),
             doc_removals = length(session.doc_removals), hidden = length(selection.hidden))
 end
@@ -642,9 +807,10 @@ function changes_main(args::Vector{String})
     print(io, "CH ", r.status, " seconds ", round(time() - started; digits = 2), " apply ", round(r.apply; digits = 2),
           " again ", round(r.again; digits = 2), " select ", round(r.select; digits = 2))
     if r.status === :written
-        print(io, " changes ", r.changes, " compiled ", r.compiled, " methods ", r.methods, " deleted ", r.deleted, " names ",
-              r.names, " code ", r.code, " moves ", r.moves, " removals ", r.removals, " docs ", r.docs, " doc_removals ", r.doc_removals,
-              " hidden ", r.hidden)
+        print(io, " changes ", r.changes, " compiled ", r.compiled, " methods ", r.methods, " deleted ", r.deleted, " usings ",
+              r.usings, " names ", r.names, " shown ", r.shown, " settled ", r.settled, " code ", r.code, " moves ", r.moves,
+              " removals ", r.removals,
+              " docs ", r.docs, " doc_removals ", r.doc_removals, " hidden ", r.hidden)
     end
     isempty(r.reason) || print(io, " reason: ", r.reason)
     println(io)
@@ -695,30 +861,45 @@ end
     changes_install!(mod::Module)
 
 Do again, in the program that restored the module `mod` of a file of changes,
-what the data of the module lists: delete the methods, give each name its new
-meaning, remove the names, move the methods, take the docstrings that left
-out of the stores of their modules, and put the new docstrings in.
+what the data of the module lists: delete the methods, give each module its
+new used modules, give each name its new meaning, remove the names, show
+each name as its module shows it now, move the methods, take the docstrings
+that left out of the stores of their modules, and put the new docstrings in.
 
 A name gets its meaning with the stock replace of a binding, which makes the
 code that read the old meaning invalid. The code of the file was compiled with
 the new meaning. So the new partition gets the world of the images as its first
 world, and the mark that the replace put on the methods that read the name goes
-again: else the stock check refuses the code of the file.
+again: else the stock check refuses the code of the file. The same holds for a
+name that the code of the file reads through a used module (`changes_settled`):
+a new used module, a new export and a new meaning of an exported name give it
+a meaning with a first world of now, at once or when code first asks for it.
+The install asks for each such name after its other work.
 """
 function changes_install!(mod::Module)
     deleted = Base.invokelatest(getglobal, mod, :DELETED)::Vector{Any}
     names = Base.invokelatest(getglobal, mod, :NAMES)::Vector{Any}
     removals = Base.invokelatest(getglobal, mod, :REMOVALS)::Vector{Any}
     moves = Base.invokelatest(getglobal, mod, :MOVES)::Vector{Any}
+    usings = Base.invokelatest(getglobal, mod, :USINGS)::Vector{Any}
+    shown = Base.invokelatest(getglobal, mod, :SHOWN)::Vector{Any}
+    settled = Base.invokelatest(getglobal, mod, :SETTLED)::Vector{Any}
     for method in deleted
         Base.delete_method(method::Method)
     end
-    if !isempty(names) || !isempty(removals)
+    if !isempty(usings) || !isempty(names) || !isempty(removals) || !isempty(shown)
         bindings = Tuple{Module, Core.Binding}[]
         for entry in names
             push!(bindings, (entry[1]::Module, convert(Core.Binding, GlobalRef(entry[1]::Module, entry[2]::Symbol))))
         end
         for entry in removals
+            push!(bindings, (entry[1]::Module, convert(Core.Binding, GlobalRef(entry[1]::Module, entry[2]::Symbol))))
+        end
+        for entry in shown
+            push!(bindings, (entry[1]::Module, convert(Core.Binding, GlobalRef(entry[1]::Module, entry[2]::Symbol))))
+        end
+        asked = length(bindings)
+        for entry in settled
             push!(bindings, (entry[1]::Module, convert(Core.Binding, GlobalRef(entry[1]::Module, entry[2]::Symbol))))
         end
         readers = Base.IdSet{Method}()
@@ -728,6 +909,9 @@ function changes_install!(mod::Module)
         marked = Base.IdSet{Method}()
         for method in readers
             iszero(method.did_scan_source & 0x4) || push!(marked, method)
+        end
+        for entry in usings
+            ccall(:jl_module_using, Cvoid, (Any, Any, Csize_t), entry[1]::Module, entry[2]::Module, 0)
         end
         for (i, entry) in enumerate(names)
             m, name, kind, value, visibility = entry[1]::Module, entry[2]::Symbol, entry[3]::Int, entry[4], entry[5]::Symbol
@@ -743,6 +927,16 @@ function changes_install!(mod::Module)
         for entry in removals
             m, name, how = entry[1]::Module, entry[2]::Symbol, entry[3]::Symbol
             how === :exported ? Base.set_binding_visibility!(m, name, :none) : Base.delete_binding(m, name)
+        end
+        for entry in shown
+            m, name, how = entry[1]::Module, entry[2]::Symbol, entry[3]::Symbol
+            changes_shows(m, name) === how || Base.set_binding_visibility!(m, name, how)
+        end
+        # Julia computes the meaning of a settled name now, from the used
+        # modules and the exports of now.
+        world = Base.get_world_counter()
+        for i in asked+1:length(bindings)
+            Base.lookup_binding_partition(world, bindings[i][2])
         end
         first_world = Base.get_require_world()
         offset = fieldoffset(Core.BindingPartition, findfirst(==(:min_world), fieldnames(Core.BindingPartition))::Int)
@@ -852,7 +1046,12 @@ function changes_warm()
     precompile(changes_stale, ())
     precompile(changes_compile_again!, (Vector{Any},))
     precompile(changes_modules, (Vector{Module},))
-    precompile(changes_select, (Base.IdSet{Module}, Vector{Any}))
+    precompile(changes_select, (Base.IdSet{Module}, Vector{Any}, ChangesLook))
+    precompile(changes_look, (Base.IdSet{Module},))
+    precompile(changes_new_usings, (Base.IdSet{Module}, ChangesLook))
+    precompile(changes_new_shown, (Base.IdSet{Module}, ChangesLook))
+    precompile(changes_settled, (Vector{Any}, Vector{Any}, Base.IdSet{Module}))
+    precompile(changes_program_modules, (Vector{String}, Vector{String}))
     precompile(changes_hidden_name, (Symbol,))
     precompile(changes_names_in!, (Set{Symbol}, Set{Symbol}, Any))
     precompile(changes_named_by, (Vector{Any}, Set{Symbol}))

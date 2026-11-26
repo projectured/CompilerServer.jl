@@ -952,6 +952,8 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         write(writer, """
             using CompilerServer, ChangesApp
             const CS = CompilerServer
+            # The expression `ex`, for an evaluation in the module `name` of the package.
+            at(name::Symbol, ex) = :(Core.eval(\$name, \$(QuoteNode(ex))))
             const edits = Dict(
                 "body" => [:(f(x) = x + 10)],
                 "closure" => [:(f(x) = sum(y -> y + x, (10, 0)))],
@@ -960,14 +962,24 @@ const PACKAGES = joinpath(@__DIR__, "packages")
                 "struct" => [:(struct S; a::Float64; end), :(s(x::S) = x.a + 1)],
                 "deleted method" => [:(Base.delete_method(which(d, (Int,))))],
                 "moved method" => [:(\$CS.rc_move_place!(which(f, (Any,)), :line, 99))],
-                "docstring" => [Meta.parse("\\"The text of the edit.\\"\\nf(x) = x + 10")])
+                "docstring" => [Meta.parse("\\"The text of the edit.\\"\\nf(x) = x + 10")],
+                "used module" => [at(:Apart, :(using ..Names)), at(:Apart, :(read_later(x) = shown(x) + LIMIT))],
+                "export" => [at(:Names, Expr(:export, :later)), at(:Reader, :(read_shown(x) = later(x)))],
+                "public name" => [at(:Names, Expr(:public, :hidden))],
+                "export that leaves" => [:(\$CS.rc_remove_name!(\$CS.RcNameRemoval("C3", :exported, [:ChangesApp, :Names], :shown, nothing, ""))),
+                                         at(:Reader, :(read_shown(x) = Names.shown(x) + 1))],
+                "import that leaves" => [:(\$CS.rc_remove_name!(\$CS.RcNameRemoval("C3", :imported, [:ChangesApp, :Reader], :hidden, nothing, ""))),
+                                         at(:Reader, :(hidden(x) = x + 1000)), at(:Reader, :(read_hidden(x) = hidden(x)))],
+                "import with another name" => [at(:Apart, :(using ..Names: hidden as renamed)), at(:Apart, :(read_later(x) = renamed(x)))],
+                "exported constant" => [at(:Names, :(const LIMIT = 6))])
             function main(out, kind)
                 CS.changes_begin!(out)
+                look = CS.changes_look(CS.changes_modules(Module[ChangesApp]))
                 for ex in edits[kind]
                     Core.eval(ChangesApp, ex)
                 end
                 Base.invokelatest(CS.changes_compile_again!)
-                selection = Base.invokelatest(CS.changes_select, CS.changes_modules(Module[ChangesApp]))
+                selection = Base.invokelatest(CS.changes_select, Base.invokelatest(CS.changes_modules, Module[ChangesApp]), Any[], look)
                 isempty(selection.left) || error("a name that the file does not carry")
                 CS.changes_write!(out, selection) || error("no change")
                 exit(0)
@@ -998,6 +1010,36 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             run(setenv(`$julia $writer $out $kind`, env))
             CS.changes_link(out)
             @test readchomp(setenv(`$julia $loader $out`, env)) == answer
+        end
+        # The names of a module: a used module that comes, an export and a
+        # public name that come, an export and an import that leave, an
+        # import with another name, and a new value of an exported constant
+        # that another module reads through its used module. The answer has
+        # the calls of the readers, how `Names` shows three names, whether
+        # `Apart` uses `Names`, and whether each code instance of the file is
+        # valid.
+        names_loader = joinpath(dir, "load_names.jl")
+        write(names_loader, """
+            using CompilerServer, ChangesApp
+            r = CompilerServer.changes_load(ARGS[1])
+            call(f, args...) = Base.invokelatest(f, args...)
+            N, R, A = ChangesApp.Names, ChangesApp.Reader, ChangesApp.Apart
+            shows(m, n) = Base.invokelatest(CompilerServer.changes_shows, m, n)
+            print(call(R.read_shown, 1), " ", call(R.read_hidden, 1), " ", call(R.read_limit), " ", call(A.read_later, 1), " ",
+                  shows(N, :shown), " ", shows(N, :hidden), " ", shows(N, :later), " ",
+                  any(m -> m === N, ccall(:jl_module_usings, Any, (Any,), A)), " ", r.code == r.valid)
+            """)
+        for (kind, answer) in ("used module" => "101 201 5 106 export none none true true",
+                               "export" => "301 201 5 1 export none export false true",
+                               "public name" => "101 201 5 1 export public none false true",
+                               "export that leaves" => "102 201 5 1 none none none false true",
+                               "import that leaves" => "101 1001 5 1 export none none false true",
+                               "import with another name" => "101 201 5 201 export none none false true",
+                               "exported constant" => "101 201 6 1 export none none false true")
+            out = mkpath(joinpath(dir, replace(kind, ' ' => '-')))
+            run(setenv(`$julia $writer $out $kind`, env))
+            CS.changes_link(out)
+            @test readchomp(setenv(`$julia $names_loader $out`, env)) == answer
         end
         # A file names the first image that it belongs to (here: none). The
         # program refuses a file of another image before it restores it.

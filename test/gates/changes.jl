@@ -14,8 +14,10 @@
 # changes (`CompilerServer.changes_build`), the gate links it and puts it beside
 # the image, and the executable runs. Its first two lines (ready, and the
 # checksums) are compared with a session from the edited sources, and so are
-# the docstrings of the project in a process with the image and the file. Each edit
-# starts from the sources of the first build; the last case has two edits.
+# the docstrings of the project in a process with the image and the file, and
+# the exports, the used modules and the imported names of each module of the
+# project. Each edit starts from the sources of the first build; the last case
+# has two edits.
 # With `reuse`, the first build of the work dir stays. With `reuse-build`, the
 # normal build stays and the first image is made again: the image holds the
 # code of this package. With `medium`, the generated project has its medium
@@ -52,12 +54,12 @@ const check_record = "check-record" in ARGS
 const given = String[a for a in ARGS[2:end] if !(a in ("reuse", "reuse-build", "medium", "check-reach", "check-stored", "no-results",
                                                        "check-record"))]
 const cases = isempty(given) ? vcat([[first(e)] for e in GEN_EDITS], [[first(e)] for e in GEN_DOC_EDITS],
-                                     [[first(e)] for e in GEN_RECORD_EDITS],
+                                     [[first(e)] for e in GEN_RECORD_EDITS], [[first(e)] for e in GEN_NAME_EDITS],
                                      [["the body of a leaf function", "a new function"]]) :
               [[e] for e in given]
 # The edits that a file of changes must carry: the answer "whole image" is a
 # failure of the gate for them.
-const carried = String[first(e) for e in GEN_DOC_EDITS]
+const carried = String[first(e) for e in vcat(GEN_DOC_EDITS, GEN_NAME_EDITS)]
 const julia = Base.julia_cmd().exec[1]
 const tree, store, app, out, base = (joinpath(work, name) for name in ("tree", "store", "app", "out", "base"))
 const exe = joinpath(app, "bin", "GenApp")
@@ -91,6 +93,31 @@ foreach(println, sort!(texts))
 """
 session_docs(depot_name) = read(setenv(`$julia --startup-file=no -e $("using GenApp\n" * docs_code)`,
                                        environment("$tree:@stdlib", depot_name)), String)
+# The names of the project in a process: one line for each module, with its
+# exports, the modules that it uses, and the names that it imports.
+const names_code = """
+function walk_modules!(seen, mod)
+    mod in seen && return seen
+    push!(seen, mod)
+    for name in names(mod; all = true)
+        isdefinedglobal(mod, name) || continue
+        value = getglobal(mod, name)
+        value isa Module && parentmodule(value) === mod && value !== mod && walk_modules!(seen, value)
+    end
+    return seen
+end
+seen = Module[]
+for mod in Base.loaded_modules_array()
+    startswith(String(nameof(mod)), "Gen") && walk_modules!(seen, mod)
+end
+for mod in sort!(seen; by = string)
+    used = sort!(String[string(m) for m in ccall(:jl_module_usings, Any, (Any,), mod)])
+    imported = sort!(setdiff(names(mod; all = true, imported = true), names(mod; all = true)))
+    println(mod, " exports ", sort!(filter(!=(nameof(mod)), names(mod))), " uses ", used, " imports ", imported)
+end
+"""
+session_names(depot_name) = read(setenv(`$julia --startup-file=no -e $("using GenApp\n" * names_code)`,
+                                        environment("$tree:@stdlib", depot_name)), String)
 fastest(f, n) = minimum(@elapsed(f()) for _ in 1:n)
 
 if !(reuse_build && isfile(joinpath(work, "build.done")))
@@ -269,6 +296,18 @@ for (k, edits) in enumerate(cases)
             push!(failures, "$what: the docstrings are\n$docs\nand those of its sources are\n$docs_reference")
         end
         isempty(compiled) || push!(failures, "$what: the run compiles\n" * join(first(compiled, 5), '\n'))
+        # The names of the program with the image and the file are those of a
+        # session from the edited sources.
+        names_reference = session_names("session-depot")
+        names_now = try
+            read(pipeline(`$julia --startup-file=no --sysimage=$image -e $names_code`; stderr = joinpath(folder, "names-run.log")), String)
+        catch
+            "the read of the names failed"
+        end
+        if names_now != names_reference
+            println("    the names DIFFER from those of its sources")
+            push!(failures, "$what: the names are\n$names_now\nand those of its sources are\n$names_reference")
+        end
     elseif code != 11
         push!(failures, "$what: the process of the changes failed, see $log")
     elseif any(in(carried), edits)

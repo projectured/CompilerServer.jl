@@ -49,10 +49,49 @@ const GEN_RECORD_EDITS = [
         text -> replace(text, r"(macro times1\(ex\)\n    return :\(\$\(esc\(ex\)\) \* \d+)\)" => s"\1 + 1)"; count = 1)),
 ]
 
+# The edits of `export`, `using` and `import` that only the gate of the file
+# of changes runs. Each one is a list of rules, one for each file. The
+# packages of the generated project name each other with the module name
+# (`import GenLow`), and each package binds the same names, so the edits add
+# names of their own. The body of `usebelow1`, which the workload calls, gets
+# a call by the short name: the checksum of the program shows how that name
+# resolves.
+const GEN_NAME_CALL = "usebelow1(x) = GenLow.twice1(x) +"
+const GEN_NAME_EDITS = [
+    "a new exported function, and a using of its name" => [
+        ("GenLow/src/part3.jl", text -> text * "\nexport added_exported\nadded_exported(x) = 5x\n"),
+        ("GenMid/src/part3.jl", text -> replace(text, GEN_NAME_CALL => "usebelow1(x) = added_exported(x) + GenLow.twice1(x) +"; count = 1) *
+                                        "\nusing GenLow: added_exported\n")],
+    "a new exported function, and a using of its module" => [
+        ("GenLow/src/part3.jl", text -> text * "\nexport added_exported\nadded_exported(x) = 5x\n"),
+        ("GenMid/src/GenMid.jl", text -> replace(text, "import GenLow\n" => "import GenLow\nusing GenLow\n"; count = 1)),
+        ("GenMid/src/part3.jl", text -> replace(text, GEN_NAME_CALL => "usebelow1(x) = added_exported(x) + GenLow.twice1(x) +"; count = 1))],
+    "an import of a name, and a new method by that name" => [
+        ("GenLow/src/part3.jl", text -> text * "\nadded_imported(x) = 7x\n"),
+        ("GenMid/src/part3.jl", text -> replace(text, GEN_NAME_CALL => "usebelow1(x) = added_imported(x) + added_imported(\"ab\") + GenLow.twice1(x) +"; count = 1) *
+                                        "\nimport GenLow: added_imported\nadded_imported(x::AbstractString) = length(x)\n")],
+    "an export of a function of the first build" => [
+        ("GenLow/src/part3.jl", text -> text * "\nexport lookup1\n")],
+]
+
 # Apply the edit `name` to the project in `folder`, and answer a function that
-# takes it back. An edit must change its file.
+# takes it back. An edit must change each of its files.
 function gen_apply_edit!(folder::String, name::String)
-    file, rule = Dict(vcat(GEN_EDITS, GEN_DOC_EDITS, GEN_RECORD_EDITS))[name]
+    edit = Dict{String, Any}(vcat(GEN_EDITS, GEN_DOC_EDITS, GEN_RECORD_EDITS, GEN_NAME_EDITS))[name]
+    if edit isa Vector
+        before = Tuple{String, String}[]
+        for (edited, edited_rule) in edit
+            edited_path = joinpath(folder, edited)
+            text = read(edited_path, String)
+            edited_rule(text) == text && error("the edit \"$name\" does not change $edited")
+            push!(before, (edited_path, text))
+        end
+        for (i, (_, edited_rule)) in enumerate(edit)
+            write(before[i][1], edited_rule(before[i][2]))
+        end
+        return () -> (foreach(((edited_path, text),) -> write(edited_path, text), before); nothing)
+    end
+    file, rule = edit
     path = joinpath(folder, file)
     if rule === nothing
         # The file gets a new name, and the include of the module follows it.
