@@ -1316,16 +1316,36 @@ its own; 2026-11-25):
 | the first build | the first build | 243.6 s: the normal build 170.2 s, the loaded process 68.8 s, the link 3.5 s |
 | no edit; the sources of the first build again | nothing | 0.5 to 0.8 s |
 | the body of a leaf function; a new function | a file of changes | 1.3 to 1.6 s |
-| a new global variable; a new signature of a C entry (the apply refuses it); a base folder with no state (the process fails) | the whole image | 64.6 to 65.6 s: the loaded process 59.8 to 60.7 s, the link 3.8 s |
+| a new global variable; a new signature of a C entry (the apply refuses it); a base folder with no state (the process fails) | the whole image, from the sources (each one, before 2026-11-27) | 64.6 to 65.6 s: the loaded process 59.8 to 60.7 s, the link 3.8 s |
+| a new global variable; another value of it; a new module (2026-11-27, three in a row) | the whole image, from the image of before | 26.7 s, 21.2 s and 20.8 s: the process 21.1 s, 15.9 s and 15.6 s (the prepare 13.6 s, 8.9 s and 8.1 s; the save 6.0 to 6.8 s), the link 4.0 to 4.2 s |
+| a new signature of a C entry (the apply refuses it); a base folder with no state (both processes fail) (2026-11-27) | the whole image, from the sources | 71.6 s and 68.2 s |
 | an `export`; a `using` of a module on top of it (2026-11-26; before: the whole image) | a file of changes | 1.4 s and 1.7 s |
 | a changed workload | the first build | 121.4 s: the normal build 58.1 s (each part holds), the loaded process 59.1 s |
 
 - After each build the executable gives the output of a session from the
   sources of now, and the docstrings of the project are those of that session.
-- The whole image takes about 65 s because a new process does the whole
-  prepare again (45 to 47 s of the 60 s). A loaded process that stays does it
-  only for new code (19.6 s from the edit to the executable, above); the
-  command does not keep one.
+- The whole image from the sources takes about 65 s because a new process
+  does the whole prepare again (45 to 47 s of the 60 s). A loaded process that
+  stays does it only for new code (19.6 s from the edit to the executable,
+  above); the command does not keep one.
+- The whole image from the image of before takes 21 to 27 s (2026-11-27; the
+  same gate, 6 cores of a machine with the jobs of another session). Its
+  prepare is the read and the check of the records of the 36,000 to 38,000
+  parts (6.6 to 7.4 s), and for the first such image after a load of the
+  sources also 2,100 new parts (4 to 5 s more): the driver of Julia selects a
+  specialization with no machine code whose inferred source is absent, and an
+  image keeps no inferred source of a function that no code inlines. The
+  process has about 0.9 GiB resident before the save, and one such image in a
+  job with 1 core takes 23.8 s (peak of the job 3.5 GB). After each image the
+  digest of its program (each method with its place and its code, each
+  global) is that of a load of its sources.
+- About 41 parts do not hold in each such image when no source changed. They
+  are functions of groups that call each other (the lowering code and the
+  compiler of Julia): a member with no part is inferred again, with another
+  result than the inference of the whole group gave, and the identity of the
+  code of its callers then differs from their records. The writer infers and
+  compiles those functions, so the code is right; the cost is their
+  compilation.
 - The image writers emit code with as many threads as the process can use
   (`executable_threads`), not with the count of the machine: with 32 threads
   in a job of 4 cores, the fork that writes the image took more than 8 GB.
