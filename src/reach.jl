@@ -40,8 +40,12 @@
 #   - A method of a function of another package for no tracked type has
 #     callers that no name shows. When such a method is changed or names a
 #     touched name, each candidate is reached, as with no rule. The same holds
-#     for a change of an `import`, an `export`, an `include` or a module, and
-#     for a changed expression that is no definition and no plain statement.
+#     for a change of an `include` or a module, and for a changed expression
+#     that is no definition and no plain statement.
+#   - A changed `export`, `using` or `import` line changes how names resolve.
+#     It touches the names of the line, and for a `using` of a whole module the
+#     names that the module shows (`rc_reach_line_names`). When the program
+#     does not hold that module, each candidate is reached.
 #   - The evaluation of a change can define a method or bind a constant that
 #     the text does not show. The trial looks at what each evaluation of a
 #     change defined: a name that is not touched ends the trial in the same
@@ -281,11 +285,32 @@ function rc_reach_load_names(item::RcItem, candidate::Union{RcCandidate, Nothing
     return load
 end
 
-# Whether a change of the item changes more than names show: how names
-# resolve (`using`, `export`), what the program holds (`include`, a module), or
-# an expression that is no definition and no plain statement.
+# Whether a change of the item changes more than names show: what the program
+# holds (`include`, a module), or an expression that is no definition and no
+# plain statement.
 rc_reach_is_wide(item::RcItem) =
-    item.kind in (:using, :export, :include, :dependency, :module) || (item.kind === :other && !rc_is_plain_statement(item))
+    item.kind in (:include, :dependency, :module) || (item.kind === :other && !rc_is_plain_statement(item))
+
+# The names whose meaning a change of the `export`, `using` or `import` line
+# `item` of the module `mod` can change: the names of the line, and for a
+# `using` of a whole module the names that the module shows now. `nothing`
+# when the program does not hold a used module, or the module of the line: no
+# list bounds the names then. An item of another kind gives no name here.
+function rc_reach_line_names(item::RcItem, mod::Union{Module, Nothing})
+    item.kind in (:export, :using) || return Symbol[]
+    e = item.entry.expr
+    e isa Expr || return nothing
+    item.kind === :export && return Symbol[name for name in e.args if name isa Symbol]
+    parts = rc_using_parts(e)
+    out = copy(parts.imported)
+    for target in parts.used
+        mod === nothing && return nothing
+        used = Base.invokelatest(rc_import_target, mod, target)
+        used === nothing && return nothing
+        append!(out, Base.invokelatest(names, used)::Vector{Symbol})
+    end
+    return out
+end
 
 # Each name that the items give which name one of `seeds`, on and on.
 function rc_reach_closure(seeds, namers::Dict{Symbol, Vector{Int}}, gives::Vector{Vector{Symbol}})
@@ -357,8 +382,15 @@ function rc_reach_names(evaluation::RcEvaluation, candidates::Vector{RcCandidate
     wide = Ref{Union{Nothing, String}}(nothing)
     widen!(item::RcItem, why::String) =
         wide[] === nothing && (wide[] = string(rc_where(item), " ", rc_what(item), " ", why); nothing)
+    # A changed line of names touches its names, of now and of before the edit.
+    function touch_line!(item::RcItem, mod, when::String)
+        line = rc_reach_line_names(item, mod)
+        line === nothing ? widen!(item, string(when, "uses a module that the program does not hold")) : append!(seeds, line)
+        return nothing
+    end
     function touch_old!(old::RcItem, mod)
         rc_reach_is_wide(old) && widen!(old, "of before the edit is no definition and no plain statement")
+        touch_line!(old, mod, "of before the edit ")
         given, is_bounded = rc_reach_gives(old, SourceDiff.all_names(old.entry.expr), mod, tracked, type_names)
         is_bounded || widen!(old, string("of before the edit has callers that no name shows (",
                                          join((string(method.sig) for method in old.methods
@@ -370,6 +402,7 @@ function rc_reach_names(evaluation::RcEvaluation, candidates::Vector{RcCandidate
         mod = item === nothing ? nothing : module_of(item)
         if item !== nothing
             rc_reach_is_wide(item) && widen!(item, "is no definition and no plain statement")
+            touch_line!(item, mod, "")
             index = get(index_of, item, 0)
             if index == 0
                 touch_old!(item, mod)

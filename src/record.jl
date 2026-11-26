@@ -560,8 +560,8 @@ end
 #   shared     - the number of the `U` entry, or 0 for none
 #   forms      - the entries of each candidate with a record, by its index
 #   world      - the world of before the changes
-#   holds      - whether the rule holds: each evaluated change is a definition
-#                of a method
+#   holds      - whether the rule holds: each evaluated change is of a kind
+#                whose effect the record bounds (`RC_SPARING_KINDS`)
 #   why        - why the rule ended
 #   spared     - the candidates that the rule spared
 #   seconds    - the time of the rule
@@ -570,7 +570,7 @@ mutable struct RcSparing
     objects::Vector{Any}
     types::Vector{Any}
     functions::Vector{Any}
-    names::Vector{Int}
+    names::Vector{UInt}
     touched::BitVector
     shared::Int
     forms::Dict{Int, Vector{Int32}}
@@ -581,7 +581,29 @@ mutable struct RcSparing
     seconds::Float64
 end
 
-rc_count_names(mod::Module) = length(Base.invokelatest(names, mod; all = true, imported = true))
+# A print of what a list of the names of the module `mod` can show: the count
+# of its names, each name that it exports or marks as public with how, and the
+# count of the modules that it uses.
+function rc_names_print(mod::Module)
+    print = hash(length(Base.invokelatest(names, mod; all = true, imported = true)))
+    for name in sort!(Base.invokelatest(Base.unsorted_names, mod)::Vector{Symbol})
+        print = hash((name, Base.invokelatest(Base.isexported, mod, name)::Bool), print)
+    end
+    return hash(length(ccall(:jl_module_usings, Any, (Any,), mod)::Vector{Any}), print)
+end
+
+# Whether the meaning that the binding had in the world `world` has an end
+# now: its partition of that world ended, and the partition of now has another
+# kind or another value. A partition that only shows its name in another way,
+# after an export that comes or leaves, keeps the meaning.
+function rc_meaning_ended(binding::Core.Binding, world::UInt)
+    old = Base.lookup_binding_partition(world, binding)
+    old.max_world == typemax(UInt) && return false
+    now = Base.lookup_binding_partition(Base.get_world_counter(), binding)
+    Base.binding_kind(old) == Base.binding_kind(now) || return true
+    isdefined(old, :restriction) == isdefined(now, :restriction) || return true
+    return isdefined(old, :restriction) && old.restriction !== now.restriction
+end
 
 # The sparing of a trial with the record of the image, in the program of
 # before the changes; `nothing` when the trial spares no candidate: no record,
@@ -607,7 +629,7 @@ function rc_sparing(record::RcRecord, forms::Dict{Int, Vector{Int32}})
     objects = Vector{Any}(undef, count)
     types = Vector{Any}(nothing, count)
     functions = Vector{Any}(nothing, count)
-    names = zeros(Int, count)
+    names = zeros(UInt, count)
     shared = 0
     for (id, (letter, place, name)) in enumerate(record.entries)
         if letter == 'U'
@@ -623,7 +645,7 @@ function rc_sparing(record::RcRecord, forms::Dict{Int, Vector{Int32}})
         elseif letter == 'N'
             object = GlobalRef(object::Module, name).binding
         elseif letter == 'E'
-            names[id] = rc_count_names(object::Module)
+            names[id] = rc_names_print(object::Module)
         elseif letter == 'F'
             types[id] = Tuple{object::Type, Vararg{Any}}
         elseif letter == 'C'
@@ -721,9 +743,9 @@ function rc_touch_changed!(sparing::RcSparing)
         if letter == 'I'
             rc_code_ended(object::Core.MethodInstance, world) && (sparing.touched[id] = true)
         elseif letter == 'B' || letter == 'N'
-            Base.lookup_binding_partition(world, object::Core.Binding).max_world == typemax(UInt) || (sparing.touched[id] = true)
+            rc_meaning_ended(object::Core.Binding, world) && (sparing.touched[id] = true)
         elseif letter == 'E'
-            rc_count_names(object::Module) == sparing.names[id] || (sparing.touched[id] = true)
+            rc_names_print(object::Module) == sparing.names[id] || (sparing.touched[id] = true)
         elseif letter in ('F', 'C', 'K', 'L')
             rc_function_code_ended(sparing.types[id], world) || continue
             sparing.touched[id] = true
@@ -743,15 +765,31 @@ function rc_spare_end!(sparing::RcSparing, why::String)
 end
 rc_spare_end!(::Nothing, why::String) = nothing
 
-# The kinds of the items whose evaluation defines methods and no other thing
-# that a record does not hold.
-const RC_SPARING_KINDS = (:method, :macro)
+# The kinds of the items whose evaluation changes only what a record holds: a
+# definition of a method or of a macro defines methods, and an `export`, a
+# `using` or an `import` line changes the meaning of names, how a module shows
+# its names, and which modules it uses.
+const RC_SPARING_KINDS = (:method, :macro, :export, :using)
+
+# The kinds of them that change the meaning of names. Type inference of the
+# results process reads the meaning of a name with no entry, so such a change
+# touches the entry that all forms with inference share.
+const RC_NAME_KINDS = (:export, :using)
+
+# The ways in which a name leaves its module by a line of these kinds
+# (`RcNameRemoval`): the record holds each binding that an evaluation asked
+# for, so the end of the meaning of the name touches its entries.
+const RC_SPARING_REMOVALS = (:exported, :imported, :replaced)
 
 # The removals of the trial left the program: touch what their methods took,
 # or end the rule for a removal of another thing.
 rc_spare_removals!(::Nothing, evaluation::RcEvaluation) = nothing
 function rc_spare_removals!(sparing::RcSparing, evaluation::RcEvaluation)
-    isempty(evaluation.names) || return rc_spare_end!(sparing, "the edit removes a name")
+    for removal in evaluation.names
+        removal.how in RC_SPARING_REMOVALS ||
+            return rc_spare_end!(sparing, string("the edit removes the name ", removal.name, " of ", removal.where))
+    end
+    isempty(evaluation.names) || rc_touch_shared!(sparing)
     for removal in evaluation.removals
         all(item -> item.kind in RC_SPARING_KINDS, removal.old_items) ||
             return rc_spare_end!(sparing, string("the edit removes ", removal.where))
@@ -763,14 +801,15 @@ end
 
 # The trial evaluated `change`, which defined `defined` in place of
 # `replaced`, the methods of the change of before its evaluation: touch what
-# those methods can take, or end the rule for a change that is no definition of
-# a method.
+# those methods can take and what has another meaning now, or end the rule for
+# a change of a kind that the record does not bound.
 rc_spare_change!(::Nothing, change::RcChange, defined::Vector{Method}, replaced::Vector{Method}) = nothing
 function rc_spare_change!(sparing::RcSparing, change::RcChange, defined::Vector{Method}, replaced::Vector{Method})
     sparing.holds || return nothing
     item = change.item
     item !== nothing && item.kind in RC_SPARING_KINDS ||
-        return rc_spare_end!(sparing, string("the trial evaluated ", change.where, ", which is no definition of a method"))
+        return rc_spare_end!(sparing, string("the trial evaluated ", change.where, ", of a kind that the record does not bound"))
+    item.kind in RC_NAME_KINDS && rc_touch_shared!(sparing)
     rc_touch_methods!(sparing, defined)
     rc_touch_methods!(sparing, replaced)
     rc_touch_changed!(sparing)
