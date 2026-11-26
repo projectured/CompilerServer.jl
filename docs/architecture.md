@@ -640,7 +640,12 @@ changed code when it starts (`src/changes.jl`).
   that a module exports or marks as public. What differs goes into the file,
   and the install does it again: it adds each used module, and it shows each
   name as its module shows it now. A name that a `using` with names or an
-  `import` binds is a name with a new meaning, as a constant is.
+  `import` binds is a name with a new meaning, as a constant is. No list of
+  the names of a module holds a name of a `using` line with names, unless it
+  also holds each name that each used module exports. So the apply tells the
+  session each `using` and `import` line that it evaluates
+  (`changes_record_imports!`), and the selection takes the names of those
+  lines.
 - **A name that code reads through a used module** has a meaning that Julia
   computes when code first asks for it, with the world of the newest `using`
   of its module as its first world. In the program, that `using` can be one
@@ -649,7 +654,10 @@ changed code when it starts (`src/changes.jl`).
   (`changes_settled`: the names in the sources of its methods and the binding
   edges of its code instances). The install asks for each one after its other
   work and gives the meaning the world of the images, as it does for a name
-  with a new meaning.
+  with a new meaning. The list also holds a name that no code asked for in
+  the session: the program compiles a method with no code in the file at its
+  first call, and the stock check of a new method asks for each name of its
+  source.
 - **A docstring** is data in the store of its module, not code: the doc macro
   of Julia puts it there when the definition is evaluated. The selection takes
   each docstring of the program that no image holds, with its binding and its
@@ -717,13 +725,40 @@ to the linked file:
 For each one the executable gives the output of its sources and compiles no
 function of the project, and the exports, the used modules and the imported
 names of each module of the program are those of a session from the edited
-sources. With the three checks of the trial, no candidate that a rule left
-out differs. Seven more cases are tests of a small package
-(`test/packages/ChangesApp`), for the forms that need an export or an import
-in the first image: a used module that comes, an export and a public name
-that come, an export and an import that leave, an import with another name,
-and a new value of an exported constant that another module reads through
-its used module.
+sources. Each case also defines a function that reads the name and that no
+build compiles; the gate calls it in the program, which then compiles it and
+asks the module for the name. A fifth case binds a name of the first build by
+another name (`using M: a as b`) for such a function alone. With the three
+checks of the trial, no candidate that a rule left out differs. Ten more
+cases are tests of a small package (`test/packages/ChangesApp`), for the
+forms that need an export or an import in the first image: a used module that
+comes, an export and a public name that come, an export and an import that
+leave, an import with another name, a new value of an exported constant that
+another module reads through its used module, and three cases with a new
+function that the program compiles.
+
+Measured on projectured by the command (2026-11-26; 2,565 candidates; a job
+of 6 cores; the machine had a load average of 22 to 38 from other work, so
+each time is high: a body edit takes 6.8 to 7.8 s on a calmer machine; wall
+times):
+
+| edit | way | time | candidates that the trial evaluates, of 2,468 |
+|---|---|---|---|
+| a new body of a kernel function, for the same load | a file of changes | 10.2 s | 1 |
+| a `using ..ClockModule` of a whole module, and a new function that calls an exported name | a file of changes | 10.7 s | 15 |
+| a `using ..ClockModule: name`, and a new function that calls the name | a file of changes | 12.4 s | 15 |
+| an `import ..ClockModule: name`, a new method by that name, and a call | a file of changes | 12.6 s | 15 |
+| a new exported function, with a `using` of its name in another module | the whole image | 1,289.8 s (load average up to 42) | |
+| a name that leaves an export line | the whole image, after a refusal | 2,031.0 s (load average 46 to 67) | |
+
+The two export edits take the whole image because projectured exports the
+names of its modules by statements (the limit "A statement that exports the
+names that it lists" below). With the checks of the stored results and of
+the record, the `using` of a whole module and the `import` edit give no miss.
+The `using` edit with a name gave a program without the name in this run;
+that fault and one more are corrected after it (the names of a `using` line,
+and the settled names of a method with no code in the file), with tests and
+gate cases, and that edit is not measured again on projectured.
 
 What the time is, for the edit of the body of a leaf function (1.02 s): the
 apply 0.32 s, of which the trial in its copy takes 0.09 s; the compile of the
