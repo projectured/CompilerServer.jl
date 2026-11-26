@@ -701,6 +701,30 @@ the loaded process 64 s and the link 3 s.
   edited sources, also after an edit that moves lines.
 - The whole image for the same edits takes 19.6 to 21.0 s (the first writer).
 
+An `export`, `using` or `import` edit (2026-11-26; before, each one went to
+the whole image). The gate has four cases, each with a call by the short name
+in a function that the workload runs. Measured on the medium test project
+(433 candidates, 325 with a record), wall time from the start of the process
+to the linked file:
+
+| edit | time | candidates that the trial compares |
+|---|---|---|
+| a new exported function in one package, a `using M: name` and a call in the package above | 1.69 s | 1 |
+| the same with a `using M` of the whole module | 1.46 s | 1 |
+| a new function, an `import M: name`, a new method by the short name, and calls | 1.39 s | 1 |
+| an `export` of a function of the first build | 0.76 s | 1 |
+
+For each one the executable gives the output of its sources and compiles no
+function of the project, and the exports, the used modules and the imported
+names of each module of the program are those of a session from the edited
+sources. With the three checks of the trial, no candidate that a rule left
+out differs. Seven more cases are tests of a small package
+(`test/packages/ChangesApp`), for the forms that need an export or an import
+in the first image: a used module that comes, an export and a public name
+that come, an export and an import that leave, an import with another name,
+and a new value of an exported constant that another module reads through
+its used module.
+
 What the time is, for the edit of the body of a leaf function (1.02 s): the
 apply 0.32 s, of which the trial in its copy takes 0.09 s; the compile of the
 invalid code 0.15 s; the selection 0.04 s; the start of the process from the
@@ -1195,7 +1219,8 @@ its own; 2026-11-25):
 | the first build | the first build | 243.6 s: the normal build 170.2 s, the loaded process 68.8 s, the link 3.5 s |
 | no edit; the sources of the first build again | nothing | 0.5 to 0.8 s |
 | the body of a leaf function; a new function | a file of changes | 1.3 to 1.6 s |
-| a new global variable; an `export`; a new signature of a C entry (the apply refuses it); a base folder with no state (the process fails) | the whole image | 64.6 to 65.6 s: the loaded process 59.8 to 60.7 s, the link 3.8 s |
+| a new global variable; a new signature of a C entry (the apply refuses it); a base folder with no state (the process fails) | the whole image | 64.6 to 65.6 s: the loaded process 59.8 to 60.7 s, the link 3.8 s |
+| an `export`; a `using` of a module on top of it (2026-11-26; before: the whole image) | a file of changes | 1.4 s and 1.7 s |
 | a changed workload | the first build | 121.4 s: the normal build 58.1 s (each part holds), the loaded process 59.1 s |
 
 - After each build the executable gives the output of a session from the
