@@ -406,7 +406,9 @@ none), the statements files, and the options of the checks of the trial
 (`changes_main`).
 
 It takes the pairs of the image writer from the image and the store
-(`image_resume!`), applies the sources of now (`changes_next_base!`), runs the
+(`image_resume!`, with the identity of the image, so that the parts of the
+manifest of the image serve with no check of their code), applies the sources
+of now (`changes_next_base!`), runs the
 workload and the statements again, and a fork of it writes the archive of the
 image into the work folder. It prints a line `EL <step><tab><seconds>` for
 each step, a line `EN <reason>` when it writes no image, and it ends the
@@ -422,12 +424,14 @@ function executable_next_main(args::Vector{String})
         RC_STORED_CHECK[] = "--check-stored" in args
         RC_RECORD_CHECK[] = "--check-record" in args
         writer = image_writer_for_app(store, app_dir)
-        pairs = image_resume!(writer)
+        # The identity of the image of this process, then that of the image that it writes.
+        pairs = image_resume!(writer; identity = CHANGES_IMAGE[])
         applied = pairs === nothing ? (status = :failed, reason = "the store has no manifest of the product") :
                   changes_next_base!(package_dir, base, next, out)
         # The image holds no option of the process that wrote it.
         RC_REACH_CHECK[] = RC_STORED_CHECK[] = RC_RECORD_CHECK[] = false
         if applied.status === :applied
+            writer.identity = CHANGES_IMAGE[]
             step("apply", applied.apply)
             step("compile_again", applied.again)
             step("workload", @elapsed executable_cover(workload, statements))
@@ -436,7 +440,10 @@ function executable_next_main(args::Vector{String})
             println("EP parts ", pairs.parts, " pairs ", pairs.latest, " and ", pairs.compiler, " of ", pairs.with_code,
                     " functions with code; compiled again ", applied.compiled, "; selected ", prepared.selected, " stay ",
                     prepared.pairs_that_stay, " new ", prepared.new_functions, " restored ", prepared.sources_restored, " served ",
-                    prepared.served, " held ", prepared.held, " new parts ", prepared.new, " reasons ", prepared.reasons,
+                    prepared.served, " held ", prepared.held,
+                    pairs.of_image ? string(" (", prepared.by_image, " by the manifest of the image)") :
+                                     " (the manifest of the store is not that of the image)",
+                    " new parts ", prepared.new, " reasons ", prepared.reasons,
                     "; driver ", round(prepared.driver_seconds; digits = 2), " s, table ", round(prepared.table_seconds; digits = 2),
                     " s; resident ", rc_resident_kb() ÷ 1024, " MiB")
             saved = Base.invokelatest(image_save, writer, joinpath(out, "image.o.a"))
@@ -502,6 +509,7 @@ function executable_loaded_main(args::Vector{String})
     try
         writer = image_writer_for_app(store, app_dir)
         _, seconds = changes_base!(package_dir, base)
+        writer.identity = CHANGES_IMAGE[]
         step("load", seconds)
         # The launcher of the application calls the entry of the package through the main module.
         Core.eval(Main, Expr(:import, Expr(:., Symbol(name))))

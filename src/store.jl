@@ -113,10 +113,13 @@ apart_version(bytes::Vector{UInt8}) = string(hash(String(copy(bytes))); base = 1
 
 # Write the manifest of `product`: its settings, its root (a folder whose removal
 # ends the product, or `nothing`), the parts `(name, version)` that its build
-# took, and the counts of that build.
-function apart_write_manifest(store::String, product::String; settings, root, parts, counts)
+# took, the counts of that build, and the identity of the image that the writer
+# of the manifest writes (`image`, empty for a writer with no identity). A
+# process that starts from the image with that identity takes the parts of the
+# manifest for the code of its image (`image_resume!`).
+function apart_write_manifest(store::String, product::String; settings, root, parts, counts, image::String = "")
     manifest = (format = APART_STORE_FORMAT, product = product, settings = settings, root = root,
-                written = time(), parts = collect(Tuple{String, String}, parts), counts = counts)
+                written = time(), parts = collect(Tuple{String, String}, parts), counts = counts, image = image)
     apart_write_file(apart_manifest_file(store, product), apart_serialized(manifest))
     return manifest
 end

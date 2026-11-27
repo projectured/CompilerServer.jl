@@ -25,10 +25,20 @@ code instance that the last call served, its part, with the method instance and
 the Julia objects of its slots. A call with a session reads and checks the
 record of a part only for a code instance that the session does not have under
 the same name. A writer process calls its provider once and has no session.
+
+A process that started from an image of its product has the same knowledge of
+the code of that image, when the manifest of the product is the manifest that
+the writer of the image wrote (`image_resume!`): `image_versions` holds the
+version of each part of that manifest, by its name. A call takes that version
+for a code instance of the image with no check of its code
+(`apart_image_part`), and `taken_by_image` counts the parts that the last call
+took in this way.
 """
 mutable struct ApartSession
     parts::IdDict{Any, Any}
-    ApartSession() = new(IdDict{Any, Any}())
+    image_versions::Dict{String, String}
+    taken_by_image::Int
+    ApartSession() = new(IdDict{Any, Any}(), Dict{String, String}(), 0)
 end
 
 # The heap of a writer above which the provider collects its garbage at its end.
@@ -173,11 +183,14 @@ removal ends the product. A call of a part to a function that no part of the
 table defines names the code of this image for it, the code of another image, or
 a call through `jl_invoke`. The table names the file of the object of each part,
 which the writer reads when it writes the image: no object stays in memory.
+
+`session` is the session of a process that stays, and `image` the identity of
+the image that the writer writes, which the manifest then names.
 """
 function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_image::Bool = false,
                                 product::String = system_image ? "sysimage" : "package",
                                 root::Union{String, Nothing} = nothing;
-                                session::Union{ApartSession, Nothing} = nothing)
+                                session::Union{ApartSession, Nothing} = nothing, image::String = "")
     C = Base.Compiler
     world = Base.get_world_counter()
     apart_for_image!(system_image)
@@ -386,8 +399,9 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
     # The manifest: plain data, which a process can read with no package of the
     # store loaded.
     counts = (held = length(held), new = length(r.parts), linked = count(linked), emit_seconds = r.emit_seconds,
-              reasons = reasons, round_trip_changes = changed[], again = again_names, writer = length(writer_names))
-    t_write = @elapsed apart_write_manifest(store, product; settings, root, counts, parts = taken_parts)
+              reasons = reasons, round_trip_changes = changed[], again = again_names, writer = length(writer_names),
+              by_image = session === nothing ? 0 : session.taken_by_image)
+    t_write = @elapsed apart_write_manifest(store, product; settings, root, counts, parts = taken_parts, image)
     @debug "CompilerServer: the parts that the writer takes" functions = length(taken) held = length(held) new = length(r.parts) linked = count(linked) aliases = length(aliases) reasons = collect(reasons) held_seconds = t_held infer_seconds = t_infer emit_seconds = r.emit_seconds store_seconds = t_store[] globals_seconds = t_globals write_seconds = t_write names_seconds = t_names table_seconds = t_table records_seconds = r.keys_seconds + r.reads_seconds
     return table
 end
@@ -414,6 +428,12 @@ end
 apart_from_image(ci::Core.CodeInstance) =
     getfield(ci, :flags, :acquire) & 0b0100 != 0 && getfield(ci, :invoke, :acquire) != C_NULL
 
+# Whether `x` is an object of an image that this process loaded: the image
+# holds it, and the process did not make it. A function with a constant answer
+# has no code, so its code instance of an image is such an object and has no
+# code from the image (`apart_from_image`).
+apart_object_of_image(@nospecialize(x)) = ccall(:jl_object_in_image, UInt8, (Any,), x) != 0
+
 # The parts of the pool of `store` that serve for the code instances `taken`
 # that the writer takes, by the names `wanted` of their parts: each as (the
 # summary of the part, its method instance, the Julia objects of its slots). For
@@ -428,6 +448,7 @@ function apart_held_parts(store::String, wanted::Vector{String}, taken::Dict{Str
     world = Base.get_world_counter()
     made = IdDict{Core.MethodInstance, Core.CodeInstance}()
     held = Any[]
+    session === nothing || (session.taken_by_image = 0)
     for name in wanted
         if session !== nothing
             # The part that an earlier call of this process served for this very
@@ -438,6 +459,17 @@ function apart_held_parts(store::String, wanted::Vector{String}, taken::Dict{Str
             if known !== nothing && known.part.name::String == name
                 push!(held, known)
                 continue
+            end
+            # The part that the image of this process holds for this very code
+            # instance, by the manifest of that image.
+            version = get(session.image_versions, name, nothing)
+            if version !== nothing
+                got = apart_image_part(store, name, version, taken[name][1]::Core.CodeInstance, made)
+                if got !== nothing
+                    push!(held, got)
+                    session.taken_by_image += 1
+                    continue
+                end
             end
         end
         versions = apart_versions(store, name)
@@ -564,6 +596,55 @@ function apart_record_holds(store::String, name::String, version::String, @nospe
     return (part = summary, mi = mi, slots = resolved)
 end
 
+# The part of the version `version` of `name` for the code instance `ci`, as
+# `apart_version_holds` answers it, when `ci` is a code instance of the image
+# that this process started from (an object of that image) and the manifest of
+# that image names the version; else `nothing`, and the caller checks the
+# versions of the pool. The writer of the image served `ci` with that version,
+# so the image holds the code of the version for `ci`, or its constant answer.
+# The list of a writer holds a code instance that is
+# valid for its pass, and Julia makes a code instance invalid when an edit
+# changes what its code depends on. So the code of the record needs no check
+# against the code of `ci`: its types, its globals, its edges and the identity
+# of its code in depth.
+#
+# The check that stays ties the record to the method and the types of `ci`: a
+# method and the one that replaced it have one place and one signature, so one
+# name. The object file must be there, and each slot must resolve, as for each
+# part that serves.
+function apart_image_part(store::String, name::String, version::String, ci::Core.CodeInstance,
+                          made::IdDict{Core.MethodInstance, Core.CodeInstance})
+    apart_object_of_image(ci) || return nothing
+    part = apart_read_record(store, name, version)
+    part === nothing && return nothing
+    return apart_image_record_serves(store, name, version, part, ci, made)
+end
+
+# The check of `apart_image_part` for the record `part`. It takes the record as
+# `Any`, and has loops and no closure over the record, as `apart_record_holds`.
+function apart_image_record_serves(store::String, name::String, version::String, @nospecialize(part),
+                                   ci::Core.CodeInstance, made::IdDict{Core.MethodInstance, Core.CodeInstance})
+    entries, keys, calls = part.entries, part.keys, part.calls
+    entries isa Vector{Any} && keys isa Vector{Any} && calls isa Vector{Tuple{String, Int32}} || return nothing
+    isempty(entries) && return nothing
+    e = entries[1]
+    e.sig === nothing && return nothing
+    mi = Base.Compiler.get_ci_mi(ci)
+    def = mi.def
+    def isa Method && e.types == mi.specTypes && apart_same(e.sig, apart_method_ref(def)) || return nothing
+    object = apart_object_file(store, name, version)
+    isfile(object) || return nothing
+    resolved = Vector{Any}(undef, length(keys))
+    for i in eachindex(keys)
+        key = keys[i]
+        key === nothing && return nothing
+        resolved[i] = apart_slot(key::ApartKey, made)
+        resolved[i] === nothing && key.kind !== :value && return nothing
+    end
+    summary = apart_part_summary(store, part, version; bytes = filesize(object))
+    return (part = summary, mi = mi, slots = resolved)
+end
+
 # The provider runs in the process of the writer with its code from the package
 # file of this package: code that the writer process infers before the provider
 # switches the tracking off would become code of the new file.
@@ -583,6 +664,11 @@ precompile(apart_version_holds, (String, String, String, Core.CodeInstance, IdDi
 precompile(apart_record_holds, (String, String, String, Any, Core.CodeInstance, IdDict{Any, Tuple{Tuple, Symbol, Tuple}},
                                 ApartGlobalPrints, UInt, IdDict{Core.MethodInstance, Core.CodeInstance},
                                 Dict{Symbol, Int}))
+precompile(apart_held_parts, (String, Vector{String}, Dict{String, Any}, IdDict{Any, Tuple{Tuple, Symbol, Tuple}},
+                              Dict{Symbol, Int}, Vector{Tuple{String, Symbol}}, ApartSession))
+precompile(apart_image_part, (String, String, String, Core.CodeInstance, IdDict{Core.MethodInstance, Core.CodeInstance}))
+precompile(apart_image_record_serves, (String, String, String, Any, Core.CodeInstance,
+                                       IdDict{Core.MethodInstance, Core.CodeInstance}))
 precompile(apart_code_identity, (Core.CodeInstance, Set{String}, UInt))
 precompile(apart_push_once!, (Vector{Any}, Any))
 precompile(apart_callee_mi, (Any, String, UInt))

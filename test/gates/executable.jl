@@ -132,12 +132,15 @@ failures = String[]
 rm(work; recursive = true, force = true)
 mkpath(work)
 run(pipeline(`$julia --startup-file=no $(joinpath(bench, "generate.jl")) $tree 1 $project_size`; stdout = devnull))
-# A constant that asks for the mode of the process. The load of the sources for an image evaluates it in the output
-# mode, and the results of an image come from a process outside that mode: the trial of a process from the image
-# must find no difference there. A load for a digest runs outside the output mode, so a digest leaves the constant
-# out.
+# A constant that asks for the mode of the process through a function of the project, at the end of the last
+# package: a trial compares a constant whose initializer names the program, and only what comes after an edit in the
+# load order. The load of the sources for an image evaluates it in the output mode, and the results of an image come
+# from a process outside that mode: the trial of a process from the image must find no difference there. A load for
+# a digest runs outside the output mode, so a digest leaves the constant out.
 const mode_constant = "gate_wrote_image"
-edit!("GenLow/src/part3.jl", text -> text * "\nconst $mode_constant = ccall(:jl_generating_output, Cint, ()) == 1\n")
+edit!("GenApp/src/GenApp.jl",
+      text -> replace(text, r"\nend\s*$" => "\ngate_asks_mode() = ccall(:jl_generating_output, Cint, ()) == 1\n" *
+                                             "const $mode_constant = gate_asks_mode()\nend\n"))
 first_tree = joinpath(work, "tree-first")
 cp(tree, first_tree)
 
@@ -175,9 +178,14 @@ function step(what, expected, edit; reason = "", probe = "", answer = "", from_i
                                           "and no edit changed it:\n" * join(moded, '\n'))
     end
     if r.from_image
-        for line in CS.executable_lines(joinpath(places.next, "process.log"), "EP ")
+        lines = CS.executable_lines(joinpath(places.next, "process.log"), "EP ")
+        for line in lines
             println("    ", first(line, 600))
         end
+        # The manifest of the store is that of the image of before, so the process takes the parts of the image by it.
+        taken = isempty(lines) ? nothing : match(r" held \d+ \((\d+) by the manifest of the image\)", last(lines))
+        taken !== nothing && parse(Int, taken[1]) > 0 ||
+            push!(failures, "$what: the process from the image of before took no part by the manifest of its image")
     end
     # The program of each new image is the program of a load of its sources: the methods with their places and
     # their code, and the globals.
@@ -243,7 +251,7 @@ step("the sources of the first build again", "nothing", () -> (rm(tree; recursiv
 step("a new global variable", "whole",
      () -> edit!("GenLow/src/part3.jl", text -> text * "\nadded_global = 41\nread_added_global() = added_global\nleaves_later() = 7\n");
      reason = "a change that a file of changes does not carry: C2",
-     probe = "print(GenApp.GenLow.read_added_global(), GenApp.GenLow.$mode_constant)", answer = "41true", from_image = true)
+     probe = "print(GenApp.GenLow.read_added_global(), GenApp.$mode_constant)", answer = "41true", from_image = true)
 step("the body of a leaf function, after the whole image", "changes", () -> edit!(leaf...);
      probe = "print(GenApp.GenLow.read_added_global())", answer = "41")
 step("another value of the global variable, on top of the file of changes", "whole",

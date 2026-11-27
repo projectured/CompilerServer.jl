@@ -68,8 +68,13 @@ mutable struct ImageWriter
     # since the image. The world is 0 for a writer that took no pairs.
     stored::Union{Set{String}, Nothing}
     base_world::UInt
+    # The identity of the image that this writer writes, which the image holds
+    # and which the manifest of the product names; empty for a writer whose
+    # image has none. A process that starts from that image knows by it that
+    # the manifest is the manifest of its image.
+    identity::String
     ImageWriter(store::String, product::String, root::Union{String, Nothing}) =
-        new(abspath(store), product, root, ApartSession(), nothing, nothing, nothing, nothing, UInt(0))
+        new(abspath(store), product, root, ApartSession(), nothing, nothing, nothing, nothing, UInt(0), "")
 end
 
 # The image writer of this process, the stock driver, and the two functions that
@@ -109,7 +114,9 @@ function image_install_driver!(writer::ImageWriter)
             w.pairs = nothing
             w.stored = nothing
             w.base_world = UInt(0)
+            w.identity = ""
             empty!(w.session.parts)
+            empty!(w.session.image_versions)
         end
         apart_forget_caches!()
         # A process that starts from the image names its own system image.
@@ -183,7 +190,7 @@ function image_pair_stays(writer::ImageWriter, ci::Core.CodeInstance, @nospecial
 end
 
 """
-    image_resume!(writer::ImageWriter) -> NamedTuple, or nothing
+    image_resume!(writer::ImageWriter; identity::String = "") -> NamedTuple, or nothing
 
 Give the image writer of a process that started from an image of its product
 the pairs of the writer of that image. The image holds nothing of its writer,
@@ -193,15 +200,22 @@ manifest names is a pair with no source. The settings of the process name the
 system image of the manifest from now on, so that each function has the name
 that its part has (`APART_SYSTEM_IMAGE`).
 
-The manifest is a hint. The next prepare checks the record of each part against
-the code of this process, as each build does: a manifest that is not that of
-the image costs time, and it gives no wrong code. Each function with no pair
-gets its source from inference again.
+`identity` is the identity that the image of this process holds. When the
+manifest names that identity, the writer of the image wrote the manifest: the
+image holds, for each code instance that it served, the code of the version
+that the manifest names. The next prepare then takes that version for each
+such code instance with no check of its code (`apart_image_part`).
 
-Call it before the first `image_prepare!` of the process. Answer the counts,
-or `nothing` when the store has no manifest of the product.
+Without that identity the manifest is a hint. The next prepare checks the
+record of each part against the code of this process, as each build does: a
+manifest that is not that of the image costs time, and it gives no wrong code.
+Each function with no pair gets its source from inference again.
+
+Call it before the first `image_prepare!` of the process. Answer the counts
+(`of_image` says whether the manifest names the identity), or `nothing` when
+the store has no manifest of the product.
 """
-function image_resume!(writer::ImageWriter)
+function image_resume!(writer::ImageWriter; identity::String = "")
     manifest = apart_read_manifest(writer.store, writer.product)
     manifest === nothing && return nothing
     system_image = manifest.settings.system_image
@@ -213,6 +227,13 @@ function image_resume!(writer::ImageWriter)
     stored = Set{String}()
     for part in manifest.parts
         push!(stored, part[1])
+    end
+    of_image = !isempty(identity) && get(manifest, :image, "") == identity
+    empty!(writer.session.image_versions)
+    if of_image
+        for (name, version) in manifest.parts
+            writer.session.image_versions[name] = version
+        end
     end
     world = Base.get_world_counter()
     compiler_world = unsafe_load(cglobal(:jl_typeinf_world, UInt))
@@ -239,7 +260,8 @@ function image_resume!(writer::ImageWriter)
     writer.stored = stored
     writer.base_world = world
     writer.pairs = ImagePairs(latest, compiler)
-    return (parts = length(stored), with_code = with_code[], latest = length(latest) ÷ 2, compiler = length(compiler) ÷ 2)
+    return (parts = length(stored), with_code = with_code[], latest = length(latest) ÷ 2, compiler = length(compiler) ÷ 2,
+            of_image = of_image)
 end
 
 # The work of the driver for the program of now: the pairs of the two passes,
@@ -403,7 +425,7 @@ function image_prepare!(writer::ImageWriter)
     codeinfos = vcat(latest, compiler)
     t_list = @elapsed cis = image_method_cache_list(codeinfos)
     t_table = @elapsed table = Base.invokelatest(apart_parts_for_writer, writer.store, codeinfos, true, writer.product,
-                                                 writer.root; session = writer.session)
+                                                 writer.root; session = writer.session, image = writer.identity)
     served = Base.IdSet{Any}()
     for entry in table[1]
         push!(served, entry[1])
@@ -430,7 +452,7 @@ function image_prepare!(writer::ImageWriter)
     return (driver_seconds = t_driver, list_seconds = t_list, table_seconds = t_table, selected = selected,
             pairs_that_stay = stay, new_functions = new_functions, sources_restored = restored,
             code_instances = length(cis), served = length(served), held = counts.held, new = counts.new,
-            reasons = counts.reasons)
+            by_image = counts.by_image, reasons = counts.reasons)
 end
 
 # ── the save ────────────────────────────────────────────────────────────────

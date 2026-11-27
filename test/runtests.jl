@@ -682,6 +682,46 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         @test isempty(CS.changes_look(Base.IdSet{Module}(Module[Module(:LookGoneOther)])).gone)
     end
 
+    @testset "the manifest names the image of its writer" begin
+        store = mktempdir()
+        product = "app-test"
+        parts = [("japart_a", "0000000000000001"), ("japart_b", "0000000000000002")]
+        CS.apart_write_manifest(store, product; settings = CS.apart_settings(), root = nothing, parts = parts, counts = (;),
+                                image = "image-1")
+        @test CS.apart_read_manifest(store, product).image == "image-1"
+        writer = CS.ImageWriter(store, product, nothing)
+        try
+            # The process of the image with that identity takes the versions of the manifest.
+            resumed = CS.image_resume!(writer; identity = "image-1")
+            @test resumed.of_image && resumed.parts == 2
+            @test writer.session.image_versions == Dict(parts)
+            # Another image, and a process with no identity, take none.
+            @test !CS.image_resume!(writer; identity = "image-2").of_image && isempty(writer.session.image_versions)
+            @test !CS.image_resume!(writer).of_image && isempty(writer.session.image_versions)
+            # A manifest of a writer with no identity serves no image.
+            CS.apart_write_manifest(store, product; settings = CS.apart_settings(), root = nothing, parts = parts, counts = (;))
+            @test !CS.image_resume!(writer; identity = "").of_image && isempty(writer.session.image_versions)
+        finally
+            CS.APART_SYSTEM_IMAGE[] = nothing
+            CS.apart_for_image!(false)
+            CS.APART_SETTINGS_HASH[] = nothing
+            CS.apart_forget_caches!()
+        end
+        made = IdDict{Core.MethodInstance, Core.CodeInstance}()
+        # A code instance that this process compiled is no code instance of an image.
+        fresh = Core.eval(Module(:ImagePartFresh), :(fresh_function(x) = x + 1))
+        Base.invokelatest(fresh, 1)
+        own = first(Base.specializations(only(methods(fresh)))).cache
+        @test !CS.apart_object_of_image(own) && CS.apart_image_part(store, "japart_a", "0000000000000001", own, made) === nothing
+        # A code instance of the image with no record in the store takes the check of the pool.
+        of_image = nothing
+        for mi in Base.specializations(which(+, (Int, Int)))
+            isdefined(mi, :cache) && CS.apart_object_of_image(mi.cache) && (of_image = mi.cache; break)
+        end
+        @test of_image isa Core.CodeInstance
+        @test CS.apart_image_part(store, "japart_a", "0000000000000001", of_image, made) === nothing
+    end
+
     @testset "a copy of a process in the output mode is outside that mode" begin
         # The process sets an output option, as a process that writes an image
         # has one. Its copy answers what `jl_generating_output` gives there:
