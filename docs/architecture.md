@@ -1294,6 +1294,11 @@ loaded process.
    those of a loaded process. A function whose record holds takes its machine
    code from its part. A pair whose record does not hold gets its source from
    inference again, and the writer compiles it; the next build makes its part.
+   The selection of the driver asks for code by signature only for the methods
+   that are new since the image (`image_selection`): the stock step asks for
+   each method of the program, and one question reads each method of the
+   function. The image holds the answers for its own methods, as
+   specializations with their marks and their code.
 
 The command puts the new base folder in the place of the old one only when
 the image is linked, and the image of the old base folder goes first: a
@@ -1302,10 +1307,12 @@ next build loads the sources. When the process writes no image, for any
 reason, the command loads the sources as before. So the command still refuses
 no edit, and the line of its report says which process wrote the image.
 
-What the image of such a process keeps: each method that an edit replaced
-since the last load of the sources, as the image of a loaded process that
-applied edits does. A first build (`first = true`) makes each product again
-from the sources.
+What the image of such a process keeps: each method that an edit replaced or
+deleted since the last load of the sources, as the image of a loaded process
+that applied edits does. Dispatch does not find such a method. The process of
+the next file of changes lists them at its start (`ChangesLook.gone`), so the
+file deletes only a method that its own edit removed. A first build
+(`first = true`) makes each product again from the sources.
 
 Measured by the gate `test/gates/executable.jl` (the small test project, 6
 cores of a machine with other work, wall time of the command in a process of
@@ -1317,7 +1324,7 @@ its own; 2026-11-25):
 | no edit; the sources of the first build again | nothing | 0.5 to 0.8 s |
 | the body of a leaf function; a new function | a file of changes | 1.3 to 1.6 s |
 | a new global variable; a new signature of a C entry (the apply refuses it); a base folder with no state (the process fails) | the whole image, from the sources (each one, before 2026-11-27) | 64.6 to 65.6 s: the loaded process 59.8 to 60.7 s, the link 3.8 s |
-| a new global variable; another value of it; a new module (2026-11-27, three in a row) | the whole image, from the image of before | 26.7 s, 21.2 s and 20.8 s: the process 21.1 s, 15.9 s and 15.6 s (the prepare 13.6 s, 8.9 s and 8.1 s; the save 6.0 to 6.8 s), the link 4.0 to 4.2 s |
+| a new global variable; another value of it; a new module with a function that leaves (2026-11-27, three in a row) | the whole image, from the image of before | 22.6 s, 20.3 s and 19.2 s: the process 17.1 s, 15.0 s and 14.1 s (the prepare 9.9 s, 8.4 s and 7.3 s; the save 5.7 to 6.4 s), the link 3.9 to 4.0 s. The run before `bb65b97`, on a machine with more other work: 26.7 s, 21.2 s and 20.8 s |
 | a new signature of a C entry (the apply refuses it); a base folder with no state (both processes fail) (2026-11-27) | the whole image, from the sources | 71.6 s and 68.2 s |
 | an `export`; a `using` of a module on top of it (2026-11-26; before: the whole image) | a file of changes | 1.4 s and 1.7 s |
 | a changed workload | the first build | 121.4 s: the normal build 58.1 s (each part holds), the loaded process 59.1 s |
@@ -1328,7 +1335,7 @@ its own; 2026-11-25):
   does the whole prepare again (45 to 47 s of the 60 s). A loaded process that
   stays does it only for new code (19.6 s from the edit to the executable,
   above); the command does not keep one.
-- The whole image from the image of before takes 21 to 27 s (2026-11-27; the
+- The whole image from the image of before takes 19 to 27 s (2026-11-27; the
   same gate, 6 cores of a machine with the jobs of another session). Its
   prepare is the read and the check of the records of the 36,000 to 38,000
   parts (6.6 to 7.4 s), and for the first such image after a load of the
@@ -1380,6 +1387,50 @@ resident size of one process of the command):
   `--pkgimages=no` takes such a file for each optimization level). With an
   empty depot the step alone makes 117 files in 44.9 s on 4 cores, and a
   second run makes none in 0.2 s.
+
+Measured on projectured with the whole image from the image of before
+(2026-11-27; the calls of the command on top of each other, each in a process
+of its own, with `-O3 -g1` and 6 image threads, in a job of 7 cores on a
+machine with little other work; wall time of the command):
+
+| sources | way | time |
+|---|---|---|
+| no first build | the first build | 2,402 s: the normal build 1,489 s, the loaded process 879 s (load 60 s, prepare 759 s, save 57 s), the link 12 s, the results 21 s |
+| a new body of a kernel function | a file of changes | 6.8 s |
+| a new global variable and a function that reads it | the whole image, from the image of before | 221 s: the process of the changes 16 s, the process from the image 182 s (apply 71 s, prepare 69 s, save 40 s), the link 14 s, the results 8 s |
+| a new body of the kernel function, with the two checks | a file of changes | 16.4 s |
+| a new exported function, a `using` of its name, a call in another module | the whole image, from the image of before | 170 s: the process of the changes 10 s, the process from the image 138 s (apply 60 s, prepare 46 s, save 29 s), the link 14 s, the results 7 s |
+| a new body of the kernel function, with the two checks | a file of changes | 16.5 s |
+| another value of the global variable | the whole image, from the image of before | 171 s: the process of the changes 9 s, the process from the image 140 s (apply 59 s, prepare 49 s, save 30 s), the link 14 s, the results 7 s |
+| no edit, the whole image asked for (`whole = true`) | the whole image, from the image of before | 96 s: the process from the image 74 s (apply 0.4 s, prepare 42 s, save 29 s), the link 14 s, the results 7 s |
+
+- The whole image from the sources took 929 to 937 s for the same kind of
+  edit (2026-11-25 and 26). So the process from the image takes 18 to 24 % of
+  that time.
+- Each call took the expected way, each executable runs, no check of an apply
+  found a miss, and a process with each new image gives the new values (the
+  global variable, the exported name in the three modules that show it, the
+  call in the other module).
+- The 96 s with no edit are the floor of this way today: the check of the
+  records of the 127,000 parts (38 s of the prepare), the write of the image
+  (29 s), the link (14 s), the results of the image (7 s).
+- An edit adds 59 to 71 s for its apply in the process from the image. The
+  trial runs again there with each candidate (30 to 37 s; 5 to 11 s in the
+  process of the changes). On these sources it also runs twice: two workload
+  statements of the project give another value in each process, and the rule
+  of the reach does not hold for them.
+- The process from the image has 2.7 to 3.1 GiB resident before the save. The
+  largest process of such a build has 9.8 GB, and the job of one such build
+  reached 11.5 GB with its file cache. The first build needs a job of 30 GB.
+- The first such image after a first build makes about 29,000 new parts when
+  the store does not hold them (44 s more in the prepare, measured in the run
+  before); the images after it make 2 to 60. The image grows from 1,024 MB to
+  1,039 MB.
+- Before `bb65b97` the prepare of the process from the image took 537 to
+  606 s on projectured, and such an image 659 to 751 s: the selection asked for
+  the code of each method of the program by its signature (500 s in one
+  thread). The loaded process of a first build still does so (500 of its
+  879 s), as each stock build of a system image of projectured does.
 
 ### 11.4 Decision 2: the check of an apply with no new load
 
