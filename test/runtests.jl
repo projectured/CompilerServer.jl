@@ -665,6 +665,23 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         filter!(m -> m !== mod && m !== other, Base.Docs.modules)
     end
 
+    @testset "a look holds the methods that dispatch does not find" begin
+        mod = Module(:LookGone)
+        Core.eval(mod, :(stays(x) = x + 1))
+        Core.eval(mod, :(leaves(x) = x + 2))
+        Core.eval(mod, :(changes(x) = x + 3))
+        left = only(methods(Base.invokelatest(getglobal, mod, :leaves)))
+        old = only(methods(Base.invokelatest(getglobal, mod, :changes)))
+        mods = Base.IdSet{Module}(Module[mod])
+        @test isempty(CS.changes_look(mods).gone)
+        Base.delete_method(left)
+        Core.eval(mod, :(changes(x) = x + 4))
+        # The method that is deleted, and the one with another method in its place.
+        gone = CS.changes_look(mods).gone
+        @test length(gone) == 2 && left in gone && old in gone
+        @test isempty(CS.changes_look(Base.IdSet{Module}(Module[Module(:LookGoneOther)])).gone)
+    end
+
     @testset "the places and the inputs of the builds of an executable" begin
         dir = mktempdir()
         places = CS.executable_places(joinpath(dir, "app"))

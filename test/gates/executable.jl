@@ -228,7 +228,7 @@ step("a new function on top of it", "changes", () -> edit!("GenLow/src/part3.jl"
      probe = "print(GenApp.GenLow.added_function(4))", answer = "8")
 step("the sources of the first build again", "nothing", () -> (rm(tree; recursive = true); cp(first_tree, tree); nothing))
 step("a new global variable", "whole",
-     () -> edit!("GenLow/src/part3.jl", text -> text * "\nadded_global = 41\nread_added_global() = added_global\n");
+     () -> edit!("GenLow/src/part3.jl", text -> text * "\nadded_global = 41\nread_added_global() = added_global\nleaves_later() = 7\n");
      reason = "a change that a file of changes does not carry: C2", probe = "print(GenApp.GenLow.read_added_global())", answer = "41",
      from_image = true)
 step("the body of a leaf function, after the whole image", "changes", () -> edit!(leaf...);
@@ -236,11 +236,15 @@ step("the body of a leaf function, after the whole image", "changes", () -> edit
 step("another value of the global variable, on top of the file of changes", "whole",
      () -> edit!("GenLow/src/part3.jl", text -> replace(text, "added_global = 41" => "added_global = 42"));
      probe = "print(GenApp.GenLow.read_added_global())", answer = "42", from_image = true)
-step("a new module, on top of the whole image", "whole",
-     () -> edit!("GenLow/src/part3.jl", text -> text * "\nmodule AddedModule\nadded_in_module(x) = x + 1\nend\n");
-     probe = "print(GenApp.GenLow.AddedModule.added_in_module(1), GenApp.GenLow.read_added_global())", answer = "242", from_image = true)
-step("the body of a leaf function, after three whole images", "changes", () -> edit!(leaf...);
-     probe = "print(GenApp.GenLow.AddedModule.added_in_module(1), GenApp.GenLow.read_added_global())", answer = "242")
+# The process from the image of before deletes the method of the function that leaves, so the new image holds a
+# method that dispatch does not find. The file of changes of the next step must not delete it again.
+const after_module = "print(GenApp.GenLow.AddedModule.added_in_module(1), GenApp.GenLow.read_added_global(), " *
+                     "isdefined(GenApp.GenLow, :leaves_later))"
+step("a new module and a function that leaves, on top of the whole image", "whole",
+     () -> edit!("GenLow/src/part3.jl", text -> replace(text, "leaves_later() = 7\n" => "") *
+                                                "\nmodule AddedModule\nadded_in_module(x) = x + 1\nend\n");
+     probe = after_module, answer = "242false", from_image = true)
+step("the body of a leaf function, after three whole images", "changes", () -> edit!(leaf...); probe = after_module, answer = "242false")
 step("an export", "changes", () -> edit!("GenLow/src/GenLow.jl", text -> replace(text, r"\nend\s*$" => "\nexport leaf1\nend\n"));
      probe = "print(Base.isexported(GenApp.GenLow, :leaf1))", answer = "true")
 step("a using of a module, on top of the export", "changes",

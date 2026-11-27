@@ -52,11 +52,14 @@ changes_carries(id::AbstractString) = startswith(id, "A") || startswith(id, "B")
 
 # What a look at the modules of the program gives, for a compare with a later
 # look: the modules that each module uses (the modules of its `using` lines
-# with no names, and those that Julia gives each module), and each name that a
-# module shows with how it shows it, `:export` or `:public`.
+# with no names, and those that Julia gives each module), each name that a
+# module shows with how it shows it, `:export` or `:public`, and the methods of
+# the modules that dispatch does not find. An image holds such a method when
+# the process that wrote it deleted or replaced the method.
 struct ChangesLook
     used::IdDict{Module, Vector{Any}}
     shown::IdDict{Module, Dict{Symbol, Symbol}}
+    gone::Base.IdSet{Method}
 end
 
 # The session of a process that writes a file of changes: its module, the moves
@@ -191,10 +194,13 @@ changes_shown(mod::Module) = Dict{Symbol, Symbol}(name => changes_shows(mod, nam
 
 "The look at the modules `mods` of the program now: the answer is a `ChangesLook`."
 function changes_look(mods)
-    look = ChangesLook(IdDict{Module, Vector{Any}}(), IdDict{Module, Dict{Symbol, Symbol}}())
+    look = ChangesLook(IdDict{Module, Vector{Any}}(), IdDict{Module, Dict{Symbol, Symbol}}(), Base.IdSet{Method}())
     for mod in mods
         look.used[mod] = ccall(:jl_module_usings, Any, (Any,), mod)::Vector{Any}
         look.shown[mod] = changes_shown(mod)
+    end
+    Base.visit(Core.methodtable) do m
+        m.module in mods && changes_method_state(m) !== :current && push!(look.gone, m)
     end
     return look
 end
@@ -467,7 +473,9 @@ modules `mods` of the program:
 
 - `methods`: the current methods of the modules that no image holds;
 - `deleted`: the methods of the modules in an image that dispatch does not
-  find, and that have no method with the same signature in their place;
+  find, that have no method with the same signature in their place, and that
+  dispatch found at `look` (`look.gone` does not hold them): the program of
+  the image does not have a method that its writer deleted;
 - `usings`: the used modules of the modules that `look` does not list, the
   answer of `changes_look` at the start of the session, as
   `(module, used module)`; none when `look` is `nothing`;
@@ -502,7 +510,7 @@ function changes_select(mods, before = Any[], look::Union{ChangesLook, Nothing} 
         if program
             state = changes_method_state(m)
             if changes_in_image(m)
-                state === :deleted && push!(deleted, m)
+                state === :deleted && !(look !== nothing && m in look.gone) && push!(deleted, m)
             elseif state === :current
                 push!(methods, m)
             else
