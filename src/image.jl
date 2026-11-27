@@ -63,10 +63,13 @@ mutable struct ImageWriter
     ready::Any
     table::Any
     # The names of the parts of the image that this process started from, for a
-    # writer that took its pairs from that image (`image_resume!`).
+    # writer that took its pairs from that image (`image_resume!`), and the
+    # world of the process at that time: each method of a later world is new
+    # since the image. The world is 0 for a writer that took no pairs.
     stored::Union{Set{String}, Nothing}
+    base_world::UInt
     ImageWriter(store::String, product::String, root::Union{String, Nothing}) =
-        new(abspath(store), product, root, ApartSession(), nothing, nothing, nothing, nothing)
+        new(abspath(store), product, root, ApartSession(), nothing, nothing, nothing, nothing, UInt(0))
 end
 
 # The image writer of this process, the stock driver, and the two functions that
@@ -105,6 +108,7 @@ function image_install_driver!(writer::ImageWriter)
             w.ready = nothing
             w.pairs = nothing
             w.stored = nothing
+            w.base_world = UInt(0)
             empty!(w.session.parts)
         end
         apart_forget_caches!()
@@ -130,7 +134,16 @@ end
 # (the steps 1 to 3 of `Compiler.compile_and_emit_native`): the method instances
 # that are worth compiling and the aliases of the C-callable entries, in the
 # order of a build.
-function image_selection(world::UInt)
+#
+# One step of the stock driver asks for the code of each method by its declared
+# signature (`Compiler.infer_all_method_defs!`). What it gives is a
+# specialization of the method with a mark, and the next step selects each
+# specialization with a mark or with code. An image holds the specializations
+# of its methods with their marks and their code. So a process that started
+# from an image (`base_world` is not 0) asks only for the methods of a later
+# world. One such question reads each method of the function, so the step takes
+# minutes for a program that has functions with a thousand methods.
+function image_selection(world::UInt, base_world::UInt)
     C = Base.Compiler
     for mod in Base.loaded_modules_order
         isdefined(mod, :__init__) || continue
@@ -138,7 +151,8 @@ function image_selection(world::UInt)
     end
     methods = C.collect_all_method_defs(nothing, nothing)
     worklist = []
-    C.infer_all_method_defs!(false, methods, world, worklist)
+    C.infer_all_method_defs!(false, base_world == 0 ? methods : Any[m for m in methods if (m::Method).primary_world > base_world],
+                             world, worklist)
     C.enqueue_specializations!(false, methods, worklist)
     selected = []
     for item in worklist
@@ -223,6 +237,7 @@ function image_resume!(writer::ImageWriter)
         end
     end
     writer.stored = stored
+    writer.base_world = world
     writer.pairs = ImagePairs(latest, compiler)
     return (parts = length(stored), with_code = with_code[], latest = length(latest) ÷ 2, compiler = length(compiler) ÷ 2)
 end
@@ -234,7 +249,7 @@ end
 # of the selected items.
 function image_driver_update(writer::ImageWriter, world::UInt, compiler_world::UInt)
     C = Base.Compiler
-    selected = image_selection(world)
+    selected = image_selection(world, writer.base_world)
     kept = writer.pairs
     params = C.InferenceParams(; force_enable_inference = false, cache_owner = nothing)
     later = C.CompilationQueue(; interp = C.NativeInterpreter(Base.get_world_counter(); inf_params = params))
