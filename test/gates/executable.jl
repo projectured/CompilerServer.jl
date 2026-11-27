@@ -16,7 +16,9 @@
 # build). An `export` and a `using` of a module are edits that a file carries.
 # The docstrings of the project in a process with the image are compared too,
 # and for each new image the digest of its program with that of a load of its
-# sources (`oracle_lines`).
+# sources (`oracle_lines`). The test project gets a constant that asks for the
+# mode of the process: the trial of a process that writes an image must find no
+# difference there.
 # It needs Linux and the Julia of this package.
 using CompilerServer
 const CS = CompilerServer
@@ -94,12 +96,14 @@ function image_digest()
     catch
         return String["the digest of the image failed"], String[]
     end
-    return String[digest_line(line) for line in lines if !startswith(line, "info ")], filter(line -> startswith(line, "info "), lines)
+    return String[digest_line(line) for line in lines if !startswith(line, "info ") && !occursin(mode_constant, line)],
+           filter(line -> startswith(line, "info "), lines)
 end
 sources_digest() = try
     String[digest_line(line) for line in
            readlines(pipeline(setenv(`$julia --startup-file=no -e $sources_digest_code $package $(package_names())`,
-                                     environment("$tree:$server:@stdlib", "session-depot")); stderr = devnull))]
+                                     environment("$tree:$server:@stdlib", "session-depot")); stderr = devnull))
+           if !occursin(mode_constant, line)]
 catch
     String["the digest of the sources failed"]
 end
@@ -128,6 +132,12 @@ failures = String[]
 rm(work; recursive = true, force = true)
 mkpath(work)
 run(pipeline(`$julia --startup-file=no $(joinpath(bench, "generate.jl")) $tree 1 $project_size`; stdout = devnull))
+# A constant that asks for the mode of the process. The load of the sources for an image evaluates it in the output
+# mode, and the results of an image come from a process outside that mode: the trial of a process from the image
+# must find no difference there. A load for a digest runs outside the output mode, so a digest leaves the constant
+# out.
+const mode_constant = "gate_wrote_image"
+edit!("GenLow/src/part3.jl", text -> text * "\nconst $mode_constant = ccall(:jl_generating_output, Cint, ()) == 1\n")
 first_tree = joinpath(work, "tree-first")
 cp(tree, first_tree)
 
@@ -160,6 +170,9 @@ function step(what, expected, edit; reason = "", probe = "", answer = "", from_i
         record_misses = filter(line -> occursin("RECORD MISS", line), lines)
         isempty(record_misses) || push!(failures, "$what: the record of the image spared a candidate that differs:\n" *
                                                   join(record_misses, '\n'))
+        moded = filter(line -> startswith(line, "rc: change ") && occursin(mode_constant, line), lines)
+        isempty(moded) || push!(failures, "$what: the apply evaluates the constant that asks for the mode of the process again, " *
+                                          "and no edit changed it:\n" * join(moded, '\n'))
     end
     if r.from_image
         for line in CS.executable_lines(joinpath(places.next, "process.log"), "EP ")
@@ -229,8 +242,8 @@ step("a new function on top of it", "changes", () -> edit!("GenLow/src/part3.jl"
 step("the sources of the first build again", "nothing", () -> (rm(tree; recursive = true); cp(first_tree, tree); nothing))
 step("a new global variable", "whole",
      () -> edit!("GenLow/src/part3.jl", text -> text * "\nadded_global = 41\nread_added_global() = added_global\nleaves_later() = 7\n");
-     reason = "a change that a file of changes does not carry: C2", probe = "print(GenApp.GenLow.read_added_global())", answer = "41",
-     from_image = true)
+     reason = "a change that a file of changes does not carry: C2",
+     probe = "print(GenApp.GenLow.read_added_global(), GenApp.GenLow.$mode_constant)", answer = "41true", from_image = true)
 step("the body of a leaf function, after the whole image", "changes", () -> edit!(leaf...);
      probe = "print(GenApp.GenLow.read_added_global())", answer = "41")
 step("another value of the global variable, on top of the file of changes", "whole",

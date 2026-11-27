@@ -682,6 +682,33 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         @test isempty(CS.changes_look(Base.IdSet{Module}(Module[Module(:LookGoneOther)])).gone)
     end
 
+    @testset "a copy of a process in the output mode is outside that mode" begin
+        # The process sets an output option, as a process that writes an image
+        # has one. Its copy answers what `jl_generating_output` gives there:
+        # the results of an image come from a copy outside the output mode, so
+        # each copy that compares with them must be outside it too.
+        if Sys.islinux()
+            dir = mktempdir()
+            script = joinpath(dir, "copy.jl")
+            write(script, """
+                using CompilerServer
+                const CS = CompilerServer
+                mode() = ccall(:jl_generating_output, Cint, ())
+                before = mode()
+                CS.changes_set_option!(:outputo, $(repr(joinpath(dir, "unused.o.a"))))
+                answer = CS.rc_in_fork(io -> print(io, mode()), $(repr(joinpath(dir, "copy.log"))), CS.rc_fork_handle())
+                print(before, " ", mode(), " ", answer)
+                flush(stdout)
+                # The process has an output option: a normal exit would write an image.
+                ccall(:_exit, Cvoid, (Cint,), 0)
+                """)
+            env = copy(ENV)
+            env["JULIA_LOAD_PATH"] = join([dirname(dirname(pathof(CompilerServer))), "@stdlib"], ':')
+            cmd = setenv(`$(Base.julia_cmd()) --startup-file=no --threads=1 $script`, env)
+            @test readchomp(cmd) == "0 1 0"
+        end
+    end
+
     @testset "the places and the inputs of the builds of an executable" begin
         dir = mktempdir()
         places = CS.executable_places(joinpath(dir, "app"))

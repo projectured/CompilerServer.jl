@@ -1706,6 +1706,25 @@ function rc_report_interpreted(log::IO)
     return nothing
 end
 
+# The options of Julia that put a process in the output mode: with one of them
+# the process writes an image or a package file at its end, and
+# `jl_generating_output` answers 1.
+const RC_OUTPUT_OPTIONS = (:outputo, :outputbc, :outputunoptbc, :outputji, :outputasm)
+
+# In a copy: leave the output mode. A copy writes no image. Code can ask for
+# the mode (the workload of a package runs only in it), so an expression can
+# give another result in the output mode than outside it. The results of an
+# image come from a copy of a process outside the output mode
+# (`rc_image_results`), and the trial of each process compares with them: so
+# each copy evaluates outside the output mode, also the copy of a process that
+# writes an image.
+function rc_leave_output_mode!()
+    for name in RC_OUTPUT_OPTIONS
+        changes_set_option!(name, C_NULL)
+    end
+    return nothing
+end
+
 # Run `produce(io)` in a fork of the process, and answer the text that it wrote
 # to `io`, or `nothing` when the fork ends with no answer. `handle` is the
 # handle of the JIT (`rc_fork_handle`). What the fork prints goes to the file
@@ -1713,7 +1732,8 @@ end
 # of Julia are redirected, and the descriptors with them. The fork collects no
 # garbage: it does not have the threads of the collector, and it ends after its
 # answer. It leaves through `_exit`: it never comes back into the caller, and it
-# runs no exit hook of the process.
+# runs no exit hook of the process. The fork is outside the output mode
+# (`rc_leave_output_mode!`).
 function rc_in_fork(@nospecialize(produce), output::String, handle::Cint)
     pipe = zeros(Cint, 2)
     ccall(:pipe, Cint, (Ptr{Cint},), pipe) == 0 || error("rc: pipe: ", Libc.strerror())
@@ -1731,6 +1751,7 @@ function rc_in_fork(@nospecialize(produce), output::String, handle::Cint)
             # expression at the top level makes new closure types at each
             # evaluation, and each one would compile again.
             changes_set_option!(:compile_enabled, 3)
+            rc_leave_output_mode!()
             ccall(:close, Cint, (Cint,), pipe[1])
             log = open(output, "w")
             redirect_stdout(log)
