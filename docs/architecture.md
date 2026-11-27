@@ -1281,19 +1281,34 @@ loaded process.
    manifest of the product in the store names the parts of the image and the
    system image that their names were made with, and each code instance of
    the image with machine code whose part the manifest names is a pair with no
-   source. The manifest is a hint. The prepare checks the record of each part
-   against the code of the process, as each build does, so a manifest that is
-   not that of the image costs time and gives no wrong code.
+   source. The manifest also names the image whose writer wrote it, by the
+   identity that the image holds. When it names the image of the process, the
+   prepare takes the version of the manifest for each code instance of the
+   image with no check of its code (`apart_image_part`): the writer of the
+   image served that code instance with that version, and Julia makes a code
+   instance invalid when an edit changes what its code depends on. It is the
+   rule of the session of a loaded process, for a process that starts from
+   the image. A manifest of another image is a hint: the prepare then checks
+   the record of each part against the code of the process, as each build
+   does, so such a manifest costs time and gives no wrong code.
 2. **The apply.** `changes_next_base!` copies the sources of now for the base
    folder of the next image, applies them as the process of the changes does,
    and then compares each source with its copy: a source that changed in that
    time ends the process. It keeps no ledger, no result and no record of the
-   image of before, and it gives the image a new token.
+   image of before, and it gives the image a new identity. The process is in
+   the output mode, and each copy of it for the trial leaves that mode
+   (`rc_leave_output_mode!`): the results of the image, which the trial
+   compares with, come from a process outside the output mode, and code can
+   ask for the mode. The workload statement of a package runs only in the
+   output mode, so in a copy that stays in it the trial finds a difference
+   that no edit made.
 3. **The image.** The code that the edit made invalid compiles again, the
    workload and the statements run again, and the prepare and the save are
-   those of a loaded process. A function whose record holds takes its machine
-   code from its part. A pair whose record does not hold gets its source from
-   inference again, and the writer compiles it; the next build makes its part.
+   those of a loaded process. A function of the image takes its machine code
+   from the part that the manifest of the image names, and each other function
+   whose record holds from its part. A pair with no part that serves gets its
+   source from inference again, and the writer compiles it; the next build
+   makes its part.
    The selection of the driver asks for code by signature only for the methods
    that are new since the image (`image_selection`): the stock step asks for
    each method of the program, and one question reads each method of the
@@ -1324,7 +1339,7 @@ its own; 2026-11-25):
 | no edit; the sources of the first build again | nothing | 0.5 to 0.8 s |
 | the body of a leaf function; a new function | a file of changes | 1.3 to 1.6 s |
 | a new global variable; a new signature of a C entry (the apply refuses it); a base folder with no state (the process fails) | the whole image, from the sources (each one, before 2026-11-27) | 64.6 to 65.6 s: the loaded process 59.8 to 60.7 s, the link 3.8 s |
-| a new global variable; another value of it; a new module with a function that leaves (2026-11-27, three in a row) | the whole image, from the image of before | 22.6 s, 20.3 s and 19.2 s: the process 17.1 s, 15.0 s and 14.1 s (the prepare 9.9 s, 8.4 s and 7.3 s; the save 5.7 to 6.4 s), the link 3.9 to 4.0 s. The run before `bb65b97`, on a machine with more other work: 26.7 s, 21.2 s and 20.8 s |
+| a new global variable; another value of it; a new module with a function that leaves (2026-11-27, three in a row) | the whole image, from the image of before | 20.4 s, 17.0 s and 16.3 s: the process 14.6 s, 11.5 s and 11.0 s (the prepare 7.8 s, 4.9 s and 4.6 s; the save 5.7 to 5.8 s), the link 4.1 to 4.2 s. With the full check of each record (`bb65b97`): 22.6 s, 20.3 s and 19.2 s (the prepare 9.9 s, 8.4 s and 7.3 s) |
 | a new signature of a C entry (the apply refuses it); a base folder with no state (both processes fail) (2026-11-27) | the whole image, from the sources | 71.6 s and 68.2 s |
 | an `export`; a `using` of a module on top of it (2026-11-26; before: the whole image) | a file of changes | 1.4 s and 1.7 s |
 | a changed workload | the first build | 121.4 s: the normal build 58.1 s (each part holds), the loaded process 59.1 s |
@@ -1335,24 +1350,30 @@ its own; 2026-11-25):
   does the whole prepare again (45 to 47 s of the 60 s). A loaded process that
   stays does it only for new code (19.6 s from the edit to the executable,
   above); the command does not keep one.
-- The whole image from the image of before takes 19 to 27 s (2026-11-27; the
+- The whole image from the image of before takes 16 to 20 s (2026-11-27; the
   same gate, 6 cores of a machine with the jobs of another session). Its
-  prepare is the read and the check of the records of the 36,000 to 38,000
-  parts (6.6 to 7.4 s), and for the first such image after a load of the
-  sources also 2,100 new parts (4 to 5 s more): the driver of Julia selects a
+  prepare is the read of the records of the 36,000 to 38,000 parts (4 to 5 s;
+  the process takes each part of the image by the manifest of its image, with
+  no check of its code), and for the first such image after a load of the
+  sources also 2,100 new parts (3 s more): the driver of Julia selects a
   specialization with no machine code whose inferred source is absent, and an
   image keeps no inferred source of a function that no code inlines. The
   process has about 0.9 GiB resident before the save, and one such image in a
   job with 1 core takes 23.8 s (peak of the job 3.5 GB). After each image the
   digest of its program (each method with its place and its code, each
   global) is that of a load of its sources.
-- About 41 parts do not hold in each such image when no source changed. They
-  are functions of groups that call each other (the lowering code and the
-  compiler of Julia): a member with no part is inferred again, with another
-  result than the inference of the whole group gave, and the identity of the
-  code of its callers then differs from their records. The writer infers and
-  compiles those functions, so the code is right; the cost is their
-  compilation.
+- The full check of the records refuses about 41 parts in each such image
+  when no source changed. They are functions of groups that call each other
+  (the lowering code and the compiler of Julia): a member with no part is
+  inferred again, with another result than the inference of the whole group
+  gave, and the identity of the code of its callers then differs from their
+  records. With the manifest of the image those parts serve: each one is the
+  code that the image holds for the same code instance. The link of the table
+  drops a part that calls a name that the new image does not define.
+- The test project of the gate has a constant that asks for the mode of the
+  process through a function of the project. With a copy that stays in the
+  output mode, the check of the stored results names the constant in the
+  process from the image, and the gate fails.
 - The image writers emit code with as many threads as the process can use
   (`executable_threads`), not with the count of the machine: with 32 threads
   in a job of 4 cores, the fork that writes the image took more than 8 GB.
