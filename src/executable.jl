@@ -99,6 +99,21 @@ executable_exit_code(process::Base.Process) = process.termsignal == 0 ? process.
 executable_lines(log::String, prefix::String) =
     isfile(log) ? String[String(chopprefix(line, prefix)) for line in eachline(log) if startswith(line, prefix)] : String[]
 
+# Why a process that writes an image wrote none: the last reason that it said
+# (a line `EN ` of its log `log`), or its exit code.
+function executable_writer_failure(log::String, exit_code::Int)
+    said = executable_lines(log, "EN ")
+    return isempty(said) ? string("exit code ", exit_code, ", see ", log) : last(said)
+end
+
+# Why the fork of `image_save` wrote no image: its exit code `status`, and the
+# first line with text of its log `log`, which is the message of an error.
+function executable_fork_failure(status::Int, log::String)
+    said = isfile(log) ? String[line for line in eachline(log) if !isempty(strip(line))] : String[]
+    return string("the fork that writes the image ended with the exit code ", status,
+                  isempty(said) ? "" : string(": ", first(strip(first(said)), 400)), ", see ", log)
+end
+
 """
     executable_build(package_dir, app_dir; workload = nothing, statements = String[], executables = nothing,
                      sysimage_build_args = ``, cpu_target = "native", threads = executable_threads(),
@@ -316,7 +331,10 @@ function executable_first_image!(places, package_dir::String, options, steps)
               $package_dir $(places.app) $(places.store) $out $(places.base) $(options.name) $(something(options.workload, ""))
               $(options.statements)`
     seconds = @elapsed code = executable_run(setenv(loaded, env), log)
-    code == 0 && isfile(archive) || error("CompilerServer: the loaded process wrote no image, see ", log)
+    if code != 0 || !isfile(archive)
+        failure = executable_writer_failure(log, code)
+        error("CompilerServer: the loaded process wrote no image: ", failure, occursin(log, failure) ? "" : string(", see ", log))
+    end
     push!(steps, "loaded_process" => seconds)
     for line in executable_lines(log, "EL ")
         parts = split(line, '\t')
@@ -377,10 +395,7 @@ function executable_next_image!(places, package_dir::String, options, steps)
         parts = split(line, '\t')
         length(parts) == 2 && push!(steps, String(parts[1]) => parse(Float64, parts[2]))
     end
-    if exit_code != 0 || !isfile(archive)
-        said = executable_lines(log, "EN ")
-        return isempty(said) ? string("exit code ", exit_code, ", see ", log) : last(said)
-    end
+    exit_code == 0 && isfile(archive) || return executable_writer_failure(log, exit_code)
     try
         seconds = @elapsed Base.invokelatest(package_compiler().create_sysimg_from_object_file, [archive], linked; version = nothing,
                                              compat_level = "major", soname = nothing)
@@ -455,7 +470,7 @@ function executable_next_main(args::Vector{String})
             saved = Base.invokelatest(image_save, writer, joinpath(out, "image.o.a"))
             step("save", saved.seconds)
             status = saved.status
-            status == 0 || println("EN the fork wrote no image, see ", joinpath(out, "image.o.a.log"))
+            status == 0 || println("EN ", executable_fork_failure(status, joinpath(out, "image.o.a.log")))
         else
             println("EN ", applied.reason)
         end
@@ -505,7 +520,8 @@ folder, the name of the package, the workload file (empty for none), and the
 statements files. It loads the tracked packages from a copy of their sources
 (`changes_base!`), compiles what the workload and the statements need, and a
 fork of it writes the archive of the image into the work folder. It prints a
-line `EL <step><tab><seconds>` for each step, and it ends the process.
+line `EL <step><tab><seconds>` for each step, a line `EN <reason>` when it
+writes no image, and it ends the process.
 """
 function executable_loaded_main(args::Vector{String})
     package_dir, app_dir, store, out, base, name, workload = args[1:7]
@@ -524,9 +540,10 @@ function executable_loaded_main(args::Vector{String})
         saved = Base.invokelatest(image_save, writer, joinpath(out, "image.o.a"))
         step("save", saved.seconds)
         status = saved.status
-        status == 0 || println("CompilerServer: the fork wrote no image, see ", joinpath(out, "image.o.a.log"))
+        status == 0 || println("EN ", executable_fork_failure(status, joinpath(out, "image.o.a.log")))
     catch e
-        println("CompilerServer: the loaded process failed: ", sprint(showerror, e, catch_backtrace()))
+        println("EN the process failed: ", first(sprint(showerror, e), 400))
+        println(sprint(showerror, e, catch_backtrace()))
     end
     flush(stdout)
     # This process is in the output mode: a normal exit would write its image.

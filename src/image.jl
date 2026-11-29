@@ -487,9 +487,10 @@ Write the system image of the program of now into the object archive `archive`:
 a fork of this process calls `before()` and then the image writer of Julia, and
 this process stays as it is. The answers of `image_prepare!` must be ready. The
 archive links into a system image as PackageCompiler links its own. What the
-fork prints goes to `archive * ".log"`. Answer the time and the exit status of
-the fork (0 for a written archive). A fork that the system refuses is an
-error, with the reason of the system.
+fork prints goes to `archive * ".log"`. Answer the time and the exit code of
+the fork (`image_exit_code`: 0 for a written archive). A fork that the system
+refuses is an error, with the reason of the system. The fork ends when this
+process ends before it: no process waits for its archive then.
 """
 function image_save(writer::ImageWriter, archive::String; before = image_forget_process!)
     writer.ready === nothing && error("CompilerServer: the image writer has no prepared answer: call image_prepare! after the last apply")
@@ -499,11 +500,13 @@ function image_save(writer::ImageWriter, archive::String; before = image_forget_
     flush(stdout)
     flush(stderr)
     started = time()
+    parent = ccall(:getpid, Cint, ())
     pid = ccall(:fork, Cint, ())
     # The reason of a fork that fails, before another call changes it.
     reason = pid < 0 ? Libc.errno() : 0
     if pid == 0
         rc_own_jit_memory!(handle)
+        rc_end_with_parent!(parent)
         status = 1
         try
             log = open(archive * ".log", "w")
@@ -526,6 +529,14 @@ function image_save(writer::ImageWriter, archive::String; before = image_forget_
     # With no fork there is no process to wait for, and no status that says so.
     pid < 0 && error("CompilerServer: the process can not fork for the write of the image: ", Libc.strerror(reason))
     status = Ref{Cint}(0)
-    ccall(:waitpid, Cint, (Cint, Ptr{Cint}, Cint), pid, status, 0)
-    return (seconds = time() - started, status = Int(status[]), bytes = isfile(archive) ? filesize(archive) : 0)
+    # A signal to this process can end the wait before the fork ends.
+    while ccall(:waitpid, Cint, (Cint, Ptr{Cint}, Cint), pid, status, 0) < 0
+        Libc.errno() == Libc.EINTR || error("CompilerServer: no status of the fork that writes the image: ", Libc.strerror())
+    end
+    return (seconds = time() - started, status = image_exit_code(status[]), bytes = isfile(archive) ? filesize(archive) : 0)
 end
+
+# The exit code of a process from the status that `waitpid` gave for it: its
+# exit code, or 128 and the number of the signal that ended it, as a shell
+# answers. So a process that ends with this code says what its fork said.
+image_exit_code(status::Integer) = (status & 0x7f) == 0 ? Int((status >> 8) & 0xff) : 128 + Int(status & 0x7f)

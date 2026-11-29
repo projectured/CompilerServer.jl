@@ -758,6 +758,47 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         end
     end
 
+    @testset "a fork ends with its parent" begin
+        # The copy of a process writes its number and then waits. A signal ends
+        # the process while it waits for the copy: the system must end the copy
+        # too, which else holds a copy of the memory of the process for work
+        # that no process reads.
+        if Sys.islinux()
+            dir = mktempdir()
+            script = joinpath(dir, "parent.jl")
+            number = joinpath(dir, "copy.pid")
+            write(script, """
+                using CompilerServer
+                const CS = CompilerServer
+                CS.rc_in_fork($(repr(joinpath(dir, "copy.log"))), CS.rc_fork_handle()) do io
+                    write($(repr(number * ".part")), string(ccall(:getpid, Cint, ())))
+                    mv($(repr(number * ".part")), $(repr(number)))
+                    ccall(:pause, Cint, ())
+                end
+                """)
+            env = copy(ENV)
+            env["JULIA_LOAD_PATH"] = join([dirname(dirname(pathof(CompilerServer))), "@stdlib"], ':')
+            # A process that ended and that no process waited for yet still has its entry, in the state Z.
+            function runs(pid)
+                stat = "/proc/$pid/stat"
+                isfile(stat) || return false
+                text = try read(stat, String) catch; return false end
+                return !startswith(last(split(text, ") ")), "Z")
+            end
+            wait_for(condition) = any(_ -> condition() || (sleep(0.1); false), 1:600)
+            parent = run(ignorestatus(setenv(`$(Base.julia_cmd()) --startup-file=no --threads=1 $script`, env)); wait = false)
+            @test wait_for(() -> isfile(number))
+            copy_pid = isfile(number) ? parse(Int, read(number, String)) : 0
+            @test copy_pid != 0 && runs(copy_pid)
+            kill(parent, Base.SIGKILL)
+            wait(parent)
+            ended = copy_pid != 0 && wait_for(() -> !runs(copy_pid))
+            @test ended
+            # A copy that did not end waits with no end: the test ends it.
+            copy_pid != 0 && !ended && ccall(:kill, Cint, (Cint, Cint), copy_pid, 9)
+        end
+    end
+
     @testset "the places and the inputs of the builds of an executable" begin
         dir = mktempdir()
         places = CS.executable_places(joinpath(dir, "app"))
@@ -938,6 +979,28 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             log = tempname()
             @test CS.executable_run(`sh -c "kill -KILL \$\$"`, log) == 128 + 9
         end
+        # The status that `waitpid` gives for a fork: an exit code in the second
+        # byte, or the number of a signal in the first one.
+        @test CS.image_exit_code(0) == 0
+        @test CS.image_exit_code(3 << 8) == 3
+        @test CS.image_exit_code(9) == 128 + 9
+        @test CS.image_exit_code(11 | 0x80) == 128 + 11
+    end
+    @testset "a process that writes no image says why" begin
+        # The command names the last reason that the process said, and with no
+        # reason its exit code. The reason of a fork has the first line of its log.
+        dir = mktempdir()
+        log = joinpath(dir, "process.log")
+        @test CS.executable_writer_failure(log, 137) == "exit code 137, see $log"
+        write(log, "EL load\t1.0\nsome text\n")
+        @test CS.executable_writer_failure(log, 1) == "exit code 1, see $log"
+        fork_log = joinpath(dir, "image.o.a.log")
+        @test CS.executable_fork_failure(139, fork_log) == "the fork that writes the image ended with the exit code 139, see $fork_log"
+        write(fork_log, "\nOutOfMemoryError()\nStacktrace:\n [1] f()\n")
+        said = CS.executable_fork_failure(1, fork_log)
+        @test said == "the fork that writes the image ended with the exit code 1: OutOfMemoryError(), see $fork_log"
+        write(log, "EL load\t1.0\nEN an earlier reason\nEN $said\n")
+        @test CS.executable_writer_failure(log, 1) == said
     end
     @testset "the record of what a form used" begin
         # The text of a record reads back as it was written.

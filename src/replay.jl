@@ -1662,6 +1662,19 @@ function rc_own_jit_memory!(handle::Cint)
     return nothing
 end
 
+const RC_PR_SET_PDEATHSIG = Cint(1)
+const RC_SIGKILL = Culong(9)
+
+# In a fork: end when the process `parent` that made it ends. A fork has work
+# only for that process, and it holds a copy of its memory. The system ends
+# the fork when the parent ends after this call, and a parent that ended
+# before it is found by its number.
+function rc_end_with_parent!(parent::Cint)
+    @ccall prctl(RC_PR_SET_PDEATHSIG::Cint; RC_SIGKILL::Culong)::Cint
+    ccall(:getppid, Cint, ()) == parent || ccall(:_exit, Cvoid, (Cint,), 4)
+    return nothing
+end
+
 # The functions of this package that this process ran in the interpreter: the
 # signature of each specialization with a code instance of the interpreter.
 # The image of a program that takes files of changes holds the machine code of
@@ -1747,15 +1760,18 @@ end
 # garbage: it does not have the threads of the collector, and it ends after its
 # answer. It leaves through `_exit`: it never comes back into the caller, and it
 # runs no exit hook of the process. The fork leaves the output mode when the
-# ids of the objects allow it (`rc_leave_output_mode!`).
+# ids of the objects allow it (`rc_leave_output_mode!`), and it ends with this
+# process (`rc_end_with_parent!`).
 function rc_in_fork(@nospecialize(produce), output::String, handle::Cint)
     pipe = zeros(Cint, 2)
     ccall(:pipe, Cint, (Ptr{Cint},), pipe) == 0 || error("rc: pipe: ", Libc.strerror())
     flush(stdout)
     flush(stderr)
+    parent = ccall(:getpid, Cint, ())
     pid = ccall(:fork, Cint, ())
     if pid == 0
         rc_own_jit_memory!(handle)
+        rc_end_with_parent!(parent)
         status = 1
         try
             GC.enable(false)
