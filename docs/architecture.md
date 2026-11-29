@@ -1267,7 +1267,7 @@ module, a statement with a state. A load of the sources infers each function
 of the program again, and that is most of its time. The process of
 `executable_next_image!` does not load the sources: it starts from the image
 of before, in the output mode of an image build and with the flags of the
-loaded process.
+loaded process, but with object ids from addresses (the apply below).
 
 ```
   the image of before ──▶ the process ──▶ the fork writes the archive ──▶ link ──▶ the image
@@ -1302,6 +1302,17 @@ loaded process.
    ask for the mode. The workload statement of a package runs only in the
    output mode, so in a copy that stays in it the trial finds a difference
    that no edit made.
+   A copy can leave the mode only in a process whose object ids come from
+   addresses. With `--deterministic-object-ids=yes`, Julia gives an object
+   that the process made a fixed id in the output mode and an id from its
+   address outside it, and it decides at each call. The queue of an apply
+   finds an item by its object id, so a copy outside the mode would not find
+   the items that the process queued. So this process starts with
+   `--deterministic-object-ids=no`. The loaded process keeps the fixed ids,
+   which make two loads of the same sources fill each table of the image in
+   the same order, and its copies stay in the output mode. The writer of
+   Julia stores the id of each object in the image in each case, so a table
+   by object id holds after a load.
 3. **The image.** The code that the edit made invalid compiles again, the
    workload and the statements run again, and the prepare and the save are
    those of a loaded process. A function of the image takes its machine code
@@ -1322,6 +1333,19 @@ next build loads the sources. When the process writes no image, for any
 reason, the command loads the sources as before. So the command still refuses
 no edit, and the line of its report says which process wrote the image.
 
+A process that writes no image prints its reason in a line `EN` of its log:
+the refusal of the apply, the error of the process, or the exit code of the
+fork that writes the image with the first line of its log. The report of the
+command names the reason of the process from the image. When the loaded
+process writes no image, no other way is left: the command ends with an error
+that names the reason. The image and the executable of before stay, the base
+folder has no image, and so the next build loads the sources again.
+`image_save` answers the exit code of its fork (128 and the number of the
+signal for a fork that a signal ended), and the process ends with that code.
+A fork of the package ends when its parent ends (`rc_end_with_parent!`): the
+fork that writes an image holds a copy of the memory of its process, and no
+process reads its archive then.
+
 What the image of such a process keeps: each method that an edit replaced or
 deleted since the last load of the sources, as the image of a loaded process
 that applied edits does. Dispatch does not find such a method. The process of
@@ -1340,6 +1364,7 @@ its own; 2026-11-25):
 | the body of a leaf function; a new function | a file of changes | 1.3 to 1.6 s |
 | a new global variable; a new signature of a C entry (the apply refuses it); a base folder with no state (the process fails) | the whole image, from the sources (each one, before 2026-11-27) | 64.6 to 65.6 s: the loaded process 59.8 to 60.7 s, the link 3.8 s |
 | a new global variable; another value of it; a new module with a function that leaves (2026-11-27, three in a row) | the whole image, from the image of before | 20.4 s, 17.0 s and 16.3 s: the process 14.6 s, 11.5 s and 11.0 s (the prepare 7.8 s, 4.9 s and 4.6 s; the save 5.7 to 5.8 s), the link 4.1 to 4.2 s. With the full check of each record (`bb65b97`): 22.6 s, 20.3 s and 19.2 s (the prepare 9.9 s, 8.4 s and 7.3 s) |
+| the three edits above, and then a new function, a `using` of its name in another package and a call there, with another value of the global variable (2026-11-29, four such images, a file of changes between two of them) | the whole image, from the image of before | 21.0 s, 16.6 s, 16.2 s and 16.7 s |
 | a new signature of a C entry (the apply refuses it); a base folder with no state (both processes fail) (2026-11-27) | the whole image, from the sources | 71.6 s and 68.2 s |
 | an `export`; a `using` of a module on top of it (2026-11-26; before: the whole image) | a file of changes | 1.4 s and 1.7 s |
 | a changed workload | the first build | 121.4 s: the normal build 58.1 s (each part holds), the loaded process 59.1 s |
@@ -1374,6 +1399,15 @@ its own; 2026-11-25):
   process through a function of the project. With a copy that stays in the
   output mode, the check of the stored results names the constant in the
   process from the image, and the gate fails.
+- The fourth such image of the gate has an edit of two packages: a new
+  function, a `using` of its name in another package, and a call there. Its
+  apply queues the statements of the second package. When a copy of the
+  process leaves the output mode with fixed object ids, the copy does not find
+  the queued items, and the apply refuses the edit: "its evaluation in the
+  program of before the edit defines other methods than the program holds for
+  it". The command then loads the sources (76 s), and the gate fails, because
+  the step needs the image of before. With object ids from addresses in the
+  process from the image, the step takes 16.7 s.
 - The image writers emit code with as many threads as the process can use
   (`executable_threads`), not with the count of the machine: with 32 threads
   in a job of 4 cores, the fork that writes the image took more than 8 GB.
