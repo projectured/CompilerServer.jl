@@ -488,7 +488,8 @@ a fork of this process calls `before()` and then the image writer of Julia, and
 this process stays as it is. The answers of `image_prepare!` must be ready. The
 archive links into a system image as PackageCompiler links its own. What the
 fork prints goes to `archive * ".log"`. Answer the time and the exit status of
-the fork (0 for a written archive).
+the fork (0 for a written archive). A fork that the system refuses is an
+error, with the reason of the system.
 """
 function image_save(writer::ImageWriter, archive::String; before = image_forget_process!)
     writer.ready === nothing && error("CompilerServer: the image writer has no prepared answer: call image_prepare! after the last apply")
@@ -499,6 +500,8 @@ function image_save(writer::ImageWriter, archive::String; before = image_forget_
     flush(stderr)
     started = time()
     pid = ccall(:fork, Cint, ())
+    # The reason of a fork that fails, before another call changes it.
+    reason = pid < 0 ? Libc.errno() : 0
     if pid == 0
         rc_own_jit_memory!(handle)
         status = 1
@@ -520,6 +523,8 @@ function image_save(writer::ImageWriter, archive::String; before = image_forget_
         end
         ccall(:_exit, Cvoid, (Cint,), status)
     end
+    # With no fork there is no process to wait for, and no status that says so.
+    pid < 0 && error("CompilerServer: the process can not fork for the write of the image: ", Libc.strerror(reason))
     status = Ref{Cint}(0)
     ccall(:waitpid, Cint, (Cint, Ptr{Cint}, Cint), pid, status, 0)
     return (seconds = time() - started, status = Int(status[]), bytes = isfile(archive) ? filesize(archive) : 0)
