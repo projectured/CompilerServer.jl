@@ -253,10 +253,14 @@ end
 
 # The flags of a process that writes an image of the application, which starts
 # from the system image `sysimage`. The settings of the store hold the flags of
-# the code, so each such process of an application has the same ones.
-executable_writer_flags(package_dir::String, options, sysimage::String) =
+# the code, so each such process of an application has the same ones. With
+# `deterministic_ids`, each object that the process makes has a fixed id, so
+# two loads of the same sources fill each table of the image in the same
+# order. A process whose copies leave the output mode has ids from addresses
+# (`rc_leave_output_mode!`).
+executable_writer_flags(package_dir::String, options, sysimage::String; deterministic_ids::Bool = true) =
     `--startup-file=no --project=$package_dir --pkgimages=no --cpu-target=$(options.cpu_target)
-     --deterministic-object-ids=yes --sysimage=$sysimage $(options.sysimage_build_args)`
+     --deterministic-object-ids=$(deterministic_ids ? "yes" : "no") --sysimage=$sysimage $(options.sysimage_build_args)`
 
 # Put the new image `linked` of the application in the place of its image, and
 # make the image of the base folder, which is that image by another name: a
@@ -362,7 +366,8 @@ function executable_next_image!(places, package_dir::String, options, steps)
         """
     checks = String[flag for (flag, on) in ("--check-reach" => options.check_reach, "--check-stored" => options.check_stored,
                                            "--check-record" => options.check_record) if on]
-    cmd = `$julia $(executable_writer_flags(package_dir, options, places.link)) --output-o=$(joinpath(out, "unused.o.a"))
+    cmd = `$julia $(executable_writer_flags(package_dir, options, places.link; deterministic_ids = false))
+           --output-o=$(joinpath(out, "unused.o.a"))
            --threads=1 --gcthreads=1,0 -e $code
            $package_dir $(places.app) $(places.store) $out $(places.base) $base $(something(options.workload, ""))
            $(options.statements) $checks`
@@ -399,7 +404,8 @@ end
 
 The work of the process of `executable_next_image!`, which started from the
 image of the base folder in the output mode of an image build (`--output-o`)
-with one Julia thread. The arguments: the package folder of the application,
+with one Julia thread and with object ids from addresses: the copies of the
+process for the trial leave the output mode. The arguments: the package folder of the application,
 its app folder, the store, the work folder, the base folder of the image, the
 folder for the base folder of the next image, the workload file (empty for
 none), the statements files, and the options of the checks of the trial

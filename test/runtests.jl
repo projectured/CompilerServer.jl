@@ -724,9 +724,13 @@ const PACKAGES = joinpath(@__DIR__, "packages")
 
     @testset "a copy of a process in the output mode is outside that mode" begin
         # The process sets an output option, as a process that writes an image
-        # has one. Its copy answers what `jl_generating_output` gives there:
+        # has one. Its copy answers what `jl_generating_output` gives there,
+        # and whether an object that the process made has the id that it had:
         # the results of an image come from a copy outside the output mode, so
-        # each copy that compares with them must be outside it too.
+        # a copy that compares with them must be outside it too, and each table
+        # by object id of the process must hold in the copy. With
+        # deterministic object ids the id of an object depends on the mode, so
+        # the copy of such a process stays in the output mode.
         if Sys.islinux()
             dir = mktempdir()
             script = joinpath(dir, "copy.jl")
@@ -736,7 +740,11 @@ const PACKAGES = joinpath(@__DIR__, "packages")
                 mode() = ccall(:jl_generating_output, Cint, ())
                 before = mode()
                 CS.changes_set_option!(:outputo, $(repr(joinpath(dir, "unused.o.a"))))
-                answer = CS.rc_in_fork(io -> print(io, mode()), $(repr(joinpath(dir, "copy.log"))), CS.rc_fork_handle())
+                made = Ref(1)
+                id = objectid(made)
+                queued = Set{UInt}([id])
+                answer = CS.rc_in_fork(io -> print(io, mode(), " ", objectid(made) in queued), $(repr(joinpath(dir, "copy.log"))),
+                                       CS.rc_fork_handle())
                 print(before, " ", mode(), " ", answer)
                 flush(stdout)
                 # The process has an output option: a normal exit would write an image.
@@ -744,8 +752,9 @@ const PACKAGES = joinpath(@__DIR__, "packages")
                 """)
             env = copy(ENV)
             env["JULIA_LOAD_PATH"] = join([dirname(dirname(pathof(CompilerServer))), "@stdlib"], ':')
-            cmd = setenv(`$(Base.julia_cmd()) --startup-file=no --threads=1 $script`, env)
-            @test readchomp(cmd) == "0 1 0"
+            run_with(flags) = readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no --threads=1 $flags $script`, env))
+            @test run_with(`--deterministic-object-ids=no`) == "0 1 0 true"
+            @test run_with(`--deterministic-object-ids=yes`) == "0 1 1 true"
         end
     end
 

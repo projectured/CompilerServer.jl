@@ -1711,18 +1711,32 @@ end
 # `jl_generating_output` answers 1.
 const RC_OUTPUT_OPTIONS = (:outputo, :outputbc, :outputunoptbc, :outputji, :outputasm)
 
-# In a copy: leave the output mode. A copy writes no image. Code can ask for
-# the mode (the workload of a package runs only in it), so an expression can
-# give another result in the output mode than outside it. The results of an
-# image come from a copy of a process outside the output mode
-# (`rc_image_results`), and the trial of each process compares with them: so
-# each copy evaluates outside the output mode, also the copy of a process that
-# writes an image.
+# Whether the id of an object that this process makes depends on the output
+# mode: with `--deterministic-object-ids=yes`, Julia gives such an object a
+# fixed id in the output mode and an id from its address outside it. An object
+# of an image has the id that the image stores, in each mode.
+rc_has_deterministic_ids() = Base.JLOptions().deterministic_object_ids != 0
+
+# In a copy: leave the output mode, and answer whether the copy left it. A copy
+# writes no image. Code can ask for the mode (the workload of a package runs
+# only in it), so an expression can give another result in the output mode
+# than outside it. The results of an image come from a copy of a process
+# outside the output mode (`rc_image_results`), and the trial of each process
+# compares with them: so a copy evaluates outside the output mode, also the
+# copy of a process that writes an image.
+#
+# A copy of a process with deterministic object ids stays in the output mode:
+# outside it each object that the process made has another id, and each table
+# by object id that the process filled before the copy (the queue of the apply,
+# an `IdDict`) finds no key there. So a process that writes an image and
+# compares with the results of an image runs with ids from addresses
+# (`executable_next_image!`).
 function rc_leave_output_mode!()
+    rc_has_deterministic_ids() && return false
     for name in RC_OUTPUT_OPTIONS
         changes_set_option!(name, C_NULL)
     end
-    return nothing
+    return true
 end
 
 # Run `produce(io)` in a fork of the process, and answer the text that it wrote
@@ -1732,8 +1746,8 @@ end
 # of Julia are redirected, and the descriptors with them. The fork collects no
 # garbage: it does not have the threads of the collector, and it ends after its
 # answer. It leaves through `_exit`: it never comes back into the caller, and it
-# runs no exit hook of the process. The fork is outside the output mode
-# (`rc_leave_output_mode!`).
+# runs no exit hook of the process. The fork leaves the output mode when the
+# ids of the objects allow it (`rc_leave_output_mode!`).
 function rc_in_fork(@nospecialize(produce), output::String, handle::Cint)
     pipe = zeros(Cint, 2)
     ccall(:pipe, Cint, (Ptr{Cint},), pipe) == 0 || error("rc: pipe: ", Libc.strerror())

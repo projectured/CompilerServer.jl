@@ -9,8 +9,9 @@
 # The chain: the first build; no edit; an edit that a file of changes carries;
 # a second one on top of it; the sources of the first build again; then edits
 # that a file can not carry, each followed by an edit that it carries: a new
-# global variable, another value of it and a new module (three whole images in
-# a row, each from the image of before), an edit that the apply refuses (the
+# global variable, another value of it, a new module, and a new function with
+# a `using` of its name and a call in another package (four whole images, each
+# from the image of before), an edit that the apply refuses (the
 # sources load again), a base folder with no state (the process of the changes
 # and the process from the image fail), a changed workload (an input of the
 # build). An `export` and a `using` of a module are edits that a file carries.
@@ -266,6 +267,16 @@ step("a new module and a function that leaves, on top of the whole image", "whol
                                                 "\nmodule AddedModule\nadded_in_module(x) = x + 1\nend\n");
      probe = after_module, answer = "242false", from_image = true)
 step("the body of a leaf function, after three whole images", "changes", () -> edit!(leaf...); probe = after_module, answer = "242false")
+# The evaluation of the new function gives a name that the `using` line and the method of the other package name, and
+# both are in the queue of the apply already: the copy for the trial must find them there. It finds an item by its
+# object id, so the ids of the process must hold in the copy.
+step("a new function, a using of its name in another package and a call there, with another value of the global variable", "whole",
+     () -> (edit!("GenLow/src/part3.jl", text -> replace(text, "added_global = 42" => "added_global = 43") * "\ngate_added_two(x) = x + 2\n");
+            edit!("GenMid/src/GenMid.jl", text -> replace(text, "import GenLow\n" => "import GenLow\nusing GenLow: gate_added_two\n"; count = 1));
+            edit!("GenMid/src/part3.jl", text -> text * "\ngate_reads_two(x) = gate_added_two(x)\n"));
+     probe = "print(GenApp.GenMid.gate_reads_two(1), GenApp.GenLow.read_added_global())", answer = "343", from_image = true)
+step("the body of a leaf function, after four whole images", "changes", () -> edit!(leaf...);
+     probe = "print(GenApp.GenMid.gate_reads_two(1), GenApp.GenLow.read_added_global())", answer = "343")
 step("an export", "changes", () -> edit!("GenLow/src/GenLow.jl", text -> replace(text, r"\nend\s*$" => "\nexport leaf1\nend\n"));
      probe = "print(Base.isexported(GenApp.GenLow, :leaf1))", answer = "true")
 step("a using of a module, on top of the export", "changes",
