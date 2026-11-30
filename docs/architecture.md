@@ -1676,6 +1676,43 @@ Each form needs the image writer of the branch.
   place (change 21) and the list of the objects of an image (change 23).
 - **C. A faster whole image in the stock format.** It holds each change, and
   it does not reach seconds: the write and the link are 43 s today.
+- **D. A declared form for the statement.** The project replaces the loop
+  with a form that this package knows, for example a macro that exports the
+  exported names of each sub-module again. The package then knows what the
+  statement writes, and the file of changes carries it as exports. It covers
+  only a statement with a declared form: each other statement keeps the whole
+  image. projectured has such a loop in 47 files.
+
+One more way does not hold: the program evaluates the statement again at its
+start. A statement is not safe to evaluate two times (a `push!` into a list
+adds its item again), and the start of the program must stay below 100 ms
+with no compile.
+
+**A and B differ in two points.** Who finds the pages that the process wrote:
+a fault handler in the loader of Julia (A), or the operating system (B, on
+Linux only at first). Who compares the objects: the image writer of Julia,
+which knows each object of the runtime (A), or the package, which knows a
+list of kinds and gives the whole image for each other kind (B). So A holds
+each change, and B holds each change of a kind of its list. A fault of the
+list of B gives a slow build when a kind is not in the list, and a wrong
+program when a kind is in the list and the package carries it wrong.
+
+**What a probe of B answers** (the small test project with a loop of the
+form of projectured, a script, no change of the package):
+
+1. Does the operating system name each page of the image that the process
+   wrote?
+2. Which objects differ after the loop runs again, and of which kinds?
+3. Can the package tell what the statement wrote from what the runtime wrote
+   for itself (its caches, the marks of the garbage collector)?
+4. How long does the compare take for an image of 1 GB?
+
+When point 1 or point 3 fails, B does not hold.
+
+**Open for each option: a name that leaves.** The evaluation of the loop again
+takes no export back, so the process of the build does not reach the state of
+the new sources. The options say how the file carries a change. How the
+process takes an export back needs an answer of its own.
 
 ## 12. Where to find things
 
