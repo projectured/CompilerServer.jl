@@ -1,0 +1,40 @@
+digraph delta_files {
+  rankdir=TB;
+  graph [fontname="Helvetica", fontsize=12, bgcolor="white", nodesep=0.3, ranksep=0.45, pad=0.2, compound=true];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  subgraph cluster_overlay {
+    label="The overlay of the merged branch";
+    style="rounded,filled"; fillcolor="#eef4ff"; color="#1f4fbf";
+    node [shape=box, style="filled", fillcolor="#dbe9ff"];
+    o1 [label="the process holds the program\nand applies the edit"];
+    o2 [label="Julia marks each page of the image\nthat the process writes\n(a change of the loader)", penwidth=2, color="#b00000"];
+    o3 [label="the writer compares each object\nof a marked page with the image\n(a change of the image writer)", penwidth=2, color="#b00000"];
+    of [shape=note, fillcolor="#fff3c4", label="overlay file\neach word of the image that differs,\nthe new objects, the new code"];
+    o4 [label="start of the program:\nthe loader writes the words\ninto the image in memory\n(a change of the loader)", penwidth=2, color="#b00000"];
+    o1 -> o2 -> o3;
+    o3 -> of [penwidth=2];
+    of -> o4;
+  }
+
+  subgraph cluster_changes {
+    label="The file of changes of CompilerServer.jl";
+    style="rounded,filled"; fillcolor="#eaf7ea"; color="#2e7d32";
+    node [shape=box, style="filled", fillcolor="#d2ecd2"];
+    c1 [label="a process starts from the image\nand applies the edit"];
+    c2 [label="the package looks at the program\nbefore and after the apply:\nmethods, names, exports, used modules,\ndocstrings, new code"];
+    c3 [label="the stock writer of a package file\nwrites what the looks found"];
+    cf [shape=note, fillcolor="#fff3c4", label="file of changes\nthe new objects, the new code,\na list of known kinds of change"];
+    c4 [label="start of the program:\nthe stock loader loads the file,\nthen the package does each\nchange of the list again"];
+    c1 -> c2 -> c3;
+    c3 -> cf [penwidth=2];
+    cf -> c4;
+  }
+
+  node [shape=box, style="rounded,filled", fillcolor="#f3f3f3", color="#666666"];
+  ko [label="holds each change, also what a statement wrote\nabout 2,700 lines of C in the runtime of Julia"];
+  kc [label="holds only the kinds that the package looks for\none change of Julia, 24 lines"];
+  o4 -> ko [style=dotted, arrowhead=none];
+  c4 -> kc [style=dotted, arrowhead=none];
+}

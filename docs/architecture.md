@@ -1584,6 +1584,99 @@ agree. The ways:
 | Julia makes the name from the place of the definition, not from the history. | A change of the lowering of Julia, which upstream is replacing now. |
 | The loaded process writes the products itself, in a fork, as the merged branch does. | No name must agree in the cycle of the person. The names still differ from a whole build, and from the batch writers of agents. |
 
+### 11.6 Decision 4: an edit that makes a statement give another result
+
+The design of this decision is open (it started 2026-11-30). This section
+holds the facts and the options.
+
+**The problem.** A top-level statement of a program can change each object of
+the program. When an edit changes what such a statement does, the apply
+evaluates the statement again. The file of changes holds only what the
+package looks for (methods, names, exports, used modules, docstrings, new
+code), and no look finds what else the statement wrote. So the build writes
+the whole image.
+
+**The example in projectured.** Each sub-module of the kernel has an `export`
+line, and a loop in `source/kernel/KernelModule.jl` exports the names of each
+sub-module again:
+
+```julia
+# source/kernel/clock/ClockModule.jl
+export Clock, get_clock_time, set_clock_time!
+
+# source/kernel/KernelModule.jl: a loop that runs when the kernel loads
+for _n in names(parentmodule(@__MODULE__); all = true)
+    ...
+    Core.eval(@__MODULE__, Expr(:export, _n, (s for s in names(_m) if s !== _n)...))
+end
+```
+
+A new name in the `export` line of `ClockModule` makes the loop give another
+result. The build then writes the whole image: 150 to 170 s. A name that
+leaves the `export` line is refused, because the loop takes no export back,
+and the build loads the sources: about 15 minutes, in a job of 30 GB.
+
+**How often** (the last 400 commits of projectured that change a source file,
+2026-11-08 to 2026-11-30, counted by the export lines, the module headers and
+the top-level assignments of each file before and after the commit):
+
+| kind of edit | commits | the way today |
+|---|---|---|
+| an exported name comes | 121 (30 %) | the whole image |
+| an exported name leaves (also a new name of an exported function) | 23 (6 %) | a load of the sources |
+| a new module | 4 (1 %) | the whole image |
+| a new global variable with no `const` | 0 | the whole image |
+
+The owner, 2026-11-30: the design takes the first two rows first.
+
+**The whole image has a floor.** On projectured the write of the image takes
+29 s and its link 14 s, when each other step takes no time: the stock writer
+writes the heap and the code of 127,000 functions into one archive of about
+1 GB, and the linker links all of it. So seconds need a small file beside the
+image, and the question is what the small file can hold.
+
+**Two small files side by side.** The overlay of the merged branch and the
+file of changes are the same idea: the image of the first build stays, a small
+file comes beside it, and the program applies the small file at its start.
+They differ in how the build finds what changed.
+
+![The overlay and the file of changes](diagrams/delta-files.svg)
+
+| | the overlay of the merged branch | the file of changes |
+|---|---|---|
+| how the build finds what changed | from the memory of the process: Julia marks each page of the image that the process writes, and the writer compares each object of such a page with the image | from looks at the program before and after the apply, one look for each known kind of change |
+| what the file holds | each word of the image that differs, the new objects, the new code | the new objects, the new code, and a list of changes of known kinds |
+| who applies it at the start | the loader of the branch writes the words into the image in memory | the stock loader loads the file, and the package does each change of the list again |
+| what a statement wrote | it is in the file, whatever it is | it is not in the file |
+| the start of the program | 110 ms against 60 ms with the image alone (projectured) | 0 to 15 ms more (the small test project) |
+| what Julia needs | about 2,700 lines of C in the image writer and the loader (the commits of the branch that name the overlay), and the image format of the branch for the code | one change of 24 lines (`jl_set_session_methods`) |
+
+The merged branch has two more forms of the write (a setting of its build).
+"Whole" writes the heap of the program again and links the code of before
+with the new code: 7.0 to 7.6 s for a rebuild of its sample with 65,000
+functions. "By pages" copies the pages that did not change from the file of
+the image and writes only the objects of the other pages: 3.1 to 3.3 s there.
+The overlay takes 2.1 to 2.6 s there, and 9.0 s for a rebuild of projectured.
+Each form needs the image writer of the branch.
+
+**The options.**
+
+- **A. The overlay of the merged branch, brought to the Julia branch of this
+  package.** It holds each change. It is the largest change of Julia of this
+  work: the Julia branch has about 2,000 lines today. Its code half is not
+  needed here: the file of changes holds new code as a stock package file.
+- **B. The file of changes also holds what a statement wrote.** The data half
+  of the overlay, made by the package: the trial evaluates a statement in a
+  copy of the process, and the operating system knows each page that a copy
+  wrote. The package compares the objects of those pages with the process of
+  before, and the file lists each word that differs as data. The install
+  writes the words at the start of the program. A change of an object of a
+  kind that the package can not carry gives the whole image, as today. Not
+  probed. Two changes of the Julia branch help: the object of an image by its
+  place (change 21) and the list of the objects of an image (change 23).
+- **C. A faster whole image in the stock format.** It holds each change, and
+  it does not reach seconds: the write and the link are 43 s today.
+
 ## 12. Where to find things
 
 | what | where |
