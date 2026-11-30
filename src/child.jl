@@ -940,9 +940,11 @@ function rc_docs_at(mod::Module, path::String, lines::UnitRange{Int})
 end
 
 # Take the docstring of `binding` with the signature `sig` out of the store of
-# `mod`. The key of a store is the signature as an object: when the store has
-# no such key, an equal signature counts (a signature with a type variable is
-# a new object at each evaluation).
+# `mod`. A store finds a signature with `===`, which also compares the names of
+# its type variables. When the store has no such key, an equal signature
+# counts: a variable with no name (`Vector{<:Real}`) gets a name with a counter
+# (`#s5`), so the same text can give another name in another process, and an
+# edit can give a variable another name or write the signature in another way.
 function rc_remove_doc!(mod::Module, binding, @nospecialize(sig))
     store = Base.Docs.meta(mod; autoinit = false)
     store === nothing && return false
