@@ -1,0 +1,52 @@
+digraph written_pages_check {
+  rankdir=TB;
+  graph [fontname="Helvetica", fontsize=12, bgcolor="white", nodesep=0.35, ranksep=0.42, pad=0.2, compound=true, newrank=true];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  subgraph cluster_image {
+    label="One time for each image: the results process";
+    style="rounded,filled"; fillcolor="#f6f0ff"; color="#6a3fb5";
+    node [shape=box, style="filled", fillcolor="#e6dcfa"];
+    i1 [label="walk the tables of the runtime\nthrough their typed fields:\nmethods, code, types, the method table,\nthe modules of the program, their names,\ntheir docstrings", penwidth=2, color="#b00000"];
+    im [shape=note, fillcolor="#fff3c4", label="owner map (in the base folder)\nthe address range of each object\nthat the rule accepts, with its class", penwidth=2, color="#b00000"];
+    i1 -> im [penwidth=2];
+  }
+
+  subgraph cluster_build {
+    label="Each build: the process of the changes";
+    style="rounded,filled"; fillcolor="#eaf7ea"; color="#2e7d32";
+    node [shape=box, style="filled", fillcolor="#d2ecd2"];
+    b1 [label="start from the image; look at the program:\nnames, exports, used modules"];
+    b2 [label="the trial, in copies of the process:\nwhich statement gives another result"];
+    b3 [label="make a copy of the process (fork)\nand clear the marks of written pages", penwidth=2, color="#b00000"];
+    b4 [label="the apply evaluates each change;\nthe statement runs again here"];
+    b5 [label="read the marks: the pages of the image\nthat the apply wrote; get their content\nof before from the copy", penwidth=2, color="#b00000"];
+    b6 [shape=diamond, style="filled", fillcolor="#ffffff", label="is each word that differs\nin a range of the owner map?", penwidth=2, color="#b00000"];
+    b7 [label="compile again; look at the program again;\nwrite the file of changes"];
+    b8 [label="the whole image, as today;\nthe reason names the word and its owner", fillcolor="#f8d7d7"];
+    b1 -> b2 -> b3 -> b4 -> b5 -> b6;
+    b6 -> b7 [label="yes"];
+    b6 -> b8 [label="no"];
+  }
+
+  subgraph cluster_copy {
+    label="The copy of before";
+    style="rounded,filled"; fillcolor="#eef4ff"; color="#1f4fbf";
+    node [shape=box, style="filled", fillcolor="#dbe9ff"];
+    k1 [label="holds each page as it was;\nthe system copies only a page\nthat the process writes", penwidth=2, color="#b00000"];
+    k2 [label="answers the content of before\nof each page that the process names,\nthen it ends", penwidth=2, color="#b00000"];
+    k1 -> k2;
+  }
+
+  b3 -> k1 [style=dashed, label="fork"];
+  b5 -> k2 [style=dashed, dir=both, label="pages"];
+  im -> b6 [style=dashed, label="read"];
+
+  { rank=same; b3; k1; }
+  { rank=same; b5; k2; }
+
+  node [shape=box, style="rounded,filled", fillcolor="#f3f3f3", color="#666666"];
+  kb [label="the file gets no new kind of content:\nthe looks carry the change, the check is the proof"];
+  b7 -> kb [style=dotted, arrowhead=none];
+}

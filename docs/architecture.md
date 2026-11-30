@@ -1587,7 +1587,9 @@ agree. The ways:
 ### 11.6 Decision 4: an edit that makes a statement give another result
 
 The design of this decision is open (it started 2026-11-30). This section
-holds the facts and the options.
+holds the facts, the options, the probe, and the design of a check with the
+rule that the owner chose on 2026-12-01 ("The design of the check", below).
+The check is not built.
 
 **The problem.** A top-level statement of a program can change each object of
 the program. When an edit changes what such a statement does, the apply
@@ -1788,10 +1790,118 @@ What the probe did not do:
   gives the whole image.
 - It ran on Linux only.
 
-**Open for each option: a name that leaves.** The evaluation of the loop again
-takes no export back, so the process of the build does not reach the state of
-the new sources. The options say how the file carries a change. How the
-process takes an export back needs an answer of its own.
+**The rule** (the owner, 2026-12-01: "Yes, design it with that rule"). A word
+of the image that differs after the apply is accepted when its owner is a
+cache of the compiler or a table that a look of the file of changes reads.
+Each other owner gives the whole image.
+
+**The design of the check.** The assistant proposes it. It is not built. In
+the diagram, a red border marks a part that is new.
+
+![The check of the written pages](diagrams/written-pages-check.svg)
+
+1. **Where the check runs.** In the process of the changes, around the
+   evaluations of the apply (step 6 of the apply, `child.jl`). So it checks
+   the evaluation that stays in the process and that the file is written
+   from. The trial is no place for it: a copy of the trial evaluates in the
+   interpreter, and it evaluates other candidates too.
+2. **When it runs.** Only when the queue of the apply holds an evaluation
+   again that the file does not carry by its kind today: a statement that the
+   edit changed (id X), a statement whose result changed (D2), an expression
+   that read a file with another content (E1). Each other edit runs as today.
+   So an edit that gives a file of changes today does not become slower, and
+   it can not go to the whole image because of the check.
+3. **The content of before.** Just before the first evaluation, the process
+   makes a copy of itself with `fork`, as the trial does (`rc_in_fork`). The
+   copy holds each page as it was. The system copies only a page that the
+   process writes after the fork. The copy does one thing: it answers the
+   content of the pages that the process names. Then it ends.
+4. **The pages.** The process clears the soft-dirty bits of Linux before the
+   evaluations, and it reads them after. The bits name each page of the image
+   that the process wrote.
+5. **The words.** For each such page, the process compares each word with the
+   word of the copy. A word with the value of before did not change. So a
+   store of the same value does not count, and a value that the apply set and
+   set back does not count.
+6. **The owner of a word: the owner map.** A walk over the tables of the
+   runtime, through their typed fields, gives the address range of each
+   object that the rule accepts: the method table, each method, method
+   instance and code instance, each type and type name, each module of the
+   program with its names and their partitions, and the docstrings. A list
+   that a field of such an object holds (the roots of a method, the back
+   edges of a method instance) gets a range of its own, with the object and
+   the field as its label. The walk reads only real fields of real objects,
+   so a range never names a wrong owner. The search for pointers of the probe
+   is not such a way: raw data can look like a pointer, and an object that no
+   word points to gets the owner of its neighbour. The search stays for one
+   use, the text of a reason.
+7. **Who makes the map, and when.** The results process makes it, one time
+   for each image: it starts from the image, and one image pays for its work
+   one time today (`changes_results`). The map holds each range by its place
+   in the image, so each process from the image can use it. An object of the
+   image does not move, and no other object gets its place. A range that the
+   map does not hold gives the whole image, so a map that lacks a range makes
+   a build slow and never wrong.
+8. **The classes.**
+
+   | the owner of the word | accepted | why |
+   |---|---|---|
+   | a cache or an edge list of the compiler: the specializations and the roots of a method, the back edges and the code of a method instance, a code instance, the cache of a type name, a type, the dispatch cache | yes | the program makes it again by itself, and the file of changes holds the new code |
+   | a table that a look reads: the definitions of the method table, the tables of a module of the program, a binding of such a module and its partitions, the docstrings of such a module | yes | the look finds the change, and the file carries it (methods, names, exports, used modules, docstrings) |
+   | the header of an object, when only the bits of the garbage collector differ | yes | the collector marks an object that got a pointer to a new object; the pointer is a word of its own |
+   | the state of this package (proposed, not probed): the values of the globals of its modules | yes | the apply writes its own ledgers; the program does not read them |
+   | the value of a global variable of the program, and each object below it | no | this is what a statement wrote, and no look reads it |
+   | a table of a module that is not of the program | no | no look reads it |
+   | a word in no range of the map | no | its owner is not known |
+
+9. **The answer.** When each word is accepted, the build goes on as for a
+   change that the file carries: compile again, the looks, the write of the
+   file. Else the build writes the whole image, as today, and the reason
+   names the word and its owner.
+10. **Where the check can not run.** A process that can not fork (a system
+    that is not Linux, a process with more than one Julia thread) and a
+    kernel with no soft-dirty bits give the whole image, as today. A later
+    way for such a system: a checksum of the words of each page that are in
+    no accepted range, before and after the evaluations.
+11. **What the file carries.** No new kind of content. The looks carry the
+    change, and the check is only the proof that they carry all of it.
+
+**What the check does not see.**
+
+- **A write into memory outside the image.** The check reads the pages of the
+  image. An `__init__` function can give a list of the image a new store at
+  the start of each process:
+
+  ```julia
+  const BUFFERS = Vector{Int}[]            # an object of the image
+  __init__() = resize!(BUFFERS, 8)         # its items are outside the image from here
+  BUFFERS[1] = [1, 2, 3]                   # a statement: this write is not in the image
+  ```
+
+  A whole build keeps the write of the statement, and a file of changes does
+  not. The carried kinds of today have the same limit. A way to close it, not
+  designed: the process looks for each word of the program data of the image
+  that points out of the image before the evaluations, and the copy of before
+  gives the objects that such a word reaches; a word that differs in one of
+  them gives the whole image.
+- **The counter of the generated names of a module.** Each closure and each
+  generator takes a number from its module (`#12#13`). The loop takes one at
+  each evaluation, so the counter of `KernelModule` is a word that differs.
+  The file of changes holds the new names and not the counter, also for a
+  new method with a closure today. A program that evaluates new code in such
+  a module while it runs can get a name that the file holds. A way to close
+  it: the install moves the counter of each module forward to the value of
+  the process that wrote the file.
+
+**A name that leaves: the facts.** The runtime can take an export back: an
+export is a mark on one version of a name, with a range of worlds, and
+`Base.set_binding_visibility!` (stock Julia 1.14) makes a new version with no
+mark. The package calls it now for a name that leaves an `export` line, and
+the file of changes carries that as a removal (`rc_remove_name!`). The part
+that is not there: which names a statement exported before the edit and does
+not export after it. The trial refuses such an edit today, with the reason
+"it can export the name, and its evaluation takes no export back"
+(`rc_trial_parts!`). The design of this part is the next one.
 
 ## 12. Where to find things
 
