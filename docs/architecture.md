@@ -1710,17 +1710,83 @@ wrote are only the proof. When the looks explain each object that differs,
 the file carries the edit; else the build writes the whole image. The file
 gets no new kind of content, and the start of the program does not change.
 
-**What a probe of B answers** (the small test project with a loop of the
-form of projectured, a script, no change of the package):
+**The probe of the smaller form** (2026-11-30; the owner: "Yes, probe it").
+A script runs one statement in a process that starts from an image, as the
+process of the changes of a build starts. It clears the soft-dirty bits of
+Linux (`/proc/self/clear_refs`), runs the statement, and reads the bits
+(`/proc/self/pagemap`). It also compares each page of the image with a copy
+that it made before the statement. Then it finds the owner of each word that
+differs: the object of the image that points to the word, and so on up to an
+object with a name. The script changes nothing in the package. Each case runs
+in a process of its own: ten on the image of the small test project (a mapping
+of 188 MB), and three on the image of projectured (821 MB) with the loop of
+`KernelModule.jl` from its source file.
 
-1. Does the operating system name each page of the image that the process
-   wrote?
-2. Which objects differ after the loop runs again, and of which kinds?
-3. Can the package tell what the statement wrote from what the runtime wrote
-   for itself (its caches, the marks of the garbage collector)?
-4. How long does the compare take for an image of 1 GB?
+| the statement | pages with the bit | pages that differ | pages that differ with no bit | words that differ | the owners of the words |
+|---|---|---|---|---|---|
+| `nothing` | 0 | 0 | 0 | 0 | |
+| a run of the garbage collector | 6 to 10 | 2 to 5 | 0 | 2 to 5 | the dispatch cache; the name table of the module, for the name `GC` |
+| the loop again, no new name | 72 to 73 | 52 | 0 | 69 to 70 | the caches of methods and of types, the method table, the tables of the module |
+| the loop again after a new `export` | 73 to 74 | 53 | 0 | 73 to 74 | the same, and the binding of the name (its flags, its partition) |
+| the same, and a `push!` into a list | 74 to 75 | 54 | 0 | 74 to 75 | the same, and the vector of the global `PAINTERS` |
+| a store into an item of that list | 1 | 1 | 0 | 1 | the data of the vector of the global `PAINTERS` |
+| the first call of a function with a new type | 24 to 25 | 18 to 20 | 0 | 38 to 40 | the caches of methods and of types |
+| a new function | 7 | 5 | 0 | 8 | the method table, the tables of the module |
+| a new function with a docstring | 12 | 8 | 0 | 20 | the same, and the store of the docstrings of the module |
+| another value of a global variable of the session | 0 | 0 | 0 | 0 | |
+| projectured: the loop of `KernelModule.jl` again | 147 | 64 | 0 | 85 | the caches of methods and of types, the method table, the tables of `KernelModule` |
+| projectured: the same after a new `export` in `AgentModule` | 142 | 57 | 0 | 75 | the same |
+| projectured: the same, and a `push!` into a list of the image | 143 | 58 | 0 | 81 | the same, and the vector of the global `DocumentModule._VECTOR_PROTOCOL` (4 words) |
 
-When point 1 or point 3 fails, B does not hold.
+The answers to the four questions:
+
+1. **The operating system names each page that the process wrote.** In each
+   of the 13 cases, no page whose bytes differ is without the bit. The bit is
+   on more pages than those that differ, because a write of the same value
+   also sets it.
+2. **The loop of projectured writes about 80 words on about 60 of the
+   210,268 pages**, also when no name is new. Each evaluation of the loop
+   makes a closure type and its methods again (the generator in its `export`
+   line). So the method table, the tables of the module and the caches of the
+   compiler change each time. The check can not ask "did the statement write
+   nothing". It must put each word that differs into a class.
+3. **The owner of a word tells the class; its type does not.** A
+   `Vector{Any}` is a list of the compiler (the roots of a method, the back
+   edges of a method instance) and it is the list of a global of the program.
+   With the owner, each word of the 13 cases is in one of three classes:
+   - a cache or an edge list of the compiler: the specializations and the
+     roots of a method, the back edges and the code of a method instance, the
+     cache of a type name, the dispatch cache of the method table, the back
+     edges of a binding;
+   - a table that the looks of the file of changes read: the definitions of
+     the method table, the tables of a module, the flags and the partitions
+     of a binding, the store of the docstrings of a module;
+   - the data of a global of the program. Only the cases with a `push!` or a
+     store into a list have such a word.
+   An object that the session made is not in the image, so the check does not
+   see a write into it. The file of changes carries such an object as a new
+   value.
+4. **The check takes milliseconds.** On the image of projectured, in one
+   process on one core with a machine load of 3.5: the clear of the bits
+   4.4 to 4.7 ms, the read of the bits 6 to 8 ms, the loop 13 to 23 ms. A
+   compare of each page with a copy takes 44 ms, so a system with no such
+   bits can do the check too. One pass over 1 GiB that finds the words that
+   point to one of 500 addresses takes 146 ms with a bit table (2.2 s with a
+   plain search); the search of the owners needs one such pass for each
+   level. The script itself lists each pointer of the image for its report
+   (2.6 to 3.1 s), which a build does not need.
+
+What the probe did not do:
+
+- It ran the statement alone. It did not run the check in the process of
+  the changes of a build, where a copy of the process evaluates the
+  statement. That run needs a first build of the small test project with the
+  loop in its sources, in a job of 13 GB, and the machine had 11 GB.
+- The script finds an owner by a search for the words that point to an
+  object. A build needs a rule that is sound: each object that points to a
+  changed object must be of a known class, and a word with no known owner
+  gives the whole image.
+- It ran on Linux only.
 
 **Open for each option: a name that leaves.** The evaluation of the loop again
 takes no export back, so the process of the build does not reach the state of
