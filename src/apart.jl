@@ -107,12 +107,11 @@ apart_keyof(kind::Symbol, a = nothing, b = nothing, c = nothing) = ApartKey((kin
 
 # The key of a method: its signature, its place (module path, name, file, line,
 # number of arguments), and the hash of the compressed source of its definition.
-# The signature comes first, but a store does not always read a
-# signature back equal: on master, an inner constructor `S{T}(x) where T` has
-# the type variable of `S` itself, and it reads back with a free `T`. So the
-# place finds the method when the signature does not. The hash makes sure that
-# the method is the definition that the code was compiled against: a method
-# defined again with another body has the same signature and place.
+# The signature comes first. The place finds the method when the signature has a
+# free type variable, or when a lookup by the signature gives no method with an
+# equal signature and the same hash. The hash makes sure that the method is the
+# definition that the code was compiled against: a method defined again with
+# another body has the same signature and place.
 const ApartMethod = NamedTuple{(:sig, :place, :source), Tuple{Any, Tuple, Union{UInt, Nothing}}}
 # The hash of the definition of a method, the same in each process that defines
 # it from the same text. It reads the uncompressed source: the compressed source

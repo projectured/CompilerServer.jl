@@ -2,7 +2,7 @@
 # need a key of their own in another process.
 module ApartApp
 
-# An inner constructor with the type variable of the struct itself.
+# A struct with a type parameter, an inner constructor and an outer constructor.
 struct Pair2{T}
     a::T
     b::T
