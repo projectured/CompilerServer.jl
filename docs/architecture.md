@@ -1697,6 +1697,19 @@ each change, and B holds each change of a kind of its list. A fault of the
 list of B gives a slow build when a kind is not in the list, and a wrong
 program when a kind is in the list and the package carries it wrong.
 
+**B in a smaller form.** The owner, 2026-11-30: "how about storing the names
+with reflection after each compile ourselves and compare that?" The file of
+changes does this compare now. The look at the start of the process holds the
+names that each module shows, and the selection lists each name that a module
+shows in another way after the apply (`changes_new_shown`). So the compare
+finds the exports of the loop, and the install does them again at the start
+of the program. The compare does not give the proof that the loop wrote
+nothing else: a `push!` into a list of the image changes no name. In the
+smaller form the compare stays the carrier, and the pages that the process
+wrote are only the proof. When the looks explain each object that differs,
+the file carries the edit; else the build writes the whole image. The file
+gets no new kind of content, and the start of the program does not change.
+
 **What a probe of B answers** (the small test project with a loop of the
 form of projectured, a script, no change of the package):
 
