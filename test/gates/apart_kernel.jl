@@ -37,6 +37,11 @@ function child(mode, work, list)
     if mode == "compile"
         mis = Core.MethodInstance[]
         for sig in sigs
+            # `Base.method_instance` of stock Julia ends the process for a
+            # signature that is a `UnionAll`, and makes later calls run a wrong
+            # method for an argument type that is a `Union`. A `catch` gets
+            # neither, so such a signature stays out.
+            sig isa DataType && !any(p -> p isa Union, sig.parameters) || continue
             mi = try
                 Base.method_instance(sig)
             catch
