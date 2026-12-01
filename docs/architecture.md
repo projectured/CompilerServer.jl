@@ -1846,9 +1846,10 @@ the diagram, a red border marks a part that is new.
 
    | the owner of the word | accepted | why |
    |---|---|---|
-   | a cache or an edge list of the compiler: the specializations and the roots of a method, the back edges and the code of a method instance, a code instance, the cache of a type name, a type, the dispatch cache | yes | the program makes it again by itself, and the file of changes holds the new code |
+   | a cache or an edge list of the compiler: the specializations and the roots of a method, the back edges and the code of a method instance, a code instance, the cache of a type name, a type, the dispatch cache, the back edges of a name of each module | yes | the program makes it again by itself, and the file of changes holds the new code |
    | a table that a look reads: the definitions of the method table, the tables of a module of the program, a binding of such a module and its partitions, the docstrings of such a module | yes | the look finds the change, and the file carries it (methods, names, exports, used modules, docstrings) |
    | the header of an object, when only the bits of the garbage collector differ | yes | the collector marks an object that got a pointer to a new object; the pointer is a word of its own |
+   | the counter of the generated names of a module of the program (proposed) | yes, and the file carries its value | each closure takes a number from its module (`#12#13`), so the loop moves the counter at each evaluation; the install moves the counter of the program forward to the value |
    | the state of this package (proposed, not probed): the values of the globals of its modules | yes | the apply writes its own ledgers; the program does not read them |
    | the value of a global variable of the program, and each object below it | no | this is what a statement wrote, and no look reads it |
    | a table of a module that is not of the program | no | no look reads it |
@@ -1863,10 +1864,72 @@ the diagram, a red border marks a part that is new.
     kernel with no soft-dirty bits give the whole image, as today. A later
     way for such a system: a checksum of the words of each page that are in
     no accepted range, before and after the evaluations.
-11. **What the file carries.** No new kind of content. The looks carry the
-    change, and the check is only the proof that they carry all of it.
+11. **What the file carries.** The looks carry the change, and the check is
+    only the proof that they carry all of it. One item is new: the value of
+    the counter of the generated names of each module whose counter moved.
+    The file of today does not hold it, also for a new method with a
+    closure, so a program that evaluates new code in such a module while it
+    runs can get a name that the file holds.
 
-**What the check does not see.**
+**The tests of the design** (2026-12-01; scripts with no change of the
+package, `pg_owner.jl` and `pg_fork.jl` in `/var/tmp/cs-probe-pages`; each
+case in a process of its own, on one core, with a machine load of 5).
+
+*The owner map.* The walk runs before the statement, and each word that
+differs after it is looked up in the ranges of the walk.
+
+| | the small test project | projectured |
+|---|---|---|
+| the image | 187.6 MB | 821.4 MB |
+| ranges of the walk | 1.37 million | 5.48 million, of 4.89 million objects and lists |
+| the part of the image in a range | 82.8 MB | 386.2 MB |
+| the walk, compiled | 0.30 to 0.34 s | 1.41 to 1.42 s |
+| the walk the first time, with its compile | 1.7 to 1.9 s | 4.8 to 4.9 s |
+| the sort of the ranges | 0.05 s | 0.26 to 0.49 s |
+
+In each of the 13 cases of the probe, each word that differs is in a range.
+The words of the three cases of projectured:
+
+| the statement | cache of the compiler | table that a look reads | bits of the collector | the counter | data of a global |
+|---|---|---|---|---|---|
+| the loop of `KernelModule.jl` again | 63 | 5 | 11 | 1 | 0 |
+| the same after a new `export` in `AgentModule` | 63 | 6 | 11 | 1 | 0 |
+| the same, and a `push!` into a list of the image | 63 | 8 | 12 | 1 | 3 |
+
+The rule refuses only the cases that write the data of a global: the `push!`
+(1 word on the small test project, 3 on projectured: the vector of
+`DocumentModule._VECTOR_PROTOCOL`) and the store into an item of a list
+(1 word). The first run of the walk left 12 to 14 words with no range, and
+they showed two things that the walk reaches now. A list of the runtime with
+a hash index holds the index as its first item (the leaf cache, each table of
+the type map, the interference set of a method). And a back edge list is a
+list of the compiler at a name of each module: the loop adds a back edge to
+`Base.getfield`.
+
+So the map is made one time for each image and not in each build: the walk
+of projectured takes 1.4 s. The form of its file is open: 5.5 million ranges,
+or two bits for each word of the image, which is 26 MB for projectured.
+
+*The copy of before.* The script forks, clears the bits, runs the loop, reads
+the bits, asks the copy for the content of before of each page with the bit,
+and compares each word.
+
+| step | the small test project (0.3 GB resident) | projectured (0.9 GB resident) |
+|---|---|---|
+| the fork | 4.5 to 10.8 ms | 32.4 to 33.1 ms |
+| the clear of the bits | 0.8 to 1.0 ms | 3.6 ms |
+| the loop with the copy (alone) | 8.8 to 12.7 ms (7.5 to 7.8 ms) | 24.8 to 26.0 ms (21.3 to 25.5 ms) |
+| the read of the bits | 2.0 to 2.7 ms | 15.5 to 15.6 ms |
+| the pages from the copy, and the compare | 4.2 to 5.1 ms, 72 to 76 pages | 4.7 to 5.5 ms, 139 to 148 pages |
+| the end of the copy | 0.7 to 1.9 ms | 31.8 to 32.5 ms |
+| all | 22 to 33 ms | 113 to 115 ms |
+
+The words that differ are those of the probe with a full copy of the image:
+65 to 70 on the small test project, 71 to 83 on projectured. So the check
+adds about 0.1 s to a build of projectured, and most of it is the fork and
+the end of the copy.
+
+**What the check does not see, and what is not tested.**
 
 - **A write into memory outside the image.** The check reads the pages of the
   image. An `__init__` function can give a list of the image a new store at
@@ -1884,14 +1947,11 @@ the diagram, a red border marks a part that is new.
   that points out of the image before the evaluations, and the copy of before
   gives the objects that such a word reaches; a word that differs in one of
   them gives the whole image.
-- **The counter of the generated names of a module.** Each closure and each
-  generator takes a number from its module (`#12#13`). The loop takes one at
-  each evaluation, so the counter of `KernelModule` is a word that differs.
-  The file of changes holds the new names and not the counter, also for a
-  new method with a closure today. A program that evaluates new code in such
-  a module while it runs can get a name that the file holds. A way to close
-  it: the install moves the counter of each module forward to the value of
-  the process that wrote the file.
+- **The check in a build.** The tests ran one statement alone. A real apply
+  also writes the state of this package, and it evaluates the other changes
+  of the edit. A run through the process of the changes of a build shows
+  each owner that a real apply writes. It needs a first build of the small
+  test project with the loop in its sources, in a job of 13 GB.
 
 **A name that leaves: the facts.** The runtime can take an export back: an
 export is a mark on one version of a name, with a range of worlds, and
