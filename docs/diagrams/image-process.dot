@@ -1,0 +1,55 @@
+digraph image_process {
+  rankdir=TB;
+  graph [fontname="Helvetica", fontsize=12, bgcolor="white", nodesep=0.35, ranksep=0.42, pad=0.2, compound=true, newrank=true];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  run [shape=box, style="filled", fillcolor="#ffffff", penwidth=2, color="#b00000",
+       label="the run command: build for the sources of now,\nthen start Julia with the image"];
+
+  subgraph cluster_build {
+    label="The build, after an edit";
+    style="rounded,filled"; fillcolor="#eaf7ea"; color="#2e7d32";
+    node [shape=box, style="filled", fillcolor="#d2ecd2"];
+    b1 [label="the process of the changes starts from the image:\napply the edits, compile again the code that they reach"];
+    b2 [shape=diamond, style="filled", fillcolor="#ffffff", label="can a small file\ncarry the edits?"];
+    b3 [label="write the small file (seconds)"];
+    b4 [label="write a new image (a rare edit: minutes)", fillcolor="#f8d7d7"];
+    b1 -> b2;
+    b2 -> b3 [label="yes"];
+    b2 -> b4 [label="no"];
+  }
+
+  subgraph cluster_store {
+    label="The store";
+    style="rounded,filled"; fillcolor="#fffbe6"; color="#b58900";
+    node [shape=note, style="filled", fillcolor="#fff3c4"];
+    s1 [label="the image: Julia, each package of the project\n(the test packages too), and this package"];
+    s2 [label="the small file: the edits since the image"];
+    s3 [shape=box, style="filled", fillcolor="#ffffff", penwidth=2, color="#b00000",
+        label="a new small file takes the place of the old one\nin one step: no process sees a half state"];
+    s2 -> s3 [style=invis];
+  }
+
+  subgraph cluster_process {
+    label="A process of the user: julia --sysimage=<image>";
+    style="rounded,filled"; fillcolor="#eef4ff"; color="#1f4fbf";
+    node [shape=box, style="filled", fillcolor="#dbe9ff"];
+    p1 [label="Julia restores the image:\neach package of the project is loaded"];
+    p2 [label="the __init__ function of this package\nloads the small file"];
+    p3 [label="using P: Julia finds P loaded;\nit reads no package file and checks no source"];
+    p4 [label="the code of the user runs\nwith the sources of the build"];
+    p1 -> p2 -> p3 -> p4;
+  }
+
+  stock [shape=box, style="filled,dashed", fillcolor="#f3f3f3",
+         label="stock Julia after an edit:\nusing P compiles P and each package\nabove it again (minutes)"];
+
+  run -> b1 [label="1"];
+  run -> p1 [label="2"];
+  b3 -> s2;
+  b4 -> s1;
+  s1 -> p1 [style=dashed];
+  s2 -> p2 [style=dashed];
+  p4 -> stock [style=invis];
+}

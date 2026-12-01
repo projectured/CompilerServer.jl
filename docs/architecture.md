@@ -2052,6 +2052,124 @@ What the design does not know yet:
   function that reaches the name through a `using`. This is the work that
   the edit needs, and a load of the sources does the same.
 
+### 11.7 Decision 5: a process that starts with the image has the project
+
+This section holds a design that the owner chose on 2026-12-01 ("Yes, design
+option 1 first"). The assistant proposes its points. Most of its parts exist
+for the executable. The parts that are new are not built.
+
+**The problem.** After an edit of a source, stock Julia compiles the edited
+package and each package above it again before a process can use them. For
+projectured that takes minutes. The executable has a way in seconds: the image
+of the first build stays, and a small file holds the edits (the file of
+changes). A process that is not the executable has no such way: a test run, a
+script, a session, an agent.
+
+```julia
+using ProjecturedKernelTest      # after an edit of one kernel function
+test_cell()
+
+# stock Julia:        `using` compiles the kernel and each package above it again
+# this design:        the process starts with the image; `using` loads nothing;
+#                     the function of the kernel has the code of the edit
+```
+
+**What the stock loader permits** (`base/loading.jl` of the Julia in use; each
+item is stock Julia master). The owner asked for a hook into the package load
+of Julia, with the store of this package in place of standard package files.
+
+| place in the loader | what code of a session can do there |
+|---|---|
+| before a load | A package that is registered as loaded is not loaded again (`Base.loaded_modules`). A package of the system image is registered when the process starts. |
+| when no valid cache file exists | Julia calls `Base.CACHE_FETCH_HOOK` before it compiles (pull request #62568). The hook can only put a standard file into a cache folder, and Julia checks that file as each other one. Julia does not call it in a build process. |
+| after a load | Julia calls each function of `Base.package_callbacks`, after the `__init__` functions of the package. |
+| at any time | `jl_restore_package_image_from_file` restores a standard file from any path and runs no `__init__` function. The program loads its file of changes this way (`changes_load`). |
+
+No hook gives another data format. Julia makes the objects of a program in two
+ways only: it evaluates the sources, or it restores a file of its image format.
+So a store can decide which files a process gets, and how many. It can not
+hold the definitions in a format of its own.
+
+**Two bases.** The edits are in one small file in both. They differ in what
+the first build stores and in how a process gets it.
+
+| | one image (option 1) | package files (option 2) |
+|---|---|---|
+| what `using` does | nothing: each package is in the process from its start | a loader of this package restores the file of each package, then the small file, then it runs the `__init__` functions |
+| a process that runs takes it later | no: a process gets its image only at its start | yes, at the first `using` |
+| an edit that the small file does not carry | a process that starts from the image of before writes the new image | a normal build of the edited package and of each package above it: the stock writer writes a package file only from a process that loaded the package from its sources |
+| what must be built | a command, and tests of this use | a loader, a process of the changes that starts from package files, the build of the packages for the rare edits |
+
+The two do not exclude each other. The owner chose the order: option 1 first.
+
+**The design of option 1.**
+
+![A process that starts with the image](diagrams/image-process.svg)
+
+1. **The base is the image of an application whose dependencies are the
+   packages of the project, the test packages too.** `executable_build` makes
+   such an image today. A package that a process uses and that the image does
+   not hold is outside the design (point 6).
+2. **A process starts with the image**, by the option `--sysimage` of Julia.
+   Julia restores the image, so each package of the project is loaded. A
+   `using` of such a package finds it loaded: Julia reads no package file and
+   checks no source file. The `__init__` function of this package loads the
+   small file before the code of the user runs. This is what the code of the
+   loader and of this package says; a probe of a plain process checks it.
+3. **One command builds and starts.** It makes the build for the sources of
+   now (`executable_build`), and then it starts Julia with the image and with
+   the arguments of the user. So the process has the sources of now. A process
+   that starts with the image and without the command has the sources of the
+   last build, and nothing tells it: the image is valid for Julia whatever the
+   sources are.
+4. **A process keeps the state of its start.** An edit after the start is in
+   the next process.
+5. **A new small file takes the place of the old one in one step.** Today
+   `changes_put` removes the folder of the old file and then moves the new
+   one, so a process that starts between the two has the image with no edit.
+   The design needs an exchange that no process sees half done, and a new
+   image by a rename: a process that runs keeps the file that it opened.
+6. **A package that is not in the image** loads in the stock way, from a
+   cache file or by a compile. Two problems are known from the source, and no
+   run shows them. A build process of stock Julia starts with the same image
+   and loads the small file, and a small file that replaces a method stops a
+   build process ("Method overwriting is not permitted during Module
+   precompilation"). And Julia checks a cache file above the image as if the
+   edits were in the image. So the first version makes no promise for such a
+   package, and the command names each package of the active project that the
+   image does not hold.
+7. **One build at a time for a store.** The command takes a lock for the
+   build. The start of a process takes no lock.
+8. **No change of Julia.**
+
+**What is new to build** (not started; the owner decides):
+
+- an application for a project: its dependencies are the packages of the
+  project file, so that no project writes one by hand;
+- the command of point 3;
+- the exchange of point 5;
+- the list of point 6;
+- the gates: the chain of builds of the small test project with a process in
+  place of the executable, where each process prints what a load of the
+  sources prints; and one test function of projectured in such a process,
+  before and after an edit.
+
+**What the design does not know yet.**
+
+- **The start of a process on projectured.** The executable of projectured
+  starts and answers in 0.9 to 1.2 s. A probe of a plain process is queued
+  (2026-12-01).
+- **The code of the tests.** A test calls functions with types that no
+  package compiled before. The image holds that code only when the workload
+  of the build runs the tests or names their calls. If it does not, each
+  process compiles it again at its start.
+- **A process that measures the lines that run.** The compiled code of an
+  image has no such counters. A tool that selects tests by the lines that
+  they reach must be checked against this.
+- **The memory of each process.** A process of the probe of the written pages
+  had 0.9 GB resident for projectured. How much of it two processes share is
+  not measured.
+
 ## 12. Where to find things
 
 | what | where |
