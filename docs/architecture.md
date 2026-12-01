@@ -1874,8 +1874,8 @@ the diagram, a red border marks a part that is new.
     runs can get a name that the file holds.
 
 **The tests of the design** (2026-12-01; scripts with no change of the
-package, `pg_owner.jl` and `pg_fork.jl` in `/var/tmp/cs-probe-pages`; each
-case in a process of its own, on one core, with a machine load of 5).
+package, `pg_owner.jl` and `pg_fork.jl` in `docs/probe`; each case in a
+process of its own, on one core, with a machine load of 5).
 
 *The owner map.* The walk runs before the statement, and each word that
 differs after it is looked up in the ranges of the walk.
