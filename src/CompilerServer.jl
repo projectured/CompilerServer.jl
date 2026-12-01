@@ -28,6 +28,7 @@ include("write_parts.jl")
 include("image.jl")
 include("changes.jl")
 include("executable.jl")
+include("project.jl")
 include("link.jl")
 include("workload.jl")
 

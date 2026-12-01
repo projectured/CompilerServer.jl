@@ -20,10 +20,24 @@
 #     that the code of the file reads through a used module, and the new
 #     places of the methods that an edit moved.
 #
-# The program loads the file from the folder `<image>.changes` when it starts
-# (`__init__` of this package): the stock loader restores it and makes its
-# methods active, `changes_install!` does again what the data lists, and the
-# stock check accepts its code.
+# The program loads the file of its image when it starts (`__init__` of this
+# package): the stock loader restores it and makes its methods active,
+# `changes_install!` does again what the data lists, and the stock check
+# accepts its code.
+#
+# The folder `<image>.changes` holds the files of changes of the images at the
+# path `<image>`, each under the identity of its image:
+#
+#   <identity>.<n>/   the file of changes of the build `n` for that image
+#   <identity>        a link to the folder of the file of now
+#
+# A program looks for the link of the identity that its image holds. So it
+# takes no file of another image, and a program whose image got a newer image
+# at its path still finds its own file. A build makes the folder of a new file
+# first, and then puts the link in place with one rename: a program that
+# starts finds the file of before or the new one, and no state between the
+# two. The folder of the file before the new one stays, for a program that
+# reads it at that time.
 
 const CHANGES_SUFFIX = ".changes"
 const CHANGES_HEADER = "Changes.ji"
@@ -87,8 +101,55 @@ const CHANGES_OPTION_STRINGS = String[]
 
 changes_in_image(@nospecialize(x)) = ccall(:jl_object_in_image, UInt8, (Any,), x) != 0
 
-"The folder of the file of changes of the image `image`: the image of this process when none is given."
+"The folder of the files of changes of the images at the path `image`: the image of this process when none is given."
 changes_folder(image::String = unsafe_string(Base.JLOptions().image_file)) = image * CHANGES_SUFFIX
+
+# The name of the link of the image with the identity `identity`. An image of
+# no build has no identity.
+changes_link_name(identity::String) = isempty(identity) ? "no-identity" : identity
+
+"""
+    changes_current(image::String, identity::String) -> String, or nothing
+
+The folder of the file of changes of now for the image at the path `image`
+with the identity `identity`, or `nothing` when that image has none.
+"""
+function changes_current(image::String, identity::String)
+    link = joinpath(changes_folder(image), changes_link_name(identity))
+    target = changes_read_link(link)
+    while target !== nothing
+        folder = joinpath(dirname(link), target)
+        isdir(folder) && return folder
+        # The folder is not there. Builds removed it after the read of the
+        # link when the link names another folder now.
+        newer = changes_read_link(link)
+        newer == target && return nothing
+        target = newer
+    end
+    return nothing
+end
+
+# The name that the link `link` holds, or `nothing` when no such link exists.
+function changes_read_link(link::String)
+    return try
+        readlink(link)
+    catch
+        nothing
+    end
+end
+
+"""
+    changes_drop!(image::String, identity::String)
+
+The image at the path `image` with the identity `identity` has no file of
+changes from now: a program that starts takes the image alone. The folder of
+the file stays for a program that reads it at that time; the next
+`changes_put` removes it.
+"""
+function changes_drop!(image::String, identity::String)
+    rm(joinpath(changes_folder(image), changes_link_name(identity)); force = true)
+    return nothing
+end
 
 # Set one option of the running Julia: a number, a path, or no path.
 function changes_set_option!(name::Symbol, value)
@@ -938,22 +999,52 @@ function changes_link(out::String)
     return joinpath(out, CHANGES_LIBRARY)
 end
 
-"""
-    changes_put(out::String, image::String)
+# The identity of the image of the base folder `base`, as `changes_base!`
+# wrote it, or no identity.
+function changes_base_identity(base::String)
+    file = joinpath(base, "base.toml")
+    isfile(file) || return ""
+    return String(get(TOML.parsefile(file), "image", ""))
+end
 
-Put the linked file of changes of `out` beside the image `image`, in the place
-of the one before it: the program with that image loads it at its next start.
+"""
+    changes_put(out::String, image::String) -> String
+
+Put the linked file of changes of `out` in the folder of the image at the path
+`image`, as the file of now of the image that it names: a program with that
+image loads it at its next start. A program that starts while this runs takes
+the file of before or this one. Answer the folder of the file.
 """
 function changes_put(out::String, image::String)
-    folder = changes_folder(image)
+    name = changes_link_name(read(joinpath(out, CHANGES_ID), String))
+    root = mkpath(changes_folder(image))
+    # The files of this image so far, by the numbers of their builds.
+    numbers = Int[]
+    for entry in readdir(root)
+        found = match(r"^(.*)\.(\d+)$", entry)
+        found !== nothing && found[1] == name && push!(numbers, parse(Int, found[2]))
+    end
+    number = isempty(numbers) ? 1 : maximum(numbers) + 1
+    folder = joinpath(root, string(name, ".", number))
     draft = folder * ".draft"
     rm(draft; recursive = true, force = true)
     mkpath(draft)
-    for name in (CHANGES_ID, CHANGES_HEADER, CHANGES_LIBRARY)
-        cp(joinpath(out, name), joinpath(draft, name))
+    for file in (CHANGES_ID, CHANGES_HEADER, CHANGES_LIBRARY)
+        cp(joinpath(out, file), joinpath(draft, file))
     end
-    rm(folder; recursive = true, force = true)
-    mv(draft, folder)
+    Base.rename(draft, folder)
+    # One rename puts the link in place, also over the link of the file before.
+    link = joinpath(root, name)
+    draft = link * ".draft"
+    rm(draft; force = true)
+    symlink(basename(folder), draft)
+    Base.rename(draft, link)
+    # Each other entry goes: the files of another image, and the files of this
+    # image before the last one.
+    keep = (name, basename(folder), string(name, ".", number - 1))
+    for entry in readdir(root)
+        entry in keep || rm(joinpath(root, entry); recursive = true, force = true)
+    end
     return folder
 end
 
@@ -1096,11 +1187,21 @@ end
     changes_load(folder::String) -> NamedTuple, or nothing
 
 Load the file of changes of `folder` into this program: restore the package
-file with the stock loader, which makes its methods active; install what its
-data lists (`changes_install!`); and run the stock check of loaded code.
-Answer the counts, or `nothing` when the folder has no file.
+file with the stock loader, which makes its methods active
+(`changes_restore`); install what its data lists; and run the stock check of
+loaded code (`changes_install_restored!`). Answer the counts, or `nothing`
+when the folder has no file.
 """
 function changes_load(folder::String)
+    restored = changes_restore(folder)
+    return restored === nothing ? nothing : changes_install_restored!(restored)
+end
+
+# Restore the package file of the file of changes of `folder` with the stock
+# loader, which makes its methods active. Answer what the loader gives, or
+# `nothing` when the folder has no file. This part reads the files of the
+# folder, and the part after it reads none.
+function changes_restore(folder::String)
     header_file = joinpath(folder, CHANGES_HEADER)
     library = joinpath(folder, CHANGES_LIBRARY)
     (isfile(header_file) && isfile(library)) || return nothing
@@ -1119,7 +1220,14 @@ function changes_load(folder::String)
                      library, depmods, false, "Changes", false)
     restored isa Exception && error("CompilerServer: the file of changes ", folder, " is not a file of this image: ",
                                     sprint(showerror, restored))
-    mod = ((restored::Core.SimpleVector)[1]::Vector{Any})[end]::Module
+    return restored::Core.SimpleVector
+end
+
+# Install what the data of the restored file of changes lists
+# (`changes_install!`), and run the stock check of loaded code. Answer the
+# counts.
+function changes_install_restored!(restored::Core.SimpleVector)
+    mod = (restored[1]::Vector{Any})[end]::Module
     internal = restored[3]::Vector{Any}
     changes_install!(mod)
     # The restore gave the code of the file the world in which its methods got
@@ -1134,12 +1242,64 @@ function changes_load(folder::String)
     return (code = code, valid = valid, methods = length(Base.invokelatest(getglobal, mod, :METHODS)::Vector{Any}))
 end
 
-# A program whose image holds this package loads the file of changes that is
-# beside its image.
+# Load the file of changes of now of the image of this program, when the image
+# has one. Answer the counts of `changes_load`, or `nothing`.
+function changes_load_current()
+    image = unsafe_string(Base.JLOptions().image_file)
+    folder = changes_current(image, CHANGES_IMAGE[])
+    while folder !== nothing
+        newer = folder
+        restored = try
+            changes_restore(folder)
+        catch
+            # Builds can remove the folder while this program reads its
+            # files, and the link names another folder then. An error with
+            # the link as it was is an error of the file.
+            newer = changes_current(image, CHANGES_IMAGE[])
+            newer == folder && rethrow()
+            nothing
+        end
+        restored === nothing || return changes_install_restored!(restored)
+        newer == folder && (newer = changes_current(image, CHANGES_IMAGE[]))
+        newer == folder && return nothing
+        folder = newer
+    end
+    return nothing
+end
+
+# A package that a program loads at run time is not in its image. Julia loads
+# it from its sources (`__init__`), and the program names each such package
+# once. Julia loads some standard libraries from their package files by
+# itself, with no request of a program: such a load gets no line.
+function changes_report_outside(pkg::Base.PkgId)
+    Base.generating_output() && return nothing
+    origin = Base.@lock Base.require_lock get(Base.pkgorigins, pkg, nothing)
+    origin !== nothing && origin.cachepath !== nothing && return nothing
+    println(stderr, "CompilerServer: the package ", pkg.name, " is not in the image of this process. Julia loaded it from ",
+            "its sources, with no package file. A package that the project file names is in the image.")
+    return nothing
+end
+
+# A program whose image holds this package loads the file of changes of its
+# image.
+#
+# A program with the image of a build loads each package that is not in the
+# image from its sources, as with the option `--compiled-modules=no` of Julia,
+# and it reports each one. A package file can not serve such a package. Julia
+# accepts a package file by the identities of the modules that it needs, and a
+# module of the image keeps its identity when a file of changes gives it other
+# code: a package file from before an edit would give the values of before.
+# And a stock build process starts with the image and its file of changes, and
+# it stops when that file replaces a method.
+#
+# An image that a process from an image wrote holds the callbacks of that
+# process, so the report can be there already.
 function __init__()
     Base.JLOptions().image_file == C_NULL && return nothing
-    folder = changes_folder()
-    isdir(folder) && changes_load(folder)
+    changes_load_current()
+    isempty(CHANGES_IMAGE[]) && return nothing
+    changes_set_option!(:use_compiled_modules, 0)
+    changes_report_outside in Base.package_callbacks || push!(Base.package_callbacks, changes_report_outside)
     return nothing
 end
 
@@ -1150,6 +1310,10 @@ end
 # each process that loads the package would pay for it.
 function changes_warm()
     precompile(changes_load, (String,))
+    precompile(changes_load_current, ())
+    precompile(changes_current, (String, String))
+    precompile(changes_restore, (String,))
+    precompile(changes_install_restored!, (Core.SimpleVector,))
     precompile(changes_install!, (Module,))
     precompile(changes_readers!, (Base.IdSet{Method}, Module, Core.Binding))
     precompile(changes_build, (String, String, String))

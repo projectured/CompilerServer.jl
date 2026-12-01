@@ -1218,4 +1218,154 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         write(joinpath(out, CS.CHANGES_ID), "another image")
         @test !success(pipeline(setenv(`$julia $loader $out`, env); stdout = devnull, stderr = devnull))
     end
+
+    @testset "the files of changes of an image, by its identity" begin
+        dir = mktempdir()
+        image = joinpath(dir, "sys.so")
+        # A file of changes that names the image `identity`, with `text` in its files.
+        function made(identity, text)
+            out = mktempdir()
+            write(joinpath(out, CS.CHANGES_ID), identity)
+            write(joinpath(out, CS.CHANGES_HEADER), text)
+            write(joinpath(out, CS.CHANGES_LIBRARY), text)
+            return out
+        end
+        header(folder) = read(joinpath(folder, CS.CHANGES_HEADER), String)
+        @test CS.changes_current(image, "a") === nothing
+        first_folder = CS.changes_put(made("a", "one"), image)
+        @test CS.changes_current(image, "a") == first_folder
+        @test header(first_folder) == "one"
+        # An image with another identity at the same path has no file.
+        @test CS.changes_current(image, "b") === nothing
+        second_folder = CS.changes_put(made("a", "two"), image)
+        @test header(CS.changes_current(image, "a")) == "two"
+        # The folder of the file before stays, for a program that reads it at that time.
+        @test isdir(first_folder)
+        CS.changes_put(made("a", "three"), image)
+        @test !isdir(first_folder) && isdir(second_folder)
+        @test header(CS.changes_current(image, "a")) == "three"
+        # The first file of a newer image removes the files of the image before.
+        CS.changes_put(made("b", "four"), image)
+        @test header(CS.changes_current(image, "b")) == "four"
+        @test CS.changes_current(image, "a") === nothing
+        @test sort!(readdir(CS.changes_folder(image))) == ["b", "b.1"]
+        CS.changes_drop!(image, "b")
+        @test CS.changes_current(image, "b") === nothing
+        # An image of no build has no identity.
+        CS.changes_put(made("", "five"), image)
+        @test header(CS.changes_current(image, "")) == "five"
+        @test CS.changes_base_identity(dir) == ""
+        write(joinpath(dir, "base.toml"), "image = \"a1b2\"\n")
+        @test CS.changes_base_identity(dir) == "a1b2"
+
+        # A program that looks for the file while builds put new ones finds a file each time.
+        ready, stop = joinpath(dir, "ready"), joinpath(dir, "stop")
+        reader = """
+            using CompilerServer
+            looks = misses = 0
+            touch(ARGS[2])
+            while !isfile(ARGS[3])
+                global looks += 1
+                CompilerServer.changes_current(ARGS[1], "a") === nothing && (global misses += 1)
+            end
+            print(looks > 0, " ", misses)
+            """
+        CS.changes_put(made("a", "start"), image)
+        process = open(`$(Base.julia_cmd()) --startup-file=no --project=$(dirname(@__DIR__)) -e $reader $image $ready $stop`)
+        @test timedwait(() -> isfile(ready), 300.0) === :ok
+        for n in 1:200
+            CS.changes_put(made("a", string(n)), image)
+            sleep(0.002)
+        end
+        touch(stop)
+        @test read(process, String) == "true 0"
+    end
+
+    @testset "the application of a project" begin
+        dir = mktempdir()
+        project = mkpath(joinpath(dir, "env"))
+        low, top, registered = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222",
+                               "33333333-3333-3333-3333-333333333333"
+        write(joinpath(project, "Project.toml"), "[deps]\nLow = \"$low\"\nTop = \"$top\"\n")
+        manifest = """
+            julia_version = "1.15.0"
+            manifest_format = "2.0"
+
+            [[deps.Low]]
+            path = "../Low"
+            uuid = "$low"
+            version = "0.1.0"
+
+            [[deps.Registered]]
+            git-tree-sha1 = "0000000000000000000000000000000000000000"
+            uuid = "$registered"
+            version = "1.0.0"
+
+            [[deps.Top]]
+            deps = ["Low", "Registered"]
+            path = "../Top"
+            uuid = "$top"
+            version = "0.1.0"
+            """
+        write(joinpath(project, "Manifest.toml"), manifest)
+        store = joinpath(dir, "store")
+        package = CS.project_application!(project, store)
+        @test package == joinpath(store, CS.PROJECT_APPLICATION)
+        made = CS.TOML.parsefile(joinpath(package, "Project.toml"))
+        @test made["name"] == CS.PROJECT_APPLICATION
+        @test made["deps"] == Dict("Low" => low, "Top" => top)
+        locked = CS.TOML.parsefile(joinpath(package, "Manifest.toml"))
+        @test only(locked["deps"]["Low"])["path"] == joinpath(dir, "Low")
+        @test only(locked["deps"]["Top"])["deps"] == ["Low", "Registered"]
+        @test !haskey(only(locked["deps"]["Registered"]), "path")
+        source = read(joinpath(package, "src", CS.PROJECT_APPLICATION * ".jl"), String)
+        @test occursin("module $(CS.PROJECT_APPLICATION)\nimport Low\nimport Top\njulia_main()::Cint = 0\nend\n", source)
+        # The builds track the path packages, and each other package comes from its package file.
+        @test CS.executable_untracked_packages(package) == [("Registered", registered)]
+        # A second call for the same project writes no file again: no input of a build changes.
+        times = [mtime(joinpath(package, file)) for file in ("Project.toml", "Manifest.toml")]
+        sleep(0.05)
+        CS.project_application!(project, store)
+        @test times == [mtime(joinpath(package, file)) for file in ("Project.toml", "Manifest.toml")]
+        # The project file of a package: the application loads the package too.
+        own = "44444444-4444-4444-4444-444444444444"
+        write(joinpath(project, "Project.toml"), "name = \"Own\"\nuuid = \"$own\"\nversion = \"0.2.0\"\n\n[deps]\nLow = \"$low\"\n")
+        other = joinpath(dir, "other-store")
+        package = CS.project_application!(project, other)
+        @test CS.TOML.parsefile(joinpath(package, "Project.toml"))["deps"] == Dict("Low" => low, "Own" => own)
+        entry = only(CS.TOML.parsefile(joinpath(package, "Manifest.toml"))["deps"]["Own"])
+        @test entry["path"] == project && entry["deps"] == Dict("Low" => low) && entry["version"] == "0.2.0"
+        # Two projects have two applications with two UUIDs.
+        @test CS.TOML.parsefile(joinpath(package, "Project.toml"))["uuid"] == made["uuid"]
+        elsewhere = mkpath(joinpath(dir, "env2"))
+        cp(joinpath(project, "Project.toml"), joinpath(elsewhere, "Project.toml"))
+        @test_throws ErrorException CS.project_application!(elsewhere, other)
+        write(joinpath(elsewhere, "Manifest.toml"), replace(manifest, "../" => "../env/../"))
+        @test CS.TOML.parsefile(joinpath(CS.project_application!(elsewhere, joinpath(dir, "third")), "Project.toml"))["uuid"] != made["uuid"]
+        # A manifest of the old format is refused.
+        write(joinpath(elsewhere, "Manifest.toml"), "[[Low]]\nuuid = \"$low\"\n")
+        @test_throws ErrorException CS.project_application!(elsewhere, other)
+    end
+
+    @testset "one build at a time for a store, and the command line of run" begin
+        dir = mktempdir()
+        lock = joinpath(dir, "store", "build.lock")
+        # A second process asks for the lock with no wait: the answer of `flock`.
+        asks = "io = open(ARGS[1], \"a\"); print(ccall(:flock, Cint, (RawFD, Cint), fd(io), 6))"
+        ask() = read(`$(Base.julia_cmd()) --startup-file=no -e $asks $lock`, String)
+        @test CS.project_locked(() -> ask(), lock) == "-1"
+        @test ask() == "0"
+        @test CS.project_places(joinpath(dir, "store")).lock == lock
+
+        store, options, arguments = CS.parse_cli_run(["store", "--project=env", "--statements=a.jl", "--statements=b.jl",
+                                                      "--no-build", "--", "-e", "1", "--project=other"])
+        @test store == abspath("store") && options["project"] == abspath("env")
+        @test options["statements"] == [abspath("a.jl"), abspath("b.jl")] && options["workload"] === nothing
+        @test !options["build"] && arguments == ["-e", "1", "--project=other"]
+        @test CS.parse_cli_run(["store", "--project=env", "--workload=w.jl"])[2]["build"]
+        @test_throws CS.CliError CS.parse_cli_run(String[])
+        @test_throws CS.CliError CS.parse_cli_run(["store"])
+        @test_throws CS.CliError CS.parse_cli_run(["store", "--project=env", "--other"])
+        @test_throws ErrorException CS.project_command("env", joinpath(dir, "store"))
+    end
 end

@@ -1,7 +1,8 @@
 # The command line of a store: `julia -m CompilerServer <verb> <app_dir>
 # [options]`, the verbs `build`, `status`, `stop` and `watch`. It comes from
 # the command line of the driver of the reactive compiler in the PackageCompiler
-# fork, with no option that serves the image of the fork.
+# fork, with no option that serves the image of the fork. The verb `run` is
+# that of a project (`src/project.jl`): it has a store of its own form.
 const CLI_USAGE = """
 usage: julia -m CompilerServer <verb> <app_dir> [options]
   build <app_dir>     make the store when <app_dir> holds none, else rebuild
@@ -9,6 +10,17 @@ usage: julia -m CompilerServer <verb> <app_dir> [options]
   stop <app_dir>      stop the compiler server of the store
   watch <app_dir>     build once, then rebuild on every change of a tracked
                       file until Ctrl-C, which stops the watch and the server
+  run <store_dir> --project=<dir> [options of run] [-- <arguments of julia>]
+                      build the image of the project for the sources of now,
+                      then start Julia with that image and the arguments: the
+                      process has each package of the project with no load
+options of run:
+  --project=<dir>     the project whose packages the image holds (needed)
+  --workload=<file>   a script that a first build runs: the image holds the
+                      code that it compiles
+  --statements=<file> a file of precompile statements for a first build; it
+                      can come more than once
+  --no-build          start the process with the image of the last build
 options:
   --found             make the store again now: a whole build
   --package=<dir>     the package to build (needed without a store)
@@ -102,8 +114,52 @@ function cli_build(app_dir::String, options::Dict{String, Any})
                  sysimage_build_args = `-O$(options["optimization"]) -g$(options["debug_info"])`)
 end
 
+# The store, the options and the arguments of Julia of the verb `run`, from
+# the arguments after the verb.
+function parse_cli_run(args::Vector{String})
+    isempty(args) && throw(CliError("`run` needs the store directory"))
+    store_dir = abspath(args[1])
+    options = Dict{String, Any}("project" => nothing, "workload" => nothing, "statements" => String[], "build" => true)
+    split_at = findfirst(==("--"), args)
+    arguments = split_at === nothing ? String[] : args[split_at + 1:end]
+    value(argument, name) = argument[length(name) + 2:end]
+    for argument in args[2:something(split_at, length(args) + 1) - 1]
+        if argument == "--no-build"
+            options["build"] = false
+        elseif startswith(argument, "--project=")
+            options["project"] = abspath(value(argument, "--project"))
+        elseif startswith(argument, "--workload=")
+            options["workload"] = abspath(value(argument, "--workload"))
+        elseif startswith(argument, "--statements=")
+            push!(options["statements"], abspath(value(argument, "--statements")))
+        else
+            throw(CliError("unknown option `$argument` of `run`"))
+        end
+    end
+    options["project"] === nothing && throw(CliError("`run` needs --project=<dir>"))
+    return store_dir, options, arguments
+end
+
+# The verb `run`: the exit code of the Julia process.
+function cli_run(args::Vector{String})::Cint
+    store_dir, options, arguments = parse_cli_run(args)
+    return project_run(options["project"], store_dir, arguments; build = options["build"], workload = options["workload"],
+                       statements = options["statements"])
+end
+
 # The command line: the exit code.
 function cli(args::Vector{String})::Cint
+    if !isempty(args) && args[1] == "run"
+        try
+            return cli_run(args[2:end])
+        catch error
+            error isa CliError || rethrow()
+            println(stderr, "CompilerServer: ", error.message)
+            println(stderr)
+            print(stderr, CLI_USAGE)
+            return 2
+        end
+    end
     verb, app_dir, options = try
         parse_cli(args)
     catch error

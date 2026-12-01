@@ -280,11 +280,14 @@ executable_writer_flags(package_dir::String, options, sysimage::String; determin
 # Put the new image `linked` of the application in the place of its image, and
 # make the image of the base folder, which is that image by another name: a
 # process of the changes starts from a name with no file of changes beside it,
-# and Julia names its image by the real path. A file of changes of the image
-# before goes.
+# and Julia names its image by the real path. One rename gives the image its
+# place, so a process that starts takes the image of before or the new one. A
+# file of changes of the image before stays in its folder: a program takes
+# only the file of its own image, and the next file of changes removes it.
 function executable_place_image!(places, linked::String)
-    cp(linked, places.image; force = true)
-    rm(changes_folder(places.image); recursive = true, force = true)
+    draft = places.image * ".draft"
+    cp(linked, draft; force = true)
+    Base.rename(draft, places.image)
     rm(places.link; force = true)
     mkpath(places.base)
     try
@@ -304,8 +307,7 @@ in the place of the image of the application: the package files of the
 packages that are not tracked, the loaded process with its fork
 (`executable_loaded_main`), the link, and the results of the image
 (`executable_results!`). The base folder holds the sources of the image, the
-image by another name for the processes that start from it, and the results. A
-file of changes of the image before goes.
+image by another name for the processes that start from it, and the results.
 """
 function executable_first_image!(places, package_dir::String, options, steps)
     isfile(places.image) || error("CompilerServer: the application ", places.app, " has no image: the normal build comes first")
@@ -592,7 +594,7 @@ function executable_changes!(places, package_dir::String, options, steps)
         push!(steps, "changes_link" => seconds)
         return (:changes, "")
     elseif exit_code == 10
-        rm(changes_folder(places.image); recursive = true, force = true)
+        changes_drop!(places.image, changes_base_identity(places.base))
         return (:nothing, "")
     elseif exit_code == 11 && !isempty(answer)
         found = match(r" reason: (.*)$", last(answer))

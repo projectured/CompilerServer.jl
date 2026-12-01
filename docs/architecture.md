@@ -1251,7 +1251,7 @@ it answers the way that it took and the reason.
 |---|---|---|
 | the first build | no first image; or an input of the build changed (the manifest of the application, a project file of a tracked package, the workload, an option, Julia, this package) | the normal build with parts, the package files of the packages that are not tracked, the loaded process with its fork, the link, the results of the image |
 | a file of changes | the process of the changes writes a file | the process, the link of the file, its place beside the image |
-| nothing | the sources are those of the first image | the process; a file of a build before goes |
+| nothing | the sources are those of the first image | the process; the image has no file of changes from then |
 | the whole image, from the image of before | the process answers that a file can not carry the edit, or the process fails | a process that starts from the image of before applies the sources of now, and its fork writes the image; the link; the base folder and the results of the new image |
 | the whole image, from the sources | the apply refuses the edit; or the base folder has no image; or the process from the image of before fails | the loaded process with its fork, the link, the results of the image. The app folder of the normal build stays. |
 
@@ -2109,56 +2109,177 @@ The two do not exclude each other. The owner chose the order: option 1 first.
 1. **The base is the image of an application whose dependencies are the
    packages of the project, the test packages too.** `executable_build` makes
    such an image today. A package that a process uses and that the image does
-   not hold is outside the design (point 6).
+   not hold loads from its sources in each process (point 6).
 2. **A process starts with the image**, by the option `--sysimage` of Julia.
    Julia restores the image, so each package of the project is loaded. A
    `using` of such a package finds it loaded: Julia reads no package file and
    checks no source file. The `__init__` function of this package loads the
-   small file before the code of the user runs. This is what the code of the
-   loader and of this package says; a probe of a plain process checks it.
+   small file before the code of the user runs. A probe of a plain process
+   on projectured shows the first part (the table below), and the gate shows
+   the small file.
 3. **One command builds and starts.** It makes the build for the sources of
    now (`executable_build`), and then it starts Julia with the image and with
-   the arguments of the user. So the process has the sources of now. A process
-   that starts with the image and without the command has the sources of the
-   last build, and nothing tells it: the image is valid for Julia whatever the
-   sources are.
+   the arguments of the user. So the process has the sources of now. The
+   standard output of the command is that of the process alone: what the
+   build prints goes to the standard error. A process that starts with the
+   image and without the command has the sources of the last build, and
+   nothing tells it: the image is valid for Julia whatever the sources are.
 4. **A process keeps the state of its start.** An edit after the start is in
    the next process.
-5. **A new small file takes the place of the old one in one step.** Today
-   `changes_put` removes the folder of the old file and then moves the new
-   one, so a process that starts between the two has the image with no edit.
-   The design needs an exchange that no process sees half done, and a new
-   image by a rename: a process that runs keeps the file that it opened.
-6. **A package that is not in the image** loads in the stock way, from a
-   cache file or by a compile. Two problems are known from the source, and no
-   run shows them. A build process of stock Julia starts with the same image
-   and loads the small file, and a small file that replaces a method stops a
-   build process ("Method overwriting is not permitted during Module
-   precompilation"). And Julia checks a cache file above the image as if the
-   edits were in the image. So the first version makes no promise for such a
-   package, and the command names each package of the active project that the
-   image does not hold.
-7. **One build at a time for a store.** The command takes a lock for the
-   build. The start of a process takes no lock.
+5. **A process that starts takes the small file of a build, and of its own
+   image.** Three faults are possible with one folder of files beside the
+   image. A program reads the three files of a small file by their paths, so
+   an exchange of the folder between two reads gives it the files of two
+   builds. A program that started with the image of before reads its small
+   file some time after a new image got the path. And a new image can be
+   beside the small file of the image before it. So the folder
+   `<image>.changes` holds one folder for each small file, by the identity of
+   its image and a number, and a link for each identity to the small file of
+   now:
+
+   ```
+   <image>.changes/
+       1f3a…            a link to the folder of the small file of now
+       1f3a….7/         the small file of the build before
+       1f3a….8/         the small file of now: Changes.id, Changes.ji, Changes.so
+   ```
+
+   A program resolves the link of the identity of its image, and it reads
+   the three files from that folder. A build makes the new folder, and then
+   one rename puts the link in place (`changes_put`). The folder of the
+   small file before stays, for a program that reads it at that time. Two
+   builds can end while one program reads, and the second one removes the
+   folder that the program reads. The link names another folder then, so
+   the program reads the link again and takes that folder
+   (`changes_current`, `changes_load_current`). A failure of a read while the
+   link did not change is an error of the file. The program reads no file
+   after the stock loader restored the small file, so the rule covers each
+   read. A new image gets its place with one rename too, and a process that
+   runs keeps the file that it opened. The small files of the image before
+   stay until the first small file of the new image.
+6. **A package that is not in the image loads from its sources**, with no
+   package file. A package file can not serve such a package, and a run
+   showed the two faults (2026-12-01, the small test project, a package
+   `GenOutsideConstant` with `const AT_LOAD = GenLow.leaf1(3)`):
+
+   ```julia
+   using GenOutsideConstant
+   GenOutsideConstant.AT_LOAD
+
+   # before the edit:                            29, and Julia writes a package file
+   # after an edit of `leaf1`, stock load:        29   (a session of the sources: 35)
+   # after the edit, no package file from before: the load fails
+   # after the edit, a load from the sources:     35
+   ```
+
+   - Julia accepts a package file by the identities of the modules that it
+     needs. A module of the image keeps its identity when a small file gives
+     it other code. So Julia accepts a package file from before an edit, and
+     the process gets the values of before with no message.
+   - A build process of stock Julia starts with the image and loads the small
+     file. A small file that replaces a method stops it ("Method overwriting
+     is not permitted during Module precompilation"), and the load fails.
+
+   So a process with the image of a build sets the stock option of
+   `--compiled-modules=no` at its start (`__init__` of this package; the
+   owner, 2026-12-01: "Yes, keep that decision"): Julia
+   evaluates the sources of such a package in the process, which has the
+   edits. The result is that of a session of the sources. The cost is the
+   time of the load and of the compile in each process, so a package that a
+   process needs often belongs in the project file. The process names each
+   such package when it loads it, by a stock callback of the loader
+   (`Base.package_callbacks`): only the process knows which packages it
+   loads. Julia loads some standard libraries from their package files by
+   itself; such a load gets no line.
+7. **One build at a time for a store.** The build holds a lock of the system
+   on a file of the store, which the system frees when the process ends in
+   each way. The start of a process takes no lock.
 8. **No change of Julia.**
 
-**What is new to build** (not started; the owner decides):
+**The new parts** (the owner, 2026-12-01: "Yes, build the new parts on the
+small test project"):
 
-- an application for a project: its dependencies are the packages of the
-  project file, so that no project writes one by hand;
-- the command of point 3;
-- the exchange of point 5;
-- the list of point 6;
-- the gates: the chain of builds of the small test project with a process in
-  place of the executable, where each process prints what a load of the
-  sources prints; and one test function of projectured in such a process,
-  before and after an edit.
+- an application for a project (`project_application!` in `src/project.jl`):
+  it imports each dependency of the project file, and its manifest is that of
+  the project with each path made absolute, so that no project writes an
+  application by hand;
+- the command of point 3 (`project_run`, and the verb `run` of the command
+  line);
+- the small files of point 5 (`src/changes.jl`);
+- the load from the sources and the report of point 6 (`__init__` and
+  `changes_report_outside` in `src/changes.jl`);
+- the gate `test/gates/project_run.jl`: the chain of builds of the small test
+  project with a process in place of the executable, where each process
+  prints what a session of the sources prints; processes that start while
+  builds run; two commands at the same time; a package that is not in the
+  image, before the edits and after them.
+
+One test function of projectured in such a process, before and after an edit,
+waits for the word of the owner on the machine.
+
+In the first version the build of a project is the whole build of its
+application, with the normal build of the application. A first build that
+makes only the image is a later part.
+
+**The chain of builds of the small test project** (2026-12-01 13:34, the gate
+`test/gates/project_run.jl` in a job with 6 cores on a machine with a load of
+4.4 to 5.4). The time of the command is that of the whole process of the
+command line: the start of Julia with this package, the build, and the process
+that the command starts, to its end. The time of the build is the part of
+`executable_build` in it.
+
+| the step | the way of the build | the command | the build |
+|---|---|---|---|
+| the first build | the first build | 257.7 s | 255.5 s |
+| no edit | nothing changed | 2.0 s | 0.55 s |
+| the body of a leaf function | a file of changes | 2.7 s | 1.24 s |
+| a new function on top of it | a file of changes | 2.4 s | 0.97 s |
+| a new global variable | the whole image, from the image of before | 21.7 s | 20.2 s |
+| the body of a leaf function, after the whole image | a file of changes | 2.5 s | 1.0 s |
+| a package that is not in the image, before the edits and after them | nothing changed; a file of changes | 1.3 s; 1.9 s | 0.3 s; 0.86 s |
+
+- Each process prints what a session of the sources of its build prints.
+- A process with no build, after an edit, prints the value of the last build.
+- 39 processes started, one each 0.25 s, while 3 builds put new small files.
+  Each one has the state of a build, and none fails.
+- Two commands at the same time: one build after the other, and each process
+  has the sources of now.
+- The package that is not in the image: `AT_LOAD` and a call give 28 and 56
+  before the edits and 35 and 70 after them, as a session of the sources
+  does. The process names the package each time.
+- The unit tests (325 checks), the gate of the executable and the gate of the
+  file of changes pass with the small files of point 5 and with the option of
+  point 6.
+
+A build for sources that did not change after the last small file makes that
+file again: 0.86 to 1.0 s here. `executable_build` knows "nothing changed" only
+against the image. The option `--no-build` starts a process with no build.
+
+**The start of a plain process on projectured** (2026-12-01; each line is one
+Julia process with one thread on a machine with a load of 14; the image is
+that of the application of projectured of the last measure, which holds 35
+packages of projectured and no small file):
+
+| the process | time of the whole process | largest resident memory |
+|---|---|---|
+| stock image, `-e nothing` | 0.08 s | 0.16 GB |
+| the image of the application, `-e nothing` | 0.94 s the first time, then 0.44 s and 0.45 s | 0.81 GB |
+| the image, the project of the application (37 dependencies), a script with a `using` of each dependency | 0.51 s and 0.72 s | 0.86 to 0.88 GB |
+| the image, the project `environment/all` (128 dependencies), a script with a `using` of each dependency that the image holds | 0.54 s and 0.55 s | 0.86 to 0.88 GB |
+
+- Each of the 37 dependencies of the project of the application is in the
+  process at its start. The `using` of all 37 takes 10 to 17 ms.
+- The image holds 39 of the 128 dependencies of `environment/all`. The other
+  89 are test packages, example packages and adapters. An image for the tests
+  of projectured needs an application with these packages (point 1).
+- The image costs 0.36 s and 0.65 GB for each process, against the stock
+  image.
 
 **What the design does not know yet.**
 
-- **The start of a process on projectured.** The executable of projectured
-  starts and answers in 0.9 to 1.2 s. A probe of a plain process is queued
-  (2026-12-01).
+- **A small file in a plain process of projectured.** The probe above had an
+  image with no small file. The gate shows the load of a small file for the
+  small test project only.
 - **The code of the tests.** A test calls functions with types that no
   package compiled before. The image holds that code only when the workload
   of the build runs the tests or names their calls. If it does not, each
@@ -2166,9 +2287,11 @@ The two do not exclude each other. The owner chose the order: option 1 first.
 - **A process that measures the lines that run.** The compiled code of an
   image has no such counters. A tool that selects tests by the lines that
   they reach must be checked against this.
-- **The memory of each process.** A process of the probe of the written pages
-  had 0.9 GB resident for projectured. How much of it two processes share is
-  not measured.
+- **The memory that processes share.** A process has 0.81 GB resident at its
+  start for projectured. How much of it two processes share is not measured.
+- **The cost of a build for sources that did not change** on projectured. A
+  small file for a new body of a kernel function took 6.8 s there
+  (2026-11-26), so each command after an edit can cost that time again.
 
 ## 12. Where to find things
 

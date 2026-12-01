@@ -39,7 +39,9 @@ digraph image_process {
     p2 [label="the __init__ function of this package\nloads the small file"];
     p3 [label="using P: Julia finds P loaded;\nit reads no package file and checks no source"];
     p4 [label="the code of the user runs\nwith the sources of the build"];
+    p5 [label="using Q, and Q is not in the image:\nJulia evaluates the sources of Q in the process,\nand the process names Q", fillcolor="#fff3c4"];
     p1 -> p2 -> p3 -> p4;
+    p3 -> p5 [style=dashed];
   }
 
   stock [shape=box, style="filled,dashed", fillcolor="#f3f3f3",
