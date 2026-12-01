@@ -1587,9 +1587,11 @@ agree. The ways:
 ### 11.6 Decision 4: an edit that makes a statement give another result
 
 The design of this decision is open (it started 2026-11-30). This section
-holds the facts, the options, the probe, and the design of a check with the
-rule that the owner chose on 2026-12-01 ("The design of the check", below).
-The check is not built.
+holds the facts, the options, the probe, the design of a check with the
+rule that the owner chose on 2026-12-01 ("The design of the check", below),
+and the design for a name that leaves, in the way that the owner chose on
+the same day ("A name that leaves: the design"). The two designs are not
+built.
 
 **The problem.** A top-level statement of a program can change each object of
 the program. When an edit changes what such a statement does, the apply
@@ -1962,7 +1964,93 @@ the file of changes carries that as a removal (`rc_remove_name!`). The part
 that is not there: which names a statement exported before the edit and does
 not export after it. The trial refuses such an edit today, with the reason
 "it can export the name, and its evaluation takes no export back"
-(`rc_trial_parts!`). The design of this part is the next one.
+(`rc_trial_parts!`).
+
+One more fact decides where the work is done. When the export mark of a name
+goes away, Julia marks as invalid each compiled function that depends on the
+name (`jl_module_set_visibility` in `src/module.c`: "clearing it creates a
+new partition and invalidates dependent code"). `KernelModule` of projectured
+exports the names of each of its sub-modules by its loop. A take back of each
+of them in the process of the build makes the build compile again each
+function that reaches one of these names through a `using`.
+
+**A name that leaves: the design** (the owner, 2026-12-01: "Yes, design it
+that way", to the question: before the loop of `KernelModule` runs again, the
+build takes back each export of `KernelModule` that no `export` line of
+`KernelModule` gives; then the loop runs and gives the exports of now, and
+the compare of names finds the name that left). The assistant proposes the
+points below. It is not built and not tested.
+
+![A name that leaves](diagrams/name-leaves.svg)
+
+The words: an **export line** is an `export` or a `public` form in the
+sources of a module. A **mark** is the export or the public state of a name.
+A **given mark** of a module is a mark that no export line of the module
+gives: the evaluation of a statement made it.
+
+```julia
+# ClockModule.jl before the edit        # after the edit
+export Clock, get_clock_time            export Clock
+
+# before the edit:   KernelModule exports get_clock_time (the loop gave the mark)
+# a load of the edited sources:   KernelModule does not export it
+# the apply of today:   the edit is refused, and the build loads the sources
+# the apply of this design:   KernelModule does not export it, by a file of changes
+```
+
+1. **A given mark gets an owner.** Julia does not keep which statement made a
+   mark. So the record of the image keeps it: for each statement, the names
+   that the statement gives to its module.
+2. **The record, one time for each image.** The results process evaluates
+   each statement in a copy of the process today. For a statement of a module
+   M that has given marks, one more copy takes back each given mark of M,
+   evaluates the statement, and reads the marks that came back. These are the
+   names that the statement gives.
+3. **A module is covered** when each given mark of M comes back by a
+   statement of M. A module is not covered when a statement of another module
+   gave one of its marks, or when a statement gives a name only while its
+   module shows another name. An edit that needs a take back in a module that
+   is not covered goes the slow way of today, with the name as the reason.
+4. **The trial, in its copy of the process.** A statement of M is a candidate
+   when its record holds a touched entry of the names of a module (the rule of
+   today). The copy then takes back each given mark of M, evaluates the
+   statement, and reads the names that it gives now. It gives back the marks
+   of the other statements of M from the record. The print of the statement
+   then shows the names of now. So the trial finds the name that left, and a
+   statement of a module above M that lists the names of M is the next
+   candidate by the same rule.
+5. **The apply, in the process of the build.** It evaluates the statement
+   again as today, which gives each new name its mark. Then it takes back
+   each name that the statement gave before and does not give now, when no
+   export line of M and no other statement of M gives the name. It does not
+   take back the other given marks: the fact above makes that a compile of a
+   large part of the program. The take back of one name is that of an export
+   line (`rc_remove_name!`).
+6. **The file of changes** needs no new item. The compare of names finds the
+   name that left, the file carries it as a removal, and the install takes
+   the mark back at the start of the program.
+7. **The check of the written pages** covers the evaluation of the statement
+   again in the process of the build, by the rule. A statement that also
+   writes the data of a global gives the whole image.
+8. **The base is the record of the image at each build.** The process of the
+   changes starts from the image and applies each edit since the first image,
+   so no build needs the names of the build before it.
+9. **The slow way stays** for a module that is not covered, for a statement
+   with no record, and for a process that can not fork.
+
+What the design does not know yet:
+
+- **The cost of point 2.** It is one more copy of the process for each
+  statement of a module with given marks, and a take back of each given mark
+  in that copy. A fork of the process of projectured takes 32 to 33 ms (one
+  core). The count of such statements and the time of a take back of each
+  given mark of a large module are not measured.
+- **Whether each module of projectured is covered.** The loop of a module
+  lists the names of the parent module and exports the names of each
+  sub-module, so the design expects it. No run shows it.
+- **The size of what the take back of one name makes invalid.** It is each
+  function that reaches the name through a `using`. This is the work that
+  the edit needs, and a load of the sources does the same.
 
 ## 12. Where to find things
 

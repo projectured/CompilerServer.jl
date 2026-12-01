@@ -1,0 +1,44 @@
+digraph name_leaves {
+  rankdir=TB;
+  graph [fontname="Helvetica", fontsize=12, bgcolor="white", nodesep=0.35, ranksep=0.42, pad=0.2, compound=true, newrank=true];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  subgraph cluster_image {
+    label="One time for each image: the results process";
+    style="rounded,filled"; fillcolor="#f6f0ff"; color="#6a3fb5";
+    node [shape=box, style="filled", fillcolor="#e6dcfa"];
+    i1 [label="for each statement of a module M, in a copy of the process:\ntake back each export of M that no export line of M gives;\nevaluate the statement; read the exports that came back", penwidth=2, color="#b00000"];
+    i2 [shape=diamond, style="filled", fillcolor="#ffffff", label="does each such export of M\ncome back by a statement of M?", penwidth=2, color="#b00000"];
+    im [shape=note, fillcolor="#fff3c4", label="record of the image:\nthe names that each statement gives,\nand the modules that are covered", penwidth=2, color="#b00000"];
+    i1 -> i2;
+    i2 -> im [label="yes: M is covered\nno: M is not covered", penwidth=2];
+  }
+
+  subgraph cluster_trial {
+    label="Each build: the trial, in a copy of the process";
+    style="rounded,filled"; fillcolor="#eef4ff"; color="#1f4fbf";
+    node [shape=box, style="filled", fillcolor="#dbe9ff"];
+    t1 [label="a statement of M listed the names of a module,\nand these names differ now"];
+    t2 [label="take back each export of M that no export line gives;\nevaluate the statement; read the names that it gives now;\ngive back the exports of the other statements of M", penwidth=2, color="#b00000"];
+    t3 [label="the print of the statement shows the names of now:\nthe trial finds the name that left, and a statement\nof a module above M comes next in the same way"];
+    t1 -> t2 -> t3;
+  }
+
+  subgraph cluster_build {
+    label="Each build: the process of the changes";
+    style="rounded,filled"; fillcolor="#eaf7ea"; color="#2e7d32";
+    node [shape=box, style="filled", fillcolor="#d2ecd2"];
+    b1 [label="the apply evaluates the statement again:\na new name gets its export"];
+    b2 [label="take back each name that the statement gave before\nand does not give now, when no export line and\nno other statement of M gives it", penwidth=2, color="#b00000"];
+    b3 [label="the check of the written pages;\nthe compare of names finds the name that left;\nthe file of changes carries it as a removal"];
+    b4 [label="the slow way, as today:\na load of the sources", fillcolor="#f8d7d7"];
+    b1 -> b2 -> b3;
+    b3 -> b4 [style=invis];
+  }
+
+  im -> t1 [style=invis];
+  im -> t2 [label="the names of before", style=dashed, constraint=false];
+  t3 -> b1 [label="the names of now"];
+  t1 -> b4 [label="M is not covered", style=dashed, constraint=false];
+}
