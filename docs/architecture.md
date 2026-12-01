@@ -1899,8 +1899,9 @@ The words of the three cases of projectured:
 The rule refuses only the cases that write the data of a global: the `push!`
 (1 word on the small test project, 3 on projectured: the vector of
 `DocumentModule._VECTOR_PROTOCOL`) and the store into an item of a list
-(1 word). The first run of the walk left 12 to 14 words with no range, and
-they showed two things that the walk reaches now. A list of the runtime with
+(1 word). The first run of the walk left 10 to 12 words with no range and
+1 word at a name of `Base`, and they showed two things that the walk reaches
+now. A list of the runtime with
 a hash index holds the index as its first item (the leaf cache, each table of
 the type map, the interference set of a method). And a back edge list is a
 list of the compiler at a name of each module: the loop adds a back edge to
@@ -1918,7 +1919,7 @@ and compares each word.
 |---|---|---|
 | the fork | 4.5 to 10.8 ms | 32.4 to 33.1 ms |
 | the clear of the bits | 0.8 to 1.0 ms | 3.6 ms |
-| the loop with the copy (alone) | 8.8 to 12.7 ms (7.5 to 7.8 ms) | 24.8 to 26.0 ms (21.3 to 25.5 ms) |
+| the loop with the copy (alone) | 8.8 to 12.7 ms (7.5 to 11.6 ms) | 24.8 to 26.0 ms (21.3 to 25.5 ms) |
 | the read of the bits | 2.0 to 2.7 ms | 15.5 to 15.6 ms |
 | the pages from the copy, and the compare | 4.2 to 5.1 ms, 72 to 76 pages | 4.7 to 5.5 ms, 139 to 148 pages |
 | the end of the copy | 0.7 to 1.9 ms | 31.8 to 32.5 ms |
