@@ -1368,8 +1368,6 @@ With `explain`, the answer also holds each edge key that did not resolve, and
 the record of invalidations of the check.
 """
 function install_apart(file::String; product::String = "apart", explain::Bool = false)
-    C = Base.Compiler
-    R = C.ReinferUtils
     t_read = @elapsed begin
         store = apart_read_manifest(file, product)
         versions = store === nothing ? Tuple{String, String}[] :
@@ -1378,17 +1376,37 @@ function install_apart(file::String; product::String = "apart", explain::Bool = 
         keepat!(versions, Bool[p !== nothing for p in parts])
         filter!(!isnothing, parts)
     end
-    world = Base.get_world_counter()
-    counts = Dict(:linked => 0, :existing => 0, :not_linked => 0, :blocked => 0, :installed => 0,
-                  :had_code => 0, :cached => 0, :made => 0, :valid => 0, :keyless => 0, :less_exact => 0,
-                  :edge_keyless => 0, :changed_types => 0, :changed_globals => 0)
-    store === nothing && return (; parts = 0, counts..., refused = [:no_store])
+    store === nothing && return (; parts = 0, apart_install_counts()..., refused = [:no_store])
     # Code for another build, CPU or settings installs nowhere.
     settings = apart_settings()
     other_settings = [k for k in keys(settings) if get(store.settings, k, nothing) != settings[k]]
     if !isempty(other_settings)
-        return (; parts = length(parts), counts..., refused = other_settings)
+        return (; parts = length(parts), apart_install_counts()..., refused = other_settings)
     end
+    return apart_install_parts(file, versions, parts; explain, read_seconds = t_read)
+end
+
+# The counts of an install, each at zero.
+apart_install_counts() =
+    Dict(:linked => 0, :existing => 0, :not_linked => 0, :blocked => 0, :installed => 0,
+         :had_code => 0, :cached => 0, :made => 0, :valid => 0, :keyless => 0, :less_exact => 0,
+         :edge_keyless => 0, :changed_types => 0, :changed_globals => 0)
+
+"""
+    apart_install_parts(file, versions, parts; explain = false, read_seconds = 0.0) -> NamedTuple
+
+Install in this process each part of `parts` that can link, as `install_apart`
+says. `parts` holds the records of the parts, and `versions` the name and the
+version of each one in the store folder `file`. A call of a part to a function
+that is not in `parts` links to the code that this process has for it.
+"""
+function apart_install_parts(file::String, versions, parts::Vector{Any}; explain::Bool = false,
+                             read_seconds::Float64 = 0.0)
+    C = Base.Compiler
+    R = C.ReinferUtils
+    t_read = read_seconds
+    world = Base.get_world_counter()
+    counts = apart_install_counts()
     invalid = Any[]
     explanations = Any[]
     other_types = Any[]
