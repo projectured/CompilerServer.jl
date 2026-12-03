@@ -576,6 +576,9 @@ gen_value(::Val{:walk}, context, form) = sum(context("GenLow.total", tree) for t
 
 # The forms of the file of a module.
 gen_text(::Val{:import}, model, package, form) = "import $(form.name)"
+# The run of the application. The reports of the packages are one text before the
+# output line, so that the call of the output takes the same arguments for each
+# count of packages: the recorded list of the executable covers it.
 gen_text(::Val{:run_to}, model, package, form) = """
     function run_to(io::IO, n::Int)
         println(io, "ready")
@@ -583,7 +586,8 @@ gen_text(::Val{:run_to}, model, package, form) = """
         s = session()
         times, picture = frames(n)
         sorted = sort(times)
-        println(io, "output ", $(join((other.name == package.name ? "report()" : "$(other.name).report()" for other in model.packages), ", \" \", ")), " ", s, " ", picture)
+        reports = join(($(join((other.name == package.name ? "report()" : "$(other.name).report()" for other in model.packages), ", "))), ' ')
+        println(io, "output ", reports, " ", s, " ", picture)
         println(io, "trace ", trace())
         println(io, "frames first ", times[1], " p50 ", sorted[cld(n, 2)], " p99 ", sorted[end], " maxrss ", peak_bytes())
         return Cint(0)

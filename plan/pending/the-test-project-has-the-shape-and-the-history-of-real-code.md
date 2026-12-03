@@ -650,9 +650,41 @@ the project of before. The unit tests of the package do not use the generated pr
     - The time of the same run differs with the load of the machine: a second run took 335 s
       in place of 198 s. So the limit of 5 minutes holds on a quiet machine only, and the
       largest step (9.5 s) is above the limit of 5 s. Step 9 sets the sizes.
-    - Not in the rows yet: the count of the functions that LLVM compiled (PD13). The run
-      before a land (the package files against stock, and the builds of the executable with
-      the peak of each phase of D16) is not built; it needs the gates of step 7 first.
+    - Not in the rows yet: the count of the functions that LLVM compiled (PD13).
+    - **The run before a land, a first run (2026-12-03 evening).** The harness `bench/run.jl`
+      on the new `small` project, with stock and parts, two agents, and the executable for
+      some steps: 32 min 42 s, a job peak of 8.7 GB, 6 cores. Its guard: 16 of 369 checks fail.
+      - 4 checks: the run of the executable compiles 2 functions, with stock and with parts.
+        The two are calls of `println` with 15 arguments: the output line of the application
+        had one argument for each package, and the recorded list of the executable covered
+        the call with 3 packages and not with 5. **A fault of the generator, corrected:** the
+        reports are one text before the output line now, and a run of the stock executable
+        compiles nothing (checked with `--trace-compile`; the output line is the same text).
+      - 11 checks: the package files of a step with parts do not have the bytes of a whole
+        build of the same sources, from the first edit that adds a function on ("a new
+        function", "a new method of a function of the package below", "the type of a field
+        of a struct", "lines that move", two of their takings back, the new worktrees and the
+        two worktrees at the same time). The `.so` files differ by 23 or 24 bytes, and the
+        `.ji` files by 32 KB to 902 KB. On the project of before, each of the 25 steps with
+        parts wrote the bytes of a whole build (plan `test-project-builds.md`, step S2).
+        A probe reproduces it in 30 s: the sources of the first build, a build with parts
+        into a store, the edit "a new function", then a build with that store (2,317 parts
+        held, 4 new) and a build with an empty store. The `.ji` files of the two have the same
+        size and differ in 1,072 places, most of them after byte 1.2 MB of 1.77 MB (the low
+        package). Two builds of the same sources with parts give the same bytes, with an empty
+        store each and with the store of the first. So the bytes of a package file with parts
+        depend on the parts that the store held of other sources. **A fault of the compiler
+        server; this plan does not change it.**
+      - 1 check: the whole build of the step "taking back: the body of a function that
+        callers inline" failed, so no file could be compared. Not explained.
+      - 1 check: the executable of a new worktree with the shared store does not have the
+        bytes of a whole build of the executable (53.5 MB differ). Not explained; it can
+        follow from the fault above.
+      - **A fact of stock Julia on the new project:** two stock builds of the same sources
+        into one depot do not give the same bytes. The `.ji` files differ by 85 KB to 320 KB,
+        with and without the edit. Two builds with parts give the same bytes.
+      - Not built: the peak of each phase of a build of the executable (D16) in the rows of
+        the harness; the harness reports the peak of a writer and of a whole build.
 - [ ] **Step 9. The sizes, the reach and the bounds.** Set the counts of packages, units and
   commits of each size to the largest ones that meet the limit of PD9 with a reserve of a
   fifth. Measure the bounds of the guard again (PD14), with a bound for each peak of D16. Store
