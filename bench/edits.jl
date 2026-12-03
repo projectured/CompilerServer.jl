@@ -201,11 +201,12 @@ function gen_edit_new_function!(model, random; package = gen_low(model), doc = "
 end
 
 # A method of a function of a package below for a text, in a package that depends
-# on it, with a call of it.
+# on it, with a call of it. A function gets one such method at most.
 function gen_edit_string_method!(model, random; package = gen_middle(model), target = nothing)
     if target === nothing
+        taken = Set((place.form.params[:owner], place.form.name) for place in gen_places(model, (:string_method,)))
         usable = [place for place in gen_places(model, (:leaf,); fits = other -> other.name in package.deps)
-                  if !haskey(place.form.params, :annotation)]
+                  if !haskey(place.form.params, :annotation) && !((place.package.name, place.form.name) in taken)]
         chosen = gen_choose(random, usable)
         target = string(chosen.package.name, ".", chosen.form.name)
     end
@@ -339,6 +340,24 @@ function gen_edit_change_names!(model, random, shape::Symbol; package = gen_low(
         owner = shape === :export_names ? package : gen_package(model, place.form.name)
         push!(names, gen_choose(random, gen_places(model, (:inl, :deep_top, :lookup); fits = gen_in(owner))).form.name)
     end
+    return model
+end
+
+# A line of names gets one more name: a name of the package for an `export` line,
+# and a name of the package of the line for a `using` line.
+function gen_edit_add_name!(model, random, shape::Symbol; package = gen_low(model))
+    place = gen_choose(random, gen_places(model, (shape,); fits = gen_in(package)))
+    owner = shape === :export_names ? package : gen_package(model, place.form.name)
+    usable = [other.form.name for other in gen_places(model, (:inl, :deep_top, :lookup, :poly, :mapsum, :apply); fits = gen_in(owner))
+              if !(other.form.name in place.form.params[:names])]
+    push!(place.form.params[:names], gen_choose(random, usable))
+    return model
+end
+
+# A line of names with more than one name loses its last name.
+function gen_edit_remove_name!(model, random, shape::Symbol; package = gen_low(model))
+    place = gen_choose(random, [place for place in gen_places(model, (shape,); fits = gen_in(package)) if length(place.form.params[:names]) > 1])
+    pop!(place.form.params[:names])
     return model
 end
 

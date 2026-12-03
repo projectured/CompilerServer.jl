@@ -55,14 +55,20 @@ const GEN_HISTORY_KINDS = [
     ("method: removed", 1388, [
         (model, random, package) -> gen_edit_remove_function!(model, random; fits = gen_in(package)),
         (model, random, package) -> gen_edit_remove_wide_method!(model, random; fits = gen_in(package))]),
+    # A name comes to an `export` statement in 125 of the 400 commits of the real
+    # history, and a name leaves one in 24. So half of the new lines are of
+    # `export`, and 3 of 20 of the lines that leave.
     ("export, using or import: new", 479, [
         (model, random, package) -> gen_edit_new_export!(model, random; package),
+        (model, random, package) -> gen_edit_add_name!(model, random, :export_names; package),
         (model, random, package) -> gen_edit_new_using!(model, random; package),
-        (model, random, package) -> gen_edit_change_names!(model, random, :export_names; package)]),
-    ("export, using or import: removed", 310, [
-        (model, random, package) -> gen_edit_remove_names!(model, random, :export_names; package),
-        (model, random, package) -> gen_edit_remove_names!(model, random, :using_names; package),
-        (model, random, package) -> gen_edit_remove_names!(model, random, :import_names; package)]),
+        (model, random, package) -> gen_edit_add_name!(model, random, :using_names; package)]),
+    ("export, using or import: removed", 310, vcat(
+        [(model, random, package) -> gen_edit_remove_names!(model, random, :export_names; package)],
+        fill((model, random, package) -> gen_edit_remove_name!(model, random, :export_names; package), 2),
+        fill((model, random, package) -> gen_edit_remove_names!(model, random, :using_names; package), 8),
+        fill((model, random, package) -> gen_edit_remove_name!(model, random, :using_names; package), 5),
+        fill((model, random, package) -> gen_edit_remove_names!(model, random, :import_names; package), 4))),
     ("macro call: changed", 187, [
         (model, random, package) -> gen_edit_param!(model, random, (:node,), :code, code -> code == 9 ? 1 : code + 1; fits = gen_in(package))]),
     ("macro call: new", 175, [(model, random, package) -> gen_edit_new_node!(model, random; package)]),

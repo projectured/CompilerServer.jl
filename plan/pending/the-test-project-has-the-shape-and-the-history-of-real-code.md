@@ -489,7 +489,7 @@ this file at the step.
       kind. At the size `medium`, commit 22 adds a part package. Commit 24 takes back commit
       23, and from there each commit does so with a chance of 1 in 25.
     - The date of a commit and the name of its author are fixed, so the same seed, size and
-      count give the same commit hashes: `6b6240f` (`small`) and `9a9de32` (`medium`) for 30
+      count give the same commit hashes: `c63f018` (`small`) and `d51d6a6` (`medium`) for 30
       commits, on Julia 1.15.0-DEV of the series and on stock 1.13.1.
     - `history.tsv` of the repository lists the kind and the package of each edit of each
       commit, and the message of a commit names the kinds with their counts.
@@ -509,6 +509,20 @@ this file at the step.
     - The history of `medium` holds each of the 21 kinds, the new package and one commit that
       takes back the one before it.
     - `bench/history_mix.jl` takes more than one folder or pathspec now.
+    - **A correction after the first replay (2026-12-03).** The replay gate of the package
+      ran on the first history of `small` with no change of the gate. It refused 13 of 30
+      commits, 12 of them because a name leaves an `export` line while the module has a
+      statement that can export names. A count on projectured: in its last 400 commits that
+      change a source file, a name leaves an `export` statement in 24 commits and a name
+      arrives in 125. The first history had 12 of 30 and 5 of 30. Now half of the new lines of
+      names are `export` lines or new names of one, 3 of 20 of the lines that leave are of
+      `export`, and the second `export` line of a unit names no function that an edit of a
+      history removes. The histories of now: a name leaves in 3 (`small`) and 2 (`medium`) of
+      30 commits, and a name arrives in 7 and 8.
+    - The same replay showed that two edits could give one function the same new method for
+      a text two times. A function gets one such method at most now.
+    - The numbers of this step are those of the histories after the two corrections; each of
+      their 31 commits passes on stock Julia 1.13.1 again.
 - [ ] **Step 7. Each tool reads the description.** The files of the list "What names the
   present shape" take the packages, the files, the entry and the edits from the description
   and from the names of the edits.

@@ -766,7 +766,7 @@ function gen_unit!(builder::GenBuilder, p::String, deps::Vector{String})
     append!(builder.functions, own)
     # Three types by the macro, each with its methods of two wide functions.
     types = ["Alpha$i", "Beta$i", "Gamma$i"]
-    more = GenForm[GenForm(:export_names, "export"; gap = true, names = ["Alpha$i", "tree$i", "caller$(i)a"])]
+    more = GenForm[GenForm(:export_names, "export"; gap = true, names = ["Alpha$i", "tree$i", "hook$i"])]
     for (n, type) in enumerate(types)
         push!(more, GenForm(:node, type; gap = n == 1, code = gen_pick!(random, 1:9), doc = "A node of unit $i of $p."))
     end
