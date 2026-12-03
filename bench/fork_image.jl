@@ -72,7 +72,7 @@ function fork_image_main()
     writer = CS.ImageWriter(store, product, CS.apart_read_manifest(store, product).root)
     state, load_s = load!()
     # The launcher of the app calls the entry of the package through the main module.
-    Core.eval(Main, :(import GenApp))
+    Core.eval(Main, Expr(:import, Expr(:., Symbol(gen_application_name(gen_read_description(tree))))))
     c = cover()
     println("FI loaded process: load ", round(load_s; digits = 2), " s, workload and statements ", c, " s, resident ",
             resident_mib(), " MiB")

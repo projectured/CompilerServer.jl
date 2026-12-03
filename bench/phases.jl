@@ -24,6 +24,7 @@
 # median is a writer with no new part.
 
 using CompilerServer
+include(joinpath(@__DIR__, "description.jl"))
 const CS = CompilerServer
 
 tree, store = ARGS[1], ARGS[2]
@@ -103,9 +104,9 @@ end
 const FIELDS = (:start, :dependencies, :source_and_workload, :provider, :image_llvm, :rest, :total)
 
 println(rpad("package", 8), rpad("version", 8), join((lpad(string(f), 21) for f in FIELDS)))
-# The versions: stock, parts, and stock with no workload (the package files of
-# GenLow and GenMid have the workload again before the next package).
-for name in ("GenLow", "GenMid", "GenApp")
+# The versions: stock, parts, and stock with no workload (the package files of the
+# packages below have the workload again before the next package).
+for name in gen_package_names(gen_read_description(tree))
     pkg = Base.identify_package(name)
     for (version, parts, workload) in (("source", false, false), ("stock", false, true), ("parts", true, true))
         rows = [measure(pkg, parts, workload) for _ in 1:runs]

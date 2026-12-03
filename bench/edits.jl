@@ -13,7 +13,8 @@
 # answers a function that takes it back. The description of the folder lists the
 # edits that its files hold.
 
-import TOML
+@isdefined(gen_model) || include(joinpath(@__DIR__, "generate.jl"))
+@isdefined(gen_read_description) || include(joinpath(@__DIR__, "description.jl"))
 
 # ── The places of a model ───────────────────────────────────────────────────
 
@@ -217,12 +218,14 @@ function gen_edit_string_method!(model, random; package = gen_middle(model), tar
     return target
 end
 
-# A function of a middle package that calls `callee` two times, with a call of it.
-function gen_edit_reader!(model, random, callee::String; package = gen_middle(model))
+# A function of a middle package that calls `callee` two times. With `called`, the
+# workload and the tests call it. With no call, no build compiles it: a program
+# that calls it compiles it and asks its module for the names that it reads.
+function gen_edit_reader!(model, random, callee::String; package = gen_middle(model), called::Bool = true)
     number = gen_next_added!(model)
     file = gen_new_file(model, random, package)
     push!(file.forms, GenForm(:caller_sum, "probe$number"; gap = true, callee, second = callee))
-    gen_add_call!(gen_unit_of(GenPlace(package, file, last(file.forms))), gen_call(package.name, "probe$number", 2))
+    called && gen_add_call!(gen_unit_of(GenPlace(package, file, last(file.forms))), gen_call(package.name, "probe$number", 2))
     return model
 end
 
@@ -466,11 +469,11 @@ function gen_edit_brought!(model, random, bring::Symbol)
         gen_edit_string_method!(model, random; target = name)
     end
     gen_edit_use!(model, random, name)
-    return gen_edit_reader!(model, random, name)
+    return gen_edit_reader!(model, random, name; called = false)
 end
 
 # A line that gives a function of the low package another name, and a function that
-# reads a table through it.
+# reads a table through it. No call of the workload names the function.
 function gen_edit_alias!(model, random)
     number = gen_next_added!(model)
     place = gen_choose(random, gen_places(model, (:lookup,); fits = gen_in(gen_low(model))))
@@ -478,7 +481,6 @@ function gen_edit_alias!(model, random)
     file = gen_new_file(model, random, middle)
     push!(file.forms, GenForm(:using_alias, place.package.name; gap = true, name = place.form.name, alias = "low_lookup$number"),
           GenForm(:table_reader, "probe$number"; callee = string(place.package.name, ".", place.form.name)))
-    gen_add_call!(gen_unit_of(GenPlace(middle, file, last(file.forms))), gen_call(middle.name, "probe$number", 2))
     return model
 end
 

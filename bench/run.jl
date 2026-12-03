@@ -49,9 +49,9 @@ end
 # The functions that the writer compiled itself in an image: their symbols.
 gen_llvm_functions(image) = count(l -> occursin(r" [tT] julia_", l), readlines(`nm $image`))
 
-# A build: each stale package of the chain in order, with the writer of the
-# version. One line for the results, from a process of its own.
-function gen_build(version, store, server)
+# A build: each stale package of the worktree `tree` in load order, with the writer
+# of the version. One line for the results, from a process of its own.
+function gen_build(version, store, server, tree)
     CS = nothing
     if version == "parts"
         pushfirst!(LOAD_PATH, server)
@@ -62,7 +62,7 @@ function gen_build(version, store, server)
     seconds = 0.0
     llvm = 0
     kept = new = 0
-    for p in GEN_PACKAGES
+    for p in gen_package_names(gen_read_description(tree))
         pkg = Base.identify_package(p)
         Base.isprecompiled(pkg) && continue
         seconds += @elapsed version == "stock" ? Base.compilecache(pkg) :
@@ -82,18 +82,18 @@ function gen_build(version, store, server)
 end
 
 if length(ARGS) >= 1 && ARGS[1] == "build"
-    gen_build(ARGS[2], ARGS[3], ARGS[4])
+    gen_build(ARGS[2], ARGS[3], ARGS[4], ARGS[5])
     exit(0)
 end
 
-# The build of the executable of GenApp in the worktree `tree` into `dir`, with
-# the writer of the version, in a process of its own; one line for the results.
+# The build of the executable of the application of the worktree `tree` into `dir`,
+# with the writer of the version, in a process of its own; one line for the results.
 function gen_app(version, tree, dir, store)
     PC = Base.require(Base.PkgId(Base.UUID("9b87118b-4619-50d2-8e1e-99f35a4d4d9d"), "PackageCompiler"))
     CS = Base.require(Base.PkgId(Base.UUID("b9f42e07-4c72-477d-b783-e20d04cdfd76"), "CompilerServer"))
     opts = (incremental = true, cpu_target = "native", precompile_execution_file = joinpath(tree, "workload.jl"),
             precompile_statements_file = joinpath(tree, "statements.jl"), force = true)
-    app = joinpath(tree, "GenApp")
+    app = joinpath(tree, gen_application_name(gen_read_description(tree)))
     seconds = @elapsed version == "stock" ? Base.invokelatest(PC.create_app, app, dir; opts...) :
                                             Base.invokelatest(CS.create_app_with_parts, app, dir, store; opts...)
     usage = gen_children_usage()
@@ -149,6 +149,8 @@ separator = Sys.iswindows() ? ';' : ':'
 # branch `other` with an edit of a leaf function.
 repo = joinpath(work, "repo")
 generate(repo; seed = parse(Int, options["seed"]), size = Symbol(options["size"]))
+# The packages of the project, in load order.
+const GEN_NAMES = gen_package_names(gen_read_description(repo))
 git(args...) = run(pipeline(`git -C $repo $args`; stdout = devnull, stderr = devnull))
 git("init", "-q", "-b", "main")
 git("add", "-A")
@@ -188,7 +190,7 @@ end
 # Build the worktree `tree` with the depot `depot`: a command, so that two can run
 # at the same time.
 gen_build_cmd(version, tree, depot, store) =
-    setenv(`$julia --startup-file=no $(@__FILE__) build $version $store $(options["server"])`, gen_env(version, tree, depot))
+    setenv(`$julia --startup-file=no $(@__FILE__) build $version $store $(options["server"]) $tree`, gen_env(version, tree, depot))
 
 # A failed build: its row says so, and the run goes on.
 const GEN_FAILED = (built = "FAILED", seconds = NaN, cpu = NaN, peak_mib = 0, llvm = 0, kept = 0, new = 0)
@@ -248,7 +250,7 @@ end
 function gen_tests(version, tree, depot)
     before = gen_cache_files(depot)
     t = time_ns()
-    out = gen_try_read(setenv(`$julia --startup-file=no $(joinpath(@__DIR__, "run_tests.jl")) $tree`,
+    out = gen_try_read(setenv(`$julia --startup-file=no --compiled-modules=existing $(joinpath(@__DIR__, "run_tests.jl")) $tree`,
                               gen_env(version, tree, depot)))
     seconds = (time_ns() - t) / 1e9
     lines = filter(l -> startswith(l, "TEST "), split(out, '\n'))
@@ -256,13 +258,13 @@ function gen_tests(version, tree, depot)
     return (seconds = seconds, failed = gen_cache_files(depot) == before ? failed : ["REBUILT"], total = length(lines))
 end
 
-# The session of use and the frames of GenApp from the package files of the
-# build: the output, the JIT compilations of the whole process, the times of the
-# frames and the peak memory.
+# The session of use and the frames of the application from the package files of
+# the build: the output, the JIT compilations of the whole process, the times of
+# the frames and the peak memory.
 function gen_use(version, tree, depot)
     before = gen_cache_files(depot)
     trace = tempname()
-    out = gen_try_read(setenv(`$julia --startup-file=no --trace-compile=$trace -e "using GenApp; GenApp.julia_main()"`,
+    out = gen_try_read(setenv(`$julia --startup-file=no --trace-compile=$trace -e $(gen_entry_code(gen_read_description(tree)))`,
                               gen_env(version, tree, depot)))
     # Julia makes the file of the trace with its first statement: no file, no compilation.
     jit = isfile(trace) ? count(l -> startswith(l, "precompile("), readlines(trace)) : 0
@@ -324,7 +326,7 @@ function gen_executable(version, scenario, step, tree, depot, store, dir)
         return
     end
     seconds, cpu, maxrss, passes, new, writer = split(chopprefix(last(lines), "APP "), "|")
-    exe = joinpath(dir, "bin", "GenApp")
+    exe = joinpath(dir, "bin", gen_application_name(gen_read_description(tree)))
     image = joinpath(dir, "lib", "julia", "sys." * Base.Libc.Libdl.dlext)
     starts = Float64[]
     run_out = ""
@@ -363,8 +365,8 @@ function gen_executable(version, scenario, step, tree, depot, store, dir)
         gen_executable_whole_compare(version, scenario, step, tree, depot, store, dir, image)
 end
 
-# The build of the executable of GenApp of the worktree `tree` into `dir`, in a
-# process of its own: the lines of its results.
+# The build of the executable of the application of the worktree `tree` into
+# `dir`, in a process of its own: the lines of its results.
 function gen_executable_build(version, tree, depot, store, dir)
     env = gen_env(version, tree, depot)
     env["JULIA_LOAD_PATH"] = join([options["server"], "@stdlib"], separator)
@@ -416,7 +418,7 @@ gen_with_executable(scenario, step) = options["executable"] == "all" ||
 # project in a depot.
 function gen_package_bytes(depot)
     ji = so = 0
-    for p in GEN_PACKAGES
+    for p in GEN_NAMES
         folder = joinpath(depot, "compiled", "v$(VERSION.major).$(VERSION.minor)", p)
         isdir(folder) || continue
         files = filter(endswith(".ji"), readdir(folder; join = true))
@@ -457,11 +459,11 @@ function gen_whole_compare(version, scenario, step, tree, depot)
     differ = 0
     files = String[]
     try
-        for p in GEN_PACKAGES
+        for p in GEN_NAMES
             isdir(joinpath(compiled, p)) && mv(joinpath(compiled, p), joinpath(aside, p))
         end
         r = gen_parse_build(gen_try_read(gen_build_cmd(version, tree, depot, store)))
-        for p in GEN_PACKAGES
+        for p in GEN_NAMES
             # The file of the step is the newest of the environment of the whole
             # build: the name of a file is that of its environment, then its id.
             whole = gen_newest_pair(joinpath(compiled, p))
@@ -480,7 +482,7 @@ function gen_whole_compare(version, scenario, step, tree, depot)
             end
         end
     finally
-        for p in GEN_PACKAGES
+        for p in GEN_NAMES
             rm(joinpath(compiled, p); recursive = true, force = true)
             isdir(joinpath(aside, p)) && mv(joinpath(aside, p), joinpath(compiled, p))
         end
@@ -506,10 +508,14 @@ function gen_step(version, scenario, step, tree, depot, store)
         gen_executable(version, scenario, step, tree, depot, store, joinpath(dirname(depot), "app-" * basename(tree)))
 end
 
-# The edit of an agent: the body of a leaf function, with a constant of the agent,
-# so that each agent makes code of its own.
-gen_agent_edit!(tree, k) = (file = joinpath(tree, "GenLow", "src", "part1.jl");
-    write(file, replace(read(file, String), r"(leaf1\(x\) = x \* \d+) \+ 1" => SubstitutionString("\\1 + $(k + 10)"); count = 1)))
+# The edit of an agent: the body of a leaf function of the low package, with a
+# constant of the agent, so that each agent makes code of its own.
+function gen_agent_edit!(tree, k)
+    target = gen_target(gen_read_description(tree), "leaf")
+    file = joinpath(tree, target.file)
+    write(file, replace(read(file, String), Regex("($(target.name)\\(x\\) = x \\* \\d+) \\+ 1") => SubstitutionString("\\1 + $(k + 10)");
+                        count = 1))
+end
 
 # The tools of the builds and of the tests get their package files in the shared
 # depot before any measure, so that no step compiles CompilerServer or Test.

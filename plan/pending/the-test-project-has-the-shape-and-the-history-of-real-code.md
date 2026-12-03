@@ -1,7 +1,7 @@
 # The test project has the shape and the history of real code
 
-> **Status (2026-12-03, evening): steps 1 to 6 and step 8 for each change are done. Step 7 is
-> next, then the run before a land of step 8, step 9 and step 10.** The owner asked for the plan on 2026-12-03: "Yes,
+> **Status (2026-12-03, evening): steps 1 to 8 are done for the run of each change. Open: the
+> run before a land (step 8), step 9 and step 10.** The owner asked for the plan on 2026-12-03: "Yes,
 > write the plan". After the report of the plan, the owner wrote: "Meanwhile we go on with the
 > compiler stuff". The session reads these words as the word to start, and the owner gave no
 > separate word on a proposed decision. A proposal of the session is marked as a proposal.
@@ -534,12 +534,64 @@ the project of before. The unit tests of the package do not use the generated pr
       a text two times. A function gets one such method at most now.
     - The numbers of this step are those of the histories after the two corrections; each of
       their 31 commits passes on stock Julia 1.13.1 again.
-- [ ] **Step 7. Each tool reads the description.** The files of the list "What names the
+- [x] **Step 7. Each tool reads the description.** The files of the list "What names the
   present shape" take the packages, the files, the entry and the edits from the description
   and from the names of the edits.
   - Check: the unit tests and the gates of the project run, of the executable and of the file
     of changes pass on the new `small` size. A search finds no name of a unit, a file or a
     package of the project outside the generator.
+  - **Done 2026-12-03.** What the step decided and found:
+    - `bench/description.jl` reads the description: the names of the packages in load order,
+      the application and its entry, the package of a role, the direct dependencies of a
+      package, the file of a module, and the first target of an edit of a shape in a package.
+    - The gates of the executable and of the file of changes take the description of the
+      model of their seed and size (`gen_model_description`), because they need the names
+      before they generate the project. The gate of the project run, the gate of the fork
+      image and the scripts of `bench/` read the file of the folder.
+    - The text edits of the gates stay text edits, on the file of the first leaf function of
+      the low package and on the file of a module: an edit of the model would write the
+      files of the model again and take back the text edits of the gate.
+    - Three edits of the gate of the executable change their place, because the new project
+      has what they added: the low package exports its leaf function already, so the gate
+      exports a function that no line exports (the top of the chain of inlined functions);
+      the middle package uses the low package already, so the gate adds a `using` of the
+      middle package in a part package, which imports it and does not use it.
+    - The readers that the name edits add get no call of the workload: no build compiles them,
+      and the gate of the file of changes calls each function of a module whose name starts
+      with `probe` in the program. This keeps the check of the edits of before, whose reader
+      `probe_reader` no build compiled.
+    - The tests of the harness load the test packages from their sources
+      (`--compiled-modules=existing`), and each package of the project from the package file
+      of the build. A package of the project that loads from its sources gives a line
+      `source`, which fails the step: the tests then did not test the build.
+    - The constant `GEN_PACKAGES` of the three names of before is gone.
+    - The scripts of `docs/probe` and `docs/probes` keep the names of the project of before.
+      They are the scripts of measures that the documents of the package cite with their
+      numbers, and a run on the new project gives other numbers. The search of the check
+      leaves out `docs/`, `bench/generate.jl`, `bench/edits.jl` and `bench/history.jl`. This
+      is a proposal of the session.
+    - The depot of the tests of before (`/var/tmp/julia-compiler-server-depot`) is gone. The
+      checks ran with the depot `/var/tmp/cs-realistic/depot-cs`, into which `Pkg.instantiate`
+      put PackageCompiler 2.4.5 and three packages that it needs.
+    - The check (2026-12-03 evening, Julia 1.15.0-DEV of the series, one job at a time with 6
+      cores and a limit of 8 GB or 16 GB, a machine with a land job of another session):
+
+      | Check | Result | Time | Peak of the job |
+      | --- | --- | --- | --- |
+      | The unit tests | 325 of 325 pass | 1 min 45 s | 1.4 GB |
+      | The gate of the project run | passes | 5 min 38 s | 12.0 GB |
+      | The gate of the executable | passes | 13 min 58 s | 12.2 GB |
+      | The gate of the file of changes | passes, 20 cases | 8 min 21 s | 10.2 GB |
+
+      The four take 29 min 42 s together, against about 28 minutes on the project of before
+      (2026-12-01, 6 cores, 12.9 GB). On the new `small` project: the first build of the
+      executable 257.8 s (257.7 s before); a file of changes 1.8 to 2.6 s for the whole
+      command; the whole image from the image of before 17.1 to 20.6 s; a refused edit (the
+      signature of a C entry) 69.0 s; a changed workload 187.2 s; the process of the changes
+      for one edit 0.43 to 1.78 s.
+    - A search for the names of the project of before (`GenLow`, `GenMid`, `GenApp`,
+      `part1.jl` to `part3.jl`, `leaf1`, `GEN_PACKAGES`, `genapp_main`) in `bench/`, `test/` and
+      `src/` finds them only in the three files of the generator.
 - [x] **Step 8. The run of a history.** The harness gets the scenario of the history: the two
   ways of each change, and the two more ways before a land (PD9). It writes the rows and the
   summary (PD13), with the peak memory of each row and of each phase of a build (D16). The

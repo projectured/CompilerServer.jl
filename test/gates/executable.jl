@@ -19,7 +19,8 @@
 # and for each new image the digest of its program with that of a load of its
 # sources (`oracle_lines`). The test project gets a constant that asks for the
 # mode of the process: the trial of a process that writes an image must find no
-# difference there.
+# difference there. The gate takes the names of the packages, of the files and of
+# the functions from the description of the project.
 # It needs Linux and the Julia of this package.
 using CompilerServer
 const CS = CompilerServer
@@ -28,11 +29,17 @@ const server = dirname(dirname(@__DIR__))
 const bench = joinpath(server, "bench")
 include(joinpath(bench, "edits.jl"))
 const project_size = "medium" in ARGS ? "medium" : "small"
+const description = gen_model_description(; seed = 1, size = Symbol(project_size))
+const packages = gen_package_names(description)
+const low, middle, application = gen_role_name(description, "low"), gen_role_name(description, "middle"), gen_application_name(description)
+# A part package: it imports the middle package and does not use it.
+const part = gen_role_name(description, "part")
+const entry_code = gen_entry_code(description)
 const julia = Base.julia_cmd().exec[1]
 const tree, app = joinpath(work, "tree"), joinpath(work, "app")
-const package = joinpath(tree, "GenApp")
+const package = joinpath(tree, application)
 const places = CS.executable_places(app)
-const exe = joinpath(app, "bin", "GenApp")
+const exe = joinpath(app, "bin", application)
 first_lines(text) = join(first(split(text, '\n'), 2), '\n')
 function environment(load_path, depot_name)
     env = copy(ENV)
@@ -47,7 +54,7 @@ session(code) = read(setenv(`$julia --startup-file=no -e $code`, environment("$t
 const docs_code = """
 texts = String[]
 for mod in Base.Docs.modules
-    startswith(String(nameof(Base.moduleroot(mod))), "Gen") || continue
+    String(nameof(Base.moduleroot(mod))) in $(repr(packages)) || continue
     for (binding, multidoc) in Base.Docs.meta(mod), sig in multidoc.order
         push!(texts, string(binding, " :: ", sig, " :: ", repr(join(multidoc.docs[sig].text))))
     end
@@ -82,7 +89,7 @@ CS.rc_load_tracked(files, CS.rc_root_paths(roots), files)
 lines, _ = CS.oracle_lines(CS.chain_modules(String.(ARGS[2:end])))
 foreach(println, lines)
 """
-package_names() = sort!(String[name for name in readdir(tree) if isdir(joinpath(tree, name, "src"))])
+package_names() = sort(packages)
 # A line of the digest with the words of the value of a global in a fixed order: a table by object identity prints
 # its entries in the order of their addresses, which each process gives differently.
 function digest_line(line)
@@ -124,7 +131,12 @@ end
 # Write `rule(text)` into the file `file` of the worktree.
 edit!(file, rule) = (path = joinpath(tree, file); text = read(path, String); new = rule(text);
                      new == text && error("the edit changes nothing in ", file); write(path, new); nothing)
-const leaf = ("GenLow/src/part1.jl", text -> replace(text, r"(leaf1\(x\) = x \* \d+) \+ (\d+)" => m -> begin
+# A leaf function of the low package, and its file: the edits of the gate go there.
+const leaf_target = gen_target(description, "leaf")
+const low_file = leaf_target.file
+# A function of the low package that no line exports.
+const unexported = gen_target(description, "deep_top").name
+const leaf = (low_file, text -> replace(text, Regex("($(leaf_target.name)\\(x\\) = x \\* \\d+) \\+ (\\d+)") => m -> begin
     found = match(r"^(.*) \+ (\d+)$", m)
     string(found[1], " + ", parse(Int, found[2]) + 1)
 end; count = 1))
@@ -139,7 +151,7 @@ run(pipeline(`$julia --startup-file=no $(joinpath(bench, "generate.jl")) $tree 1
 # from a process outside that mode: the trial of a process from the image must find no difference there. A load for
 # a digest runs outside the output mode, so a digest leaves the constant out.
 const mode_constant = "gate_wrote_image"
-edit!("GenApp/src/GenApp.jl",
+edit!(gen_module_file(application),
       text -> replace(text, r"\nend\s*$" => "\ngate_asks_mode() = ccall(:jl_generating_output, Cint, ()) == 1\n" *
                                              "const $mode_constant = gate_asks_mode()\nend\n"))
 first_tree = joinpath(work, "tree-first")
@@ -209,7 +221,7 @@ function step(what, expected, edit; reason = "", probe = "", answer = "", from_i
         push!(failures, "$what: the base folder has no results of the image")
     r.way in ("first", "whole") && CS.rc_has_use_record() && !isfile(joinpath(places.base, CS.CHANGES_RECORD)) &&
         push!(failures, "$what: the base folder has no record of the forms of the image")
-    reference = first_lines(session("using GenApp; GenApp.julia_main()"))
+    reference = first_lines(session(entry_code))
     output = try
         first_lines(read(`$exe`, String))
     catch
@@ -221,7 +233,7 @@ function step(what, expected, edit; reason = "", probe = "", answer = "", from_i
     catch
         "the read of the docstrings failed"
     end
-    docs_reference = session("using GenApp\n" * docs_code)
+    docs_reference = session("using $application\n" * docs_code)
     docs == docs_reference || push!(failures, "$what: the docstrings are\n$docs\nand those of its sources are\n$docs_reference")
     if !isempty(probe)
         printed = try
@@ -246,24 +258,24 @@ if !isempty(failures)
 end
 step("no edit", "nothing", () -> nothing)
 step("the body of a leaf function", "changes", () -> edit!(leaf...))
-step("a new function on top of it", "changes", () -> edit!("GenLow/src/part3.jl", text -> text * "\nadded_function(x) = 2x\n");
-     probe = "print(GenApp.GenLow.added_function(4))", answer = "8")
+step("a new function on top of it", "changes", () -> edit!(low_file, text -> text * "\nadded_function(x) = 2x\n");
+     probe = "print($application.$low.added_function(4))", answer = "8")
 step("the sources of the first build again", "nothing", () -> (rm(tree; recursive = true); cp(first_tree, tree); nothing))
 step("a new global variable", "whole",
-     () -> edit!("GenLow/src/part3.jl", text -> text * "\nadded_global = 41\nread_added_global() = added_global\nleaves_later() = 7\n");
+     () -> edit!(low_file, text -> text * "\nadded_global = 41\nread_added_global() = added_global\nleaves_later() = 7\n");
      reason = "a change that a file of changes does not carry: C2",
-     probe = "print(GenApp.GenLow.read_added_global(), GenApp.$mode_constant)", answer = "41true", from_image = true)
+     probe = "print($application.$low.read_added_global(), $application.$mode_constant)", answer = "41true", from_image = true)
 step("the body of a leaf function, after the whole image", "changes", () -> edit!(leaf...);
-     probe = "print(GenApp.GenLow.read_added_global())", answer = "41")
+     probe = "print($application.$low.read_added_global())", answer = "41")
 step("another value of the global variable, on top of the file of changes", "whole",
-     () -> edit!("GenLow/src/part3.jl", text -> replace(text, "added_global = 41" => "added_global = 42"));
-     probe = "print(GenApp.GenLow.read_added_global())", answer = "42", from_image = true)
+     () -> edit!(low_file, text -> replace(text, "added_global = 41" => "added_global = 42"));
+     probe = "print($application.$low.read_added_global())", answer = "42", from_image = true)
 # The process from the image of before deletes the method of the function that leaves, so the new image holds a
 # method that dispatch does not find. The file of changes of the next step must not delete it again.
-const after_module = "print(GenApp.GenLow.AddedModule.added_in_module(1), GenApp.GenLow.read_added_global(), " *
-                     "isdefined(GenApp.GenLow, :leaves_later))"
+const after_module = "print($application.$low.AddedModule.added_in_module(1), $application.$low.read_added_global(), " *
+                     "isdefined($application.$low, :leaves_later))"
 step("a new module and a function that leaves, on top of the whole image", "whole",
-     () -> edit!("GenLow/src/part3.jl", text -> replace(text, "leaves_later() = 7\n" => "") *
+     () -> edit!(low_file, text -> replace(text, "leaves_later() = 7\n" => "") *
                                                 "\nmodule AddedModule\nadded_in_module(x) = x + 1\nend\n");
      probe = after_module, answer = "242false", from_image = true)
 step("the body of a leaf function, after three whole images", "changes", () -> edit!(leaf...); probe = after_module, answer = "242false")
@@ -271,22 +283,23 @@ step("the body of a leaf function, after three whole images", "changes", () -> e
 # both are in the queue of the apply already: the copy for the trial must find them there. It finds an item by its
 # object id, so the ids of the process must hold in the copy.
 step("a new function, a using of its name in another package and a call there, with another value of the global variable", "whole",
-     () -> (edit!("GenLow/src/part3.jl", text -> replace(text, "added_global = 42" => "added_global = 43") * "\ngate_added_two(x) = x + 2\n");
-            edit!("GenMid/src/GenMid.jl", text -> replace(text, "import GenLow\n" => "import GenLow\nusing GenLow: gate_added_two\n"; count = 1));
-            edit!("GenMid/src/part3.jl", text -> text * "\ngate_reads_two(x) = gate_added_two(x)\n"));
-     probe = "print(GenApp.GenMid.gate_reads_two(1), GenApp.GenLow.read_added_global())", answer = "343", from_image = true)
+     () -> (edit!(low_file, text -> replace(text, "added_global = 42" => "added_global = 43") * "\ngate_added_two(x) = x + 2\n");
+            edit!(gen_module_file(middle), text -> replace(text, "import $low\n" => "import $low\nusing $low: gate_added_two\n"; count = 1));
+            edit!(gen_target(description, "leaf"; package = middle).file, text -> text * "\ngate_reads_two(x) = gate_added_two(x)\n"));
+     probe = "print($application.$middle.gate_reads_two(1), $application.$low.read_added_global())", answer = "343", from_image = true)
 step("the body of a leaf function, after four whole images", "changes", () -> edit!(leaf...);
-     probe = "print(GenApp.GenMid.gate_reads_two(1), GenApp.GenLow.read_added_global())", answer = "343")
-step("an export", "changes", () -> edit!("GenLow/src/GenLow.jl", text -> replace(text, r"\nend\s*$" => "\nexport leaf1\nend\n"));
-     probe = "print(Base.isexported(GenApp.GenLow, :leaf1))", answer = "true")
+     probe = "print($application.$middle.gate_reads_two(1), $application.$low.read_added_global())", answer = "343")
+step("an export", "changes", () -> edit!(gen_module_file(low), text -> replace(text, r"\nend\s*$" => "\nexport $unexported\nend\n"));
+     probe = "print(Base.isexported($application.$low, :$unexported))", answer = "true")
 step("a using of a module, on top of the export", "changes",
-     () -> edit!("GenMid/src/GenMid.jl", text -> replace(text, "import GenLow\n" => "import GenLow\nusing GenLow\n"; count = 1));
-     probe = "print(Base.isexported(GenApp.GenLow, :leaf1), any(m -> m === GenApp.GenLow, ccall(:jl_module_usings, Any, (Any,), GenApp.GenMid)))",
+     () -> edit!(gen_module_file(part), text -> replace(text, "import $middle\n" => "import $middle\nusing $middle\n"; count = 1));
+     probe = "print(Base.isexported($application.$low, :$unexported), any(m -> m === $application.$middle, ccall(:jl_module_usings, Any, (Any,), $application.$part)))",
      answer = "truetrue")
 step("the body of a leaf function, after the export and the using", "changes", () -> edit!(leaf...))
 step("an edit that the apply refuses (the signature of a C entry)", "whole",
-     () -> edit!("GenApp/src/GenApp.jl", text -> replace(text, "function genapp_main()::Cint\n    return Cint(length(GenApp.report()))" =>
-                                                         "function genapp_main(x::Cint)::Cint\n    return Cint(length(GenApp.report())) + x"));
+     () -> (c_entry = description["application"]["c_entry"];
+            edit!(gen_module_file(application), text -> replace(text, "function $c_entry()::Cint\n    return Cint(length($application.report()))" =>
+                                                                "function $c_entry(x::Cint)::Cint\n    return Cint(length($application.report())) + x")));
      reason = "the apply refused the edit")
 step("the body of a leaf function, after the refused edit", "changes", () -> edit!(leaf...))
 step("a base folder with no state", "whole", () -> (rm(joinpath(places.base, "base.toml")); edit!(leaf...));

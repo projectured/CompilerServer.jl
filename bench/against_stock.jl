@@ -15,17 +15,17 @@
 #   size of the function at that address.
 
 using Libdl
-
-const PACKAGES = ("GenLow", "GenMid", "GenApp")
+include(joinpath(@__DIR__, "description.jl"))
 
 # In a process of one version: a line for each code instance with machine code
 # in an image of the packages: the package, the address of the function in the
 # image, and the types of the method instance.
 if length(ARGS) >= 1 && ARGS[1] == "functions"
-    @eval using GenApp
+    loaded_names = gen_package_names(gen_read_description(ARGS[2]))
+    foreach(name -> Base.require(Main, Symbol(name)), loaded_names)
     images = Tuple{String, UInt, UInt, UInt}[]
     maps = readlines("/proc/self/maps")
-    for p in PACKAGES
+    for p in loaded_names
         ji = Base.pkgorigins[Base.identify_package(p)].cachepath
         so = chopsuffix(ji, ".ji") * "." * Libdl.dlext
         # glibc: the handle is a `link_map`, whose first field is the load bias.
@@ -50,6 +50,8 @@ end
 
 work = abspath(ARGS[1])
 tree(version) = joinpath(work, version, "worktree-a")
+# The packages of the project, in load order.
+const PACKAGES = gen_package_names(gen_read_description(tree("stock")))
 depot(version) = joinpath(work, version, "depot-a")
 compiled(version, p) = joinpath(depot(version), "compiled", "v$(VERSION.major).$(VERSION.minor)", p)
 
@@ -90,7 +92,7 @@ function functions(version)
                                   [tree(version), "@stdlib"], ':')
     env["JULIA_DEPOT_PATH"] = join([depot(version), DEPOT_PATH...], ':')
     env["JULIA_PKG_PRECOMPILE_AUTO"] = "0"
-    lines = readlines(setenv(`$(Base.julia_cmd()) --startup-file=no --compiled-modules=existing $(@__FILE__) functions`, env))
+    lines = readlines(setenv(`$(Base.julia_cmd()) --startup-file=no --compiled-modules=existing $(@__FILE__) functions $(tree(version))`, env))
     code = Dict{Tuple{String, String}, Vector{UInt8}}()
     for p in PACKAGES
         so = newest(version, p)[2]

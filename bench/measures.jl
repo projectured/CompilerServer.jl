@@ -33,11 +33,11 @@ The measures of `measures.csv`, for each step:
                       package files of the build.
   test_failed         the unit files that fail; test_verdict: whether they are
                       the files that fail with stock.
-  use_output          whether `GenApp.julia_main()` (the session of use and 60
+  use_output          whether the entry of the application (the session of use and 60
                       frames) prints the checksums of stock.
   use_trace, exe_trace
                       whether the stack trace of an error in compiled code (the
-                      line `trace` of `GenApp.julia_main()`: each frame with its
+                      line `trace` of the entry of the application: each frame with its
                       name, its file, its line, and a mark when it is inlined)
                       is that of stock, in the session of use and in the
                       executable.

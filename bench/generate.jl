@@ -40,9 +40,8 @@
 
 # The units of each package, the middle packages and the part packages of a size.
 const GEN_SIZES = (small = (units = 4, middles = 1, parts = 2), medium = (units = 12, middles = 2, parts = 4))
-# The packages with a fixed name: the low package, the first middle package and the
-# application.
-const GEN_PACKAGES = ("GenLow", "GenMid", "GenApp")
+
+import TOML
 
 # ── Random numbers ──────────────────────────────────────────────────────────
 
@@ -1164,6 +1163,10 @@ function gen_description(model::GenModel)
     end
     return String(take!(io))
 end
+
+# The description of the project of a seed and a size, as `description.toml` of its
+# folder holds it, with no folder.
+gen_model_description(; seed::Integer = 1, size::Symbol = :small) = TOML.parse(gen_description(gen_model(; seed, size)))
 
 # The shapes of the definitions that the description lists as targets of an edit.
 const GEN_TARGET_SHAPES = (:leaf, :inl, :deep_bottom, :deep_top, :kw, :times_macro, :table, :counter_struct, :box_struct, :usebelow,

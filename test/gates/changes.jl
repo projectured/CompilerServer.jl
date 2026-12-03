@@ -17,7 +17,8 @@
 # the docstrings of the project in a process with the image and the file, and
 # the exports, the used modules and the imported names of each module of the
 # project. Each edit starts from the sources of the first build; the last case
-# has two edits.
+# has two edits. The gate takes the names of the packages and of the entry from
+# the description of the project.
 # With `reuse`, the first build of the work dir stays. With `reuse-build`, the
 # normal build stays and the first image is made again: the image holds the
 # code of this package. With `medium`, the generated project has its medium
@@ -47,6 +48,9 @@ const server = dirname(dirname(@__DIR__))
 const bench = joinpath(server, "bench")
 include(joinpath(bench, "edits.jl"))
 const project_size = "medium" in ARGS ? "medium" : "small"
+const description = gen_model_description(; seed = 1, size = Symbol(project_size))
+const packages = gen_package_names(description)
+const application = gen_application_name(description)
 const check_reach = "check-reach" in ARGS
 const check_stored = "check-stored" in ARGS
 const no_results = "no-results" in ARGS
@@ -62,9 +66,9 @@ const cases = isempty(given) ? vcat([[first(e)] for e in GEN_EDITS], [[first(e)]
 const carried = String[first(e) for e in vcat(GEN_DOC_EDITS, GEN_NAME_EDITS)]
 const julia = Base.julia_cmd().exec[1]
 const tree, store, app, out, base = (joinpath(work, name) for name in ("tree", "store", "app", "out", "base"))
-const exe = joinpath(app, "bin", "GenApp")
+const exe = joinpath(app, "bin", application)
 const image = joinpath(app, "lib", "julia", "sys.so")
-const package = joinpath(tree, "GenApp")
+const package = joinpath(tree, application)
 depot(name) = join([joinpath(work, name), DEPOT_PATH...], ':')
 first_lines(text) = join(first(split(text, '\n'), 2), '\n')
 # The third line of the output is a stack trace, with the line of each frame.
@@ -77,27 +81,27 @@ function environment(load_path, depot_name)
     env["JULIA_IMAGE_THREADS"] = string(Sys.CPU_THREADS)
     return env
 end
-session(depot_name) = read(setenv(`$julia --startup-file=no -e 'using GenApp; GenApp.julia_main()'`,
+session(depot_name) = read(setenv(`$julia --startup-file=no -e $(gen_entry_code(description))`,
                                   environment("$tree:@stdlib", depot_name)), String)
 # The docstrings of the project in a process: one line for each, with its
 # binding, its signature and its text.
 const docs_code = """
 texts = String[]
 for mod in Base.Docs.modules
-    startswith(String(nameof(Base.moduleroot(mod))), "Gen") || continue
+    String(nameof(Base.moduleroot(mod))) in $(repr(packages)) || continue
     for (binding, multidoc) in Base.Docs.meta(mod), sig in multidoc.order
         push!(texts, string(binding, " :: ", sig, " :: ", repr(join(multidoc.docs[sig].text))))
     end
 end
 foreach(println, sort!(texts))
 """
-session_docs(depot_name) = read(setenv(`$julia --startup-file=no -e $("using GenApp\n" * docs_code)`,
+session_docs(depot_name) = read(setenv(`$julia --startup-file=no -e $("using $application\n" * docs_code)`,
                                        environment("$tree:@stdlib", depot_name)), String)
 # The names of the project in a process: one line for each module, with its
 # exports, the modules that it uses, and the names that it binds by a `using`
-# line with names or an `import`; then the value of the function
-# `probe_reader` of each module that has one. No build compiles that function,
-# so this call compiles it in the program.
+# line with names or an `import`; then the value of each function of a module
+# whose name starts with `probe`. The edits of names add such a function and no
+# call of it, so no build compiles it: this call compiles it in the program.
 const names_code = """
 function walk_modules!(seen, mod)
     mod in seen && return seen
@@ -111,7 +115,7 @@ function walk_modules!(seen, mod)
 end
 seen = Module[]
 for mod in Base.loaded_modules_array()
-    startswith(String(nameof(mod)), "Gen") && walk_modules!(seen, mod)
+    String(nameof(mod)) in $(repr(packages)) && walk_modules!(seen, mod)
 end
 for mod in sort!(seen; by = string)
     used = sort!(String[string(m) for m in ccall(:jl_module_usings, Any, (Any,), mod)])
@@ -120,11 +124,12 @@ for mod in sort!(seen; by = string)
                                                                 Base.PARTITION_KIND_CONST_IMPORT)])
     println(mod, " exports ", sort!(filter(!=(nameof(mod)), names(mod))), " uses ", used, " imports ", imported)
 end
-for mod in sort!(seen; by = string)
-    isdefined(mod, :probe_reader) && println(mod, " probe_reader gives ", Base.invokelatest(getglobal(mod, :probe_reader), 2))
+for mod in sort!(seen; by = string), name in sort!(names(mod; all = true))
+    startswith(String(name), "probe") && isdefinedglobal(mod, name) && getglobal(mod, name) isa Function || continue
+    println(mod, " ", name, " gives ", Base.invokelatest(getglobal(mod, name), 2))
 end
 """
-session_names(depot_name) = read(setenv(`$julia --startup-file=no -e $("using GenApp\n" * names_code)`,
+session_names(depot_name) = read(setenv(`$julia --startup-file=no -e $("using $application\n" * names_code)`,
                                         environment("$tree:@stdlib", depot_name)), String)
 fastest(f, n) = minimum(@elapsed(f()) for _ in 1:n)
 
@@ -275,14 +280,14 @@ for (k, edits) in enumerate(cases)
         # has each function that the run compiles, and no file when it compiles
         # nothing.
         trace = joinpath(folder, "trace.txt")
-        traced = `$julia --startup-file=no --sysimage=$image --trace-compile=$trace -e 'GenApp.julia_main()'`
+        traced = `$julia --startup-file=no --sysimage=$image --trace-compile=$trace -e $(application * "." * description["application"]["entry"] * "()")`
         entry_output = try
             first_lines(read(pipeline(traced; stderr = joinpath(folder, "trace-run.log")), String))
         catch
             "the entry failed"
         end
         compiled = entry_output != output ? String["the run of the entry gives another output: " * entry_output] :
-                   isfile(trace) ? filter(l -> occursin("Gen", l), readlines(trace)) : String[]
+                   isfile(trace) ? filter(l -> any(name -> occursin(name * ".", l), packages), readlines(trace)) : String[]
         t_run = output == "the executable failed" ? NaN : fastest(() -> read(`$exe`), 5)
         println("    the output ", ok ? "is that of its sources" : "DIFFERS", ok && output == reference_first ? " (and that of the first build)" : "",
                 "; functions of the project compiled at the run: ", length(compiled), "; a run takes ", round(t_run; digits = 3), " s")

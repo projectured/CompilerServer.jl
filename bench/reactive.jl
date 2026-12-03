@@ -25,7 +25,8 @@ include(joinpath(@__DIR__, "generate.jl"))
 include(joinpath(@__DIR__, "edits.jl"))
 
 const tree, store, depot = abspath.(ARGS[1:3])
-const app = joinpath(tree, "GenApp")
+const description = gen_read_description(tree)
+const app = joinpath(tree, gen_application_name(description))
 const server = dirname(@__DIR__)
 const work = mktempdir()
 
@@ -35,7 +36,7 @@ function writers()
     env["JULIA_LOAD_PATH"] = join([tree, server, "@stdlib"], ':')
     env["JULIA_DEPOT_PATH"] = join([depot, DEPOT_PATH...], ':')
     env["JULIA_PKG_PRECOMPILE_AUTO"] = "0"
-    out = read(setenv(`$(Base.julia_cmd()) --startup-file=no $(joinpath(@__DIR__, "run.jl")) build parts $store $server`, env), String)
+    out = read(setenv(`$(Base.julia_cmd()) --startup-file=no $(joinpath(@__DIR__, "run.jl")) build parts $store $server $tree`, env), String)
     lines = filter(l -> startswith(l, "RESULT "), split(out, '\n'))
     isempty(lines) && return (built = "FAILED", seconds = NaN, kept = 0, new = -1)
     built, seconds, _, _, _, kept, new = split(chopprefix(last(lines), "RESULT "), "|")
@@ -43,7 +44,7 @@ function writers()
             new = parse(Int, new))
 end
 
-modules() = Module[Base.root_module(Base.identify_package(p)) for p in GEN_PACKAGES]
+modules() = Module[Base.root_module(Base.identify_package(p)) for p in gen_package_names(description)]
 
 # The resident memory of this process now, in MiB (`VmRSS` on Linux).
 function resident_mib()

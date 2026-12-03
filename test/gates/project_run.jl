@@ -7,8 +7,9 @@
 #
 #   julia --project=<CompilerServer.jl> test/gates/project_run.jl <work dir>
 #
-# The project is an environment whose manifest names the three packages of
-# the test project by relative paths. The chain: the first build; no edit; an
+# The project is an environment whose manifest names the packages of the test
+# project by relative paths. The gate takes the names of the packages, of the
+# files and of the functions from the description of the project. The chain: the first build; no edit; an
 # edit that a file of changes carries; a second one on top of it; an edit that
 # needs the whole image; an edit after it, whose file removes the files of the
 # image before; and a process with no build, which has the sources of the last
@@ -28,7 +29,7 @@ const tree, store = joinpath(work, "tree"), joinpath(work, "store")
 const project = joinpath(tree, "environment")
 const outside = joinpath(work, "outside")
 const places = CS.executable_places(CS.project_places(store).app)
-const packages = ("GenLow", "GenMid", "GenApp")
+include(joinpath(bench, "description.jl"))
 
 function environment(load_path, depot_name)
     env = copy(ENV)
@@ -66,28 +67,35 @@ end
 
 edit!(file, rule) = (path = joinpath(tree, file); text = read(path, String); new = rule(text);
                      new == text && error("the edit changes nothing in ", file); write(path, new); nothing)
-const leaf = ("GenLow/src/part1.jl", text -> replace(text, r"(leaf1\(x\) = x \* \d+) \+ (\d+)" => m -> begin
-    found = match(r"^(.*) \+ (\d+)$", m)
-    string(found[1], " + ", parse(Int, found[2]) + 1)
-end; count = 1))
-# The program of a step: a value of the lowest package, and the report of the application, whose first lines hold
-# no time.
-const program = "using GenApp, GenMid, GenLow; print(GenLow.leaf1(3), ' '); GenApp.julia_main()"
 first_lines(text) = join(first(split(text, '\n'), 2), '\n')
-const leaf_value = "using GenLow; print(GenLow.leaf1(3))"
 
 failures = String[]
 rm(work; recursive = true, force = true)
 mkpath(work)
 run(pipeline(`$julia --startup-file=no $(joinpath(bench, "generate.jl")) $tree 1 small`; stdout = devnull))
-# The environment of the project: the three packages, by paths relative to its manifest.
+const description = gen_read_description(tree)
+const packages = gen_package_names(description)
+const low = gen_role_name(description, "low")
+const application = gen_application_name(description)
+# A leaf function of the low package, and its file: the edits of the gate go there.
+const leaf_target = gen_target(description, "leaf")
+const leaf = (leaf_target.file, text -> replace(text, Regex("($(leaf_target.name)\\(x\\) = x \\* \\d+) \\+ (\\d+)") => m -> begin
+    found = match(r"^(.*) \+ (\d+)$", m)
+    string(found[1], " + ", parse(Int, found[2]) + 1)
+end; count = 1))
+# The program of a step: a value of the lowest package, and the report of the application, whose first lines hold
+# no time.
+const program = "using $application, $low; print($low.$(leaf_target.name)(3), ' '); $(gen_entry_code(description))"
+const leaf_value = "using $low; print($low.$(leaf_target.name)(3))"
+# The environment of the project: the packages, by paths relative to its manifest.
 let uuid = Dict(name => CS.TOML.parsefile(joinpath(tree, name, "Project.toml"))["uuid"] for name in packages)
     mkpath(project)
     write(joinpath(project, "Project.toml"), "[deps]\n" * join(("$name = \"$(uuid[name])\"\n" for name in packages)))
     text = "manifest_format = \"2.0\"\n"
-    for (n, name) in enumerate(packages)
+    for name in packages
         text *= "\n[[deps.$name]]\npath = \"../$name\"\nuuid = \"$(uuid[name])\"\nversion = \"0.1.0\"\n"
-        n > 1 && (text *= "deps = [" * join(("\"$below\"" for below in packages[1:n-1]), ", ") * "]\n")
+        deps = gen_deps_of(description, name)
+        isempty(deps) || (text *= "deps = [" * join(("\"$dep\"" for dep in deps), ", ") * "]\n")
     end
     write(joinpath(project, "Manifest.toml"), text)
 end
@@ -117,11 +125,12 @@ end
 # so a package file from before an edit would give the value of before.
 let package = joinpath(outside, "GenOutside")
     mkpath(joinpath(package, "src"))
-    low = CS.TOML.parsefile(joinpath(tree, "GenLow", "Project.toml"))["uuid"]
+    uuid = CS.TOML.parsefile(joinpath(tree, low, "Project.toml"))["uuid"]
+    leaf_call = "$low.$(leaf_target.name)(3)"
     write(joinpath(package, "Project.toml"),
-          "name = \"GenOutside\"\nuuid = \"5d0c8f2a-3b1e-4c7d-9a6f-0e2b4d6c8a10\"\nversion = \"0.1.0\"\n\n[deps]\nGenLow = \"$low\"\n")
+          "name = \"GenOutside\"\nuuid = \"5d0c8f2a-3b1e-4c7d-9a6f-0e2b4d6c8a10\"\nversion = \"0.1.0\"\n\n[deps]\n$low = \"$uuid\"\n")
     write(joinpath(package, "src", "GenOutside.jl"),
-          "module GenOutside\nimport GenLow\nconst AT_LOAD = GenLow.leaf1(3)\ntwice() = 2 * GenLow.leaf1(3)\nend\n")
+          "module GenOutside\nimport $low\nconst AT_LOAD = $leaf_call\ntwice() = 2 * $leaf_call\nend\n")
 end
 # A process that loads that package: it must print what a session of the sources of now prints, and it must name the
 # package.
@@ -149,19 +158,19 @@ println("=== the chain of builds of the project, with a process in place of the 
 step("the first build", "first", () -> nothing)
 # Each later step would make the first build again.
 stop_if_failed()
-const application = CS.project_places(store).package
-tracked = sort!(String[name for (name, entries) in CS.TOML.parsefile(joinpath(application, "Manifest.toml"))["deps"]
+const application_folder = CS.project_places(store).package
+tracked = sort!(String[name for (name, entries) in CS.TOML.parsefile(joinpath(application_folder, "Manifest.toml"))["deps"]
                        if haskey(only(entries), "path")])
-tracked == sort!(collect(packages)) || push!(failures, "the application names the path packages $tracked, and it must name $packages")
+tracked == sort(packages) || push!(failures, "the application names the path packages $tracked, and it must name $packages")
 step("no edit", "nothing", () -> nothing)
 outside_step("a package that is not in the image, before the edits")
 step("the body of a leaf function", "changes", () -> edit!(leaf...))
-step("a new function on top of it", "changes", () -> edit!("GenLow/src/part3.jl", text -> text * "\nadded_function(x) = 2x\n");
-     probe = "using GenLow; print(GenLow.added_function(4))", answer = "8")
+step("a new function on top of it", "changes", () -> edit!(leaf_target.file, text -> text * "\nadded_function(x) = 2x\n");
+     probe = "using $low; print($low.added_function(4))", answer = "8")
 const identity_before = CS.changes_base_identity(places.base)
 step("a new global variable", "whole from the image",
-     () -> edit!("GenLow/src/part3.jl", text -> text * "\nadded_global = 41\nread_added_global() = added_global\n");
-     probe = "using GenLow; print(GenLow.read_added_global(), GenLow.added_function(4))", answer = "418")
+     () -> edit!(leaf_target.file, text -> text * "\nadded_global = 41\nread_added_global() = added_global\n");
+     probe = "using $low; print($low.read_added_global(), $low.added_function(4))", answer = "418")
 const identity = CS.changes_base_identity(places.base)
 identity != identity_before && !isempty(identity) || push!(failures, "the whole image has the identity of the image before it")
 # The file of the image before stays until the first file of the new image: a program that started with the image of
@@ -170,7 +179,7 @@ CS.changes_current(places.image, identity_before) === nothing &&
     push!(failures, "the whole image: the file of changes of the image before is gone before a new file took its place")
 CS.changes_current(places.image, identity) === nothing || push!(failures, "the whole image has a file of changes")
 step("the body of a leaf function, after the whole image", "changes", () -> edit!(leaf...);
-     probe = "using GenLow; print(GenLow.read_added_global())", answer = "41")
+     probe = "using $low; print($low.read_added_global())", answer = "41")
 let entries = sort!(readdir(CS.changes_folder(places.image)))
     entries == [identity, identity * ".1"] ||
         push!(failures, "after the first file of the new image, the folder of the files holds $entries")
