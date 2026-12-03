@@ -307,11 +307,71 @@ this file at the step.
       all files). On stock 1.13.1 each test of each unit passes for `small` and for
       `medium`, and for `small` also on the Julia of the series; the workload prints its line
       of three checksums, and the line of `small` is equal on the two versions of Julia.
-- [ ] **Step 3. The roles, the wide functions, the macro, the top-level code.** The model gets
+- [x] **Step 3. The roles, the wide functions, the macro, the top-level code.** The model gets
   the graph of packages (PD2), the content of the low package (PD3), the new content of each
   package (PD4) and the top-level code (PD5).
   - Check: the project loads on stock Julia. `bench/shape.jl` gives each goal of the source
     for both sizes.
+  - **Done 2026-12-03.** What the step decided and found:
+    - The sizes: `small` is 5 packages (`GenLow`, `GenMid`, `GenPart1`, `GenPart2`, `GenApp`)
+      with 4 units each; `medium` is 8 packages (two middle packages, four parts) with 12
+      units each. A part depends on the low package, on one middle package, on the part before
+      it, and from the third part on at some times on one more part. Step 9 sets the final
+      counts.
+    - A number belongs to one unit of the project, so a name such as `leaf9` exists one time.
+      A unit is two files: `unit9.jl` with the nine kinds, and `tree9.jl` with three types by
+      the macro, their methods of the wide functions, a tree, three functions that call
+      earlier functions, and a method of a function that the unit declares with no method.
+    - The low package has the file `nodes.jl`: the type `Node`, four wide functions that are
+      declared with no method (`kind`, `children`, `weight`, `render`), the macro `@node` with
+      its two helper functions, the walk `total` and `count_nodes`, and the table `REGISTRY`.
+      The macro gives a type its methods of `kind` and `children`; the text of a package gives
+      each of its types a method of `weight` and of `render`.
+    - A table that code of another package fills at the top level does not stay in a package
+      file. So the macro writes into the table `NODES` of the package of the call, and a
+      package puts its entry into `REGISTRY` of the low package in its `__init__` function.
+    - A caller takes each callee from the functions that exist before it, of its own package
+      and of the packages that it depends on directly. The function at the place n of these
+      has the weight 1/n, so the first functions of the low package get the most callers.
+    - A unit file has `using` and `import` lines: the macro and the type of the low package,
+      the two wide functions that the file extends, and the names of one package that its code
+      calls. A package uses the whole low package too. The code writes a name with no package
+      name when a line brings it, and with the package name when no line does.
+    - The file of a module has code that runs at the load: a loop that defines two functions
+      with `@eval`, and a loop that exports their names.
+    - The shape (`bench/shape.jl`, on the Julia of the series; projectured in parentheses):
+
+      | Measure | `small` | `medium` |
+      | --- | --- | --- |
+      | Top-level forms | 1,229 | 5,696 |
+      | Methods (67 %) | 68.0 % | 69.1 % |
+      | `using` and `import` lines (8 %) | 5.0 % | 4.9 % |
+      | Calls of a macro as a form (7 %) | 5.0 % | 5.1 % |
+      | `struct` definitions (4 %) | 4.6 % | 4.8 % |
+      | `include` lines (3 %) | 3.3 % | 3.4 % |
+      | Constants that code computes (3 %) | 5.9 % | 5.4 % |
+      | `export` lines (3 %) | 3.3 % | 3.4 % |
+      | Functions with no method (2 %) | 2.0 % | 1.8 % |
+      | Function names with one method (86 %) | 94.6 % | 95.2 % |
+      | The widest function (382 methods) | 60 | 288 |
+      | Methods with keyword arguments (12 %) | 7.3 % | 7.3 % |
+      | Forms with a docstring (18 %) | 13.3 % | 13.5 % |
+      | The longest chain of packages (10) | 5 | 8 |
+
+      Each goal of the source holds for both sizes.
+    - The same seed gives the same bytes on Julia 1.15.0-DEV of the series and on stock
+      1.13.1 (`small` 82 files, `medium` 322 files). On stock 1.13.1 each test set passes:
+      20 for `small`, 96 for `medium`. The workload prints one checksum for each package.
+    - How far an edit reaches in the new project (`bench/reach.jl`, the Julia of the series,
+      packages loaded from their package files, the workload of the project). The code of
+      the project with an entry point: 2,986 (`small`) and 11,706 (`medium`). An edit of the
+      median place ends 12. The largest reach is a function of the low package: 132, which is
+      4.4 % (`small`), and 569, which is 4.9 % (`medium`). Before this step the largest reach
+      was 28 of 2,829 and 44 of 10,745. In 26 checks the list of the tool is equal to the list
+      of Julia after a real evaluation.
+    - What does not work until a later step: the 19 named edits of `edits.jl` are rules on
+      the text of the files of before, so they do not apply (step 5). The harness and the
+      gates name three packages and the files of before (step 7).
 - [ ] **Step 4. The tests, the workload, the application and the description.** Test packages
   with parts (PD6). The workload calls each unit and walks a tree with nodes of each part. The
   application keeps its session of use, its frames, its stack trace and its C entry. The

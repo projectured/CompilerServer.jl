@@ -1,6 +1,10 @@
-# The generated test project of the measurements: three packages in a chain,
-# `GenLow` below `GenMid` below `GenApp`, from a seed and a size. The same seed and
-# size give the same files on each version of Julia.
+# The generated test project of the measurements, from a seed and a size. The same
+# seed and size give the same files on each version of Julia.
+#
+# The packages have roles, in a graph: one low package under all others (`GenLow`),
+# middle packages (`GenMid`, `GenMid2`), part packages (`GenPart1`, …) and one
+# application above all (`GenApp`). A part depends on the low package, on a middle
+# package and on parts before it.
 #
 # The generator makes a model of the project first, and prints the files from the
 # model. The model holds the packages, their files, and each top-level form of a
@@ -11,18 +15,33 @@
 # the model alone. A form names each other definition that it uses in its
 # parameters, so the model knows who calls whom.
 #
-# Each package is made of units: a unit is a small group of definitions of one
-# kind, with names that carry the number of the unit. The kinds are the code that
-# matters for parts: parametric types, generic functions with many
-# specializations, closures, keyword arguments, generated functions, macros,
-# constants (a `Dict`, and an `IdDict` keyed by objects), docstrings, methods
-# that extend a function of the package below, a C-callable entry, and a
-# precompile workload. The workload of the project calls each unit and prints
-# one line of checksums, with no timings.
+# The low package holds what all code calls: wide functions that each package gives
+# a method for each of its types, a macro that defines a type with its constructor,
+# its methods of two wide functions and its entry in the table of its package, the
+# helper functions of the macro, and a walk over a tree of such types.
+#
+# Each package is made of units, one file for each unit. A unit holds small groups
+# of definitions with names that carry the number of the unit, and a number belongs
+# to one unit of the project. The groups are the code that matters for parts:
+# parametric types, generic functions with many specializations, closures, keyword
+# arguments, generated functions, macros, constants (a `Dict`, and an `IdDict`
+# keyed by objects), docstrings, methods that extend a function of a package below,
+# types by the macro of the low package with their methods of the wide functions,
+# and functions that call functions of the packages below. A caller takes each
+# callee from the functions that exist before it, and an early function is taken
+# more often than a late one: a few helpers get many callers, and most get few.
+# The file of a module has code that runs at the load: a loop that defines
+# functions, a loop that exports names, and the entry of the package in a table of
+# the low package. The application has a C-callable entry, and each package has a
+# precompile workload. The workload of the project calls each unit and prints one
+# line of checksums, with no timings.
 #
 #   julia bench/generate.jl <folder> [seed] [small|medium]
 
-const GEN_SIZES = (small = 8, medium = 36)    # units in each file group of a package
+# The units of each package, the middle packages and the part packages of a size.
+const GEN_SIZES = (small = (units = 4, middles = 1, parts = 2), medium = (units = 12, middles = 2, parts = 4))
+# The packages with a fixed name: the low package, the first middle package and the
+# application.
 const GEN_PACKAGES = ("GenLow", "GenMid", "GenApp")
 
 # ── Random numbers ──────────────────────────────────────────────────────────
@@ -117,13 +136,25 @@ mutable struct GenUnit
     checks::Vector{GenExpr}
 end
 
-# A package: its name, each package below it in load order, its files (the first one
-# is the file of the module) and its units.
+# A package: its name, its role (`:low`, `:middle`, `:part` or `:application`), each
+# package that it depends on directly in load order, its files (the first one is
+# the file of the module), its units, and the names of other packages that its
+# code writes with no package name: a `using` or `import` line brings each one.
 mutable struct GenPackage
     name::String
+    role::Symbol
     deps::Vector{String}
     files::Vector{GenFile}
     units::Vector{GenUnit}
+    visible::Set{String}
+end
+
+# The name `name` of a definition as the code of `package` writes it: with no
+# package name for a definition of the package itself and for a visible name.
+function gen_ref(package::GenPackage, name::String)
+    occursin('.', name) || return name
+    owner, short = split(name, '.')
+    return owner == package.name || name in package.visible ? String(short) : name
 end
 
 mutable struct GenModel
@@ -170,18 +201,30 @@ mutable struct GenObject
     fields::Dict{Symbol, Any}
 end
 
-# The definitions of a model by the package and the name: the forms that a call can
-# select, by the package that owns the function, and each form of a package.
+# A value rule that a form gives to the calls of a name: the package and the form,
+# and the rule.
+struct GenEntry
+    package::GenPackage
+    form::GenForm
+    rule::Symbol
+end
+
+# The definitions of a model by the package and the name: the rules that a call can
+# select, by the package that owns the function; the rules for an object of one
+# type of the project, by that type; and each form of a package.
 struct GenIndex
     model::GenModel
-    callables::Dict{Tuple{String, String}, Vector{Tuple{GenPackage, GenForm}}}
+    callables::Dict{Tuple{String, String}, Vector{GenEntry}}
+    typed::Dict{Tuple{String, String, String}, GenEntry}
     forms::Dict{Tuple{String, String}, Vector{GenForm}}
 end
 
-# The place of a value rule: the index, and the package of the form of the rule.
+# The place of a value rule: the index, the package of the form of the rule, and
+# the name that the call names.
 struct GenContext
     index::GenIndex
     package::GenPackage
+    name::String
 end
 
 gen_qualify(package::String, name::String) = occursin('.', name) ? name : string(package, ".", name)
@@ -192,45 +235,61 @@ function (context::GenContext)(name::String, args...; kwargs...)
     return gen_value(context.index, String(owner), String(short), args...; kwargs...)
 end
 
-# The form of the package of the rule that defines `name`, of the shape `shape`.
-gen_find(context::GenContext, name::String, shape::Symbol) =
-    only(form for form in context.index.forms[(context.package.name, name)] if form.shape === shape)
+# The form of the package `package` that defines `name`, of the shape `shape`.
+gen_find(context::GenContext, name::String, shape::Symbol; package::String = context.package.name) =
+    only(form for form in context.index.forms[(package, name)] if form.shape === shape)
 
-# A form with a value rule has a method of `gen_value` for its shape. A rule for an
-# argument of one number type wins over a rule for each argument, and a rule for an
-# object of a type of the project (the parameter `on`) wins over both.
+# A rule for an argument of one number type wins over a rule for each argument.
 gen_rank(::Val) = 1
-const GEN_CALLABLE = Dict{Symbol, Bool}()
-gen_is_callable(form::GenForm) = get!(GEN_CALLABLE, form.shape) do
-    !isempty(methods(gen_value, Tuple{Val{form.shape}, GenContext, GenForm, Vararg{Any}}))
+
+const GEN_HAS_RULE = Dict{Symbol, Bool}()
+gen_has_rule(shape::Symbol) = get!(GEN_HAS_RULE, shape) do
+    !isempty(methods(gen_value, Tuple{Val{shape}, GenContext, GenForm, Vararg{Any}}))
+end
+
+# The rules that a form gives: for each one the package that owns the function,
+# the name, the rule, and the type of the project that the first argument must
+# have (the parameter `on`), or `nothing`. A form with a value rule of its shape
+# gives that rule to the calls of its name.
+function gen_provides(::Val, package::GenPackage, form::GenForm)
+    gen_has_rule(form.shape) || return ()
+    return ((get(form.params, :owner, package.name), form.name, form.shape, get(form.params, :on, nothing)),)
 end
 
 function gen_index(model::GenModel)
-    index = GenIndex(model, Dict(), Dict())
+    index = GenIndex(model, Dict(), Dict(), Dict())
     for package in model.packages, file in package.files, form in file.forms
         push!(get!(() -> GenForm[], index.forms, (package.name, form.name)), form)
-        gen_is_callable(form) || continue
-        owner = get(form.params, :owner, package.name)
-        push!(get!(() -> Tuple{GenPackage, GenForm}[], index.callables, (owner, form.name)), (package, form))
+        for (owner, name, rule, on) in gen_provides(Val(form.shape), package, form)
+            entry = GenEntry(package, form, rule)
+            if on === nothing
+                push!(get!(() -> GenEntry[], index.callables, (owner, name)), entry)
+            else
+                index.typed[(owner, name, gen_qualify(package.name, on))] = entry
+            end
+        end
     end
     return index
 end
 
+# The value of a call: the rule for the type of the first argument when that is an
+# object of the project and a rule for its type exists, and else the rule of the
+# highest rank that takes the arguments.
 function gen_value(index::GenIndex, owner::String, name::String, args...; kwargs...)
     best, best_rank = nothing, 0
-    for (package, form) in get(index.callables, (owner, name), ())
-        shape = Val(form.shape)
-        rank = gen_rank(shape)
-        if haskey(form.params, :on)
-            !isempty(args) && args[1] isa GenObject && args[1].type == gen_qualify(package.name, form.params[:on]) || continue
-            rank = 3
+    if !isempty(args) && args[1] isa GenObject
+        best = get(index.typed, (owner, name, args[1].type), nothing)
+    end
+    if best === nothing
+        for entry in get(index.callables, (owner, name), ())
+            rule = Val(entry.rule)
+            applicable(gen_value, rule, GenContext(index, entry.package, name), entry.form, args...) || continue
+            rank = gen_rank(rule)
+            rank > best_rank && ((best, best_rank) = (entry, rank))
         end
-        applicable(gen_value, shape, GenContext(index, package), form, args...) || continue
-        rank > best_rank && ((best, best_rank) = ((package, form), rank))
     end
     best === nothing && error("the model has no method of $owner.$name for ", map(typeof, args))
-    package, form = best
-    return gen_value(Val(form.shape), GenContext(index, package), form, args...; kwargs...)
+    return gen_value(Val(best.rule), GenContext(index, best.package, name), best.form, args...; kwargs...)
 end
 
 gen_value(index::GenIndex, expr::GenLiteral) = expr.value
@@ -346,15 +405,118 @@ gen_text(::Val{:extend_boxsum}, model, package, form) =
     "$(form.params[:owner]).$(form.name)(t::$(form.params[:on])) = t.v * $(form.params[:k])"
 gen_value(::Val{:extend_boxsum}, context, form, t) = t.fields[:v] * form.params[:k]
 gen_text(::Val{:extend_pick}, model, package, form) =
-    "$(form.params[:owner]).$(form.name)(t::$(form.params[:on])) = $(form.params[:callee])(t.v)"
+    "$(form.params[:owner]).$(form.name)(t::$(form.params[:on])) = $(gen_ref(package, form.params[:callee]))(t.v)"
 gen_value(::Val{:extend_pick}, context, form, t) = context(form.params[:callee], t.fields[:v])
 gen_text(::Val{:usebelow}, model, package, form) =
-    "$(form.name)(x) = $(form.params[:callee])(x) + $(form.params[:second])($(form.params[:type])(x))"
+    "$(form.name)(x) = $(gen_ref(package, form.params[:callee]))(x) + $(gen_ref(package, form.params[:second]))($(form.params[:type])(x))"
 gen_value(::Val{:usebelow}, context, form, x) =
     context(form.params[:callee], x) + context(form.params[:second], context(form.params[:type], x))
 
+# The types by the macro of the low package, and the wide functions. The macro
+# defines a type with its constructor, its methods of the wide functions `kind`
+# and `children`, and its entry in the table `NODES` of the package of the call.
+gen_text(::Val{:abstract_node}, model, package, form) = "abstract type $(form.name) end"
+gen_text(::Val{:declaration}, model, package, form) = "function $(form.name) end"
+gen_text(::Val{:node_code}, model, package, form) = "$(form.name)(code::Int) = code * $(form.params[:k]) + 1"
+gen_value(::Val{:node_code}, context, form, code::Int) = code * form.params[:k] + 1
+gen_text(::Val{:node_definition}, model, package, form) = """
+    function $(form.name)(name::Symbol, code::Int)
+        type = esc(name)
+        return quote
+            Base.@__doc__ struct \$type <: Node
+                value::Int
+                parts::Vector{Node}
+            end
+            \$type(value::Int) = \$type(value, Node[])
+            GenLow.kind(::\$type) = \$(node_code(code))
+            GenLow.children(node::\$type) = node.parts
+            \$(esc(:NODES))[\$(QuoteNode(name))] = \$type
+            nothing
+        end
+    end"""
+gen_text(::Val{:node_macro}, model, package, form) = "macro $(form.name)(name, code)\n    return node_definition(name, code)\nend"
+gen_text(::Val{:node}, model, package, form) = "$(gen_ref(package, "GenLow.@node")) $(form.name) $(form.params[:code])"
+gen_value(::Val{:node}, context, form, value::Int) = gen_object(context, form, :value => value, :parts => Any[])
+gen_value(::Val{:node}, context, form, value::Int, parts::Vector) = gen_object(context, form, :value => value, :parts => parts)
+gen_provides(::Val{:node}, package::GenPackage, form::GenForm) =
+    ((package.name, form.name, :node, nothing), ("GenLow", "kind", :node_kind, form.name), ("GenLow", "children", :node_children, form.name))
+gen_value(::Val{:node_kind}, context, form, node) = context("GenLow.node_code", form.params[:code])
+gen_value(::Val{:node_children}, context, form, node) = node.fields[:parts]
+gen_text(::Val{:weight_method}, model, package, form) = string(
+    form.params[:qualified] ? "GenLow.weight" : gen_ref(package, "GenLow.weight"),
+    "(node::$(form.params[:on])) = node.value * $(form.params[:k]) + $(gen_ref(package, form.params[:callee]))(node.value)")
+gen_value(::Val{:weight_method}, context, form, node) =
+    node.fields[:value] * form.params[:k] + context(form.params[:callee], node.fields[:value])
+gen_text(::Val{:render_method}, model, package, form) = string(
+    gen_ref(package, "GenLow.render"), "(node::$(form.params[:on])) = ", gen_ref(package, "GenLow.weight"), "(node) + ",
+    gen_ref(package, "GenLow.kind"), "(node) * $(form.params[:k])")
+gen_value(::Val{:render_method}, context, form, node) =
+    context("GenLow.weight", node) + context("GenLow.kind", node) * form.params[:k]
+gen_text(::Val{:total}, model, package, form) = "$(form.name)(node::Node) = weight(node) + sum($(form.name), children(node); init = 0)"
+gen_value(::Val{:total}, context, form, node::GenObject) =
+    context("GenLow.weight", node) + sum((context(form.name, part) for part in node.fields[:parts]); init = 0)
+gen_text(::Val{:count_nodes}, model, package, form) = "$(form.name)(node::Node) = 1 + sum($(form.name), children(node); init = 0)"
+gen_value(::Val{:count_nodes}, context, form, node::GenObject) =
+    1 + sum((context(form.name, part) for part in node.fields[:parts]); init = 0)
+function gen_text(::Val{:tree}, model, package, form)
+    parts = join((string(gen_ref(package, type), "(", value, ")") for (type, value) in form.params[:parts]), ", ")
+    return "$(form.name)() = $(form.params[:root])($(form.params[:value]), $(gen_ref(package, "GenLow.Node"))[$parts])"
+end
+gen_value(::Val{:tree}, context, form) =
+    context(form.params[:root], form.params[:value], Any[context(type, value) for (type, value) in form.params[:parts]])
+
+# The functions that call functions of the packages below.
+gen_text(::Val{:caller_sum}, model, package, form) =
+    "$(form.name)(x) = $(gen_ref(package, form.params[:callee]))(x) + $(gen_ref(package, form.params[:second]))(x)"
+gen_value(::Val{:caller_sum}, context, form, x) = context(form.params[:callee], x) + context(form.params[:second], x)
+gen_text(::Val{:caller_chain}, model, package, form) =
+    "$(form.name)(x) = $(gen_ref(package, form.params[:callee]))($(gen_ref(package, form.params[:second]))(x)) + $(form.params[:k])"
+gen_value(::Val{:caller_chain}, context, form, x) = context(form.params[:callee], context(form.params[:second], x)) + form.params[:k]
+gen_text(::Val{:caller_kw}, model, package, form) =
+    "$(form.name)(x; bias = $(form.params[:k])) = $(gen_ref(package, form.params[:callee]))(x) + bias"
+gen_value(::Val{:caller_kw}, context, form, x; bias = form.params[:k]) = context(form.params[:callee], x) + bias
+gen_text(::Val{:hook_method}, model, package, form) =
+    "$(form.name)(x::Integer) = $(gen_ref(package, form.params[:callee]))(x) + $(form.params[:k])"
+gen_value(::Val{:hook_method}, context, form, x::Integer) = context(form.params[:callee], x) + form.params[:k]
+
+# The lines of names, and the code that runs at the load of a package.
+gen_text(::Val{:using_names}, model, package, form) = "using $(form.name): $(join(form.params[:names], ", "))"
+gen_text(::Val{:import_names}, model, package, form) = "import $(form.name): $(join(form.params[:names], ", "))"
+gen_text(::Val{:using_module}, model, package, form) = "using $(form.name)"
+gen_text(::Val{:export_names}, model, package, form) = "export $(join(form.params[:names], ", "))"
+gen_text(::Val{:nodes_table}, model, package, form) = "const $(form.name) = Dict{Symbol, Any}()"
+gen_text(::Val{:node_count}, model, package, form) = "$(form.name)() = length(NODES)"
+gen_value(::Val{:node_count}, context, form) =
+    count(other -> other.shape === :node, (other for file in context.package.files for other in file.forms))
+gen_text(::Val{:registry}, model, package, form) = "const $(form.name) = Dict{Symbol, Int}()"
+gen_text(::Val{:registered}, model, package, form) = "$(form.name)(key::Symbol) = get(REGISTRY, key, 0)"
+gen_value(::Val{:registered}, context, form, key::Symbol) =
+    gen_find(context, "__init__", :init; package = String(key)).params[:count]
+gen_text(::Val{:init}, model, package, form) =
+    "function __init__()\n    $(gen_ref(package, "GenLow.REGISTRY"))[:$(package.name)] = $(form.params[:count])\nend"
+gen_text(::Val{:loop_functions}, model, package, form) = string(
+    "for (name, factor) in (", join(("(:$name, $factor)" for (name, factor) in form.params[:functions]), ", "), ")\n",
+    "    @eval \$name(x) = x * \$factor\nend")
+gen_provides(::Val{:loop_functions}, package::GenPackage, form::GenForm) =
+    Tuple((package.name, name, :looped, nothing) for (name, factor) in form.params[:functions])
+gen_value(::Val{:looped}, context, form, x) = x * only(factor for (name, factor) in form.params[:functions] if name == context.name)
+gen_text(::Val{:loop_exports}, model, package, form) =
+    "for name in ($(join((":$name" for name in form.params[:names]), ", ")),)\n    @eval export \$name\nend"
+
 # The forms of the file of a module.
 gen_text(::Val{:import}, model, package, form) = "import $(form.name)"
+gen_text(::Val{:run_to}, model, package, form) = """
+    function run_to(io::IO, n::Int)
+        println(io, "ready")
+        flush(io)
+        s = session()
+        times, picture = frames(n)
+        sorted = sort(times)
+        println(io, "output ", $(join((other.name == package.name ? "report()" : "$(other.name).report()" for other in model.packages), ", \" \", ")), " ", s, " ", picture)
+        println(io, "trace ", trace())
+        println(io, "frames first ", times[1], " p50 ", sorted[cld(n, 2)], " p99 ", sorted[end], " maxrss ", peak_bytes())
+        return Cint(0)
+    end"""
 gen_text(::Val{:include}, model, package, form) = "include(\"$(form.name)\")"
 gen_text(::Val{:fixed}, model, package, form) = form.params[:text]
 gen_text(::Val{:session}, model, package, form) = string(
@@ -362,7 +524,7 @@ gen_text(::Val{:session}, model, package, form) = string(
     ",), hash(report()))")
 gen_text(::Val{:painters}, model, package, form) = "const PAINTERS = Any[$(join(form.params[:functions], ", "))]"
 gen_text(::Val{:report}, model, package, form) = string(
-    form.name, "() = hash((", join((gen_text(call) for call in package.units[form.params[:unit]].calls), ", "), ",))")
+    form.name, "() = hash((", join((gen_text(call) for call in only(unit for unit in package.units if unit.number == form.params[:unit]).calls), ", "), ",))")
 gen_text(::Val{:reports}, model, package, form) = "const REPORTS = ($(join((string("report", unit.number) for unit in package.units), ", ")),)"
 gen_text(::Val{:report_all}, model, package, form) = "report() = string(foldl((h, f) -> hash(f(), h), REPORTS; init = UInt(0)))"
 # What the precompile workload of the application runs after the workload of each
@@ -405,11 +567,36 @@ end
 
 # ── The model of a seed and a size ──────────────────────────────────────────
 
-const GEN_KINDS = (:types, :generic, :deep, :closures, :keywords, :generated, :macros, :constants, :extend)
+# What the builder of a model keeps while it makes the packages in load order: the
+# random numbers, the next number of a unit, and what the code of a later unit can
+# use: the functions of one number argument and the types by the macro, each with
+# its package, in the order of their making.
+mutable struct GenBuilder
+    random::GenRandom
+    next_unit::Int
+    functions::Vector{Tuple{String, String}}
+    nodes::Vector{Tuple{String, String}}
+    units::Dict{String, Vector{Int}}
+end
 
-# The forms of one kind for unit `i` of the package `p`, with the constant `k` of
-# the unit. `below` is the package below, or `nothing`.
-function gen_unit_forms(kind::Symbol, p::String, i::Int, below, k::Int)
+# One of `items` that the package `p` can use: an item of the package itself or
+# of a package in `deps`. An early item is taken more often than a late one: the
+# item at the place `n` of the usable ones has the weight 1/n.
+function gen_take!(builder::GenBuilder, items::Vector{Tuple{String, String}}, p::String, deps::Vector{String})
+    usable = [name for (name, owner) in items if owner == p || owner in deps]
+    weights = [1_000_000 ÷ n for n in 1:length(usable)]
+    point = Int(gen_next!(builder.random) % UInt64(sum(weights)))
+    for (name, weight) in zip(usable, weights)
+        point < weight && return name
+        point -= weight
+    end
+    return last(usable)
+end
+
+# The forms of the nine kinds of a unit with the number `i` of the package `p`.
+# `target` is the package and the number of a unit of a package below, whose
+# functions the unit extends, or `nothing`.
+function gen_kind_forms(kind::Symbol, p::String, i::Int, target, k::Int)
     if kind === :types
         return [GenForm(:box_struct, "Box$i"; gap = true, doc = "    Box$i{T}\n\nA box of unit $i of $p."),
                 GenForm(:box_outer, "Box$i"; k),
@@ -421,7 +608,7 @@ function gen_unit_forms(kind::Symbol, p::String, i::Int, below, k::Int)
         return [GenForm(:leaf, "leaf$i"; gap = true, k),
                 GenForm(:inl, "inl$i"; comment = "# A small function that many callers inline.", k),
                 GenForm(:twice, "twice$i"; callee = "inl$i"),
-                GenForm(:poly, "poly$i"; callee = "leaf$i"),
+                GenForm(:poly, "poly$i"; callee = "leaf$i", doc = "The sum of three powers of `leaf$i`."),
                 GenForm(:pick_integer, "pick$i"; callee = "leaf$i"),
                 GenForm(:pick_float, "pick$i"; callee = "leaf$i"),
                 GenForm(:pick_any, "pick$i"; callee = "twice$i")]
@@ -438,7 +625,7 @@ function gen_unit_forms(kind::Symbol, p::String, i::Int, below, k::Int)
                 GenForm(:compose, "compose$i"),
                 GenForm(:apply, "apply$i"; k)]
     elseif kind === :keywords
-        return [GenForm(:kw, "kw$i"; gap = true, k), GenForm(:kwall, "kwall$i"; k)]
+        return [GenForm(:kw, "kw$i"; gap = true, k, doc = "A scaled and shifted `x`."), GenForm(:kwall, "kwall$i"; k)]
     elseif kind === :generated
         return [GenForm(:gen, "gen$i"; gap = true, k)]
     elseif kind === :macros
@@ -450,19 +637,22 @@ function gen_unit_forms(kind::Symbol, p::String, i::Int, below, k::Int)
                         comment = "# An `IdDict` keyed by mutable objects: its layout follows their ids."),
                 GenForm(:lookup, "lookup$i"; table = "TABLE$i"),
                 GenForm(:seen, "seen$i"; table = "SEEN$i", keys = "KEYS$i")]
-    elseif kind === :extend && below !== nothing
+    elseif kind === :extend && target !== nothing
+        below, j = target
         return [GenForm(:thing_struct, "Thing$i"; gap = true),
-                GenForm(:extend_boxsum, "boxsum$i"; owner = below, on = "Thing$i", k),
-                GenForm(:extend_pick, "pick$i"; owner = below, on = "Thing$i", callee = "$below.leaf$i"),
-                GenForm(:usebelow, "usebelow$i"; callee = "$below.twice$i", second = "$below.boxsum$i", type = "Thing$i")]
+                GenForm(:extend_boxsum, "boxsum$j"; owner = below, on = "Thing$i", k),
+                GenForm(:extend_pick, "pick$j"; owner = below, on = "Thing$i", callee = "$below.leaf$j"),
+                GenForm(:usebelow, "usebelow$i"; callee = "$below.twice$j", second = "$below.boxsum$j", type = "Thing$i")]
     end
     return GenForm[]
 end
 
-# The calls of unit `i` of the package `p`: the workload, the session of use (with
-# argument types that the workload does not use, so that they show what the
-# workload covers), and the checks of the tests.
-function gen_unit_calls(p::String, i::Int, below)
+const GEN_KINDS = (:types, :generic, :deep, :closures, :keywords, :generated, :macros, :constants, :extend)
+
+# The calls of the nine kinds of unit `i` of the package `p`: the workload, the
+# session of use (with argument types that the workload does not use, so that they
+# show what the workload covers), and the checks of the tests.
+function gen_kind_calls(p::String, i::Int, target)
     call(name, args...; kwargs...) = gen_call(p, name, args...; kwargs...)
     calls = GenExpr[
         call("boxsum$i", call("Box$i", 3)), call("boxsum$i", call("combine$i", call("Box$i", 1.5), call("Box$i", 2.5))),
@@ -484,17 +674,90 @@ function gen_unit_calls(p::String, i::Int, below)
         calls[1:3]..., call("leaf$i", 3), call("inl$i", 3), call("twice$i", 3), call("poly$i", 2), call("pick$i", 3),
         call("pick$i", 2.0), call("pick$i", 1//2), calls[9:11]..., call("apply$i", [1, 2, 3]), calls[14:24]...,
     ]
-    if below !== nothing
-        extended = GenExpr[call("usebelow$i", 3), gen_call(below, "pick$i", call("Thing$i", 5))]
+    if target !== nothing
+        below, j = target
+        extended = GenExpr[call("usebelow$i", 3), gen_call(below, "pick$j", call("Thing$i", 5))]
         append!(calls, extended)
         append!(checks, extended)
     end
     return GenUnit(i, calls, session_calls, checks)
 end
 
+# The two files and the calls of the next unit of the package `p`, which depends on
+# `deps`: the file of the nine kinds, and the file of the types by the macro with
+# the functions that call functions before them.
+function gen_unit!(builder::GenBuilder, p::String, deps::Vector{String})
+    random = builder.random
+    i = builder.next_unit
+    builder.next_unit += 1
+    q(name) = string(p, ".", name)
+    take(items) = gen_take!(builder, items, p, deps)
+    targets = [(dep, j) for dep in deps for j in builder.units[dep]]
+    target = isempty(targets) ? nothing : gen_pick!(random, targets)
+    forms = GenForm[GenForm(:export_names, "export"; gap = true, names = ["leaf$i", "twice$i", "kw$i"]),
+                    GenForm(:declaration, "hook$i")]
+    for kind in GEN_KINDS
+        append!(forms, gen_kind_forms(kind, p, i, target, gen_pick!(random, 2:9)))
+    end
+    unit = gen_kind_calls(p, i, target)
+    # The functions of one number argument of the nine kinds.
+    own = [(q(name), p) for name in ("leaf$i", "inl$i", "twice$i", "deepA$i", "deepB$i", "deepC$i", "deepD$i", "deeptop$i",
+                                    "usemacro$i", "kw$i")]
+    append!(builder.functions, own)
+    # Three types by the macro, each with its methods of two wide functions.
+    types = ["Alpha$i", "Beta$i", "Gamma$i"]
+    more = GenForm[GenForm(:export_names, "export"; gap = true, names = ["Alpha$i", "tree$i", "caller$(i)a"])]
+    for (n, type) in enumerate(types)
+        push!(more, GenForm(:node, type; gap = n == 1, code = gen_pick!(random, 1:9), doc = "A node of unit $i of $p."))
+    end
+    for (n, type) in enumerate(types)
+        push!(more, GenForm(:weight_method, "weight"; owner = "GenLow", on = type, k = gen_pick!(random, 2:9),
+                            callee = take(builder.functions), qualified = n == 1))
+        push!(more, GenForm(:render_method, "render"; owner = "GenLow", on = type, k = gen_pick!(random, 2:9)))
+    end
+    parts = Tuple{String, Int}[(q("Beta$i"), gen_pick!(random, 1:9)), (q("Gamma$i"), gen_pick!(random, 1:9))]
+    isempty(builder.nodes) || push!(parts, (take(builder.nodes), gen_pick!(random, 1:9)))
+    push!(more, GenForm(:tree, "tree$i"; root = "Alpha$i", value = gen_pick!(random, 1:9), parts,
+                         doc = "A tree of the nodes of unit $i, and of a node of a unit before it."))
+    append!(builder.nodes, [(q(type), p) for type in types])
+    # The functions that call functions of the packages below, and of this package.
+    callers = [GenForm(:caller_sum, "caller$(i)a"; gap = true, callee = take(builder.functions), second = take(builder.functions),
+                       doc = "The sum of two functions that exist before unit $i."),
+               GenForm(:caller_chain, "caller$(i)b"; callee = take(builder.functions), second = take(builder.functions),
+                       k = gen_pick!(random, 2:9)),
+               GenForm(:caller_kw, "caller$(i)c"; callee = take(builder.functions), k = gen_pick!(random, 2:9)),
+               GenForm(:hook_method, "hook$i"; callee = take(builder.functions), k = gen_pick!(random, 2:9))]
+    append!(more, callers)
+    append!(builder.functions, [(q("caller$(i)a"), p), (q("caller$(i)b"), p), (q("caller$(i)c"), p)])
+    # The lines of names of the file: the macro and the type of the low package, the
+    # wide functions that the file extends, and the names of one package that the
+    # callers of the file call.
+    if p != "GenLow"
+        called = unique(String[form.params[key] for form in [forms; more] for key in (:callee, :second)
+                               if haskey(form.params, key) && occursin('.', form.params[key]) && !startswith(form.params[key], p * ".")])
+        lines = [GenForm(:using_names, "GenLow"; gap = true, names = ["@node", "Node"]),
+                 GenForm(:import_names, "GenLow"; names = ["weight", "render"])]
+        if !isempty(called)
+            owner = String(first(split(first(called), '.')))
+            push!(lines, GenForm(:using_names, owner; names = [String(last(split(name, '.'))) for name in called if startswith(name, owner * ".")]))
+        end
+        forms = [lines; forms]
+    end
+    call(name, args...; kwargs...) = gen_call(p, name, args...; kwargs...)
+    low(name, args...) = gen_call("GenLow", name, args...)
+    added = GenExpr[low("total", call("tree$i")), low("count_nodes", call("tree$i")), low("render", call("Alpha$i", 2)),
+                    low("kind", call("Beta$i", 1)), low("weight", call("Gamma$i", 3)),
+                    call("caller$(i)a", 3), call("caller$(i)a", 2.0), call("caller$(i)b", 2), call("caller$(i)c", 4),
+                    call("caller$(i)c", 1.5; bias = 2), call("hook$i", 2)]
+    append!(unit.calls, added)
+    append!(unit.checks, added)
+    append!(unit.session_calls, GenExpr[call("caller$(i)a", gen_typed(Int32, 3)), call("caller$(i)b", gen_typed(Float32, 0.5))])
+    push!(builder.units[p], i)
+    return [GenFile("unit$i.jl", forms), GenFile("tree$i.jl", more)], unit
+end
+
 # The forms of the application in the file of its module.
-function gen_application_forms(units::Int)
-    painters = [f for i in 1:units for f in ("GenLow.leaf$i", "GenMid.twice$i", "GenApp.deeptop$i")]
+function gen_application_forms(painters::Vector{String})
     fixed(name, text; comment = "") = GenForm(:fixed, name; gap = true, comment, text)
     return [
         fixed("genapp_main", "Base.@ccallable function genapp_main()::Cint\n    return Cint(length(GenApp.report()))\nend";
@@ -553,55 +816,116 @@ function gen_application_forms(units::Int)
                 end
                 return "none"
             end"""),
-        fixed("run_to", """
-            function run_to(io::IO, n::Int)
-                println(io, "ready")
-                flush(io)
-                s = session()
-                times, picture = frames(n)
-                sorted = sort(times)
-                println(io, "output ", GenLow.report(), " ", GenMid.report(), " ", report(), " ", s, " ", picture)
-                println(io, "trace ", trace())
-                println(io, "frames first ", times[1], " p50 ", sorted[cld(n, 2)], " p99 ", sorted[end], " maxrss ", peak_bytes())
-                return Cint(0)
-            end""";
-              comment = "# A run of the application with `n` frames, on the stream `io`: a\n" *
-                        "# line when it is ready, then the output (checksums only), a stack\n" *
-                        "# trace and the measures of the frames."),
+        GenForm(:run_to, "run_to"; gap = true,
+                comment = "# A run of the application with `n` frames, on the stream `io`: a\n" *
+                          "# line when it is ready, then the output (checksums only), a stack\n" *
+                          "# trace and the measures of the frames."),
         fixed("julia_main", "julia_main()::Cint = run_to(stdout, 60)"; comment = "# The entry of the executable."),
     ]
 end
 
+# The packages of a size in load order: for each one its name, its role and the
+# packages that it depends on directly.
+function gen_package_plan(size::Symbol, random::GenRandom)
+    spec = getfield(GEN_SIZES, size)
+    plan = Tuple{String, Symbol, Vector{String}}[("GenLow", :low, String[])]
+    middles = [n == 1 ? "GenMid" : "GenMid$n" for n in 1:spec.middles]
+    for (n, name) in enumerate(middles)
+        push!(plan, (name, :middle, ["GenLow"; middles[1:n - 1]]))
+    end
+    parts = ["GenPart$n" for n in 1:spec.parts]
+    for (n, name) in enumerate(parts)
+        deps = ["GenLow", n == 1 ? last(middles) : gen_pick!(random, middles)]
+        n > 2 && gen_pick!(random, 0:1) == 1 && push!(deps, gen_pick!(random, parts[1:n - 2]))
+        n > 1 && push!(deps, parts[n - 1])
+        push!(plan, (name, :part, [other for (other, _, _) in plan if other in deps]))
+    end
+    push!(plan, ("GenApp", :application, [name for (name, _, _) in plan]))
+    return plan
+end
+
+# The forms of the low package that all code uses: the wide functions, the macro
+# that defines a type with its helper functions, the walk over a tree, and the
+# table that each package fills at its load.
+function gen_low_forms(random::GenRandom)
+    return [GenForm(:abstract_node, "Node"; gap = true, doc = "A node of a tree. A type by the macro `@node` is a node."),
+            GenForm(:declaration, "kind"; comment = "# The wide functions: each package gives a method for each of its types."),
+            GenForm(:declaration, "children"), GenForm(:declaration, "weight"), GenForm(:declaration, "render"),
+            GenForm(:node_code, "node_code"; gap = true, k = gen_pick!(random, 2:9),
+                    comment = "# The helper functions of the macro: they run when a call of the macro expands."),
+            GenForm(:node_definition, "node_definition"),
+            GenForm(:node_macro, "node"; doc = "    @node Name code\n\nDefine the node type `Name` with its constructor, its kind and its children,\nand put it into the table `NODES` of the module of the call."),
+            GenForm(:total, "total"; gap = true, doc = "The weight of a node and of each node below it."),
+            GenForm(:count_nodes, "count_nodes"),
+            GenForm(:registry, "REGISTRY"; gap = true, comment = "# The table that each package fills at its load."),
+            GenForm(:registered, "registered")]
+end
+
+# The function of a unit that the frames of the application call and that the
+# precompile workload names, by the role of the package.
+gen_warm_name(role::Symbol, i::Int) = string(role === :low ? "leaf" : role === :application ? "deeptop" : "twice", i)
+
 # The model of the project of a seed and a size.
 function gen_model(; seed::Integer = 1, size::Symbol = :small)
-    units = getfield(GEN_SIZES, size)
+    spec = getfield(GEN_SIZES, size)
     random = GenRandom(UInt64(seed))
+    builder = GenBuilder(random, 1, Tuple{String, String}[], Tuple{String, String}[], Dict{String, Vector{Int}}())
     model = GenModel(seed, size, GenPackage[])
-    warm = Dict("GenLow" => "leaf", "GenMid" => "twice", "GenApp" => "deeptop")
-    for (n, p) in enumerate(GEN_PACKAGES)
-        below = n == 1 ? nothing : GEN_PACKAGES[n - 1]
-        deps = String[GEN_PACKAGES[1:n - 1]...]
-        parts = GenFile[]
-        for (f, kinds) in enumerate(((:types, :generic, :deep), (:closures, :keywords, :generated), (:macros, :constants, :extend)))
-            forms = GenForm[]
-            for i in 1:units, kind in kinds
-                append!(forms, gen_unit_forms(kind, p, i, below, gen_pick!(random, 2:9)))
-            end
-            push!(parts, GenFile("part$f.jl", forms))
-        end
+    painters = String[]
+    for (number, (p, role, deps)) in enumerate(gen_package_plan(size, random))
+        builder.units[p] = Int[]
         main = GenForm[GenForm(:import, d; gap = d == first(deps)) for d in deps]
-        append!(main, [GenForm(:include, part.name; gap = part === first(parts)) for part in parts])
-        p == "GenApp" && append!(main, gen_application_forms(units))
-        for i in 1:units
-            push!(main, GenForm(:report, "report$i"; unit = i, gap = i == 1,
-                                comment = i == 1 ? "# The checksum of the calls of the workload of each unit, and of all units." : ""))
+        p == "GenLow" || push!(main, GenForm(:using_module, "GenLow"))
+        looped = [("looped$(number)a", gen_pick!(random, 2:9)), ("looped$(number)b", gen_pick!(random, 2:9))]
+        push!(main, GenForm(:nodes_table, "NODES"; gap = true, comment = "# The table of the types by the macro `@node` of this package."),
+              GenForm(:loop_functions, "looped$number"; functions = looped,
+                      comment = "# Code that runs at the load: a loop that defines functions, and a loop that\n# exports their names."),
+              GenForm(:loop_exports, "exports$number"; names = [name for (name, _) in looped]))
+        append!(builder.functions, [(string(p, ".", name), p) for (name, _) in looped])
+        files, units = GenFile[], GenUnit[]
+        if p == "GenLow"
+            push!(files, GenFile("nodes.jl", gen_low_forms(random)))
+        end
+        for _ in 1:spec.units
+            made, unit = gen_unit!(builder, p, deps)
+            append!(files, made)
+            push!(units, unit)
+        end
+        append!(main, [GenForm(:include, file.name; gap = file === first(files)) for file in files])
+        push!(main, GenForm(:node_count, "node_count"; gap = true),
+              GenForm(:init, "__init__"; count = length(units), comment = "# The entry of this package in the table of the low package."))
+        append!(painters, [string(p, ".", gen_warm_name(role, unit.number)) for unit in units])
+        role === :application && append!(main, gen_application_forms(painters))
+        for unit in units
+            first_unit = unit === first(units)
+            push!(main, GenForm(:report, "report$(unit.number)"; unit = unit.number, gap = first_unit,
+                                comment = first_unit ? "# The checksum of the calls of the workload of each unit, and of all units." : ""))
         end
         push!(main, GenForm(:reports, "REPORTS"), GenForm(:report_all, "report"))
-        push!(main, GenForm(:precompile_workload, "workload"; gap = true, application = p == "GenApp",
-                            functions = [string(warm[p], i) for i in 1:units],
+        push!(main, GenForm(:precompile_workload, "workload"; gap = true, application = role === :application,
+                            functions = [gen_warm_name(role, unit.number) for unit in units],
                             comment = "# The precompile workload: the writer of the package file compiles what it calls.\n" *
                                       "# `GEN_WORKLOAD=no` skips it, for a measure of the source alone."))
-        push!(model.packages, GenPackage(p, deps, [GenFile("$p.jl", main); parts], [gen_unit_calls(p, i, below) for i in 1:units]))
+        # The calls of the package as a whole go to its first unit.
+        whole = GenExpr[gen_call(p, "node_count"), gen_call("GenLow", "registered", Symbol(p)),
+                        gen_call(p, first(looped)[1], 3), gen_call(p, last(looped)[1], 1.5)]
+        append!(first(units).calls, whole)
+        append!(first(units).checks, whole)
+        package = GenPackage(p, role, deps, [GenFile("$p.jl", main); files], units, Set{String}())
+        for file in package.files, form in file.forms
+            form.shape in (:using_names, :import_names) && union!(package.visible, (string(form.name, ".", name) for name in form.params[:names]))
+        end
+        push!(model.packages, package)
+    end
+    # A package that uses the whole low package writes each exported name of it
+    # with no package name.
+    low = first(model.packages)
+    exported = Set(string(low.name, ".", name) for file in low.files for form in file.forms if form.shape === :export_names
+                   for name in form.params[:names])
+    union!(exported, (string(low.name, ".", name) for file in low.files for form in file.forms if form.shape === :loop_exports
+                      for name in form.params[:names]))
+    for package in model.packages
+        package === low || union!(package.visible, exported)
     end
     return model
 end
@@ -624,27 +948,48 @@ function gen_file_text(model::GenModel, package::GenPackage, file::GenFile)
         foreach(form -> gen_write_form(io, model, package, form), file.forms)
         println(io, "\nend")
     else
-        number = findfirst(other -> other === file, package.files) - 1
-        println(io, "# Generated: package $(package.name), file $number, seed $(model.seed), size $(model.size).")
+        println(io, "# Generated: package $(package.name), file $(file.name), seed $(model.seed), size $(model.size).")
         foreach(form -> gen_write_form(io, model, package, form), file.forms)
     end
     return String(take!(io))
 end
 
-# The manifest of a package of the project: its dependencies by their paths.
-function gen_manifest(deps, uuids)
+# The packages that `package` depends on, directly or through another package, in
+# load order.
+function gen_closure(model::GenModel, package::GenPackage)
+    found = Set{String}()
+    visit(name) = name in found || (push!(found, name); foreach(visit, only(other for other in model.packages if other.name == name).deps))
+    foreach(visit, package.deps)
+    return [other for other in model.packages if other.name in found]
+end
+
+# The manifest of a package of the project: each package below it by its path.
+function gen_manifest(model::GenModel, package::GenPackage, uuids)
     text = "# Generated: the dependencies of the package by their paths.\n\nmanifest_format = \"2.0\"\n"
-    for (n, d) in enumerate(deps)
-        text *= "\n[[deps.$d]]\npath = \"../$d\"\nuuid = \"$(uuids[d])\"\nversion = \"0.1.0\"\n"
-        n > 1 && (text *= "deps = [$(join(("\"$x\"" for x in deps[1:n-1]), ", "))]\n")
+    for other in gen_closure(model, package)
+        text *= "\n[[deps.$(other.name)]]\npath = \"../$(other.name)\"\nuuid = \"$(uuids[other.name])\"\nversion = \"0.1.0\"\n"
+        isempty(other.deps) || (text *= "deps = [$(join(("\"$name\"" for name in other.deps), ", "))]\n")
     end
     return text
+end
+
+# Each package that the text of a call names.
+gen_owners!(found::Set{String}, expr::GenLiteral) = found
+gen_owners!(found::Set{String}, expr::GenReference) = push!(found, expr.owner)
+gen_owners!(found::Set{String}, expr::GenField) = gen_owners!(found, expr.object)
+gen_owners!(found::Set{String}, expr::GenApply) = (gen_owners!(found, expr.callee); foreach(arg -> gen_owners!(found, arg), expr.args); found)
+function gen_owners!(found::Set{String}, expr::GenCall)
+    push!(found, expr.owner)
+    foreach(arg -> gen_owners!(found, arg), expr.args)
+    foreach(pair -> gen_owners!(found, pair.second), expr.kwargs)
+    return found
 end
 
 # The tests of a unit of a package, with the value that the model gives for each
 # check.
 function gen_test_text(index::GenIndex, package::GenPackage, unit::GenUnit)
-    owners = unique(vcat(package.name, [expr.owner for expr in unit.checks if expr isa GenCall]))
+    owners = Set{String}()
+    foreach(check -> gen_owners!(owners, check), unit.checks)
     others = [other.name for other in index.model.packages if other.name in owners && other.name != package.name]
     checks = [string(gen_text(check), " == ", gen_show(gen_value(index, check))) for check in unit.checks]
     return string("# Generated: the tests of unit $(unit.number) of $(package.name).\n",
@@ -664,7 +1009,7 @@ function gen_write(folder::String, model::GenModel)
         write(joinpath(folder, p, "Project.toml"),
               "name = \"$p\"\nuuid = \"$(uuids[p])\"\nversion = \"0.1.0\"\n" *
               (isempty(deps) ? "" : "\n[deps]\n" * join(("$d = \"$(uuids[d])\"" for d in deps), "\n") * "\n"))
-        isempty(deps) || write(joinpath(folder, p, "Manifest.toml"), gen_manifest(deps, uuids))
+        isempty(deps) || write(joinpath(folder, p, "Manifest.toml"), gen_manifest(model, package, uuids))
         for file in package.files
             write(joinpath(dir, file.name), gen_file_text(model, package, file))
         end
@@ -683,8 +1028,8 @@ function gen_write(folder::String, model::GenModel)
     write(workload, """
         # The workload of the generated project: one line of checksums, and a run of
         # the application on a file, for the recording of the executable.
-        using GenLow, GenMid, GenApp
-        println(GenLow.report(), " ", GenMid.report(), " ", GenApp.report())
+        using $(join((package.name for package in model.packages), ", "))
+        println($(join(("$(package.name).report()" for package in model.packages), ", \" \", ")))
         mktemp() do path, io
             GenApp.run_to(io, 2)
         end
@@ -705,7 +1050,7 @@ end
 function generate(folder::String; seed::Integer = 1, size::Symbol = :small)
     model = gen_model(; seed, size)
     workload = gen_write(folder, model)
-    return (packages = GEN_PACKAGES, workload = workload, units = getfield(GEN_SIZES, size))
+    return (packages = Tuple(package.name for package in model.packages), workload = workload, units = getfield(GEN_SIZES, size).units)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
