@@ -134,11 +134,9 @@ Julia 1.15.0-DEV.911, in a process that loaded projectured and ran 196 fast test
 - An edit of a function with keyword arguments gives new typed code in 57 of 171 callers,
   because Julia copies that body into each caller.
 
-Not known: which share of all compiled functions an edit ends, for each layer of the code. No
-run kept the count of all compiled functions. Step 1 measures it.
-
-The three counts are scripts of this session with no place in a repository yet. Step 1 puts
-them into `bench/`.
+Step 1 measured the share of all compiled functions that an edit ends; the numbers are at
+step 1. The three counts are the tools `bench/shape.jl`, `bench/history_mix.jl` and
+`bench/reach.jl`.
 
 ## What the time limits can not hold today
 
@@ -256,14 +254,16 @@ it is a proposal of the session.
 | Packages above the low package | 117 of 121 | all |
 | Changed forms in a commit, median | 10 | 5 to 20 |
 | The share of each kind of edit that has 2 % or more | the table of the history | between half and double |
-| The share of the compiled functions that an edit of a low helper ends; the same for the median edit | step 1 measures it | step 1 writes the two goals here |
+| The largest share of the compiled functions that an edit of one function of the low package ends | 16.9 % | 8 % or more |
+| The places whose edit ends more than 1 % of the compiled functions | 1.14 % of the places with code | 0.5 % to 2.5 % |
+| The compiled functions that an edit of the median place ends | 7 | 4 to 14 |
 
 ## The steps
 
 The steps are fixed. A step is done when its check passes. A fact that a step finds goes into
 this file at the step.
 
-- [ ] **Step 1. The three measures are tools, and the goals are complete.**
+- [x] **Step 1. The three measures are tools, and the goals are complete.**
   - `bench/shape.jl`: the shape of a source folder from its syntax trees.
   - `bench/history_mix.jl`: the kinds of edit in the last N commits of a repository.
   - `bench/reach.jl`: one process loads a project and runs a workload. For each function of a
@@ -275,6 +275,37 @@ this file at the step.
   - Check: the two first tools give the numbers of this plan again. For the two kernel
     functions of the measure above, the third tool gives a count of the same order as
     41,164 callers. The last row of the table of goals has numbers.
+  - **Done 2026-12-03.** What the step decided and found:
+    - `bench/shape.jl` and `bench/history_mix.jl` give each number of this plan again, on the
+      Julia of the series.
+    - `bench/reach.jl` does not evaluate a function in a copy of the process, as the step
+      said. It reads the lists of callers that Julia keeps, by the rule of the runtime
+      (`_invalidate_backedges` in `src/gf.c`): the code that names an instance of the replaced
+      method as a callee ends, and then the code that names a code that ended. The read
+      changes nothing, so it covers each place, not a sample, and a copy of the process is not
+      needed. A copy by `fork` that compiles can write into the memory of its parent through
+      the handle of the JIT, so the tool would need the fork code of the package.
+    - The unit of the tool is a place: the methods of one module that one line of one file
+      defines. An evaluation of the text of a place replaces each of its methods, less a
+      method with a name that Julia generates, such as the body of a keyword function.
+    - With `--check`, the tool evaluates the text of some places again in the process and
+      compares its list with the invalidation log of Julia. The two lists are equal in each
+      check: 55 on the generated project, and 21 on projectured, of which one ends 96,444
+      pieces of code.
+    - The code of the project is the code that no image holds, or that the image of a
+      package of the project holds. An entry is machine code or a constant result.
+    - projectured (2026-12-03, `f067d2a50`, Julia 1.15.0-DEV of the series, loaded from text
+      in 385 s, a workload of 186 fast test parts in 1,316 s, 6.2 GB resident, 2 cores): the
+      process holds 560,143 pieces of code of the project, 222,694 with an entry, in 13,847
+      places with code of the source packages. For a place with code, the code with an entry
+      that an edit ends, own and callers: median 7, 90 % of the places 135 or less, 99 % of
+      the places 2,489 or less. 1.14 % of the places end more than 1 % of all, and 0.19 % end
+      more than 10 %. The functions of the reactive cell of the kernel end 37,535, which is
+      16.9 %, up to 27 calls above. The two kernel functions of the measure above end 40,211
+      callers, 14,251 with an entry (the measure above: 41,164 and 14,424).
+    - The generated project of before this plan (`a5a8ff0`): `small` 2,829 pieces of code with
+      an entry, median 12, largest 28 (1.0 %); `medium` 10,745, median 9, largest 44 (0.4 %).
+    - The count takes 12 s for the 37,929 places of projectured.
 - [x] **Step 2. The model and the printer.** The generator makes the model and prints the
   files (PD1), with its own random numbers (PD11). In this step the model holds the project
   of today: three packages and the nine kinds of unit.
