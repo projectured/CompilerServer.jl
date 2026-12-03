@@ -1,6 +1,7 @@
 # The test project has the shape and the history of real code
 
-> **Status (2026-12-03): step 1 is in work.** The owner asked for the plan on 2026-12-03: "Yes,
+> **Status (2026-12-03, evening): steps 1 to 6 are done. Step 8 is next, then step 7, 9 and
+> 10.** The owner asked for the plan on 2026-12-03: "Yes,
 > write the plan". After the report of the plan, the owner wrote: "Meanwhile we go on with the
 > compiler stuff". The session reads these words as the word to start, and the owner gave no
 > separate word on a proposed decision. A proposal of the session is marked as a proposal.
@@ -262,6 +263,13 @@ it is a proposal of the session.
 
 The steps are fixed. A step is done when its check passes. A fact that a step finds goes into
 this file at the step.
+
+The order of the work (2026-12-03): step 8 comes before step 7. Step 8 gives numbers on the
+compiler for each commit of a history at once, and it needs only the description and the
+history. Step 7 moves the four older checks of the package to the new project. Until step 7 is
+done, the gates of the project run, of the executable and of the file of changes and the
+harness `bench/run.jl` do not run on the generated project: they name files and functions of
+the project of before. The unit tests of the package do not use the generated project.
 
 - [x] **Step 1. The three measures are tools, and the goals are complete.**
   - `bench/shape.jl`: the shape of a source folder from its syntax trees.
