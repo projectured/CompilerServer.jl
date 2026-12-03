@@ -754,6 +754,38 @@ the project of before. The unit tests of the package do not use the generated pr
     - The run of `medium` is the run before a land, with its two ways only; it takes 11
       minutes of the 30. The package files against stock and the builds of the executable are
       not in it yet (step 8).
+    - **The bounds of the guard (PD14).** The harness `bench/run.jl` on the final `small`
+      project (stock and parts, two agents, the executable for some steps): 34 min 50 s, a job
+      peak of 9.3 GB with 6 cores, a machine with jobs of other sessions. The worst ratio of
+      parts to stock in a step, for each bound:
+
+      | Bound of the guard | Old value | The new project |
+      | --- | --- | --- |
+      | Gap: the wall time of a founding | 3.0 | 1.37 |
+      | Gap: the CPU time of a founding | 6.0 | 1.62 |
+      | Gap: the peak of a founding | 1.15 | 1.05 |
+      | Gap: the wall time of a step with new parts | 1.25 | 1.12 |
+      | Gap: the peak of a step with new parts | 1.15 | 1.02 |
+      | The bytes of the `.ji` files | 1.01 | 1.002 |
+      | The bytes of the `.so` files | 1.13 | 1.10 |
+      | The bytes of the image of the executable | 1.07 | 1.064 |
+      | The bytes of the app folder | 1.02 | 1.015 |
+      | The time of the first build of the executable | 2.2 | 1.96 |
+      | The time of a later build of the executable | 1.6 | 1.38 |
+      | The peak of a build of the executable | 1.03 | 0.86 |
+      | **The start of the executable** | **1.05** | **1.074** (81.0 ms against 75.4 ms) |
+      | The peak of a run of the executable | 1.2 | 1.13 |
+      | Functions that a run of the executable compiles | 0 more than stock | 0 (stock 0) |
+      | Functions that the session of use compiles | 0 more than stock | 0 more (11 each) |
+      | The peak of the session of use | 1.02 | 1.01 |
+
+      Only the start of the executable is above its bound, in 1 of the 4 steps with an
+      executable. No bound of the guard changed: a wider bound needs the word of the owner,
+      and a narrower one needs more than one run on a busy machine.
+    - The guard of that run: 12 of 369 checks fail. 10 are the bytes of the package files
+      against a whole build, and 1 the bytes of the executable of a new worktree (the fault of
+      the store, step 8); 1 is the start of the executable above. The 2 functions that the run
+      of the executable compiled and the failed whole build of the first run do not come back.
 - [ ] **Step 10. The documents.** The design document of the package gets a section on the
   test project: the model, the roles, the history, the two runs, the goals. The file of the
   numbers of the package gets the numbers of step 9.
