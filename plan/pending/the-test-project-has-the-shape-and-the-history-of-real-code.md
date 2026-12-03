@@ -1,0 +1,345 @@
+# The test project has the shape and the history of real code
+
+> **Status (2026-12-03): step 1 is in work.** The owner asked for the plan on 2026-12-03: "Yes,
+> write the plan". After the report of the plan, the owner wrote: "Meanwhile we go on with the
+> compiler stuff". The session reads these words as the word to start, and the owner gave no
+> separate word on a proposed decision. A proposal of the session is marked as a proposal.
+> Each number names what was measured, when, and on which code.
+> The work is on the branch `realistic-test-project`, in the worktree
+> `CompilerServer.jl-realistic-test-project`. Nothing is pushed.
+
+## The problem
+
+The incremental compiler of this package needs a test project for its own development cycle.
+Two projects exist, and each one fails in one way.
+
+- **projectured is real code, and a run on it is slow.** A load of its 124 packages from text
+  takes about 200 s. A first build by the command of this package takes about 28 minutes in a
+  job of 30 GB. So a change of the compiler gets its numbers after about an hour.
+- **The generated project of `bench/generate.jl` is fast, and its code is flat.** It is three
+  packages, and each file holds copies of one small unit. A unit calls no other unit. An edit
+  of the body of a leaf function gives 12 new parts there. One edit in the kernel of
+  projectured ends 14,424 pieces of machine code. The project has no history: the harness
+  applies one edit to the base and takes it back.
+
+So a change of the compiler that looks good on the generated project can be slow or wrong on
+real code, and the test on real code comes too late.
+
+## What the owner decided (2026-12-03)
+
+- "I think we should work with a test project which is smaller, not trivial but makes the
+  development cycle of the incremental compiler faster than using projectured. For that we
+  already has something, that something should cover the various edit use cases perhaps with a
+  git history, etc. So we can quickly measure our changes to the compiler server."
+- "Yes, we should make it more realistic but still faster than testing with projectured."
+- The time limits ("Yes"):
+  - for each change of the compiler: one edit step in less than 5 s, and the whole history in
+    less than 5 minutes, on 4 cores with 4 GB;
+  - before a land: a larger size of the same generator, in less than 30 minutes;
+  - projectured only as the last check, and rarely.
+
+## What exists
+
+| What | Where | What it is |
+| --- | --- | --- |
+| The generator | `bench/generate.jl` | three packages in a chain (`GenLow`, `GenMid`, `GenApp`) from a seed, in the sizes `small` (8 units in each file group) and `medium` (36); nine kinds of unit; a test file for each unit; an application with a session of use, frames, a stack trace and a C entry |
+| The named edits | `bench/edits.jl` | 19 edits, each a rule on the text of fixed files and fixed names |
+| The harness | `bench/run.jl`, `guard.jl`, `measures.jl`, `table.jl`, `report.jl` | a git repository with two commits; each edit and its taking back; new worktrees; 2, 4 and 8 worktrees at the same time; each step against stock |
+| The loaded cycle | `bench/reactive.jl` | one process keeps the packages loaded, applies each edit, runs the workload and gives the store the new parts |
+| The edit cases | `test/fixtures/r1_cases`, `test/gates/cases.jl` | 57 small modules, each before and after one hard edit; the last recorded run (2026-11-29): 44 applied, 13 refused, no fault |
+| The replay | `test/gates/replay.jl` | applies the last N commits of a repository one after the other and compares the program with a fresh load |
+
+The generated project at seed 1 (counted 2026-12-03, package `a5a8ff0`): `small` is 12 source
+files with 1,735 lines, and `medium` is 12 source files with 7,111 lines. A new process runs
+the workload with its compile in 1.6 s (`small`) and 6.1 s (`medium`).
+
+What names the present shape, outside the generator and the edits (searched 2026-12-03):
+
+- `src/` and `test/runtests.jl` do not use the generated project.
+- Four gates use it: `changes.jl`, `executable.jl`, `fork_image.jl`, `project_run.jl`. They
+  name the three packages, the files `part1.jl` and `part3.jl`, the function `leaf1`, the text
+  of the C entry, the last `end` of a module file, the prefix `Gen` of a module, and the lines
+  that the application prints.
+- In `bench/`: `run.jl`, `reactive.jl`, `fork_image.jl`, `changes_base.jl`, `phases.jl`,
+  `against_stock.jl`, `run_tests.jl`, and the text of `measures.jl`. `guard.jl` names one edit,
+  "a comment".
+- In `docs/`: `probe/first_call.jl`, `probe/pg_explore.jl`, `probe/pg_probe.jl`,
+  `probe/pg_owner.jl`, `probe/pg_small.sh`, `probe/pg_design.sh`, and the three scripts and the
+  README of `probes/changes`.
+
+## The shape of real code, measured
+
+Each number is from 2026-12-03, on projectured-julia `f067d2a50`, unless the line says more.
+
+**The source, from its syntax trees, with no load.** The folder `source` of projectured against
+the generated project at the size `medium`. A method is counted by the last part of its
+function name.
+
+| | projectured | The generated project |
+| --- | --- | --- |
+| Files, lines | 925 files, 255,395 lines | 12 files, 7,111 lines |
+| Top-level forms | 23,160 | 3,883 |
+| Methods | 15,540, which is 67 % | 3,143, which is 81 % |
+| `using` and `import` lines | 1,869, which is 8 % | 3 |
+| Calls of a macro as a form | 1,625, which is 7 %; four macros that define things give 1,354 of them | 1 |
+| `struct` definitions | 889 | 288 |
+| `include` lines, `export` lines | 800 and 704 | 9 and 0 |
+| Constants that code computes | 721 | 328 |
+| Function names with one method | 8,473 of 9,810, which is 86 % | 8 of 945 |
+| The widest function | 382 methods; 7 names have 100 or more, and 83 have 10 to 99 | 11 methods |
+| Methods with keyword arguments | 1,796, which is 12 % | 217, which is 7 % |
+| Forms with a docstring | 4,247, which is 18 % | 108, which is 3 % |
+| Arrow functions | 4,486 | 544 |
+| Macro definitions | 33 | 108 |
+| Packages | 81, and 41 test packages; the longest chain is 10; a package has 7.2 direct dependencies in the mean; 117 packages are above the kernel | 3 in a chain |
+
+**The history.** The last 400 commits that change a file under `source`, with no merge commit.
+A form is compared before and after the commit with no line number.
+
+| In one commit | Median | 75 % | 90 % | Largest |
+| --- | --- | --- | --- | --- |
+| Changed forms | 10 | 24 | 44 | 473 |
+| Changed files | 2 | 5 | 8 | 94 |
+| Changed folders of a package slice | 1 | 2 | 4 | 42 |
+
+| Kind of edit | Forms in the 400 commits | Commits that hold one |
+| --- | --- | --- |
+| A new method | 3,173 | 318 |
+| A method with a changed body | 1,975 | 333 |
+| A method that leaves | 1,388 | 196 |
+| A new `export`, `using` or `import` line; one that leaves | 479; 310 | 179; 145 |
+| A call of a macro as a form: changed; new; one that leaves | 187; 175; 52 | 100; 53; 19 |
+| A constant: new; changed; one that leaves | 168; 44; 25 | 83; 36; 15 |
+| A type: new; changed; one that leaves | 110; 42; 18 | 54; 36; 13 |
+| Only a docstring changes | 225 | 48 at most for one kind |
+| A new file; a new `include` line | 59; 58 | 40; 41 |
+| A function with no method: new | 44 | 24 |
+| A macro definition: changed; new | 4; 2 | 3; 2 |
+| Other code at the top level, such as a loop: new | 4 | 3 |
+| A file with a new name; a file that leaves | 3; 2 | 3; 2 |
+
+**How far an edit reaches.** From the test of 21 commits that change only function bodies, on
+Julia 1.15.0-DEV.911, in a process that loaded projectured and ran 196 fast test parts.
+
+- 3 commits end no code. 15 commits end the typed code of 0 to 171 callers. Two commits end
+  520 and 1,643. One edit of two kernel functions ends 41,164 callers, up to 50 calls above the
+  functions, and 14,424 of them had machine code.
+- A caller with new typed code is at the first or the second call above the edit.
+- An edit of a function with keyword arguments gives new typed code in 57 of 171 callers,
+  because Julia copies that body into each caller.
+
+Not known: which share of all compiled functions an edit ends, for each layer of the code. No
+run kept the count of all compiled functions. Step 1 measures it.
+
+The three counts are scripts of this session with no place in a repository yet. Step 1 puts
+them into `bench/`.
+
+## What the time limits can not hold today
+
+The limit "the whole history in less than 5 minutes" does not fit a build of an executable.
+On the size `small`, the gate of the project run measured on 2026-12-01: the first build
+257.7 s, a whole image from the image of before 21.7 s, and a small file of changes 2.4 s to
+2.7 s for the whole command. The four checks of the package took about 28 minutes together, in
+a job with 6 cores and 12.9 GB.
+
+So the run for each change can not hold a first build of an executable. Proposed decision PD9
+says what each of the two runs holds.
+
+## Proposed decisions
+
+These are proposals of the session.
+
+- **PD1. One generator, and its project is a value.** The generator makes a model first: the
+  packages, their files, and each top-level form with its kind and its parameters. It prints
+  the files from the model. An edit is a function from a model to a model. So an edit names no
+  text of a fixed file, edits go one on top of the other, and each commit of a history is a
+  valid program. No second generator stays beside it.
+- **PD2. The packages have roles, in a graph.** One low package under all others (`GenLow`),
+  one or two middle packages (`GenMid`), part packages (`GenPart1`, `GenPart2`, …), and one
+  application above all (`GenApp`). A part depends on the low package, on a middle package,
+  and on 0 to 2 parts before it. Each package has a test package.
+- **PD3. The low package holds what all code calls.**
+  - A few wide functions with a fallback method. Each package adds a method for each of its
+    types.
+  - A macro that defines a type with its constructor, its methods of two wide functions, its
+    docstring and its entry in a table. The macro calls helper functions when it expands.
+  - Small helper functions that callers inline, and a walk over a tree of nodes that goes
+    through the wide functions. A few helpers get many callers, and most get few.
+- **PD4. The nine kinds of unit of today stay**, because they are the kinds of code that
+  matter for the parts: types, generic functions, chains of inlined functions, closures,
+  keyword arguments, generated functions, macros, constants, and methods for a package below.
+  New in each package: types by the macro of the low package, methods of the wide functions,
+  and functions that call into the layers below.
+- **PD5. Top-level code that runs.** A table that each package fills at its load, a loop that
+  defines functions with `@eval`, a loop that exports names, and `export`, `using` and
+  `import` lines in the ratio of the measure.
+- **PD6. The tests are parts.** A test package has parts, and each part tests one group of
+  units of its package. So one part uses a small share of the code. The generator computes
+  each expected value from the model, for each commit.
+- **PD7. The history is generated.** From the seed, the generator makes N commits on `main`.
+  - The count of edits in a commit, and the count of its files and packages, follow the
+    measured numbers: a median of 10 changed forms in 2 files of 1 package.
+  - The kind of each edit follows the measured ratio of the kinds.
+  - Each kind of the list of step 5 is in the history at least one time, also a rare one.
+  - Some commits take back the commit before them.
+  - A file beside the sources lists the edits of each commit, and the commit message names
+    their kinds.
+- **PD8. "Realistic" is a measure, not a claim.** Three tools give the same numbers for a real
+  project and for the generated one: the shape of the source, the mix of the history, and how
+  far an edit reaches. The goals are in the table below. A change of the generator must keep
+  them.
+- **PD9. Two runs, and what each one holds.**
+  - **For each change of the compiler:** the size `small`, with the two ways that need no
+    image. The first way applies each commit in a loaded process and compares the program
+    with a fresh load. The second way is the loaded cycle: apply, workload, new parts. The
+    limits: each step in less than 5 s, the whole run in less than 5 minutes with the
+    generation and the first load, on 4 cores with 4 GB.
+  - **Before a land:** the size `medium`, with the same two ways, the package files against
+    stock, and the builds of the executable. The limit is 30 minutes. If the builds of the
+    executable do not fit, they run on the first commits that fit, and the report says how
+    many.
+  - A commit that the apply refuses costs a new load of the project. The report counts these
+    commits.
+- **PD10. The generator writes a description of the project,** and each tool reads it: the
+  packages in load order with their roles, the application and its entry, the workload, the
+  test packages with their parts, and the functions that a gate can edit. No file outside the
+  generator names a unit, a file or a package of the project. The names `GenLow`, `GenMid` and
+  `GenApp` stay for the three roles that exist today.
+- **PD11. The same seed gives the same files on each Julia.** The generator uses a small
+  random number generator of its own. The streams of the `Random` library can differ between
+  two versions of Julia, and the project is generated on more than one.
+- **PD12. The 57 edit cases stay as they are.** They hold one hard edit each, in a form that a
+  history can not hold. The replay runs on the generated repository with no change.
+- **PD13. A run reports each commit.** One row for each commit and each way: the kinds of its
+  edits, the outcome (applied, refused, a fault), the way that the build took, equal to a fresh
+  load or not, the time, the new and the kept parts, the functions that LLVM compiled, and the
+  peak memory. A summary groups the rows by the kind of edit. A run compares itself with the
+  stored record of the last accepted run.
+- **PD14. The bounds of the guard are measured again.** The bounds of `guard.jl` belong to
+  the project of today. One run on the new project gives the new values. The report names
+  each bound that the new project does not meet. No bound gets wider with no word of the
+  owner.
+- **PD15. The generated project copies no code and no name of projectured.** It has the shape
+  of real code. It is not a small projectured.
+
+### The goals of the shape (proposal)
+
+| Measure | projectured | Goal for the generated project |
+| --- | --- | --- |
+| The share of each kind of form that has 2 % or more in projectured | methods 67 %, `using` and `import` 8 %, macro calls 7 %, `struct` 4 %, `include` 3 %, computed constants 3 %, `export` 3 %, functions with no method 2 % | between half and double of the share of projectured |
+| Function names with one method | 86 % | 70 % or more |
+| The widest function | 382 methods | 30 or more at `small`, 100 or more at `medium` |
+| Methods with keyword arguments | 12 % | 6 % to 20 % |
+| Forms with a docstring | 18 % | 10 % to 30 % |
+| The longest chain of packages | 10 of 81 | 5 or more at `small`, 7 or more at `medium` |
+| Packages above the low package | 117 of 121 | all |
+| Changed forms in a commit, median | 10 | 5 to 20 |
+| The share of each kind of edit that has 2 % or more | the table of the history | between half and double |
+| The share of the compiled functions that an edit of a low helper ends; the same for the median edit | step 1 measures it | step 1 writes the two goals here |
+
+## The steps
+
+The steps are fixed. A step is done when its check passes. A fact that a step finds goes into
+this file at the step.
+
+- [ ] **Step 1. The three measures are tools, and the goals are complete.**
+  - `bench/shape.jl`: the shape of a source folder from its syntax trees.
+  - `bench/history_mix.jl`: the kinds of edit in the last N commits of a repository.
+  - `bench/reach.jl`: one process loads a project and runs a workload. For each function of a
+    sample, a copy of the process evaluates the function again with the same text and reads
+    the list of what Julia ends: how many instances, how many with machine code, how deep. The
+    sample has functions of each layer of the package graph.
+  - Run the three on projectured and on the generated project of today, each pair on one
+    Julia.
+  - Check: the two first tools give the numbers of this plan again. For the two kernel
+    functions of the measure above, the third tool gives a count of the same order as
+    41,164 callers. The last row of the table of goals has numbers.
+- [ ] **Step 2. The model and the printer.** The generator makes the model and prints the
+  files (PD1), with its own random numbers (PD11). In this step the model holds the project
+  of today: three packages and the nine kinds of unit.
+  - Check: two runs with one seed give the same bytes, on two versions of Julia. The project
+    loads on stock Julia and its tests pass. The workload prints its line of checksums.
+- [ ] **Step 3. The roles, the wide functions, the macro, the top-level code.** The model gets
+  the graph of packages (PD2), the content of the low package (PD3), the new content of each
+  package (PD4) and the top-level code (PD5).
+  - Check: the project loads on stock Julia. `bench/shape.jl` gives each goal of the source
+    for both sizes.
+- [ ] **Step 4. The tests, the workload, the application and the description.** Test packages
+  with parts (PD6). The workload calls each unit and walks a tree with nodes of each part. The
+  application keeps its session of use, its frames, its stack trace and its C entry. The
+  generator writes the description (PD10).
+  - Check: each test part passes on stock Julia. One test part compiles less than a tenth of
+    the functions that the whole workload compiles. The description names each package, each
+    part and each entry.
+- [ ] **Step 5. The edits are functions on the model.** The 19 named edits of today keep
+  their names. The new kinds:
+  - a method that leaves, with a change of each caller; a changed signature;
+  - the body of a function with keyword arguments; the body of a function that holds a
+    closure; the body of a helper of the macro;
+  - a call of the macro: new, changed, one that leaves;
+  - a type, a constant, an `export`, `using` or `import` line: new, changed, one that leaves;
+  - a method of a wide function: new, one that leaves;
+  - a file: new with its `include` line, one that leaves;
+  - a changed loop at the top level; a changed docstring;
+  - a new part package, at the size `medium` only.
+  - Check: for each edit alone, the edited project loads on stock Julia and its tests pass.
+    `gen_apply_edit!` applies an edit by its name and gives the function that takes it back.
+- [ ] **Step 6. The history.** The generator makes the repository with its commits (PD7).
+  - Check: each commit of both sizes loads on stock Julia and its tests pass.
+    `bench/history_mix.jl` on the generated repository gives the two goals of the history.
+    Each kind of step 5 is in the history of `medium`.
+- [ ] **Step 7. Each tool reads the description.** The files of the list "What names the
+  present shape" take the packages, the files, the entry and the edits from the description
+  and from the names of the edits.
+  - Check: the unit tests and the gates of the project run, of the executable and of the file
+    of changes pass on the new `small` size. A search finds no name of a unit, a file or a
+    package of the project outside the generator.
+- [ ] **Step 8. The run of a history.** The harness gets the scenario of the history: the two
+  ways of each change, and the two more ways before a land (PD9). It writes the rows and the
+  summary (PD13). The replay gate runs on the generated repository.
+  - Check: a run on `small` gives one row for each commit and each way. A fault put into the
+    apply by hand, a form that the apply skips, shows as a commit that is not equal to its
+    fresh load, and the row names the commit and its kinds of edit.
+- [ ] **Step 9. The sizes, the reach and the bounds.** Set the counts of packages, units and
+  commits of each size to the largest ones that meet the limit of PD9 with a reserve of a
+  fifth. Measure the bounds of the guard again (PD14). Store the record of the run.
+  - Check: three runs of each size meet their limit, in a `bounded-run` job with the cores
+    and the memory of the limit. `bench/reach.jl` gives the two goals of the reach. The
+    report lists each bound of the guard with its old and its new value.
+- [ ] **Step 10. The documents.** The design document of the package gets a section on the
+  test project: the model, the roles, the history, the two runs, the goals. The file of the
+  numbers of the package gets the numbers of step 9.
+  - Check: each command of the section runs as it is written.
+
+## What this plan does not do
+
+- It does not change the compiler: no file of `src/` changes. One exception is possible in
+  step 8: an option of the chain check that gives the digest of the program after each step.
+- It does not change Julia.
+- It does not measure the typed code of each caller before and after an edit. That measure
+  exists as a test script in projectured-julia. This plan gives it a project and a history.
+- It does not make the four checks of the package faster. Step 7 moves them to the new
+  project, and step 9 measures them again.
+- It does not change projectured. The three tools only read it.
+
+## The risks
+
+- **A history of valid programs.** A method that leaves must lose each caller, and a changed
+  type must change its constructors and its tests. The model knows each call that it made, so
+  it can do this. It is the largest part of the work, in steps 5 and 6.
+- **The reach of generated code.** Julia decides what it copies into a caller. So the reach of
+  an edit in the generated project is a result, not a parameter. Step 9 tunes the count of the
+  callers of the low helpers until the measure meets the goal. If no count meets it, the plan
+  stops there and the report says why.
+- **The limit of 4 GB.** The memory of the loaded process with this package and the project
+  is not measured for the two ways of PD9. Step 9 measures it.
+- **The time of the size `medium` with the executable.** The first build of the executable on
+  `medium` is not measured. PD9 has the rule for this case.
+
+## Notes for the work
+
+- The work is in a worktree of this package, on a branch of its own. One commit for each
+  step. No push and no land without the word of the owner.
+- Each Julia run is a `bounded-run` job, with the Julia of the package and its depot.
+- The checks of the package before a land of this plan are the four of today: the unit tests,
+  and the gates of the project run, of the executable and of the file of changes.
