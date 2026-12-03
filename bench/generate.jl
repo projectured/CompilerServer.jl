@@ -39,7 +39,7 @@
 #   julia bench/generate.jl <folder> [seed] [small|medium]
 
 # The units of each package, the middle packages and the part packages of a size.
-const GEN_SIZES = (small = (units = 4, middles = 1, parts = 2), medium = (units = 12, middles = 2, parts = 4))
+const GEN_SIZES = (small = (units = 6, middles = 1, parts = 2), medium = (units = 12, middles = 2, parts = 4))
 
 import TOML
 
@@ -363,8 +363,10 @@ gen_argument(form::GenForm) = haskey(form.params, :annotation) ? string("x::", f
 # The kind `generic`.
 gen_text(::Val{:leaf}, model, package, form) = "$(form.name)($(gen_argument(form))) = x * $(form.params[:k]) + 1"
 gen_value(::Val{:leaf}, context, form, x) = x * form.params[:k] + 1
-gen_text(::Val{:inl}, model, package, form) = "$(form.name)($(gen_argument(form))) = x + $(form.params[:k])"
-gen_value(::Val{:inl}, context, form, x) = x + form.params[:k]
+gen_text(::Val{:inl}, model, package, form) = string(form.name, "(", gen_argument(form), ") = ",
+                                                    haskey(form.params, :core) ? string(gen_ref(package, form.params[:core]), "(x)") : "x",
+                                                    " + ", form.params[:k])
+gen_value(::Val{:inl}, context, form, x) = (haskey(form.params, :core) ? context(form.params[:core], x) : x) + form.params[:k]
 gen_text(::Val{:twice}, model, package, form) =
     "$(form.name)(x) = $(gen_ref(package, form.params[:callee]))($(gen_ref(package, form.params[:callee]))(x))"
 gen_value(::Val{:twice}, context, form, x) = context(form.params[:callee], context(form.params[:callee], x))
@@ -380,8 +382,10 @@ gen_text(::Val{:pick_any}, model, package, form) = "$(form.name)(x) = $(gen_ref(
 gen_value(::Val{:pick_any}, context, form, x) = context(form.params[:callee], x)
 
 # The kind `deep`.
-gen_text(::Val{:deep_bottom}, model, package, form) = "$(form.name)(x) = x + $(form.params[:k])"
-gen_value(::Val{:deep_bottom}, context, form, x) = x + form.params[:k]
+# The bottom of the chain calls the top of the core chain of the low package.
+gen_text(::Val{:deep_bottom}, model, package, form) =
+    string(form.name, "(x) = ", haskey(form.params, :core) ? string(gen_ref(package, form.params[:core]), "(x)") : "x", " + ", form.params[:k])
+gen_value(::Val{:deep_bottom}, context, form, x) = (haskey(form.params, :core) ? context(form.params[:core], x) : x) + form.params[:k]
 gen_text(::Val{:deep_double}, model, package, form) = "$(form.name)(x) = $(gen_ref(package, form.params[:callee]))(x) * 2"
 gen_value(::Val{:deep_double}, context, form, x) = context(form.params[:callee], x) * 2
 gen_text(::Val{:deep_sum}, model, package, form) =
@@ -509,6 +513,12 @@ function gen_text(::Val{:tree}, model, package, form)
 end
 gen_value(::Val{:tree}, context, form) =
     context(form.params[:root], form.params[:value], Any[context(type, value) for (type, value) in form.params[:parts]])
+
+# The core chain of the low package.
+gen_text(::Val{:core_step}, model, package, form) =
+    string(form.name, "(x) = ", haskey(form.params, :callee) ? string(form.params[:callee], "(x)") : "x", " + ", form.params[:k])
+gen_value(::Val{:core_step}, context, form, x) =
+    (haskey(form.params, :callee) ? context(form.params[:callee], x) : x) + form.params[:k]
 
 # The functions that call functions of the packages below.
 gen_text(::Val{:caller_sum}, model, package, form) =
@@ -645,7 +655,11 @@ end
 # One of `items` that the package `p` can use: an item of the package itself or
 # of a package in `deps`. An early item is taken more often than a late one: the
 # item at the place `n` of the usable ones has the weight 1/n.
-function gen_take!(builder::GenBuilder, items::Vector{Tuple{String, String}}, p::String, deps::Vector{String})
+# With `hub`, one choice in `GEN_CORE_SHARE` is `hub`: the top of the core chain of
+# the low package, which almost all code calls.
+function gen_take!(builder::GenBuilder, items::Vector{Tuple{String, String}}, p::String, deps::Vector{String};
+                   hub::Union{Nothing, String} = nothing)
+    hub === nothing || gen_pick!(builder.random, 1:GEN_CORE_SHARE) == 1 && return hub
     usable = [name for (name, owner) in items if owner == p || owner in deps]
     weights = [1_000_000 ÷ n for n in 1:length(usable)]
     point = Int(gen_next!(builder.random) % UInt64(sum(weights)))
@@ -669,14 +683,14 @@ function gen_kind_forms(kind::Symbol, p::String, i::Int, target, k::Int)
                 GenForm(:bump, "bump$(i)!"; on = "Counter$i", k)]
     elseif kind === :generic
         return [GenForm(:leaf, "leaf$i"; gap = true, k),
-                GenForm(:inl, "inl$i"; comment = "# A small function that many callers inline.", k),
+                GenForm(:inl, "inl$i"; comment = "# A small function that many callers inline.", k, core = GEN_CORE_HUB),
                 GenForm(:twice, "twice$i"; callee = "inl$i"),
                 GenForm(:poly, "poly$i"; callee = "leaf$i", doc = "The sum of three powers of `leaf$i`."),
                 GenForm(:pick_integer, "pick$i"; callee = "leaf$i"),
                 GenForm(:pick_float, "pick$i"; callee = "leaf$i"),
                 GenForm(:pick_any, "pick$i"; callee = "twice$i")]
     elseif kind === :deep
-        return [GenForm(:deep_bottom, "deepA$i"; gap = true, k,
+        return [GenForm(:deep_bottom, "deepA$i"; gap = true, k, core = GEN_CORE_HUB,
                         comment = "# A chain of small functions that the top of the chain inlines."),
                 GenForm(:deep_double, "deepB$i"; callee = "deepA$i"),
                 GenForm(:deep_sum, "deepC$i"; callee = "deepB$i", second = "deepA$i"),
@@ -754,7 +768,7 @@ function gen_unit!(builder::GenBuilder, p::String, deps::Vector{String})
     i = builder.next_unit
     builder.next_unit += 1
     q(name) = string(p, ".", name)
-    take(items) = gen_take!(builder, items, p, deps)
+    take(items) = gen_take!(builder, items, p, deps; hub = items === builder.functions ? GEN_CORE_HUB : nothing)
     targets = [(dep, j) for dep in deps for j in builder.units[dep]]
     target = isempty(targets) ? nothing : gen_pick!(random, targets)
     forms = GenForm[GenForm(:export_names, "export"; gap = true, names = ["leaf$i", "twice$i", "kw$i"]),
@@ -958,11 +972,24 @@ function gen_package_plan(size::Symbol, random::GenRandom)
     return plan
 end
 
-# The forms of the low package that all code uses: the wide functions, the macro
-# that defines a type with its helper functions, the walk over a tree, and the
-# table that each package fills at its load.
+# The core chain of the low package: `GEN_CORE_LENGTH` functions, each of which calls
+# the next one, and the share of the choices of a callee that take its top. An edit
+# of a function of the chain ends the code of each caller of its top, as an edit of
+# the functions of the reactive cell of projectured ends a large part of its code.
+const GEN_CORE_LENGTH = 16
+const GEN_CORE_SHARE = 2
+const GEN_CORE_HUB = "GenLow.core1"
+
+# The forms of the low package that all code uses: the core chain, the wide
+# functions, the macro that defines a type with its helper functions, the walk over
+# a tree, and the table that each package fills at its load.
 function gen_low_forms(random::GenRandom)
-    return [GenForm(:abstract_node, "Node"; gap = true, doc = "A node of a tree. A type by the macro `@node` is a node."),
+    core = [GenForm(:core_step, "core$n"; gap = n == 1, k = gen_pick!(random, 2:9),
+                    (n < GEN_CORE_LENGTH ? (callee = "core$(n + 1)",) : ())...,
+                    comment = n == 1 ? "# The core chain: almost all code calls its top." : "")
+            for n in 1:GEN_CORE_LENGTH]
+    return GenForm[core...,
+            GenForm(:abstract_node, "Node"; gap = true, doc = "A node of a tree. A type by the macro `@node` is a node."),
             GenForm(:declaration, "kind"; comment = "# The wide functions: each package gives a method for each of its types."),
             GenForm(:declaration, "children"), GenForm(:declaration, "weight"), GenForm(:declaration, "render"),
             GenForm(:node_code, "node_code"; gap = true, k = gen_pick!(random, 2:9),
@@ -1026,6 +1053,7 @@ function gen_add_package!(model::GenModel, number::Int, p::String, role::Symbol,
     whole = GenExpr[gen_call(p, "node_count"), gen_call("GenLow", "registered", Symbol(p)),
                     gen_call(p, first(looped)[1], 3), gen_call(p, last(looped)[1], 1.5)]
     role === :application && push!(whole, gen_call(p, "walk"))
+    role === :low && append!(whole, [gen_call(p, "core1", 3), gen_call(p, "core1", 2.5)])
     append!(first(units).calls, whole)
     append!(first(units).checks, whole)
     package = GenPackage(p, role, deps, [GenFile("$p.jl", main); files], units, Set{String}(), Set{String}(), Dict{String, String}())

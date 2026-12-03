@@ -19,7 +19,7 @@
 
 # The shapes of a function whose body an edit of a history changes.
 const GEN_BODY_SHAPES = (:leaf, :inl, :deep_bottom, :adder, :mapsum, :apply, :kw, :kwall, :caller_chain, :caller_kw, :hook_method,
-                         :weight_method, :render_method, :bump, :box_outer, :gen, :plain_measure)
+                         :weight_method, :render_method, :bump, :box_outer, :gen, :plain_measure, :core_step)
 
 # A function that the package can call and that exists in the model.
 gen_usable_function(model, random, package) =

@@ -692,6 +692,68 @@ the project of before. The unit tests of the package do not use the generated pr
   - Check: three runs of each size meet their limit, in a `bounded-run` job with the cores
     and the memory of the limit. `bench/reach.jl` gives the two goals of the reach. The
     report lists each bound of the guard with its old and its new value.
+  - **In work 2026-12-03.** The reach and the sizes, decided and measured:
+    - The step tunes the generator, not a count of callers alone. A stronger weight 1/n^s
+      for a callee raised the reach of one function only, and it made too few places above
+      1 % at `medium`.
+    - **The core chain of the low package** (a decision of the session): 16 functions in
+      `nodes.jl` of the low package, each of which calls the next one. A caller takes the top
+      of the chain in one of two choices of a callee (`GEN_CORE_SHARE`), and the bottom of the
+      inlined chain (`deepA`) and the small inlined function (`inl`) of each unit call it. So
+      an edit of a function of the chain ends the code of each caller of its top, as an edit
+      of the reactive cell of projectured ends a large part of its code. An edit of the history
+      can change the body of a function of the chain.
+    - **A trap of the measure:** the reach tool counts each piece of code that its process
+      compiled. A process that also ran the generator counted the code of the generator too,
+      and gave 4,645 pieces in place of 3,025. Each number here comes from `bench/reach.jl` in
+      a process of its own; two runs in a row give 3,040 and 3,025.
+    - **The sizes** (a decision of the session): `small` is 5 packages with 6 units each, and
+      `medium` 8 packages with 12 units each. With 4 units at `small`, 37 of 958 places (3.86 %)
+      ended more than 1 % of the code, above the band of the goal: 1 % of the code of `small`
+      is 30 pieces, and the 16 functions of the core chain are 1.7 % of the places alone.
+    - The reach of the first build (`bench/reach.jl`, the Julia of the series, the workload
+      of the project; projectured in parentheses):
+
+      | Goal | `small` | `medium` |
+      | --- | --- | --- |
+      | The largest reach of one function, 8 % or more (16.9 %) | 13.2 % | 15.0 % |
+      | Places that end more than 1 % of all, 0.5 % to 2.5 % (1.14 %) | 2.29 % | 0.57 % |
+      | The reach of the median place, 4 to 14 (7) | 12 | 12 |
+
+      Each goal of the reach holds for both sizes. The list of the tool equals the list of
+      Julia in each of 26 more checks, one of which ends 3,555 pieces of code.
+    - The shape of both sizes holds each goal of step 3 again (`small`: 1,793 forms, methods
+      68.5 %, `using` and `import` 4.8 %, computed constants 5.7 %, names with one method
+      94.8 %, the widest function 90 methods, keyword methods 7.4 %, docstrings 13.6 %, a
+      chain of 6 packages; `medium`: 5,618 forms, a chain of 9 packages, the widest function
+      288 methods).
+    - Each check of the steps before passes again: the same bytes on two versions of Julia;
+      each test on stock 1.13.1 (`small` 1,310 checks in 30 parts, `medium` 4,007 in 96 parts);
+      each of the 43 edits alone; each of the 31 commits of each history (`small` `9b66336`,
+      `medium` `8052a92`); a median of 10 and 9 changed forms in a commit.
+    - **The run of each change** (`bench/history_run.jl`, the history of 30 commits, a job of 4
+      cores and 4 GB, a machine with two jobs of other sessions):
+
+      | Measure | `small` | `medium` |
+      | --- | --- | --- |
+      | The whole run (limit for `small`: 5 minutes) | 264 s | 680 s |
+      | The peak of the job; of the largest process | 3.0 GB; 1.4 GB | 4.0 GB (the limit); 2.0 GB |
+      | One step of an applied commit: median; largest (limit 5 s) | 2.9 s; 12.1 s | 6.2 s; 17.4 s |
+      | Commits applied; not taken; loads | 26; 4; 5 | 25; 5; 6 |
+      | Commits not equal to a fresh load | 15 | 7 |
+
+      The `small` run meets its limit of 5 minutes and of 4 GB, but not with the reserve of a
+      fifth (240 s), on a busy machine. The median step meets the limit of 5 s, and the
+      largest steps do not: they are commits with up to 26 edits, as the real history has.
+      The run of 4 units took 283 s on the same machine, so the size is not the cause.
+    - **Two faults of the compiler that the runs show.** (1) A call of the macro `@node` that
+      leaves keeps the entry of its type in the table `NODES` (commits 8 to 13 and 20 of both
+      sizes). (2) A method whose code does not change keeps its old line after lines above
+      it move in its file: `render` of a type in `tree12.jl` has line 35 in the loaded process
+      and line 37 in the sources (commits 22 to 30 of `small`, up to the next load).
+    - The run of `medium` is the run before a land, with its two ways only; it takes 11
+      minutes of the 30. The package files against stock and the builds of the executable are
+      not in it yet (step 8).
 - [ ] **Step 10. The documents.** The design document of the package gets a section on the
   test project: the model, the roles, the history, the two runs, the goals. The file of the
   numbers of the package gets the numbers of step 9.
