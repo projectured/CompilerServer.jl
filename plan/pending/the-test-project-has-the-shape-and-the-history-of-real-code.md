@@ -37,6 +37,12 @@ real code, and the test on real code comes too late.
     less than 5 minutes, on 4 cores with 4 GB;
   - before a land: a larger size of the same generator, in less than 30 minutes;
   - projectured only as the last check, and rarely.
+- The peak memory of a compile, after the plan was written: "It doesn't matter how much he
+  has, we should bring this down, incremental or not, the compilation peak should be much
+  smaller to be able to run multiple tests, ides, etc. on the same machine". And: "Yes, add the
+  peak memory tracking". The owner gave no number. The requirement is for a build of an
+  executable and for a build of package binaries. Decision D16 below says what this plan
+  tracks.
 
 ## What exists
 
@@ -222,6 +228,21 @@ These are proposals of the session.
 - **PD15. The generated project copies no code and no name of projectured.** It has the shape
   of real code. It is not a small projectured.
 
+A decision of the owner (2026-12-03: "Yes, add the peak memory tracking"). How the plan does
+it is a proposal of the session.
+
+- **D16. Each run tracks the peak memory.**
+  - Each row of a run (PD13) has two numbers: the largest resident size of the process of the
+    step, and the largest memory of the job with each child process.
+  - Each build of the run before a land reports the peak of each of its phases: the load of
+    the project, the compile, the write of the image, the link. For the package files it
+    reports the largest writer and the sum of the writers that run at the same time.
+  - The report of a run starts with the peaks, beside the times.
+  - The stored record of the last accepted run keeps each peak. The guard has a bound for
+    each one (PD14). A run whose peak is above the record by more than the tolerance fails, in
+    the same way as a run that is too slow.
+  - The limit of 4 GB of the run for each change (PD9) is the limit of the whole job.
+
 ### The goals of the shape (proposal)
 
 | Measure | projectured | Goal for the generated project |
@@ -296,13 +317,16 @@ this file at the step.
     package of the project outside the generator.
 - [ ] **Step 8. The run of a history.** The harness gets the scenario of the history: the two
   ways of each change, and the two more ways before a land (PD9). It writes the rows and the
-  summary (PD13). The replay gate runs on the generated repository.
-  - Check: a run on `small` gives one row for each commit and each way. A fault put into the
+  summary (PD13), with the peak memory of each row and of each phase of a build (D16). The
+  replay gate runs on the generated repository.
+  - Check: a run on `small` gives one row for each commit and each way. Each row has its two
+    peaks, and each build has the peak of each phase. A fault put into the
     apply by hand, a form that the apply skips, shows as a commit that is not equal to its
     fresh load, and the row names the commit and its kinds of edit.
 - [ ] **Step 9. The sizes, the reach and the bounds.** Set the counts of packages, units and
   commits of each size to the largest ones that meet the limit of PD9 with a reserve of a
-  fifth. Measure the bounds of the guard again (PD14). Store the record of the run.
+  fifth. Measure the bounds of the guard again (PD14), with a bound for each peak of D16. Store
+  the record of the run.
   - Check: three runs of each size meet their limit, in a `bounded-run` job with the cores
     and the memory of the limit. `bench/reach.jl` gives the two goals of the reach. The
     report lists each bound of the guard with its old and its new value.
@@ -321,6 +345,8 @@ this file at the step.
 - It does not make the four checks of the package faster. Step 7 moves them to the new
   project, and step 9 measures them again.
 - It does not change projectured. The three tools only read it.
+- It does not lower the peak memory of a build. It makes each peak a number that a run
+  reports and guards (D16), so that a change of the compiler shows its effect on the memory.
 
 ## The risks
 
@@ -341,5 +367,8 @@ this file at the step.
 - The work is in a worktree of this package, on a branch of its own. One commit for each
   step. No push and no land without the word of the owner.
 - Each Julia run is a `bounded-run` job, with the Julia of the package and its depot.
+- The peak of a process is `VmHWM` of `/proc/<pid>/status`. A process starts the peak of a
+  new phase with a write of `5` to `/proc/self/clear_refs`. The peak of a job is
+  `memory.peak` of its control group, which also counts the file cache.
 - The checks of the package before a land of this plan are the four of today: the unit tests,
   and the gates of the project run, of the executable and of the file of changes.
