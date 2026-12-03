@@ -275,11 +275,38 @@ this file at the step.
   - Check: the two first tools give the numbers of this plan again. For the two kernel
     functions of the measure above, the third tool gives a count of the same order as
     41,164 callers. The last row of the table of goals has numbers.
-- [ ] **Step 2. The model and the printer.** The generator makes the model and prints the
+- [x] **Step 2. The model and the printer.** The generator makes the model and prints the
   files (PD1), with its own random numbers (PD11). In this step the model holds the project
   of today: three packages and the nine kinds of unit.
   - Check: two runs with one seed give the same bytes, on two versions of Julia. The project
     loads on stock Julia and its tests pass. The workload prints its line of checksums.
+  - **Done 2026-12-03.** What the step decided and found:
+    - The model is a value of `bench/generate.jl`: a model holds packages, a package holds
+      files and units, a file holds forms. A form has a shape, a name and the parameters of
+      the shape. A form names each other definition that it uses in its parameters (`callee`,
+      `on`, `owner`, `table`, …), so the model knows who calls whom.
+    - A shape has two rules that stand side by side: the text of the form (`gen_text`) and
+      the value of a call of the function that the form defines (`gen_value`). The value rule
+      uses the arithmetic of Julia on real values, and a small object for a value of a type of
+      the project. So the generator computes the expected value of each test from the model,
+      with no run of the project. A decision of the session: the generator does not evaluate
+      the printed code in a module of its own for these values, because then a test could
+      not fail when the text and the model differ, and a change of a type or a method that
+      leaves would need the redefinition rules of Julia inside the generator.
+    - The calls of the workload, of the session of use and of the tests are values of the
+      model too (`GenExpr`): a literal, a call, a function as a value, a call of a value, a
+      field. The text of a test and its expected value come from the same value.
+    - The random numbers are SplitMix64, and the hash for the UUID of a package is FNV-1a,
+      both in the file. The generator uses no `Random` and no `hash` of Julia.
+    - The text keeps the format of before, so each of the 19 named edits of `edits.jl`, which
+      are rules on the text, applies and comes back with no change of `edits.jl` (checked).
+      Three differences: a file ends with one line end; a kind with no form in a package gives
+      no empty lines; the lines of the application in the precompile workload are indented.
+    - The check: the same seed gives the same bytes on Julia 1.15.0-DEV of the series and on
+      stock Julia 1.13.1, for both sizes (`small` 46 files, `medium` 130 files; equal hash of
+      all files). On stock 1.13.1 each test of each unit passes for `small` and for
+      `medium`, and for `small` also on the Julia of the series; the workload prints its line
+      of three checksums, and the line of `small` is equal on the two versions of Julia.
 - [ ] **Step 3. The roles, the wide functions, the macro, the top-level code.** The model gets
   the graph of packages (PD2), the content of the low package (PD3), the new content of each
   package (PD4) and the top-level code (PD5).
