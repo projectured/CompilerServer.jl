@@ -1,7 +1,7 @@
 # The test project has the shape and the history of real code
 
-> **Status (2026-12-03, evening): steps 1 to 6 are done. Step 8 is next, then step 7, 9 and
-> 10.** The owner asked for the plan on 2026-12-03: "Yes,
+> **Status (2026-12-03, evening): steps 1 to 6 and step 8 for each change are done. Step 7 is
+> next, then the run before a land of step 8, step 9 and step 10.** The owner asked for the plan on 2026-12-03: "Yes,
 > write the plan". After the report of the plan, the owner wrote: "Meanwhile we go on with the
 > compiler stuff". The session reads these words as the word to start, and the owner gave no
 > separate word on a proposed decision. A proposal of the session is marked as a proposal.
@@ -540,7 +540,7 @@ the project of before. The unit tests of the package do not use the generated pr
   - Check: the unit tests and the gates of the project run, of the executable and of the file
     of changes pass on the new `small` size. A search finds no name of a unit, a file or a
     package of the project outside the generator.
-- [ ] **Step 8. The run of a history.** The harness gets the scenario of the history: the two
+- [x] **Step 8. The run of a history.** The harness gets the scenario of the history: the two
   ways of each change, and the two more ways before a land (PD9). It writes the rows and the
   summary (PD13), with the peak memory of each row and of each phase of a build (D16). The
   replay gate runs on the generated repository.
@@ -548,6 +548,59 @@ the project of before. The unit tests of the package do not use the generated pr
     peaks, and each build has the peak of each phase. A fault put into the
     apply by hand, a form that the apply skips, shows as a commit that is not equal to its
     fresh load, and the row names the commit and its kinds of edit.
+  - **Done 2026-12-03, for the two ways of each change.** What the step decided and found:
+    - `bench/history_run.jl` runs a history through the package. A process loads the project
+      from its sources at a commit and applies each commit after it, as a server applies an
+      edit. After an applied commit it runs the workload, gives the store the new parts, and
+      writes the digest of its program. A commit that the apply does not take ends the
+      process, and a new process loads at that commit. Then a fresh process for each commit
+      loads its sources, and the two digests are compared. So each commit is compared, not
+      only the last commit of a segment as in the replay gate.
+    - `bench/loaded.jl` holds what a script needs from a loaded process: the load, the apply,
+      the workload, the parts, and the two peaks of D16. `bench/reactive.jl` has its own copy
+      of these functions; step 7 makes it use the file.
+    - A row of `rows.tsv`: the commit, its kinds of edit, the outcome, the reason, the time of
+      the apply or the load, the workload, the parts, the functions with new code, the new and
+      the held parts, the peak of the process, the peak of the job, and the comparison.
+    - The digest calls the report of each package through its module. A first version took
+      the output after a `using` of the packages in `Main`: the loaded process then wrote the
+      digest of a commit after the `using` of the commit before it, and 588 lines of methods
+      printed other names than in the fresh process.
+    - The words of the value of a global are sorted before the comparison: a table by object
+      identity prints its entries in the order of their addresses.
+    - One store for the whole run, so a process after a commit that the apply did not take
+      finds the parts of the processes before it.
+    - The run on the history of `small` (30 commits, Julia 1.15.0-DEV of the series, a job of
+      4 cores and 4 GB, 2026-12-03 evening):
+
+      | Measure | Value |
+      | --- | --- |
+      | Commits applied; not taken; loads | 26; 4; 5 |
+      | Not taken because a name leaves an `export` line; a loop at the top level changed | 3; 1 |
+      | Commits not equal to a fresh load | 7 (commits 8 to 13 and 20) |
+      | The apply of a commit: median; largest | 1.8 s; 7.3 s |
+      | The apply, the workload and the parts: median; largest | 2.3 s; 9.5 s (commit 1, 26 edits) |
+      | A load with its workload: median | 2.5 s and 0.3 s |
+      | Functions with new code after an applied commit: median; largest | 54; 1,148 |
+      | The largest process; the job | 1,006 MiB; 2,401 MiB |
+      | The whole run: the loads and the applies; with the fresh loads | 156 s; 198 s |
+
+    - **A fault of the apply that the run shows.** Commits 8 and 20 each remove a call of the
+      macro `@node`. The apply takes the commit, and the table `NODES` of the package keeps
+      the entry of the removed type, so the digest and the output of the workload differ
+      from a fresh load. The loaded process keeps the stale entry up to its next load, so
+      commits 9 to 13 differ too. The old test project could not show this: no code of it
+      wrote into a table at the load. This plan does not change the compiler; the fault is
+      reported to the owner.
+    - The check: with `--fault 2`, the apply of commit 2 sees the text of before of one
+      changed file. The run shows commit 2 as not equal (4 lines: a method and the output),
+      the row names its kinds of edit, and commit 3 is equal again.
+    - The time of the same run differs with the load of the machine: a second run took 335 s
+      in place of 198 s. So the limit of 5 minutes holds on a quiet machine only, and the
+      largest step (9.5 s) is above the limit of 5 s. Step 9 sets the sizes.
+    - Not in the rows yet: the count of the functions that LLVM compiled (PD13). The run
+      before a land (the package files against stock, and the builds of the executable with
+      the peak of each phase of D16) is not built; it needs the gates of step 7 first.
 - [ ] **Step 9. The sizes, the reach and the bounds.** Set the counts of packages, units and
   commits of each size to the largest ones that meet the limit of PD9 with a reserve of a
   fifth. Measure the bounds of the guard again (PD14), with a bound for each peak of D16. Store
