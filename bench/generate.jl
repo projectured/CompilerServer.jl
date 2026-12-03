@@ -503,6 +503,13 @@ gen_value(::Val{:looped}, context, form, x) = x * only(factor for (name, factor)
 gen_text(::Val{:loop_exports}, model, package, form) =
     "for name in ($(join((":$name" for name in form.params[:names]), ", ")),)\n    @eval export \$name\nend"
 
+# The walk of the application over one tree of each package.
+gen_text(::Val{:forest}, model, package, form) =
+    "$(form.name)() = $(gen_ref(package, "GenLow.Node"))[$(join((string(gen_ref(package, tree), "()") for tree in form.params[:trees]), ", "))]"
+gen_value(::Val{:forest}, context, form) = Any[context(tree) for tree in form.params[:trees]]
+gen_text(::Val{:walk}, model, package, form) = "$(form.name)() = sum($(gen_ref(package, "GenLow.total")), $(form.params[:forest])())"
+gen_value(::Val{:walk}, context, form) = sum(context("GenLow.total", tree) for tree in context(form.params[:forest]))
+
 # The forms of the file of a module.
 gen_text(::Val{:import}, model, package, form) = "import $(form.name)"
 gen_text(::Val{:run_to}, model, package, form) = """
@@ -757,7 +764,7 @@ function gen_unit!(builder::GenBuilder, p::String, deps::Vector{String})
 end
 
 # The forms of the application in the file of its module.
-function gen_application_forms(painters::Vector{String})
+function gen_application_forms(painters::Vector{String}, trees::Vector{String})
     fixed(name, text; comment = "") = GenForm(:fixed, name; gap = true, comment, text)
     return [
         fixed("genapp_main", "Base.@ccallable function genapp_main()::Cint\n    return Cint(length(GenApp.report()))\nend";
@@ -766,6 +773,9 @@ function gen_application_forms(painters::Vector{String})
                 comment = "# The session of use: the calls of the workload, and calls with\n# argument types that the workload does not use."),
         GenForm(:painters, "PAINTERS"; gap = true, functions = painters,
                 comment = "# The painters of a frame: a function of each unit, called with\n# dynamic dispatch, as the parts of a picture are."),
+        GenForm(:forest, "forest"; gap = true, trees,
+                comment = "# The walk of the application: the weight of one tree of each package."),
+        GenForm(:walk, "walk"; forest = "forest"),
         fixed("frame!", """
             function frame!(pixels::Matrix{UInt32}, t::Int)
                 n = length(PAINTERS)
@@ -871,7 +881,7 @@ function gen_model(; seed::Integer = 1, size::Symbol = :small)
     random = GenRandom(UInt64(seed))
     builder = GenBuilder(random, 1, Tuple{String, String}[], Tuple{String, String}[], Dict{String, Vector{Int}}())
     model = GenModel(seed, size, GenPackage[])
-    painters = String[]
+    painters, trees = String[], String[]
     for (number, (p, role, deps)) in enumerate(gen_package_plan(size, random))
         builder.units[p] = Int[]
         main = GenForm[GenForm(:import, d; gap = d == first(deps)) for d in deps]
@@ -895,7 +905,8 @@ function gen_model(; seed::Integer = 1, size::Symbol = :small)
         push!(main, GenForm(:node_count, "node_count"; gap = true),
               GenForm(:init, "__init__"; count = length(units), comment = "# The entry of this package in the table of the low package."))
         append!(painters, [string(p, ".", gen_warm_name(role, unit.number)) for unit in units])
-        role === :application && append!(main, gen_application_forms(painters))
+        push!(trees, string(p, ".tree", first(units).number))
+        role === :application && append!(main, gen_application_forms(painters, trees))
         for unit in units
             first_unit = unit === first(units)
             push!(main, GenForm(:report, "report$(unit.number)"; unit = unit.number, gap = first_unit,
@@ -909,6 +920,7 @@ function gen_model(; seed::Integer = 1, size::Symbol = :small)
         # The calls of the package as a whole go to its first unit.
         whole = GenExpr[gen_call(p, "node_count"), gen_call("GenLow", "registered", Symbol(p)),
                         gen_call(p, first(looped)[1], 3), gen_call(p, last(looped)[1], 1.5)]
+        role === :application && push!(whole, gen_call(p, "walk"))
         append!(first(units).calls, whole)
         append!(first(units).checks, whole)
         package = GenPackage(p, role, deps, [GenFile("$p.jl", main); files], units, Set{String}())
@@ -985,17 +997,74 @@ function gen_owners!(found::Set{String}, expr::GenCall)
     return found
 end
 
-# The tests of a unit of a package, with the value that the model gives for each
-# check.
-function gen_test_text(index::GenIndex, package::GenPackage, unit::GenUnit)
+# The identifier of the `Test` library of Julia.
+const GEN_TEST_UUID = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+gen_test_name(package::GenPackage) = string(package.name, "Test")
+gen_part_name(unit::GenUnit) = string("unit", unit.number)
+
+# The packages that the checks of the units of `package` name, with the package
+# itself first.
+function gen_test_deps(model::GenModel, package::GenPackage)
     owners = Set{String}()
-    foreach(check -> gen_owners!(owners, check), unit.checks)
-    others = [other.name for other in index.model.packages if other.name in owners && other.name != package.name]
+    foreach(check -> gen_owners!(owners, check), (check for unit in package.units for check in unit.checks))
+    return [package.name; [other.name for other in model.packages if other.name in owners && other.name != package.name]]
+end
+
+# A part of the test package of a package: a function that tests one unit, with
+# the value that the model gives for each check.
+function gen_part_text(index::GenIndex, package::GenPackage, unit::GenUnit)
     checks = [string(gen_text(check), " == ", gen_show(gen_value(index, check))) for check in unit.checks]
     return string("# Generated: the tests of unit $(unit.number) of $(package.name).\n",
-                  "using Test, ", join([package.name; others], ", "), "\n\n",
-                  "@testset \"$(package.name) unit $(unit.number)\" begin\n", join(("    @test " * check for check in checks), "\n"), "\nend\n")
+                  "function test_$(gen_part_name(unit))()\n",
+                  "    @testset \"$(package.name) unit $(unit.number)\" begin\n",
+                  join(("        @test " * check for check in checks), "\n"), "\n    end\nend\n")
 end
+
+# The module of the test package of a package: its parts by their names.
+function gen_test_module_text(model::GenModel, package::GenPackage)
+    parts = [gen_part_name(unit) for unit in package.units]
+    return string(
+        "# Generated: the tests of $(package.name). Each part tests one unit of the package.\n",
+        "module $(gen_test_name(package))\n\n",
+        "using Test\n", join(("import $name\n" for name in gen_test_deps(model, package))), "\n",
+        join(("include(\"$part.jl\")\n" for part in parts)), "\n",
+        "# The parts of the package: the name of a part and its function. The table holds\n",
+        "# each function as a `Function`, so that a run of one part compiles only that part.\n",
+        "const PARTS = Pair{Symbol, Function}[", join((":$part => test_$part" for part in parts), ", "), "]\n\n",
+        "run_part(name::Symbol) = last(PARTS[findfirst(part -> first(part) === name, PARTS)])()\n",
+        "run_all() = foreach(part -> last(part)(), PARTS)\n\n",
+        "end\n")
+end
+
+# The description of the project, which each tool reads: the packages in load
+# order with their roles, files, units and test parts, the application and its
+# entries, the workload, and the definitions of the first unit of each package
+# that a tool can edit.
+function gen_description(model::GenModel)
+    list(items) = string("[", join(("\"$item\"" for item in items), ", "), "]")
+    io = IOBuffer()
+    println(io, "# Generated: the description of the project. A tool reads the project from this file.")
+    println(io, "seed = $(model.seed)\nsize = \"$(model.size)\"\nworkload = \"workload.jl\"\nstatements = \"statements.jl\"")
+    application = only(package for package in model.packages if package.role === :application)
+    println(io, "\n[application]\npackage = \"$(application.name)\"\nentry = \"julia_main\"\nc_entry = \"genapp_main\"\nrun = \"run_to\"")
+    for package in model.packages
+        println(io, "\n[[packages]]\nname = \"$(package.name)\"\nrole = \"$(package.role)\"\ndeps = $(list(package.deps))")
+        println(io, "files = $(list(file.name for file in package.files))")
+        println(io, "units = [$(join((unit.number for unit in package.units), ", "))]")
+        println(io, "test = \"$(gen_test_name(package))\"\nparts = $(list(gen_part_name(unit) for unit in package.units))")
+    end
+    for package in model.packages, file in package.files[2:end], form in file.forms
+        number = first(package.units).number
+        file.name in ("nodes.jl", "unit$number.jl", "tree$number.jl") && form.shape in GEN_TARGET_SHAPES || continue
+        println(io, "\n[[targets]]\nshape = \"$(form.shape)\"\npackage = \"$(package.name)\"\nfile = \"$(package.name)/src/$(file.name)\"\nname = \"$(form.name)\"")
+    end
+    return String(take!(io))
+end
+
+# The shapes of the definitions that the description lists as targets of an edit.
+const GEN_TARGET_SHAPES = (:leaf, :inl, :deep_bottom, :deep_top, :kw, :times_macro, :table, :counter_struct, :box_struct, :usebelow,
+                           :node_code, :node, :weight_method, :caller_sum, :caller_kw)
 
 # Write the files of the model into `folder` (which must not exist), and answer the
 # path of the workload.
@@ -1013,17 +1082,18 @@ function gen_write(folder::String, model::GenModel)
         for file in package.files
             write(joinpath(dir, file.name), gen_file_text(model, package, file))
         end
-        tests = mkpath(joinpath(folder, p, "test"))
-        write(joinpath(tests, "runtests.jl"), """
-            # Generated: the tests of $p; each file holds the tests of one unit.
-            for f in sort(filter(f -> startswith(f, "unit") && endswith(f, ".jl"), readdir(@__DIR__)))
-                include(joinpath(@__DIR__, f))
-            end
-            """)
+        test = gen_test_name(package)
+        tests = mkpath(joinpath(folder, test, "src"))
+        uuids[test] = gen_uuid(model.seed, test)
+        write(joinpath(folder, test, "Project.toml"),
+              "name = \"$test\"\nuuid = \"$(uuids[test])\"\nversion = \"0.1.0\"\n\n[deps]\n" *
+              join(("$d = \"$(uuids[d])\"\n" for d in gen_test_deps(model, package))) * "Test = \"$GEN_TEST_UUID\"\n")
+        write(joinpath(tests, "$test.jl"), gen_test_module_text(model, package))
         for unit in package.units
-            write(joinpath(tests, "unit$(unit.number).jl"), gen_test_text(index, package, unit))
+            write(joinpath(tests, "$(gen_part_name(unit)).jl"), gen_part_text(index, package, unit))
         end
     end
+    write(joinpath(folder, "description.toml"), gen_description(model))
     workload = joinpath(folder, "workload.jl")
     write(workload, """
         # The workload of the generated project: one line of checksums, and a run of

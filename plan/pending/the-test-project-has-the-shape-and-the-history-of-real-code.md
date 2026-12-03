@@ -372,13 +372,38 @@ this file at the step.
     - What does not work until a later step: the 19 named edits of `edits.jl` are rules on
       the text of the files of before, so they do not apply (step 5). The harness and the
       gates name three packages and the files of before (step 7).
-- [ ] **Step 4. The tests, the workload, the application and the description.** Test packages
+- [x] **Step 4. The tests, the workload, the application and the description.** Test packages
   with parts (PD6). The workload calls each unit and walks a tree with nodes of each part. The
   application keeps its session of use, its frames, its stack trace and its C entry. The
   generator writes the description (PD10).
   - Check: each test part passes on stock Julia. One test part compiles less than a tenth of
     the functions that the whole workload compiles. The description names each package, each
     part and each entry.
+  - **Done 2026-12-03.** What the step decided and found:
+    - Each package has a test package beside it (`GenLowTest` for `GenLow`), with one part for
+      each unit: a function `test_unit9` in a file of its own. `run_part(:unit9)` runs one
+      part and `run_all()` runs each one. The folder `test` of a package is gone.
+    - A test package keeps its parts in a table whose values have the type `Function`. With a
+      tuple of the functions, Julia compiled the code of every part of the package when one
+      part ran: the call through the tuple names each part, and the JIT compiles each callee
+      that a function names. With the table, a run of one part compiles only that part.
+    - The application has `forest()`, one tree of each package, and `walk()`, the weight of
+      all of them. The workload runs the walk through the report of the application.
+    - The generator writes `description.toml`: the seed and the size, the workload, the
+      application with its three entries, each package with its role, its direct
+      dependencies, its files, its units, its test package and the parts of that, and the
+      definitions of the first unit of each package as targets of an edit (90 for `small`,
+      144 for `medium`).
+    - `bench/check_project.jl` checks a project through its description only: each file
+      exists, each part of each test package passes, each entry of the application exists,
+      each target is in its file, and the workload runs. On stock Julia 1.13.1: `small` 912
+      checks in 20 parts, `medium` 4,005 checks in 96 parts, all pass.
+    - `bench/part_share.jl` counts the functions that a new process compiles, with the
+      packages loaded from package files with no machine code. `small`: the workload compiles
+      1,040 functions of the project, and one part 38 to 63, which is 3.7 % to 6.1 %.
+      `medium`: 4,905 functions, and one part 38 to 73, which is 0.8 % to 1.5 %.
+    - The same seed gives the same bytes on the two versions of Julia (`small` 88 files,
+      `medium` 331 files).
 - [ ] **Step 5. The edits are functions on the model.** The 19 named edits of today keep
   their names. The new kinds:
   - a method that leaves, with a change of each caller; a changed signature;
