@@ -496,13 +496,16 @@ this file at the step.
     - `bench/check_history.jl`: on stock Julia 1.13.1 each of the 31 commits of each size
       passes `check_project.jl`.
     - `bench/history_mix.jl` on the two repositories (the sources with no test package):
-      changed forms in a commit: median 11 (`small`) and 10 (`medium`), where the goal is 5 to
-      20; changed files: median 4 (projectured 2). The share of each kind that has 2 % or
-      more in projectured is between half and double in both: new methods 31 % and 38 %
-      (37 %), changed methods 26 % and 18 % (23 %), methods that leave 17 % and 15 % (16 %),
-      new `export`, `using` or `import` lines 5.7 % and 8.7 % (5.6 %), such lines that leave
-      4.3 % and 4.3 % (3.6 %), changed calls of the macro 2.9 % and 1.7 % (2.2 %), new calls
-      1.2 % and 1.7 % (2.1 %), new constants 2.1 % and 2.8 % (2.0 %).
+      changed forms in a commit: median 11 for both sizes, where the goal is 5 to 20; changed
+      files: median 4 (projectured 2). The share of each kind that has 2 % or more in
+      projectured, for `small` and `medium`, with projectured in parentheses: new methods
+      30 % and 37 % (37 %), changed methods 28 % and 19 % (23 %), methods that leave 19 % and
+      15 % (16 %), new `export`, `using` or `import` lines 5.5 % and 7.7 % (5.6 %), such lines
+      that leave 3.4 % and 4.2 % (3.6 %), changed calls of the macro 2.2 % and 1.8 % (2.2 %),
+      new calls 1.0 % and 1.9 % (2.1 %), new constants 2.2 % and 3.2 % (2.0 %). Each share is
+      between half and double, less one: the new calls of the macro at `small` are 4 of 415
+      forms, and half of the real share is 4.3 forms. With 30 commits a rare kind has few
+      forms; step 9 sets the count of the commits.
     - A new function adds a call to the report of its unit, so the count sees one more
       changed method in the file of the module. This is why a commit changes 4 files in the
       median and not 2.
