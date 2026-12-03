@@ -1,11 +1,11 @@
 # The mix of edits in the commits of a repository, from the syntax trees of the
 # changed files before and after each commit. No package is loaded.
 #
-#   julia bench/history_mix.jl REPOSITORY COUNT FOLDER
+#   julia bench/history_mix.jl REPOSITORY COUNT FOLDER...
 #
-# FOLDER is the folder of the source inside the repository, such as `source`. The
-# script reads the last COUNT commits that change a file of FOLDER, with no merge
-# commit. It compares each top-level form before and after the commit with no line
+# FOLDER is the folder of the source inside the repository, such as `source`, or a
+# pathspec of git; more than one is possible. The script reads the last COUNT
+# commits that change a file of a FOLDER, with no merge commit. It compares each top-level form before and after the commit with no line
 # number: a form is new, changed, removed, moved to another file, or only its
 # docstring changes.
 
@@ -107,8 +107,8 @@ end
 quantile(values, share) = isempty(values) ? 0 : sort(values)[clamp(ceil(Int, share * length(values)), 1, length(values))]
 
 function main_mix(arguments)
-    repository, count, folder = arguments[1], parse(Int, arguments[2]), arguments[3]
-    commits = split(read_git(repository, "log", "--no-merges", "--format=%H", "-n", string(count), "--", folder), '\n'; keepempty = false)
+    repository, count, folders = arguments[1], parse(Int, arguments[2]), arguments[3:end]
+    commits = split(read_git(repository, "log", "--no-merges", "--format=%H", "-n", string(count), "--", folders...), '\n'; keepempty = false)
     totals = Dict{String, Int}()
     commits_with = Dict{String, Int}()
     forms_of_commit = Int[]
@@ -116,20 +116,20 @@ function main_mix(arguments)
     folders_of_commit = Int[]
     failed = 0
     for commit in commits
-        status = read_git(repository, "diff-tree", "--no-commit-id", "--name-status", "-r", "-M", commit, "--", folder)
+        status = read_git(repository, "diff-tree", "--no-commit-id", "--name-status", "-r", "-M", commit, "--", folders...)
         status === nothing && continue
         removed = Tuple{String, String, String, String}[]
         added = Tuple{String, String, String, String}[]
         here = Dict{String, Int}()
         files = 0
-        folders = Set{String}()
+        changed_folders = Set{String}()
         for line in split(status, '\n'; keepempty = false)
             fields = split(line, '\t')
             letter = first(fields[1])
             old_path, new_path = letter == 'R' ? (fields[2], fields[3]) : (fields[2], fields[2])
             endswith(new_path, ".jl") || continue
             files += 1
-            push!(folders, join(first(split(new_path, '/'), 3), '/'))
+            push!(changed_folders, join(first(split(new_path, '/'), 3), '/'))
             letter == 'A' && add!(here, "file: new")
             letter == 'D' && add!(here, "file: removed")
             letter == 'R' && add!(here, "file: new name")
@@ -171,7 +171,7 @@ function main_mix(arguments)
         end
         push!(forms_of_commit, sum(number for (key, number) in here if !startswith(key, "file:") && !endswith(key, ": moved"); init = 0))
         push!(files_of_commit, files)
-        push!(folders_of_commit, length(folders))
+        push!(folders_of_commit, length(changed_folders))
     end
     println("commits ", length(forms_of_commit), ", files that did not parse ", failed)
     for (title, values) in (("changed forms in a commit", forms_of_commit), ("changed files in a commit", files_of_commit),

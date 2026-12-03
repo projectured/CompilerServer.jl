@@ -435,7 +435,7 @@ this file at the step.
       `medium`: 4,905 functions, and one part 38 to 73, which is 0.8 % to 1.5 %.
     - The same seed gives the same bytes on the two versions of Julia (`small` 88 files,
       `medium` 331 files).
-- [ ] **Step 5. The edits are functions on the model.** The 19 named edits of today keep
+- [x] **Step 5. The edits are functions on the model.** The 19 named edits of today keep
   their names. The new kinds:
   - a method that leaves, with a change of each caller; a changed signature;
   - the body of a function with keyword arguments; the body of a function that holds a
@@ -448,10 +448,67 @@ this file at the step.
   - a new part package, at the size `medium` only.
   - Check: for each edit alone, the edited project loads on stock Julia and its tests pass.
     `gen_apply_edit!` applies an edit by its name and gives the function that takes it back.
-- [ ] **Step 6. The history.** The generator makes the repository with its commits (PD7).
+  - **Done 2026-12-03.** What the step decided and found:
+    - `bench/edits.jl` has 43 named edits: the 19 names of before, and 24 names for the kinds
+      of the list above. An edit is a function of the model and a source of choices. With no
+      source it takes the first place that fits, which is in the first unit of the low
+      package or of the first middle package; with random numbers it takes any place that
+      fits. Each edit has the kind that the count of a history gives it.
+    - What keeps the project valid after an edit: a function that leaves gives each caller
+      another callee, one that existed before it, so no call can come back to its caller; a
+      type by the macro that leaves takes its methods of the wide functions with it and
+      leaves each tree; each `export`, `using` and `import` line loses a name that its package
+      does not define any more; and each call of the workload and of the tests that the
+      model can not give a value any more leaves its unit.
+    - The names that the code of a package writes with no package name follow from its
+      forms at each write. Two cases follow the load order of the files: the call of the macro
+      and the head of a method by a short name need the line that brings the name before
+      them. The first run of the check found this in two edits (a `using` line and an
+      `import` line that leave); it is corrected.
+    - `gen_apply_edit!` makes the model of the folder from its description (the seed, the
+      size, and the names of the edits that the files hold), applies the edit, and writes
+      only the files with another text. The function that it answers gives the files of
+      before again.
+    - The second wide function, `render`, has a method for two of the three types of a unit,
+      so that an edit can add the third.
+    - A new part package has two units.
+    - `bench/check_edits.jl`: on stock Julia 1.13.1, at the size `small`, each of the 43 edits
+      alone applies, the edited project passes `check_project.jl`, and the files of before
+      come back. One edit changes 2 to 23 files with the test parts.
+- [x] **Step 6. The history.** The generator makes the repository with its commits (PD7).
   - Check: each commit of both sizes loads on stock Julia and its tests pass.
     `bench/history_mix.jl` on the generated repository gives the two goals of the history.
     Each kind of step 5 is in the history of `medium`.
+  - **Done 2026-12-03.** What the step decided and found:
+    - `bench/history.jl` writes a git repository: the project as the first commit, then N
+      commits. A commit takes a count of edits from a fixed list (1 to 34), one package, and
+      one unit of it whose two files get the edits first; each fourth edit can go to a second
+      package. The kind of an edit comes from 21 kinds with the counts of the real history as
+      weights. An edit that finds no place is left out.
+    - The commit n holds the kind n of the list one time at least, so 21 commits hold each
+      kind. At the size `medium`, commit 22 adds a part package. Commit 24 takes back commit
+      23, and from there each commit does so with a chance of 1 in 25.
+    - The date of a commit and the name of its author are fixed, so the same seed, size and
+      count give the same commit hashes: `6b6240f` (`small`) and `9a9de32` (`medium`) for 30
+      commits, on Julia 1.15.0-DEV of the series and on stock 1.13.1.
+    - `history.tsv` of the repository lists the kind and the package of each edit of each
+      commit, and the message of a commit names the kinds with their counts.
+    - `bench/check_history.jl`: on stock Julia 1.13.1 each of the 31 commits of each size
+      passes `check_project.jl`.
+    - `bench/history_mix.jl` on the two repositories (the sources with no test package):
+      changed forms in a commit: median 11 (`small`) and 10 (`medium`), where the goal is 5 to
+      20; changed files: median 4 (projectured 2). The share of each kind that has 2 % or
+      more in projectured is between half and double in both: new methods 31 % and 38 %
+      (37 %), changed methods 26 % and 18 % (23 %), methods that leave 17 % and 15 % (16 %),
+      new `export`, `using` or `import` lines 5.7 % and 8.7 % (5.6 %), such lines that leave
+      4.3 % and 4.3 % (3.6 %), changed calls of the macro 2.9 % and 1.7 % (2.2 %), new calls
+      1.2 % and 1.7 % (2.1 %), new constants 2.1 % and 2.8 % (2.0 %).
+    - A new function adds a call to the report of its unit, so the count sees one more
+      changed method in the file of the module. This is why a commit changes 4 files in the
+      median and not 2.
+    - The history of `medium` holds each of the 21 kinds, the new package and one commit that
+      takes back the one before it.
+    - `bench/history_mix.jl` takes more than one folder or pathspec now.
 - [ ] **Step 7. Each tool reads the description.** The files of the list "What names the
   present shape" take the packages, the files, the entry and the edits from the description
   and from the names of the edits.
