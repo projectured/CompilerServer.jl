@@ -253,10 +253,23 @@ end
 # item, and nothing calls it once the method is gone: it goes here.
 function rc_delete_method(method::Method)
     Base.delete_method(method)
-    isdefined(method, :generator) && method.generator isa Core.GeneratedFunctionStub || return
-    for gen_method in methods(method.generator.gen)
+    body_function = rc_generator_function(method)
+    body_function === nothing && return
+    for gen_method in methods(body_function)
         rc_toplevel_file(gen_method) === Symbol("") && Base.delete_method(gen_method)
     end
+end
+
+# The body that the generator of the generated method `method` answers now for
+# the static parameters and the argument types `arguments`: an expression, or
+# the lowered code of a generator that is no stub. `world` is the world of the
+# lowered code.
+function rc_generated_body(method::Method, world::UInt, arguments...)
+    generator = method.generator
+    generator isa Core.GeneratedFunctionStub && return Base.invokelatest(generator.gen, arguments...)
+    generator isa Base.SyntaxGeneratedFunctionStub &&
+        return Base.invokelatest(generator.gen, generator.syntax_context, arguments...)
+    return Base.invokelatest(generator, world, method, arguments...)
 end
 
 # ── the ledger ──────────────────────────────────────────────────────────────

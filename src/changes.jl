@@ -993,10 +993,27 @@ function changes_main(args::Vector{String})
     return r.status === :written ? 0 : r.status === :nothing ? 10 : 11
 end
 
-"Link the package file of a file of changes in `out` into `$CHANGES_LIBRARY`."
+"""
+    changes_link(out::String) -> String
+
+Link the package file of a file of changes in `out` into `$CHANGES_LIBRARY`,
+and answer the file that a program restores. Julia writes no objects for a
+package file with no machine code: such a file of changes has no library, and
+a program restores its package file alone.
+"""
 function changes_link(out::String)
-    Base.Linking.link_image(joinpath(out, CHANGES_OBJECTS), joinpath(out, CHANGES_LIBRARY))
+    objects = joinpath(out, CHANGES_OBJECTS)
+    isfile(objects) || return joinpath(out, CHANGES_HEADER)
+    Base.Linking.link_image(objects, joinpath(out, CHANGES_LIBRARY))
     return joinpath(out, CHANGES_LIBRARY)
+end
+
+# Whether the package file `header_file` has no machine code: Julia then wrote
+# no objects for it, and restores it alone.
+function changes_has_no_code(header_file::String)
+    flags = Ref{UInt32}(0)
+    open(io -> Base.isvalid_cache_header(io, flags), header_file)
+    return flags[] & Base.JI_FLAG_NO_NATIVE != 0
 end
 
 # The identity of the image of the base folder `base`, as `changes_base!`
@@ -1030,6 +1047,8 @@ function changes_put(out::String, image::String)
     rm(draft; recursive = true, force = true)
     mkpath(draft)
     for file in (CHANGES_ID, CHANGES_HEADER, CHANGES_LIBRARY)
+        # A file of changes with no machine code has no library.
+        file == CHANGES_LIBRARY && !isfile(joinpath(out, file)) && continue
         cp(joinpath(out, file), joinpath(draft, file))
     end
     Base.rename(draft, folder)
@@ -1203,8 +1222,10 @@ end
 # folder, and the part after it reads none.
 function changes_restore(folder::String)
     header_file = joinpath(folder, CHANGES_HEADER)
-    library = joinpath(folder, CHANGES_LIBRARY)
-    (isfile(header_file) && isfile(library)) || return nothing
+    isfile(header_file) || return nothing
+    # The loader restores a package file with no machine code alone, and each other one from its library.
+    file = changes_has_no_code(header_file) ? header_file : joinpath(folder, CHANGES_LIBRARY)
+    isfile(file) || return nothing
     id_file = joinpath(folder, CHANGES_ID)
     isfile(id_file) && read(id_file, String) == CHANGES_IMAGE[] ||
         error("CompilerServer: the file of changes ", folder, " belongs to another image than the image of this program")
@@ -1217,7 +1238,7 @@ function changes_restore(folder::String)
         push!(depmods, mod)
     end
     restored = ccall(:jl_restore_package_image_from_file, Any, (Cstring, Any, Cint, Cstring, Cint),
-                     library, depmods, false, "Changes", false)
+                     file, depmods, false, "Changes", false)
     restored isa Exception && error("CompilerServer: the file of changes ", folder, " is not a file of this image: ",
                                     sprint(showerror, restored))
     return restored::Core.SimpleVector
@@ -1313,6 +1334,7 @@ function changes_warm()
     precompile(changes_load_current, ())
     precompile(changes_current, (String, String))
     precompile(changes_restore, (String,))
+    precompile(changes_has_no_code, (String,))
     precompile(changes_install_restored!, (Core.SimpleVector,))
     precompile(changes_install!, (Module,))
     precompile(changes_readers!, (Base.IdSet{Method}, Module, Core.Binding))

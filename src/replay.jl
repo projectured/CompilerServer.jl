@@ -524,12 +524,8 @@ function rc_staged_print(instances::Vector{Core.MethodInstance}, problems::Vecto
     for mi in instances
         body = rc_guarded_print(RcPrinter(), problems, what) do printer
             Base.Compiler.may_invoke_generator(mi) || return RC_SEED_UNDEFINED
-            method = mi.def::Method
-            generator = method.generator
             types = Base.unwrap_unionall(mi.specTypes).parameters
-            result = generator isa Core.GeneratedFunctionStub ?
-                Base.invokelatest(generator.gen, mi.sparam_vals..., types...) :
-                Base.invokelatest(generator, world, method, mi.sparam_vals..., types...)
+            result = rc_generated_body(mi.def::Method, world, mi.sparam_vals..., types...)
             rc_print(printer, result isa Core.CodeInfo ? result.code : result)
         end
         print = hash(body, print)

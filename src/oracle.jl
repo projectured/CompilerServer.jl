@@ -61,7 +61,7 @@ end
 # The hash of the lowered code of a method, without line information. A
 # generated method stands for the code of its generator.
 function oracle_lowered(m::Method)
-    isdefined(m, :generator) && (m = only(methods(m.generator.gen)))
+    isdefined(m, :generator) && (m = only(methods(something(rc_generator_function(m), m.generator))))
     ci = Base.uncompressed_ast(m)
     code = Any[oracle_strip_lines(stmt) for stmt in ci.code]
     slots = Symbol[oracle_slot(name) for name in ci.slotnames]

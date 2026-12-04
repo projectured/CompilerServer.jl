@@ -296,11 +296,11 @@ function image_driver_update(writer::ImageWriter, world::UInt, compiler_world::U
         end
         fresh = Any[]
         append!(queue, selected)
-        C.compile!(fresh, queue; invokelatest_queue = later, external_linkage = false, trim = false)
+        C.compile!(fresh, queue; invokelatest_queue = later, external_linkage = false)
         answer[latest] = (staying, fresh)
     end
     last = Any[]
-    C.compile!(last, later; invokelatest_queue = later, external_linkage = false, trim = false)
+    C.compile!(last, later; invokelatest_queue = later, external_linkage = false)
     append!(answer[true][2], last)
     return answer, stay, length(selected)
 end
@@ -381,7 +381,7 @@ function image_restore_sources!(pairs::Vector{Any}, served, pass_world::UInt)
         push!(queue, C.get_ci_mi(ci))
     end
     fresh = Any[]
-    C.compile!(fresh, queue; invokelatest_queue = nothing, external_linkage = false, trim = false)
+    C.compile!(fresh, queue; invokelatest_queue = nothing, external_linkage = false)
     # The pairs with no source go out, and the pairs of the new pass come in.
     kept = Any[]
     i = 1

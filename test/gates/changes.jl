@@ -238,15 +238,16 @@ for (k, edits) in enumerate(cases)
     answer = filter(l -> startswith(l, "CH "), readlines(log))
     status = code == 0 ? "written" : code == 10 ? "nothing" : code == 11 ? "whole image" : "FAILED ($code)"
     t_link = 0.0
+    linked = ""
     if code == 0
-        t_link = @elapsed CS.changes_link(folder)
+        t_link = @elapsed linked = CS.changes_link(folder)
         CS.changes_put(folder, image)
     else
         rm(CS.changes_folder(image); recursive = true, force = true)
     end
     println("--- ", what, ": ", status, "; the process ", round(t_process; digits = 2), " s",
             code == 0 ? string(", the link ", round(t_link; digits = 3), " s, the file ",
-                               filesize(joinpath(folder, "Changes.so")), " bytes") : "")
+                               filesize(linked), " bytes", endswith(linked, ".ji") ? " (no machine code, no library)" : "") : "")
     isempty(answer) || println("    ", last(answer))
     # What the trial of the apply compared, and what its copy ran in the interpreter.
     apply_lines = isfile(joinpath(folder, "apply.log")) ? readlines(joinpath(folder, "apply.log")) : String[]

@@ -7,14 +7,20 @@
 # object, and writes the file of B with no run of B.
 #
 # The layout that this reader follows is that of `jl_save_system_image_to_stream`
-# and `write_header` (format version 17), with an uncompressed heap.
+# and `write_header` of Julia 1.14 (format version 18), with an uncompressed heap.
 
 const LINK_TAG_SHIFT = 61               # RELOC_TAG_OFFSET
 const LINK_DEPS_SHIFT = 40              # DEPS_IDX_OFFSET
 const LINK_SYSIMAGE_LINKAGE = 0x5       # the index is in the reference
 const LINK_EXTERNAL_LINKAGE = 0x6       # the index is in a list of link ids
 const LINK_CACHE_ALIGNMENT = Sys.ARCH === :aarch64 && Sys.isapple() || Sys.ARCH === :powerpc64le ? 128 : 64
+const LINK_FORMAT_VERSION = 18          # JI_FORMAT_VERSION
+# The special roots of a package file: the worklist, the order of the module
+# initialization, the methods of other modules and their records, the new
+# external code, and the roots of the methods.
+const LINK_SPECIAL_ROOTS = 6
 
+link_u16(b, i) = reinterpret(UInt16, b[i+1:i+2])[1]
 link_u32(b, i) = reinterpret(UInt32, b[i+1:i+4])[1]
 link_u64(b, i) = reinterpret(UInt64, b[i+1:i+8])[1]
 function link_put!(b, i, v::Union{UInt32, UInt64})
@@ -23,25 +29,18 @@ function link_put!(b, i, v::Union{UInt32, UInt64})
 end
 link_align(i, a) = (i + a - 1) & ~(a - 1)
 
-# The positions of a list of varint deltas, which ends in a 0 (`jl_write_offsetlist`).
-function link_read_offsetlist(b, i)
+# The positions of a bitmap with one bit for each word of the heap, in the order
+# of the addresses (`jl_write_relocbitmap`). The bitmap has `words` words.
+function link_read_bitmap(b, i, words)
     positions = Int[]
-    last = 0
-    while true
-        diff = 0
-        shift = 0
-        while true
-            c = b[i+1]
-            i += 1
-            diff |= Int(c & 0x7f) << shift
-            shift += 7
-            c & 0x80 == 0 && break
+    for w in 0:words-1
+        bits = link_u64(b, i + 8w)
+        while bits != 0
+            push!(positions, 8 * (64w + trailing_zeros(bits)))
+            bits &= bits - 1
         end
-        diff == 0 && break
-        last += diff
-        push!(positions, last)
     end
-    return positions, i
+    return positions, i + 8words
 end
 
 """
@@ -72,6 +71,9 @@ end
 function read_package_file(path::AbstractString)
     b = read(path)
     String(b[1:8]) == "\373jli\r\n\032\n" || error("$path is no package file")
+    version = Int(link_u16(b, 8))
+    version == LINK_FORMAT_VERSION ||
+        error("$path has the format version $version, and this reader follows the version $LINK_FORMAT_VERSION")
     i = 8 + 2 + 2 + 1                         # magic, version, BOM, size of a pointer
     for _ in 1:4                              # uname, arch, version, GC ABI
         i = findnext(==(0x00), b, i + 1)
@@ -104,7 +106,7 @@ function read_package_file(path::AbstractString)
     relocs_at, _, q = section(q, 8)
     gvars_at, gvars_len, q = section(q, 8)
     fptrs_at, fptrs_len, q = section(q, 8)
-    q = link_align(q, 8) + 7 * 8                        # the special roots
+    q = link_align(q, 8) + LINK_SPECIAL_ROOTS * 8
     lists = Vector{UInt32}[]
     for _ in 1:4
         n = Int(link_u32(b, q))
@@ -112,8 +114,13 @@ function read_package_file(path::AbstractString)
         q += 4 + 4n
     end
     external_fns_begin = Int(link_u32(b, q))
-    gctags, r = link_read_offsetlist(b, relocs_at)
-    relocs, _ = link_read_offsetlist(b, r)
+    # The data of a file with an uncompressed heap ends after that word.
+    q + 4 == dataend ||
+        error("$path does not have the layout that this reader follows: its sections end at $(q + 4), and its data ends at $dataend")
+    # The two bitmaps cover the heap with its size word, one bit for each word.
+    words = ((Int(link_u64(b, datastart)) + 8) ÷ 8 + 63) ÷ 64
+    gctags, r = link_read_bitmap(b, relocs_at, words)
+    relocs, _ = link_read_bitmap(b, r, words)
     return PackageFile(b, checksum_at, datastart, dataend, gctags, relocs, gvars_at, gvars_len ÷ 8,
                        fptrs_at, fptrs_len ÷ 8,
                        (gctags = lists[1], relocs = lists[2], gvars = lists[3], fnvars = lists[4]),
@@ -333,13 +340,17 @@ function link_finish!(ji::String, so::String, b::Vector{UInt8}, f::PackageFile)
     old = link_u32(b, f.checksum_at)
     checksum = Base._crc32c(view(b, f.datastart+1:f.dataend))
     link_put!(b, f.checksum_at, checksum)
-    native = read(so)
-    places = findall(reinterpret(UInt8, [old]), native)
-    length(places) == 1 || error("the checksum of the heap is not once in $so")
-    link_put!(native, first(places[1]) - 1, checksum)
-    link_build_id_note!(native)
-    write(so, native)
-    link_put!(b, length(b) - 8, Base._crc32c(native))
+    # A package file with no machine code has no native code file: `so` is then
+    # `ji`, and the checksum of the native code in the file stays 0.
+    if so != ji
+        native = read(so)
+        places = findall(reinterpret(UInt8, [old]), native)
+        length(places) == 1 || error("the checksum of the heap is not once in $so")
+        link_put!(native, first(places[1]) - 1, checksum)
+        link_build_id_note!(native)
+        write(so, native)
+        link_put!(b, length(b) - 8, Base._crc32c(native))
+    end
     link_put!(b, length(b) - 4, Base._crc32c(view(b, 1:length(b)-4)))
     write(ji, b)
     return checksum

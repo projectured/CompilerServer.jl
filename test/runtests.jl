@@ -612,6 +612,48 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         end
     end
 
+    @testset "a package file with no machine code" begin
+        # Julia writes no native code file for a package with no machine code,
+        # and loads its package file alone. The writer with parts gives such a
+        # file its build id from its content too: a new process loads the file
+        # with no compile, and a second write of the same sources names the
+        # same build id.
+        dir = mktempdir()
+        store = joinpath(dir, "store")
+        depot = mkpath(joinpath(dir, "depot"))
+        packages = joinpath(dir, "packages")
+        mkpath(joinpath(packages, "NoCodeApp", "src"))
+        write(joinpath(packages, "NoCodeApp", "Project.toml"), "name = \"NoCodeApp\"\nuuid = \"5d6f3c2a-8b1e-4f7a-9c0d-2e4a6b8c0d1f\"\n")
+        write(joinpath(packages, "NoCodeApp", "src", "NoCodeApp.jl"), "module NoCodeApp\nconst LIMIT = 7\nend\n")
+        script = joinpath(dir, "write.jl")
+        write(script, """
+            using CompilerServer
+            pkg = Base.identify_package("NoCodeApp")
+            if ARGS[1] == "write"
+                ji, native = CompilerServer.compilecache_with_parts(pkg, ARGS[2])
+                print(ji == native, "|", CompilerServer.read_package_file(ji).build_id_lo)
+            else
+                print(Base.isprecompiled(pkg), "|")
+                @eval using NoCodeApp
+                print(Base.invokelatest(getglobal, NoCodeApp, :LIMIT), "|", Base.module_build_id(NoCodeApp) % UInt64)
+            end
+            """)
+        separator = Sys.iswindows() ? ';' : ':'
+        function child(mode)
+            env = copy(ENV)
+            env["JULIA_LOAD_PATH"] = join([packages, dirname(dirname(pathof(CompilerServer))), "@stdlib"], separator)
+            env["JULIA_DEPOT_PATH"] = join([depot, DEPOT_PATH...], separator)
+            return split(readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no $script $mode $store`, env)), "|")
+        end
+        alone, id = child("write")
+        @test alone == "true"
+        @test child("run") == ["true", "7", id]
+        rm(depot; recursive = true)
+        mkpath(depot)
+        @test child("write") == [alone, id]
+    end
+
+
     @testset "the global variables that a file of changes leaves out" begin
         @test CS.changes_hidden_name(Symbol("#1#val"))
         @test CS.changes_hidden_name(Symbol("#27#count"))
@@ -622,9 +664,34 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         CS.changes_names_in!(found, wanted, Expr(:call, GlobalRef(Core, :setglobal!), Main, QuoteNode(Symbol("#1#store")), 1))
         @test found == wanted
         # A module of this process: no image holds it, so the selection takes
-        # all of it for the changes of a session.
+        # all of it for the changes of a session. The lowering of Julia of
+        # before (`JULIA_USE_FLISP_LOWERING`) makes a global with a hidden name
+        # for a variable of an expansion at the top level and for the value of
+        # a docstring. The module has such globals by their names, so the
+        # selection has them with each lowering.
         mod = Module(:HiddenGlobals)
         Base.include_string(mod, raw"""
+            var"#1#count" = 3
+            read_count() = var"#1#count"
+            var"#2#once" = 41
+            const ONCE = var"#2#once" + 1
+            var"#3#val" = "A value."
+            plain = 1
+            """)
+        selection = CS.changes_select(Base.IdSet{Module}(Module[mod]))
+        ends(entries, suffix) = count(entry -> entry[1] === mod && endswith(String(entry[2]), suffix), entries)
+        # A function reads `count`, and a person can name `plain`.
+        @test length(selection.left) == 2
+        @test ends(selection.left, "#count") == 1 && (mod, :plain) in selection.left
+        # No method names the two others.
+        @test length(selection.hidden) == 2
+        @test ends(selection.hidden, "#val") == 1 && ends(selection.hidden, "#once") == 1
+        @test Base.invokelatest(getglobal, mod, :read_count)() == 3 && Base.invokelatest(getglobal, mod, :ONCE) == 42
+        # The expansions and a docstring, with the lowering of this process:
+        # the selection leaves out each global with a hidden name that no
+        # method names, and the program has the values of the expansions.
+        expanded = Module(:HiddenGlobalsExpanded)
+        Base.include_string(expanded, raw"""
             macro read_later()
                 quote
                     count = 3
@@ -643,26 +710,24 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             documented(x) = x + 1
             plain = 1
             """)
-        selection = CS.changes_select(Base.IdSet{Module}(Module[mod]))
-        ends(entries, suffix) = count(entry -> entry[1] === mod && endswith(String(entry[2]), suffix), entries)
-        # A function of the expansion reads `count`, and a person can name `plain`.
-        @test length(selection.left) == 2
-        @test ends(selection.left, "#count") == 1 && (mod, :plain) in selection.left
-        # No method names the two others: the global of the docstring and `once`.
-        @test length(selection.hidden) == 2
-        @test ends(selection.hidden, "#val") == 1 && ends(selection.hidden, "#once") == 1
-        @test Base.invokelatest(getglobal, mod, :read_count)() == 3 && Base.invokelatest(getglobal, mod, :ONCE) == 42
+        selection = CS.changes_select(Base.IdSet{Module}(Module[expanded]))
+        @test all(entry -> CS.changes_hidden_name(entry[2]), selection.hidden)
+        @test Symbol[entry[2] for entry in selection.left if !CS.changes_hidden_name(entry[2])] == [:plain]
+        named = CS.changes_named_by(selection.methods, Set{Symbol}(Symbol[entry[2] for entry in selection.left]))
+        @test all(entry -> entry[2] === :plain || entry[2] in named, selection.left)
+        @test Base.invokelatest(getglobal, expanded, :read_count)() == 3 && Base.invokelatest(getglobal, expanded, :ONCE) == 42
         # The docstring is a change of the session, with its binding and its signature.
         @test length(selection.docs) == 1
         owner, binding, sig, docstring = selection.docs[1]
-        @test owner === mod && binding == Base.Docs.Binding(mod, :documented) && sig == Tuple{Any} && join(docstring.text) == "A docstring."
+        @test owner === expanded && binding == Base.Docs.Binding(expanded, :documented) && sig == Tuple{Any} &&
+              join(docstring.text) == "A docstring."
         # The install into a module with no store, and in the place of a docstring.
         other = Module(:HiddenGlobalsOther)
         CS.changes_install_doc!(other, binding, sig, docstring)
         CS.changes_install_doc!(other, binding, sig, docstring)
         multidoc = Base.Docs.meta(other)[binding]
         @test multidoc.order == Type[Tuple{Any}] && multidoc.docs[sig] === docstring && other in Base.Docs.modules
-        filter!(m -> m !== mod && m !== other, Base.Docs.modules)
+        filter!(m -> m !== expanded && m !== other, Base.Docs.modules)
     end
 
     @testset "a look holds the methods that dispatch does not find" begin
@@ -808,7 +873,7 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         package = mkpath(joinpath(dir, "App"))
         write(joinpath(package, "Project.toml"), "name = \"App\"\nuuid = \"0f3c5a6e-2b1d-4c7a-9e8f-1a2b3c4d5e6f\"\n")
         write(joinpath(package, "Manifest.toml"), """
-            julia_version = "1.15.0"
+            julia_version = "1.14.0"
             manifest_format = "2.0"
 
             [[deps.Lower]]
@@ -831,7 +896,7 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         @test differ(CS.executable_inputs(package, workload, String[], "other options")) == ["the options of the build"]
         write(workload, "1 + 2\n")
         @test differ(CS.executable_inputs(package, workload, String[], "options")) == [string("the workload ", workload)]
-        write(joinpath(package, "Manifest.toml"), "julia_version = \"1.15.0\"\nmanifest_format = \"2.0\"\n")
+        write(joinpath(package, "Manifest.toml"), "julia_version = \"1.14.0\"\nmanifest_format = \"2.0\"\n")
         @test "the manifest of the application" in differ(CS.executable_inputs(package, workload, String[], "options"))
         @test CS.executable_threads() >= 1
     end
@@ -1014,8 +1079,10 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         @test CS.rc_image_object(CS.rc_image_place(which(sin, (Float64,)))) === which(sin, (Float64,))
         # The record of the uses of a form, and what an edit touches of it.
         # Base is a program of the image of the process: each form runs
-        # functions of it, and each edit changes it. With a Julia that has no
-        # record of uses, the script answers "no record".
+        # functions of it, and each edit changes it. The lowering of Julia is
+        # code of the image that each form runs, so the edits change functions
+        # that it does not call. With a Julia that has no record of uses, the
+        # script answers "no record".
         if Sys.islinux()
             script = joinpath(mktempdir(), "record.jl")
             write(script, """
@@ -1024,12 +1091,12 @@ const PACKAGES = joinpath(@__DIR__, "packages")
                 CS.rc_has_use_record() || (print("no record"); exit())
                 record_probe_old(x) = x
                 const forms = [
-                    :(dirname("a/b")),                       # 1 code of the image that calls `splitdir` with no dispatch
+                    :(factorial(5)),                         # 1 code of the image that calls `factorial_lookup` with no dispatch
                     :(abs(-1)),                              # 2 nothing that an edit below changes
                     :(isdefined(Main, :record_probe_name)),  # 3 a name that the module does not bind
                     :(length(names(Main)) >= 0),             # 4 the names of a module
-                    :(hasmethod(basename, Tuple{Int})),      # 5 the methods of a function
-                    :(basename("a/b")),                      # 6 a dynamic call
+                    :(hasmethod(cbrt, Tuple{String})),       # 5 the methods of a function
+                    :(cbrt(8.0)),                            # 6 a dynamic call
                     :(map(x -> x + 1, (1, 2))),              # 7 a function of the form itself
                     :(record_probe_old(1)),                  # 8 a method that the image does not hold
                     :([abs(x) for x in (1, 2)]),             # 9 type inference gives the element type
@@ -1051,13 +1118,13 @@ const PACKAGES = joinpath(@__DIR__, "packages")
                     before = spared()
                     # The code of the image that form 1 runs.
                     uses = record.forms[UInt(1)]
-                    instance = findfirst(id -> record.entries[id][1] == 'I' && sparing.objects[id].def.name === :dirname, uses)
+                    instance = findfirst(id -> record.entries[id][1] == 'I' && sparing.objects[id].def.name === :factorial, uses)
                     static = instance !== nothing &&
                              CS.rc_image_place(CS.rc_running_code(sparing.objects[uses[instance]], sparing.world)) != 0
                     # A new method that takes the call of form 6: a method of
                     # the function whose methods form 5 reads.
-                    Core.eval(Base.Filesystem, :(basename(path::String) = splitdir(path)[2]))
-                    CS.rc_touch_methods!(sparing, Method[which(basename, (String,))])
+                    Core.eval(Base.Math, :(cbrt(x::Float64) = x^(1 / 3)))
+                    CS.rc_touch_methods!(sparing, Method[which(cbrt, (Float64,))])
                     CS.rc_touch_changed!(sparing)
                     after_method = spared()
                     # A new name of the module of forms 3 and 4.
@@ -1065,11 +1132,15 @@ const PACKAGES = joinpath(@__DIR__, "packages")
                     CS.rc_touch_changed!(sparing)
                     after_name = spared()
                     # The method that the code of form 1 calls with no
-                    # dispatch, with the code that it has: only the mark of
-                    # Julia tells.
-                    Core.eval(Base.Filesystem, :(function splitdir(path::String)
-                        a, b = splitdrive(path)
-                        _splitdir_nodrive(a, b)
+                    # dispatch, with code of the same values: only the mark
+                    # of Julia tells.
+                    Core.eval(Base, :(function factorial_lookup(n::Union{Checked.SignedInt, Checked.UnsignedInt},
+                                                                table::Union{NTuple{20, Int64}, NTuple{34, UInt128}}, lim::Int)
+                        idx = Int(n)
+                        idx < 0 && throw(DomainError(n, "`n` must not be negative."))
+                        idx > lim && throw(OverflowError(string(n, " is too large to look up in the table")))
+                        idx == 0 && return one(n)
+                        return oftype(n, getfield(table, idx))
                     end))
                     CS.rc_touch_changed!(sparing)
                     shared = count(entry -> entry[1] == 'U', record.entries)
@@ -1288,7 +1359,7 @@ const PACKAGES = joinpath(@__DIR__, "packages")
                                "33333333-3333-3333-3333-333333333333"
         write(joinpath(project, "Project.toml"), "[deps]\nLow = \"$low\"\nTop = \"$top\"\n")
         manifest = """
-            julia_version = "1.15.0"
+            julia_version = "1.14.0"
             manifest_format = "2.0"
 
             [[deps.Low]]

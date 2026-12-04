@@ -146,9 +146,7 @@ function apart_source_hash(m::Method)
             end
         end
         if isdefined(m, :generator)
-            g = m.generator
-            gen = g isa Core.GeneratedFunctionStub ? g.gen : g
-            for gm in methods(gen)
+            for gm in methods(something(rc_generator_function(m), m.generator))
                 h = hash(apart_source_hash(gm), h)
             end
         end

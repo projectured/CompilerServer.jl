@@ -7,4 +7,5 @@ only the changed top-level expressions, and it compiles only the code that the
 edit makes invalid. Its goal is that a rebuilt package file or binary equals a
 whole build of the same sources.
 
-The package is at its start. It needs Julia master (1.15-DEV).
+The package is at its start. It needs Julia 1.14 with the changes that
+`docs/julia-changes.md` lists.

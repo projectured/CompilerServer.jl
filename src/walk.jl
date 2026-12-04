@@ -1,8 +1,22 @@
 # The walks of the runtime state that the provider of parts needs too: whether an
-# object comes from an image, and each entry of a method table. The provider of a
-# system image loads this file in a module of its own (`APART_PROVIDER_FILES`).
+# object comes from an image, the function of the generator of a generated
+# method, and each entry of a method table. The provider of a system image loads
+# this file in a module of its own (`APART_PROVIDER_FILES`).
 
 rc_in_image(x) = ccall(:jl_object_in_image, UInt8, (Any,), x) != 0
+
+# The function that answers the body of the generated method `method`, or
+# `nothing` for a method with no generator and for a generator that answers the
+# lowered code itself. The generator that the lowering of Julia makes is a stub
+# with that function in its field `gen`: `Base.SyntaxGeneratedFunctionStub`,
+# and `Core.GeneratedFunctionStub` with the lowering of before
+# (`JULIA_USE_FLISP_LOWERING`).
+function rc_generator_function(method::Method)
+    isdefined(method, :generator) || return nothing
+    generator = method.generator
+    generator isa Union{Core.GeneratedFunctionStub, Base.SyntaxGeneratedFunctionStub} || return nothing
+    return generator.gen
+end
 
 # Each entry of a typemap of a method table, in the order of the typemap.
 rc_visit_entries(f, ::Nothing) = nothing

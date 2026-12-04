@@ -6,7 +6,10 @@ person can decide where the work goes next. It has three systems side by side:
 - **Stock Julia**, with PackageCompiler for an executable.
 - **The merged branch**: the reactive compiler in the Julia fork. It writes a
   small edit of a large application into a binary in about 10 s.
-- **CompilerServer.jl** on Julia master, as it is today.
+- **CompilerServer.jl** on our Julia, as it is today. The series of our Julia
+  is on Julia 1.14 since 2026-12-04 (`docs/julia-changes.md`). A number of
+  this document from before that day is from the series on Julia master
+  (1.15-DEV).
 
 Unless a line says otherwise, a number of sections 1 to 11 is from the small
 test project of `bench/` as it was up to 2026-12-03: 3 packages in a chain
@@ -323,8 +326,8 @@ The package has two halves today, and they are **not joined**:
 
 ### 8.2 The changes of Julia
 
-The branch `pr-linked-products` has 30 commits on Julia master: 1,674 lines.
-`docs/julia-changes.md` lists each one. The three entry points:
+The Julia branch has 34 commits on Julia 1.14. `docs/julia-changes.md` names
+the branch and lists each change with its lines. The three entry points:
 
 | entry point | what it does |
 |---|---|
@@ -2148,7 +2151,9 @@ The two do not exclude each other. The owner chose the order: option 1 first.
    ```
 
    A program resolves the link of the identity of its image, and it reads
-   the three files from that folder. A build makes the new folder, and then
+   the three files from that folder. A small file with no machine code has
+   no `Changes.so`: Julia writes no objects for such a package file, and the
+   program restores `Changes.ji` alone. A build makes the new folder, and then
    one rename puts the link in place (`changes_put`). The folder of the
    small file before stays, for a program that reads it at that time. Two
    builds can end while one program reads, and the second one removes the
