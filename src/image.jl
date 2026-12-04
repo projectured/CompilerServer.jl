@@ -4,7 +4,13 @@
 # the machine code from the store, and writes. A loaded process holds the
 # program already. For a save it forks, and the fork calls the image writer of
 # Julia (`jl_write_compiler_output`): no new process loads the program. The
-# loaded process stays as it is, applies the next edit, and saves again.
+# loaded process stays as it is, applies the next edit, and saves again
+# (`image_save`).
+#
+# The image writer of Julia runs a full collection, which writes a mark into
+# each object: so a fork gets its own copy of nearly each page of its parent.
+# A process that ends after the save has no use of a fork. It calls the image
+# writer itself (`image_write`), and the build holds the program one time.
 #
 # The image writer of Julia calls two functions before it writes: the driver of
 # the build, which selects the code of the image and infers each function of it
@@ -26,7 +32,7 @@
 # opaque closure: it runs in the world that made it.
 #
 # The process must run in the output mode of an image build, with one Julia
-# thread and one thread of the collector (the fork has no other thread, and the
+# thread and one thread of the collector (a fork has no other thread, and the
 # image writer collects garbage):
 #
 #   julia --output-o=<any path> --pkgimages=no --threads=1 --gcthreads=1,0 ...
@@ -538,6 +544,31 @@ function image_save(writer::ImageWriter, archive::String; before = image_forget_
         Libc.errno() == Libc.EINTR || error("CompilerServer: no status of the fork that writes the image: ", Libc.strerror())
     end
     return (seconds = time() - started, status = image_exit_code(status[]), bytes = isfile(archive) ? filesize(archive) : 0)
+end
+
+"""
+    image_write(writer::ImageWriter, archive::String; before = image_forget_process!) -> NamedTuple
+
+Write the system image of the program of now into the object archive `archive`
+in this process: call `before()` and then the image writer of Julia. The answers
+of `image_prepare!` must be ready. After the call this process is no process of
+the program: `before` took its paths, and the image writer took the prepared
+answers. So the caller ends the process after it. A process that stays saves
+with a fork (`image_save`). Answer the time, the status (0 for a written
+archive) and the bytes of the archive. An error of the image writer is an error
+of the call.
+"""
+function image_write(writer::ImageWriter, archive::String; before = image_forget_process!)
+    writer.ready === nothing && error("CompilerServer: the image writer has no prepared answer: call image_prepare! after the last apply")
+    ccall(:jl_set_code_parts, Cvoid, (Any,), IMAGE_PROVIDER[])
+    flush(stdout)
+    flush(stderr)
+    started = time()
+    before()
+    image_set_output!(archive)
+    ccall(:jl_write_compiler_output, Cvoid, ())
+    written = isfile(archive)
+    return (seconds = time() - started, status = written ? 0 : 1, bytes = written ? filesize(archive) : 0)
 end
 
 # The exit code of a process from the status that `waitpid` gave for it: its

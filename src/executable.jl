@@ -7,9 +7,9 @@
 #                      (`executable_app_folder!`), and then the first image: a
 #                      loaded process loads the tracked packages from a copy of
 #                      their sources, infers the program one time, takes or
-#                      makes the part of each function, and a fork of it writes
-#                      the image (`src/image.jl`). The image holds the program
-#                      and this package.
+#                      makes the part of each function, and writes the image
+#                      (`src/image.jl`). The image holds the program and this
+#                      package.
 #   a file of changes  a process from the first image applies the sources of
 #                      now, and it writes a small file beside the image
 #                      (`src/changes.jl`).
@@ -17,8 +17,8 @@
 #                      build before goes.
 #   the whole image    when the process of the changes answers that a file can
 #                      not carry the edit, or when it fails. A process from the
-#                      image of before applies the sources of now, and a fork
-#                      of it writes the image (`executable_next_image!`). When
+#                      image of before applies the sources of now, and
+#                      writes the image (`executable_next_image!`). When
 #                      the apply refuses the edit, or when that process fails,
 #                      the first image is made again from the sources of now.
 #
@@ -106,14 +106,6 @@ executable_lines(log::String, prefix::String) =
 function executable_writer_failure(log::String, exit_code::Int)
     said = executable_lines(log, "EN ")
     return isempty(said) ? string("exit code ", exit_code, ", see ", log) : last(said)
-end
-
-# Why the fork of `image_save` wrote no image: its exit code `status`, and the
-# first line with text of its log `log`, which is the message of an error.
-function executable_fork_failure(status::Int, log::String)
-    said = isfile(log) ? String[line for line in eachline(log) if !isempty(strip(line))] : String[]
-    return string("the fork that writes the image ended with the exit code ", status,
-                  isempty(said) ? "" : string(": ", first(strip(first(said)), 400)), ", see ", log)
 end
 
 """
@@ -340,8 +332,8 @@ end
 
 Make the image of the application by a load of the sources of now, and put it
 in the place of the image of the application: the package files of the
-packages that are not tracked, the loaded process with its fork
-(`executable_loaded_main`), the link, and the results of the image
+packages that are not tracked, the loaded process, which writes the archive
+of the image (`executable_loaded_main`), the link, and the results of the image
 (`executable_results!`). The base folder holds the sources of the image, the
 image by another name for the processes that start from it, and the results.
 The app folder must be there (`executable_app_folder!`).
@@ -471,10 +463,10 @@ It takes the pairs of the image writer from the image and the store
 (`image_resume!`, with the identity of the image, so that the parts of the
 manifest of the image serve with no check of their code), applies the sources
 of now (`changes_next_base!`), runs the
-workload and the statements again, and a fork of it writes the archive of the
-image into the work folder. It prints a line `EL <step><tab><seconds>` for
-each step, a line `EN <reason>` when it writes no image, and it ends the
-process.
+workload and the statements again, and writes the archive of the image into
+the work folder itself (`image_write`): it ends after the save, so it needs no
+fork for it. It prints a line `EL <step><tab><seconds>` for each step, a line
+`EN <reason>` when it writes no image, and it ends the process.
 """
 function executable_next_main(args::Vector{String})
     package_dir, app_dir, store, out, base, next, workload = args[1:7]
@@ -511,11 +503,11 @@ function executable_next_main(args::Vector{String})
                     " new parts ", prepared.new, " reasons ", prepared.reasons,
                     "; driver ", round(prepared.driver_seconds; digits = 2), " s, table ", round(prepared.table_seconds; digits = 2),
                     " s; resident ", rc_resident_kb() ÷ 1024, " MiB")
-            saved = Base.invokelatest(image_save, writer, joinpath(out, "image.o.a"))
+            saved = Base.invokelatest(image_write, writer, joinpath(out, "image.o.a"))
             step("save", saved.seconds)
             memory_mark("next process: after the save"; collect = false)
             status = saved.status
-            status == 0 || println("EN ", executable_fork_failure(status, joinpath(out, "image.o.a.log")))
+            status == 0 || println("EN the image writer wrote no archive")
         else
             println("EN ", applied.reason)
         end
@@ -563,10 +555,11 @@ build (`--output-o`) with one Julia thread. The arguments: the package folder
 of the application, its app folder, the store, the work folder, the base
 folder, the name of the package, the workload file (empty for none), and the
 statements files. It loads the tracked packages from a copy of their sources
-(`changes_base!`), compiles what the workload and the statements need, and a
-fork of it writes the archive of the image into the work folder. It prints a
-line `EL <step><tab><seconds>` for each step, a line `EN <reason>` when it
-writes no image, and it ends the process.
+(`changes_base!`), compiles what the workload and the statements need, and
+writes the archive of the image into the work folder itself (`image_write`):
+it ends after the save, so it needs no fork for it. It prints a line
+`EL <step><tab><seconds>` for each step, a line `EN <reason>` when it writes
+no image, and it ends the process.
 """
 function executable_loaded_main(args::Vector{String})
     package_dir, app_dir, store, out, base, name, workload = args[1:7]
@@ -585,11 +578,11 @@ function executable_loaded_main(args::Vector{String})
         memory_mark("loaded process: the workload is done")
         step("prepare", @elapsed Base.invokelatest(image_prepare!, writer))
         memory_mark("loaded process: before the save"; collect = false)
-        saved = Base.invokelatest(image_save, writer, joinpath(out, "image.o.a"))
+        saved = Base.invokelatest(image_write, writer, joinpath(out, "image.o.a"))
         step("save", saved.seconds)
         memory_mark("loaded process: after the save"; collect = false)
         status = saved.status
-        status == 0 || println("EN ", executable_fork_failure(status, joinpath(out, "image.o.a.log")))
+        status == 0 || println("EN the image writer wrote no archive")
     catch e
         println("EN the process failed: ", first(sprint(showerror, e), 400))
         println(sprint(showerror, e, catch_backtrace()))

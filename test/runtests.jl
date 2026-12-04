@@ -1053,19 +1053,14 @@ const PACKAGES = joinpath(@__DIR__, "packages")
     end
     @testset "a process that writes no image says why" begin
         # The command names the last reason that the process said, and with no
-        # reason its exit code. The reason of a fork has the first line of its log.
+        # reason its exit code.
         dir = mktempdir()
         log = joinpath(dir, "process.log")
         @test CS.executable_writer_failure(log, 137) == "exit code 137, see $log"
         write(log, "EL load\t1.0\nsome text\n")
         @test CS.executable_writer_failure(log, 1) == "exit code 1, see $log"
-        fork_log = joinpath(dir, "image.o.a.log")
-        @test CS.executable_fork_failure(139, fork_log) == "the fork that writes the image ended with the exit code 139, see $fork_log"
-        write(fork_log, "\nOutOfMemoryError()\nStacktrace:\n [1] f()\n")
-        said = CS.executable_fork_failure(1, fork_log)
-        @test said == "the fork that writes the image ended with the exit code 1: OutOfMemoryError(), see $fork_log"
-        write(log, "EL load\t1.0\nEN an earlier reason\nEN $said\n")
-        @test CS.executable_writer_failure(log, 1) == said
+        write(log, "EL load\t1.0\nEN an earlier reason\nEN the image writer wrote no archive\n")
+        @test CS.executable_writer_failure(log, 1) == "the image writer wrote no archive"
     end
     @testset "the record of what a form used" begin
         # The text of a record reads back as it was written.

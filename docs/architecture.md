@@ -1259,11 +1259,18 @@ it answers the way that it took and the reason.
 
 | way | when | what runs |
 |---|---|---|
-| the first build | no first image; or an input of the build changed (the manifest of the application, a project file of a tracked package, the workload, an option, Julia, this package) | the app folder with no image (the bundle functions of PackageCompiler), the package files of the packages that are not tracked, the loaded process with its fork, the link, the results of the image. No process of PackageCompiler loads the program: the loaded process infers it one time, and takes or makes the part of each function. |
+| the first build | no first image; or an input of the build changed (the manifest of the application, a project file of a tracked package, the workload, an option, Julia, this package) | the app folder with no image (the bundle functions of PackageCompiler), the package files of the packages that are not tracked, the loaded process, which writes the image itself, the link, the results of the image. No process of PackageCompiler loads the program: the loaded process infers it one time, and takes or makes the part of each function. |
 | a file of changes | the process of the changes writes a file | the process, the link of the file, its place beside the image |
 | nothing | the sources are those of the first image | the process; the image has no file of changes from then |
-| the whole image, from the image of before | the process answers that a file can not carry the edit, or the process fails | a process that starts from the image of before applies the sources of now, and its fork writes the image; the link; the base folder and the results of the new image |
-| the whole image, from the sources | the apply refuses the edit; or the base folder has no image; or the process from the image of before fails | the loaded process with its fork, the link, the results of the image. The app folder of the first build stays. |
+| the whole image, from the image of before | the process answers that a file can not carry the edit, or the process fails | a process that starts from the image of before applies the sources of now, and writes the image itself; the link; the base folder and the results of the new image |
+| the whole image, from the sources | the apply refuses the edit; or the base folder has no image; or the process from the image of before fails | the loaded process, which writes the image itself, the link, the results of the image. The app folder of the first build stays. |
+
+A process of these ways ends after the save. So it calls the image writer of
+Julia itself (`image_write`), and the build holds the program one time. The
+image writer runs a full collection, which writes a mark into each object: a
+fork gets its own copy of nearly each page of its parent then. A process that
+stays (a server, the measure `bench/fork_image.jl`) saves with a fork
+(`image_save`), because the image writer changes the process that calls it.
 
 The folder `<app_dir>.build` holds the state: the store of the parts, the base
 folder, the work folders, the prints of the inputs, and the record of the
@@ -1280,7 +1287,7 @@ of before, in the output mode of an image build and with the flags of the
 loaded process, but with object ids from addresses (the apply below).
 
 ```
-  the image of before ──▶ the process ──▶ the fork writes the archive ──▶ link ──▶ the image
+  the image of before ──▶ the process writes the archive ──▶ link ──▶ the image
   the store, its list ──▶  1 the pairs from the image and the list
   the sources of now  ──▶  2 a copy of the sources, then the apply
                            3 compile again, the workload, the prepare
@@ -1344,17 +1351,18 @@ reason, the command loads the sources as before. So the command still refuses
 no edit, and the line of its report says which process wrote the image.
 
 A process that writes no image prints its reason in a line `EN` of its log:
-the refusal of the apply, the error of the process, or the exit code of the
-fork that writes the image with the first line of its log. The report of the
-command names the reason of the process from the image. When the loaded
+the refusal of the apply, the error of the process, or that the image writer
+wrote no archive. The report of the command names the reason of the process
+from the image. When the loaded
 process writes no image, no other way is left: the command ends with an error
 that names the reason. The image and the executable of before stay, the base
 folder has no image, and so the next build loads the sources again.
-`image_save` answers the exit code of its fork (128 and the number of the
-signal for a fork that a signal ended), and the process ends with that code.
-A fork of the package ends when its parent ends (`rc_end_with_parent!`): the
-fork that writes an image holds a copy of the memory of its process, and no
-process reads its archive then.
+An error of the image writer in such a process is the error of the process.
+`image_save`, the save of a process that stays, answers the exit code of its
+fork (128 and the number of the signal for a fork that a signal ended). A fork
+of the package ends when its parent ends (`rc_end_with_parent!`): the fork
+that writes an image holds a copy of the memory of its process, and no process
+reads its archive then.
 
 What the image of such a process keeps: each method that an edit replaced or
 deleted since the last load of the sources, as the image of a loaded process
@@ -2315,7 +2323,7 @@ packages of projectured and no small file):
 | the design of a link of package files | `docs/linked-products.md` |
 | the writers and the provider | `src/write_parts.jl`, `src/provider.jl`, `src/apart.jl`, `src/store.jl`, `src/codec.jl` |
 | the loaded process | `src/loader.jl`, `src/child.jl` (the apply), `src/replay.jl` (the trial and the checks, in a fork), `src/reach.jl` (the candidates that an edit can reach), `src/server.jl` |
-| the image of a loaded process, written by a fork | `src/image.jl`; the gate `test/gates/fork_image.jl`; the measure `bench/fork_image.jl` |
+| the image of a loaded process, written by the process (`image_write`) or by a fork of a process that stays (`image_save`) | `src/image.jl`; the gate `test/gates/fork_image.jl`; the measure `bench/fork_image.jl` |
 | the one command for the executable | `src/executable.jl`; the gate `test/gates/executable.jl` |
 | the file of changes | `src/changes.jl`; the gate `test/gates/changes.jl`; the first build `bench/changes_base.jl`; the probe that came before it `docs/probes/changes` |
 | the test project, its edits and its history | `bench/generate.jl`, `bench/edits.jl`, `bench/history.jl`, `bench/description.jl`; section 13 |
