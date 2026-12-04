@@ -685,6 +685,38 @@ the project of before. The unit tests of the package do not use the generated pr
         with and without the edit. Two builds with parts give the same bytes.
       - Not built: the peak of each phase of a build of the executable (D16) in the rows of
         the harness; the harness reports the peak of a writer and of a whole build.
+    - **The run before a land, `bench/land_run.jl` (2026-12-04).** It runs the scenario of
+      PD9 on a history in a budget of 1800 s: the two ways of each change (`history_run.jl`),
+      then the package files of each commit with stock and with parts while half of the time
+      that is left lasts, then the executable of each commit with stock and with the one
+      command (`CompilerServer.executable_build`) while the rest lasts. A version keeps its
+      depot and its store from commit to commit, as a worktree does. A task of the run reads
+      `/proc` of each process below it once a second. Each row has the peak of the job of the
+      run in the build and the largest resident size of one process with its command. Each
+      build of the one command has a row for each step that the command times.
+      - The first run on `medium` (8 cores, 24 GB) showed four faults of the tool, corrected:
+        - It took 1,859.5 s of its budget of 1,800 s, because it started the last pair of
+          builds 28 s before the end. Now a pair after the first one of its phase starts only
+          when the longest pair before it can end in the phase.
+        - The steps that the loaded process reports (`load`, `apply`, `prepare`, `save` and
+          others) run inside the step of that process. The tool put them after it, so they
+          got the peaks of other times or none.
+        - The sum of the resident sizes counted each page of the fork of the loaded process
+          twice. The sum of the job is now the sum of the proportional sizes (`Pss`), which
+          divides a shared page between the processes that share it.
+        - The command of the largest process kept its first 120 characters, which are the
+          same for each Julia process. Now it keeps the name of the program and the end of
+          the command.
+      - Its numbers (with the faults above, so the peak of the job is too high where a
+        process forks):
+
+        | Phase | Result |
+        | --- | --- |
+        | The two ways | 508 s; 26 commits applied, 4 not taken, 5 loads; 8 not equal to a fresh load, each one fault 1 of step 9 |
+        | The package files | 23 of 31 commits; a pair of stock and parts 14 to 54 s; the largest writer 0.9 GB |
+        | The executable, first build | stock 99 s and 6.1 GB; the one command 285.5 s (a normal build 195 s, the loaded process 83 s) and 5.7 GB |
+        | The executable, later builds | stock 86 to 89 s; the one command 1.5 s and 1.7 s with a file of changes, 31.8 s from the image |
+        | The executable | 4 of 31 commits |
 - [ ] **Step 9. The sizes, the reach and the bounds.** Set the counts of packages, units and
   commits of each size to the largest ones that meet the limit of PD9 with a reserve of a
   fifth. Measure the bounds of the guard again (PD14), with a bound for each peak of D16. Store
