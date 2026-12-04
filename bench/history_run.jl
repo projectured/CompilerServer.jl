@@ -8,15 +8,18 @@
 # digest is compared with the digest of the loaded process.
 #
 #   JULIA_LOAD_PATH=<repository copy>:<CompilerServer.jl>:@stdlib is set by the script.
-#   julia --threads=1 --project=<CompilerServer.jl> bench/history_run.jl WORK_FOLDER REPOSITORY [--tasks N] [--fault COMMIT]
+#   julia --threads=1 --project=<CompilerServer.jl> bench/history_run.jl WORK_FOLDER REPOSITORY [--tasks N] [--fault COMMIT] [--record FILE]
 #
 # WORK_FOLDER is made new. `--tasks` is the count of fresh loads at the same time,
 # beside the process of the chain (2 with no option). `--fault COMMIT` puts a fault into the apply of that commit by
 # hand: the apply gets the text of before of one changed file, so it skips the
 # forms of that file. The run must show that commit as not equal to its fresh load.
+# `--record FILE` compares the measures of the run with a stored record
+# (`record.jl`); the run then exits with 1 when it is worse than the record, and
+# not when a commit is not equal to its fresh load, because the record holds that count.
 #
-# The result is `rows.tsv` in WORK_FOLDER, one row for each commit, and a summary on
-# the standard output. The words of a row:
+# The result is `rows.tsv` in WORK_FOLDER, one row for each commit, the measures of
+# the run in `summary.tsv`, and a summary on the standard output. The words of a row:
 #   outcome    `loaded` for the commit of a new process, `applied`, `refused`,
 #              `stopped` for an input that changed (a project file), or `fault`
 #   seconds    the time of the load or of the apply
@@ -32,6 +35,7 @@ using CompilerServer
 import TOML
 const CS = CompilerServer
 include(joinpath(@__DIR__, "loaded.jl"))
+include(joinpath(@__DIR__, "record.jl"))
 
 const SERVER = dirname(@__DIR__)
 const COLUMNS = ("commit", "hash", "kinds", "outcome", "reason", "seconds", "workload", "parts_seconds", "functions", "new", "held",
@@ -198,12 +202,11 @@ function take_option!(rest::Vector{String}, name::String, default::String)
     return value
 end
 
-quantile_of(values, share) = isempty(values) ? 0.0 : sort(values)[clamp(ceil(Int, share * length(values)), 1, length(values))]
-
 function run_history(arguments::Vector{String})
     rest = copy(arguments)
     tasks = parse(Int, take_option!(rest, "--tasks", "2"))
     fault = parse(Int, take_option!(rest, "--fault", "-1"))
+    record = take_option!(rest, "--record", "")
     work, repository = abspath(rest[1]), abspath(rest[2])
     started = time()
     rm(work; recursive = true, force = true)
@@ -275,15 +278,18 @@ function run_history(arguments::Vector{String})
     println("functions with new code after an applied commit: median ", Int(quantile_of(number.(getfield.(applied, :functions)), 0.5)),
             ", largest ", Int(quantile_of(number.(getfield.(applied, :functions)), 1.0)), "; new parts median ",
             Int(quantile_of(number.(getfield.(applied, :new)), 0.5)), ", largest ", Int(quantile_of(number.(getfield.(applied, :new)), 1.0)))
-    println("peak memory: the largest process ", maximum(parse.(Int, getfield.(rows, :peak))), " MiB; the job ",
-            max(maximum(parse.(Int, getfield.(rows, :job))), loaded_job_peak_mib()), " MiB")
-    println("time: the loads and the applies ", round(chain_seconds; digits = 1), " s; with the fresh loads ", round(time() - started; digits = 1), " s")
+    job_mib = max(maximum(parse.(Int, getfield.(rows, :job))), loaded_job_peak_mib())
+    whole_seconds = time() - started
+    println("peak memory: the largest process ", maximum(parse.(Int, getfield.(rows, :peak))), " MiB; the job ", job_mib, " MiB")
+    println("time: the loads and the applies ", round(chain_seconds; digits = 1), " s; with the fresh loads ", round(whole_seconds; digits = 1), " s")
+    summary_file = write_measures(joinpath(work, "summary.tsv"), compute_history_measures(rows; chain_seconds, whole_seconds, job_mib))
     println("by the kinds of edit of a commit: the commits that hold the kind, and the ones that the apply did not take")
     for kind in sort!(unique(kind for names in values(kinds) for kind in names))
         holding = [row for row in rows if row.outcome != "loaded" && occursin(kind * " ", row.kinds * " ")]
         isempty(holding) && continue
         println("    ", rpad(kind, 36), lpad(length(holding), 4), lpad(count(row -> row.outcome != "applied", holding), 4))
     end
+    isempty(record) || return compare_with_record(record, summary_file)
     return isempty(unequal) ? 0 : 1
 end
 

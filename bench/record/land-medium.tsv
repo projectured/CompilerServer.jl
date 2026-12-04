@@ -1,0 +1,20 @@
+measure	value	kind
+the two ways	449.3	seconds
+the two ways, the peak of the job	8588	MiB
+the two ways, the peak of one process	6923	MiB
+the two ways, applied	26	more
+the two ways, not taken	4	fewer
+the two ways, loads	5	fewer
+the two ways, not equal to a fresh load	8	fewer
+builds that failed	0	fewer
+the package files of the first commit, parts against stock	1.421	ratio
+the package files of the first commit, the peak of the job	929	MiB
+the package files of the first commit, the peak of one process	777	MiB
+the package files of the later commits, parts against stock	1.023	ratio
+the package files of the later commits, the peak of the job	893	MiB
+the executable of the first commit, parts against stock	2.902	ratio
+the executable of the first commit, the peak of the job	10862	MiB
+the executable of the first commit, the peak of one process	5609	MiB
+the executable of the later commits, parts against stock	0.189	ratio
+the executable of the later commits, the peak of the job	3764	MiB
+the first build of the executable	296.4	seconds

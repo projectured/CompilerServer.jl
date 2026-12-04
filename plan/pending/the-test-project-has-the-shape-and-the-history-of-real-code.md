@@ -717,14 +717,14 @@ the project of before. The unit tests of the package do not use the generated pr
         | The executable, first build | stock 99 s and 6.1 GB; the one command 285.5 s (a normal build 195 s, the loaded process 83 s) and 5.7 GB |
         | The executable, later builds | stock 86 to 89 s; the one command 1.5 s and 1.7 s with a file of changes, 31.8 s from the image |
         | The executable | 4 of 31 commits |
-- [ ] **Step 9. The sizes, the reach and the bounds.** Set the counts of packages, units and
+- [x] **Step 9. The sizes, the reach and the bounds.** Set the counts of packages, units and
   commits of each size to the largest ones that meet the limit of PD9 with a reserve of a
   fifth. Measure the bounds of the guard again (PD14), with a bound for each peak of D16. Store
   the record of the run.
   - Check: three runs of each size meet their limit, in a `bounded-run` job with the cores
     and the memory of the limit. `bench/reach.jl` gives the two goals of the reach. The
     report lists each bound of the guard with its old and its new value.
-  - **In work 2026-12-03.** The reach and the sizes, decided and measured:
+  - **Done 2026-12-04.** The reach and the sizes, decided and measured:
     - The step tunes the generator, not a count of callers alone. A stronger weight 1/n^s
       for a callee raised the reach of one function only, and it made too few places above
       1 % at `medium`.
@@ -826,41 +826,108 @@ the project of before. The unit tests of the package do not use the generated pr
       it move in its file: `render` of a type in `tree12.jl` has line 35 in the loaded process
       and line 37 in the sources (commits 22 to 30 of `small`, up to the next load). The
       histories of the corrected generator do not show fault 2.
-    - The run of `medium` is the run before a land, with its two ways only; it takes 11
-      minutes of the 30. The package files against stock and the builds of the executable are
-      not in it yet (step 8).
-    - **The bounds of the guard (PD14).** The harness `bench/run.jl` on the final `small`
-      project (stock and parts, two agents, the executable for some steps): 34 min 50 s, a job
-      peak of 9.3 GB with 6 cores, a machine with jobs of other sessions. The worst ratio of
-      parts to stock in a step, for each bound:
+    - **The run before a land, three runs** (`bench/land_run.jl`, `medium`, 30 commits, a job
+      of 8 cores and 24 GB, 6 fresh loads at the same time, 2026-12-04 01:35 to 03:13, one
+      after the other):
 
-      | Bound of the guard | Old value | The new project |
-      | --- | --- | --- |
-      | Gap: the wall time of a founding | 3.0 | 1.37 |
-      | Gap: the CPU time of a founding | 6.0 | 1.62 |
-      | Gap: the peak of a founding | 1.15 | 1.05 |
-      | Gap: the wall time of a step with new parts | 1.25 | 1.12 |
-      | Gap: the peak of a step with new parts | 1.15 | 1.02 |
-      | The bytes of the `.ji` files | 1.01 | 1.002 |
-      | The bytes of the `.so` files | 1.13 | 1.10 |
-      | The bytes of the image of the executable | 1.07 | 1.064 |
-      | The bytes of the app folder | 1.02 | 1.015 |
-      | The time of the first build of the executable | 2.2 | 1.96 |
-      | The time of a later build of the executable | 1.6 | 1.38 |
-      | The peak of a build of the executable | 1.03 | 0.86 |
-      | **The start of the executable** | **1.05** | **1.074** (81.0 ms against 75.4 ms) |
-      | The peak of a run of the executable | 1.2 | 1.13 |
-      | Functions that a run of the executable compiles | 0 more than stock | 0 (stock 0) |
-      | Functions that the session of use compiles | 0 more than stock | 0 more (11 each) |
-      | The peak of the session of use | 1.02 | 1.01 |
+      | Measure | Run 1 | Run 2 | Run 3 |
+      | --- | --- | --- | --- |
+      | The whole run (budget 1,800 s) | 1,718.3 s | 1,709.1 s | 1,703.6 s |
+      | `memory.peak` of the job (with the file cache) | 12.6 GB | 13.5 GB | 14.9 GB |
+      | The two ways: the time; the peak of the job; the largest process | 449.3 s; 8,380 MiB; 6,887 MiB | 436.7 s; 8,588 MiB; 6,680 MiB | 436.5 s; 8,566 MiB; 6,923 MiB |
+      | The two ways: commits applied; not taken; loads; not equal | 26; 4; 5; 8 | the same | the same |
+      | The package files: commits that fit | 22 | 23 | 23 |
+      | The package files of the first commit: stock; parts | 22.8 s; 32.4 s | 22.6 s; 31.3 s | 23.1 s; 31.6 s |
+      | The package files of the later commits, the sum: stock; parts | 292.1 s; 296.9 s | 299.8 s; 305.7 s | 299.2 s; 306.1 s |
+      | The package files: the peak of the job, stock; parts | 975 MiB; 850 MiB | 975 MiB; 893 MiB | 1,012 MiB; 891 MiB |
+      | The executable: commits that fit | 3 | 3 | 3 |
+      | The first build of the executable: stock; the one command | 102.7 s; 296.4 s | 103.0 s; 291.3 s | 100.8 s; 292.5 s |
+      | Its steps: `normal_build`; `loaded_process` (`prepare`, `save`) | 202.5 s; 86.1 s (60.3 s, 12.9 s) | 199.1 s; 84.5 s (59.8 s, 11.9 s) | 201.2 s; 83.8 s (58.6 s, 12.5 s) |
+      | The first build: the peak of the job, stock; the one command | 6,703 MiB; 9,440 MiB | 6,821 MiB; 9,651 MiB | 6,837 MiB; 10,862 MiB |
+      | The first build: the largest process, stock; the one command | 6,362 MiB; 4,932 MiB | 6,420 MiB; 5,347 MiB | 6,437 MiB; 5,609 MiB |
+      | Commit 1, way `whole`: stock; the one command | 99.3 s; 32.6 s | 92.5 s; 32.1 s | 90.6 s; 32.2 s |
+      | Commit 2, way `changes`: stock; the one command | 91.6 s; 1.7 s | 92.4 s; 1.7 s | 89.1 s; 1.7 s |
 
-      Only the start of the executable is above its bound, in 1 of the 4 steps with an
-      executable. No bound of the guard changed: a wider bound needs the word of the owner,
-      and a narrower one needs more than one run on a busy machine.
-    - The guard of that run: 12 of 369 checks fail. 10 are the bytes of the package files
-      against a whole build, and 1 the bytes of the executable of a new worktree (the fault of
-      the store, step 8); 1 is the start of the executable above. The 2 functions that the run
-      of the executable compiled and the failed whole build of the first run do not come back.
+      What the runs show:
+      - Each run ends in its budget, 82 s to 96 s before its end. The two ways take a quarter
+        of the budget, so `medium` keeps 8 packages, 12 units and 30 commits.
+      - The 8 commits that are not equal are the fault of the table `NODES` above (commits 8
+        to 14 and 20).
+      - The largest process of the two ways is the process of the chain that loads the first
+        commit: 6.7 GB to 6.9 GB on `medium`, against 1.4 GB to 1.5 GB on `small`.
+      - The package files with parts of a later commit take the time of stock (1.016 to 1.023
+        times), with half of its CPU time: a build keeps about 9,000 parts and makes 14 to 496
+        new ones, and the rest of the build takes the time.
+      - The first build of the executable with the one command takes 2.83 to 2.90 times the
+        time of stock (1.98 times on `small`). Its normal build alone takes two times the whole
+        build of stock, with the same 8 image threads. This plan does not change the compiler,
+        so the run reports it.
+      - The peak of the job of that first build is 9.4 GB to 10.9 GB, against 6.7 GB to 6.8 GB
+        for stock, but its largest process is smaller than the one of stock. The peak is in the
+        step `save`: `image_save` forks the loaded process, the parent stays loaded, and the
+        writer of the image in the fork adds its own memory. The guard of `bench/run.jl` takes
+        the largest resident size of one process (`exe_build_peak_mib`), so it does not see this
+        peak. The record of the run before a land has it.
+      - A later build with the one command takes a third of stock for the way `whole` and a
+        fiftieth for the way `changes`.
+    - **The record of a run** (PD13, D16; the tolerances are a decision of the session).
+      `bench/record.jl` compares the measures of a run with a stored record. Each run writes its
+      measures in `summary.tsv`, and with `--record FILE` it compares them and exits with 1 when
+      one is worse than the record by more than the tolerance of its kind: a time 1.25 times, a
+      peak 1.15 times, a time against stock in the same run 1.10 times, and a count not at all.
+      A stored record holds the worst value of each measure of the accepted runs, so the
+      tolerance is above the spread of the runs. The count of the commits that fit in the
+      budget is a time, so it is not a measure. With `--record` the run of each change exits
+      with the comparison, because the record holds the count of the commits that are not
+      equal. The two records are `bench/record/each-change-small.tsv` and
+      `bench/record/land-medium.tsv` (the three runs above, from their `land.tsv`). Each of the
+      three runs before a land is in its record. A test with a changed summary fails for a
+      slower build, a failed build, a lower count of applied commits and a missing measure.
+      - The record of the run of each change comes from three new runs with the code of the
+        record (2026-12-04 03:17 to 03:28, the same job): the job 218 s, 218 s and 220 s; the
+        run with no generation 202.5 s, 203.7 s and 204.6 s; the largest step 15.9 s, 16.8 s
+        and 16.2 s; the largest process 1,747 MiB, 1,556 MiB and 1,596 MiB; the counts of
+        before (25; 5; 6; 7). Each run is in the record.
+      - The peak of the job of the run of each change is `memory.peak` of its cgroup, with
+        the file cache: 3.9 GB of the 4 GB. Its bound in the record is above the limit of
+        the job, so the limit of the job is the real bound of that peak.
+    - **The bounds of the guard (PD14).** The harness `bench/run.jl` on `small` (stock and
+      parts, two agents, the executable for some steps), two runs: the first one on the
+      generator before its three corrections (34 min 50 s, a job peak of 9.3 GB with 6 cores),
+      and one on the corrected generator (2026-12-04 01:36 to 02:13, 37 min 13 s, a job peak of
+      9.0 GB, beside the first run before a land). The machine had jobs of other sessions. The
+      worst ratio of parts to stock in a step, for each bound:
+
+      | Bound of the guard | Old value | Before the corrections | The corrected project |
+      | --- | --- | --- | --- |
+      | Gap: the wall time of a founding | 3.0 | 1.37 | 1.41 |
+      | Gap: the CPU time of a founding | 6.0 | 1.62 | 1.65 |
+      | Gap: the peak of a founding | 1.15 | 1.05 | 1.02 |
+      | Gap: the wall time of a step with new parts | 1.25 | 1.12 | 1.09 |
+      | Gap: the peak of a step with new parts | 1.15 | 1.02 | 1.00 |
+      | The bytes of the `.ji` files | 1.01 | 1.002 | 1.002 |
+      | The bytes of the `.so` files | 1.13 | 1.10 | 1.10 |
+      | The bytes of the image of the executable | 1.07 | 1.064 | 1.064 |
+      | The bytes of the app folder | 1.02 | 1.015 | 1.015 |
+      | The time of the first build of the executable | 2.2 | 1.96 | 1.98 (179.3 s against 90.7 s) |
+      | The time of a later build of the executable | 1.6 | 1.38 | 1.39 |
+      | The peak of a build of the executable (one process) | 1.03 | 0.86 | 0.89 |
+      | The start of the executable | 1.05 | **1.074** (81.0 ms against 75.4 ms) | 1.011 |
+      | The peak of a run of the executable | 1.2 | 1.13 | 1.13 |
+      | Functions that a run of the executable compiles | 0 more than stock | 0 (stock 0) | 0 (stock 0) |
+      | Functions that the session of use compiles | 0 more than stock | 0 more (11 each) | 0 more (11 each) |
+      | The peak of the session of use | 1.02 | 1.01 | 1.007 |
+
+      On the corrected project each bound holds. The start of the executable passed its bound
+      in 1 of the 4 steps with an executable of the first run, and it holds in the second one.
+      No bound of the guard changed: a wider bound needs the word of the owner, and a narrower
+      one needs more than one run on a busy machine.
+    - The guard of the run on the corrected project: 11 of 369 checks fail. 10 are the bytes of
+      the package files against a whole build, and 1 the bytes of the executable of a new
+      worktree: the fault of the store of step 8 (the bytes of a package file with parts
+      depend on the parts that the store held of other sources). The first run had the same 11
+      and the start of the executable.
+      The 17 gaps of `guard.jl` that the run does not show are listed as closed.
 - [ ] **Step 10. The documents.** The design document of the package gets a section on the
   test project: the model, the roles, the history, the two runs, the goals. The file of the
   numbers of the package gets the numbers of step 9.

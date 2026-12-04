@@ -1,0 +1,11 @@
+measure	value	kind
+the whole run	204.571	seconds
+the loads and the applies	204.283	seconds
+a step of an applied commit, median	2.719	seconds
+a step of an applied commit, largest	16.808	seconds
+the peak of the largest process	1747	MiB
+the peak of the job	4019	MiB
+applied	25	more
+not taken	5	fewer
+loads	6	fewer
+not equal to a fresh load	7	fewer

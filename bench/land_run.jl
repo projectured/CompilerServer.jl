@@ -16,20 +16,24 @@
 # A build of the executable with the one command has a peak for each of its steps,
 # by the times that the command reports.
 #
-#   julia --project=<CompilerServer.jl> bench/land_run.jl WORK_FOLDER REPOSITORY [--budget SECONDS] [--tasks N]
+#   julia --project=<CompilerServer.jl> bench/land_run.jl WORK_FOLDER REPOSITORY [--budget SECONDS] [--tasks N] [--record FILE]
 #
 # `--tasks` is the count of fresh loads of the first phase at the same time, beside
-# the process of the chain (6).
+# the process of the chain (6). `--record FILE` compares the measures of the run
+# with a stored record (`record.jl`).
 #
 # WORK_FOLDER is made new. The budget is 1800 s with no option: the first phase
 # runs whole, the second one takes half of the time that is left, and the third
 # one the rest. A pair of builds after the first one of its phase starts only when
 # the longest pair before it can end in the phase. The result is `land.tsv` in
-# WORK_FOLDER and a summary on the standard output.
+# WORK_FOLDER, the measures of the run in `summary.tsv`, and a summary on the
+# standard output. The run exits with 1 when it passes its budget or is worse than
+# its record.
 
 using CompilerServer
 const CS = CompilerServer
 include(joinpath(@__DIR__, "description.jl"))
+include(joinpath(@__DIR__, "record.jl"))
 
 const SERVER = dirname(@__DIR__)
 const BENCH = @__DIR__
@@ -196,10 +200,12 @@ function run_land(arguments::Vector{String})
     rest = copy(arguments)
     budget = 1800.0
     tasks = 6
+    record = ""
     while (index = findfirst(startswith("--"), rest)) !== nothing
         name, value = rest[index], rest[index + 1]
         name == "--budget" && (budget = parse(Float64, value))
         name == "--tasks" && (tasks = parse(Int, value))
+        name == "--record" && (record = abspath(value))
         deleteat!(rest, index:index + 1)
     end
     work, repository = abspath(rest[1]), abspath(rest[2])
@@ -300,7 +306,9 @@ function run_land(arguments::Vector{String})
     end
     println("the peak of all: the job ", maximum(s[2] for s in sampler.samples; init = 0) ÷ 1024, " MiB, one process ",
             maximum(s[3] for s in sampler.samples; init = 0) ÷ 1024, " MiB")
-    return total <= budget ? 0 : 1
+    summary_file = write_measures(joinpath(work, "summary.tsv"), compute_land_measures(work))
+    compared = isempty(record) ? 0 : compare_with_record(record, summary_file)
+    return total <= budget && compared == 0 ? 0 : 1
 end
 
 abspath(PROGRAM_FILE) == (@__FILE__) && exit(run_land(ARGS))
