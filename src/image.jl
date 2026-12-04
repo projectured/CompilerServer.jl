@@ -418,6 +418,7 @@ function image_prepare!(writer::ImageWriter)
     world = Base.get_world_counter()
     compiler_world = unsafe_load(cglobal(:jl_typeinf_world, UInt))
     t_driver = @elapsed answer, stay, selected = image_driver_update(writer, world, compiler_world)
+    memory_mark("prepare: the driver is done")
     latest = vcat(answer[true]...)
     compiler = haskey(answer, false) ? vcat(answer[false]...) : Any[]
     new_functions = count(x -> x isa Core.CodeInstance, answer[true][2]) +
@@ -449,6 +450,7 @@ function image_prepare!(writer::ImageWriter)
         return table
     end
     counts = apart_read_last(writer.store, writer.product)
+    memory_mark("prepare: the table is ready"; collect = false)
     return (driver_seconds = t_driver, list_seconds = t_list, table_seconds = t_table, selected = selected,
             pairs_that_stay = stay, new_functions = new_functions, sources_restored = restored,
             code_instances = length(cis), served = length(served), held = counts.held, new = counts.new,
@@ -507,6 +509,7 @@ function image_save(writer::ImageWriter, archive::String; before = image_forget_
     if pid == 0
         rc_own_jit_memory!(handle)
         rc_end_with_parent!(parent)
+        memory_mark("fork: start"; collect = false)
         status = 1
         try
             log = open(archive * ".log", "w")
@@ -516,6 +519,7 @@ function image_save(writer::ImageWriter, archive::String; before = image_forget_
                 before()
                 image_set_output!(archive)
                 ccall(:jl_write_compiler_output, Cvoid, ())
+                memory_mark("fork: the image is written"; collect = false)
                 status = 0
             catch e
                 showerror(log, e, catch_backtrace())

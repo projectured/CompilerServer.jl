@@ -1,0 +1,6 @@
+measure	value	kind
+natural: the first build	305.389	seconds
+natural: the processor time of the job	580.946	seconds
+natural: the time of the collector	61.481	seconds
+natural: the peak of the job	9722	MiB
+natural: the peak of one process	4955	MiB

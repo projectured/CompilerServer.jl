@@ -2318,6 +2318,7 @@ packages of projectured and no small file):
 | the test project, its edits and its history | `bench/generate.jl`, `bench/edits.jl`, `bench/history.jl`, `bench/description.jl`; section 13 |
 | the measures of how real it is | `bench/shape.jl`, `bench/history_mix.jl`, `bench/reach.jl` |
 | the runs of a history | `bench/history_run.jl` (each change), `bench/land_run.jl` (before a land) |
+| the memory of a build | `src/memory.jl` (the memory log of each process of a build, off by default); the measure `bench/build_memory.jl` and its record `bench/record/build-memory-medium.tsv` |
 | the harness and its guard | `bench/run.jl`, `bench/guard.jl`, `bench/reactive.jl` |
 | the merged branch, as built | `contrib/reactive-compiler/doc/architecture.md` on the branch `merged-next` |
 
@@ -2449,10 +2450,12 @@ julia --threads=1 bench/reach.jl <folder> <out folder> bench/reach_generated.jl 
 julia --threads=1 --project=. bench/history_run.jl <work folder> <repository> --record bench/record/each-change-small.tsv
 julia --threads=1 --project=. bench/land_run.jl <work folder> <repository> --record bench/record/land-medium.tsv
 julia bench/record.jl --store <record> <work folder 1>/summary.tsv <work folder 2>/summary.tsv ...
+julia --threads=1 --project=. bench/build_memory.jl <work folder> --record bench/record/build-memory-medium.tsv natural
 ```
 
 Run each one in a job of `bounded-run`: the run of each change with 4 cores and
-4 GB, the run before a land with 8 cores and 24 GB. Give `check_project.jl` and
+4 GB, the run before a land with 8 cores and 24 GB, the memory of a build with 8
+cores and 16 GB. Give `check_project.jl` and
 `reach.jl` a depot of their own (`JULIA_DEPOT_PATH=<depot>:`): they load the
 generated packages, and Julia writes the package files into the first folder of the
 depot path.

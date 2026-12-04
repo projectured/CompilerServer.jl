@@ -71,14 +71,16 @@ function executable_inputs(package_dir::String, workload, statements::Vector{Str
     return inputs
 end
 
-# The environment of a child process of a build: the project of the
-# application first, then this package, then the standard libraries.
-function executable_environment(threads::Int)
+# The environment of a child process of a build with the options `options`:
+# the project of the application first, then this package, then the standard
+# libraries. The process writes its marks into the memory log of the build.
+function executable_environment(options)
     env = copy(ENV)
     env["JULIA_LOAD_PATH"] = join(["@", dirname(@__DIR__), "@stdlib"], ':')
     env["JULIA_DEPOT_PATH"] = join(DEPOT_PATH, ':')
     env["JULIA_PKG_PRECOMPILE_AUTO"] = "0"
-    env["JULIA_IMAGE_THREADS"] = string(threads)
+    env["JULIA_IMAGE_THREADS"] = string(options.threads)
+    isempty(options.memory_log) || (env[MEMORY_LOG_VARIABLE] = options.memory_log)
     delete!(env, "JULIA_PROJECT")
     return env
 end
@@ -118,7 +120,7 @@ end
     executable_build(package_dir, app_dir; workload = nothing, statements = String[], executables = nothing,
                      sysimage_build_args = ``, cpu_target = "native", threads = executable_threads(),
                      first = false, whole = false, check_reach = false, check_stored = false,
-                     check_record = false,
+                     check_record = false, memory_log = nothing,
                      io = stdout) -> NamedTuple
 
 Make the executable of the application of `package_dir` in `app_dir` for the
@@ -147,14 +149,17 @@ an image writer emits code; the memory of a writer grows with it. With
 from the results of the image, and it reports each one that differs
 (`RC_STORED_CHECK`). With `check_record`, it evaluates each candidate that the
 record of the image spares, and it reports each one that differs
-(`RC_RECORD_CHECK`).
+(`RC_RECORD_CHECK`). With a file `memory_log`, each process of the build writes
+the memory that it holds at each of its steps into that file (`memory_mark`);
+without it, a build writes the log that the environment of the command names,
+or none.
 """
 function executable_build(package_dir::AbstractString, app_dir::AbstractString;
                           workload::Union{Nothing, AbstractString} = nothing, statements::Vector{String} = String[],
                           executables::Union{Nothing, Vector{Pair{String, String}}} = nothing,
                           sysimage_build_args::Cmd = ``, cpu_target::String = "native", threads::Int = executable_threads(),
                           first::Bool = false, whole::Bool = false, check_reach::Bool = false, check_stored::Bool = false,
-                          check_record::Bool = false, io::IO = stdout)
+                          check_record::Bool = false, memory_log::Union{Nothing, AbstractString} = nothing, io::IO = stdout)
     package_dir = String(abspath(package_dir))
     places = executable_places(app_dir)
     name = String(TOML.parsefile(joinpath(package_dir, "Project.toml"))["name"])
@@ -163,7 +168,8 @@ function executable_build(package_dir::AbstractString, app_dir::AbstractString;
     statements = String[abspath(file) for file in statements]
     options = (name = name, workload = workload, statements = statements, executables = executables,
                sysimage_build_args = sysimage_build_args, cpu_target = cpu_target, threads = threads, check_reach = check_reach,
-               check_stored = check_stored, check_record = check_record, io = io)
+               check_stored = check_stored, check_record = check_record,
+               memory_log = memory_log === nothing ? memory_log_file() : String(abspath(memory_log)), io = io)
     inputs = executable_inputs(package_dir, workload, statements,
                                string(executables, " ", sysimage_build_args.exec, " ", cpu_target))
     started = time()
@@ -201,6 +207,7 @@ function executable_build(package_dir::AbstractString, app_dir::AbstractString;
         from_image || executable_first_image!(places, package_dir, options, steps)
     end
     seconds = time() - started
+    memory_mark("command: the build is done"; file = options.memory_log)
     text = executable_way_text(way, from_image)
     _reactive_record!(places.state, String(way), "seconds" => round(seconds; digits = 2), "reason" => reason,
                       "form" => text, (name => round(value; digits = 2) for (name, value) in steps)...)
@@ -220,11 +227,13 @@ function executable_normal_build!(places, package_dir::String, options, steps)
                                  :force => true)
     options.workload === nothing || (keywords[:precompile_execution_file] = options.workload)
     isempty(options.statements) || (keywords[:precompile_statements_file] = options.statements)
-    seconds = @elapsed withenv("JULIA_IMAGE_THREADS" => string(options.threads)) do
+    seconds = @elapsed withenv("JULIA_IMAGE_THREADS" => string(options.threads),
+                               MEMORY_LOG_VARIABLE => isempty(options.memory_log) ? nothing : options.memory_log) do
         Base.invokelatest(create_app_with_parts, package_dir, places.app, places.store;
                           sysimage_build_args = options.sysimage_build_args, keywords...)
     end
     push!(steps, "normal_build" => seconds)
+    memory_mark("command: the normal build is done"; file = options.memory_log)
     return nothing
 end
 
@@ -317,7 +326,7 @@ function executable_first_image!(places, package_dir::String, options, steps)
     rm(places.base; recursive = true, force = true)
     julia = Base.julia_cmd().exec[1]
     flags = executable_writer_flags(package_dir, options, unsafe_string(Base.JLOptions().image_file))
-    env = executable_environment(options.threads)
+    env = executable_environment(options)
     untracked = executable_untracked_packages(package_dir)
     if !isempty(untracked)
         log = joinpath(out, "packages.log")
@@ -346,6 +355,7 @@ function executable_first_image!(places, package_dir::String, options, steps)
     seconds = @elapsed Base.invokelatest(package_compiler().create_sysimg_from_object_file, [archive], linked; version = nothing,
                                          compat_level = "major", soname = nothing)
     push!(steps, "link" => seconds)
+    memory_mark("command: the link of the image is done"; file = options.memory_log)
     executable_place_image!(places, linked)
     for file in (archive, linked, joinpath(out, "unused.o.a"))
         rm(file; force = true)
@@ -391,7 +401,7 @@ function executable_next_image!(places, package_dir::String, options, steps)
            --threads=1 --gcthreads=1,0 -e $code
            $package_dir $(places.app) $(places.store) $out $(places.base) $base $(something(options.workload, ""))
            $(options.statements) $checks`
-    seconds = @elapsed exit_code = executable_run(setenv(cmd, executable_environment(options.threads)), log)
+    seconds = @elapsed exit_code = executable_run(setenv(cmd, executable_environment(options)), log)
     push!(steps, "next_process" => seconds)
     for line in executable_lines(log, "EL ")
         parts = split(line, '\t')
@@ -457,9 +467,12 @@ function executable_next_main(args::Vector{String})
             writer.identity = CHANGES_IMAGE[]
             step("apply", applied.apply)
             step("compile_again", applied.again)
+            memory_mark("next process: the apply is done")
             step("workload", @elapsed executable_cover(workload, statements))
+            memory_mark("next process: the workload is done")
             seconds = @elapsed prepared = Base.invokelatest(image_prepare!, writer)
             step("prepare", seconds)
+            memory_mark("next process: before the save"; collect = false)
             println("EP parts ", pairs.parts, " pairs ", pairs.latest, " and ", pairs.compiler, " of ", pairs.with_code,
                     " functions with code; compiled again ", applied.compiled, "; selected ", prepared.selected, " stay ",
                     prepared.pairs_that_stay, " new ", prepared.new_functions, " restored ", prepared.sources_restored, " served ",
@@ -471,6 +484,7 @@ function executable_next_main(args::Vector{String})
                     " s; resident ", rc_resident_kb() ÷ 1024, " MiB")
             saved = Base.invokelatest(image_save, writer, joinpath(out, "image.o.a"))
             step("save", saved.seconds)
+            memory_mark("next process: after the save"; collect = false)
             status = saved.status
             status == 0 || println("EN ", executable_fork_failure(status, joinpath(out, "image.o.a.log")))
         else
@@ -505,7 +519,7 @@ function executable_results!(places, package_dir::String, options, steps, out::S
     cmd = `$julia --startup-file=no --project=$package_dir --sysimage=$(places.link) --threads=1 --gcthreads=1,0 -e $code
            $(places.base) $out`
     log = joinpath(out, "results-process.log")
-    seconds = @elapsed exit_code = executable_run(setenv(cmd, executable_environment(options.threads)), log)
+    seconds = @elapsed exit_code = executable_run(setenv(cmd, executable_environment(options)), log)
     push!(steps, "results_process" => seconds)
     exit_code == 0 || println(options.io, "CompilerServer: the results of the image are not written (exit code ", exit_code,
                               ", see ", log, "); each trial computes them itself")
@@ -535,12 +549,16 @@ function executable_loaded_main(args::Vector{String})
         _, seconds = changes_base!(package_dir, base)
         writer.identity = CHANGES_IMAGE[]
         step("load", seconds)
+        memory_mark("loaded process: the load is done")
         # The launcher of the application calls the entry of the package through the main module.
         Core.eval(Main, Expr(:import, Expr(:., Symbol(name))))
         step("workload", @elapsed executable_cover(workload, statements))
+        memory_mark("loaded process: the workload is done")
         step("prepare", @elapsed Base.invokelatest(image_prepare!, writer))
+        memory_mark("loaded process: before the save"; collect = false)
         saved = Base.invokelatest(image_save, writer, joinpath(out, "image.o.a"))
         step("save", saved.seconds)
+        memory_mark("loaded process: after the save"; collect = false)
         status = saved.status
         status == 0 || println("EN ", executable_fork_failure(status, joinpath(out, "image.o.a.log")))
     catch e
@@ -583,7 +601,7 @@ function executable_changes!(places, package_dir::String, options, steps)
            $package_dir $(places.base) $work $(options.check_reach ? ["--check-reach"] : String[])
            $(options.check_stored ? ["--check-stored"] : String[]) $(options.check_record ? ["--check-record"] : String[])`
     log = joinpath(work, "process.log")
-    seconds = @elapsed exit_code = executable_run(setenv(cmd, executable_environment(options.threads)), log)
+    seconds = @elapsed exit_code = executable_run(setenv(cmd, executable_environment(options)), log)
     push!(steps, "changes_process" => seconds)
     answer = executable_lines(log, "CH ")
     if exit_code == 0

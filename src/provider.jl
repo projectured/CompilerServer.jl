@@ -62,14 +62,17 @@ function (provider::ApartProvider)(codeinfos::Vector{Any})
     # image holds no global of the provider that the call filled.
     APART_PROVIDER[] = nothing
     try
+        memory_mark("writer: the provider starts")
         t = @elapsed table = Base.invokelatest(apart_parts_for_writer, provider.store, codeinfos,
                                                provider.system_image, provider.product, provider.root)
         apart_forget_caches!()
+        memory_mark("writer: the provider made its table"; collect = false)
         # The work of the provider is garbage now, and the writer allocates its
         # own memory next, with no collection of the garbage before it. A full
         # collection costs a small writer more time than it gives back memory.
         t_gc = @elapsed Base.gc_live_bytes() > APART_COLLECT_ABOVE && GC.gc(true)
         @debug "CompilerServer: the provider" seconds = t gc_seconds = t_gc live_bytes = Base.gc_live_bytes() maxrss = Sys.maxrss()
+        memory_mark("writer: the provider ends, after its collection"; collect = false)
         return table
     catch err
         # The writer compiles each function itself when it gets no table; the
@@ -238,6 +241,7 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
     no_globals = IdDict{Any, Tuple{Tuple, Symbol, Tuple}}()
     made_again = Tuple{String, Symbol}[]
     t_held = @elapsed held = apart_held_parts(store, wanted, taken, no_globals, reasons, made_again, session)
+    memory_mark("provider: the held parts are read")
     # The code of this function runs in the writer with what its package file
     # compiled: it has loops, and no closure over a part, whose type would
     # follow the type of the part and compile in the writer.
@@ -295,8 +299,10 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
         t_store[] += (time_ns() - t) / 1e9
         return apart_part_summary(store, part, version)
     end
+    memory_mark("provider: before the emission of the new parts")
     r = apart_emit_parts(emit_pairs, collect(Any, new_names), cis, names, globals; reads, sink)
     emit_pairs = nothing
+    memory_mark("provider: after the emission of the new parts")
     # The table of the writer: each part that serves and each new one.
     by_name = Dict{String, Any}()
     for (ci, name) in zip(cis, names)
