@@ -156,7 +156,7 @@ end
 # The steps that the one command times itself, one after the other. Each other step
 # is a step that the process of the step before it reports, inside the time of that
 # process.
-const COMMAND_STEPS = ("normal_build", "package_files", "loaded_process", "next_process", "link", "results_process",
+const COMMAND_STEPS = ("app_folder", "package_files", "loaded_process", "next_process", "link", "results_process",
                        "changes_process", "changes_link")
 
 # The name, the start and the end of each step of the text `name=seconds,…` of a

@@ -97,30 +97,6 @@ function apart_provide(args::Tuple, codeinfos::Vector{Any})
     return ApartProvider(store, false, product, root)(codeinfos)
 end
 
-# The Julia objects of the slots of the new part `part`, whose emission gave the
-# objects `objects`: the objects that the keys of its record give, as for a held
-# part. A value that a record holds (a type that is not a data type, an
-# expression, a regular expression) reads back as a copy, so with the objects of
-# the emission a whole build put the object of the process into the image, and a
-# rebuild a copy. A part with a slot that has no key, or whose key gives no
-# object, keeps the objects of the emission: no later build holds that part.
-function apart_record_slots(store::String, @nospecialize(part), objects::Vector{Any},
-                            made::IdDict{Core.MethodInstance, Core.CodeInstance})
-    record = apart_read_record(store, part.name, part.version)
-    record === nothing && return objects
-    keys = record.keys
-    length(keys) == length(objects) || return objects
-    resolved = Vector{Any}(undef, length(keys))
-    for i in eachindex(keys)
-        key = keys[i]
-        key === nothing && return objects
-        v = apart_slot(key::ApartKey, made)
-        v === nothing && key.kind !== :value && return objects
-        resolved[i] = v
-    end
-    return resolved
-end
-
 # The provider of a writer of a system image (`apart_image_prelude`): the writer
 # includes the files of this package only when it calls this function with the
 # arguments `(store, product, root)`, after it has selected the code of the image.
@@ -176,10 +152,16 @@ A part of the pool serves when its function is in `codeinfos` under the same
 name, the record of one of its versions holds here, the code instance of
 `codeinfos` has the edges of the record, and its slots resolve. Each other
 function of `codeinfos` that has no code of another image compiles as a new
-part, from the code instance and the source of the writer. So a whole build,
-with an empty pool, compiles each function as a part, and the writer compiles
-none. For a system image, the code of another image compiles as a part too: a
-system image can not call the code of another image.
+part, from the code instance and the source of the writer. For a system image,
+the code of another image compiles as a part too: a system image can not call
+the code of another image.
+
+A new part serves by the same check as a part of the pool: the check of its
+record, read from the store. So a build that makes a part and a later build of
+the same code take the same parts, and the writer compiles the same functions
+in both: the function of a new part that does not serve compiles in the writer
+(the count `new_reasons` of the manifest, by the reason). The images of the two
+builds then have the same code.
 
 The manifest names the parts that the table takes, and `root`, the folder whose
 removal ends the product. A call of a part to a function that no part of the
@@ -333,10 +315,20 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
         by_part[h.part.name::String] = h
     end
     made = IdDict{Core.MethodInstance, Core.CodeInstance}()
-    for (i, part) in enumerate(r.parts)
-        by_part[new_names[i]] = (part = part, mi = C.get_ci_mi(taken[new_names[i]][1]),
-                                 slots = apart_record_slots(store, part, r.slot_objects[i], made))
+    global_memo = ApartGlobalPrints()
+    new_reasons = Dict{Symbol, Int}()
+    t_check = @elapsed for (i, part) in enumerate(r.parts)
+        name = new_names[i]
+        got = apart_version_holds(store, name, part.version::String, taken[name][1]::Core.CodeInstance, no_globals,
+                                  global_memo, world, made, new_reasons)
+        if got isa Symbol
+            new_reasons[got] = get(new_reasons, got, 0) + 1
+            @debug "CompilerServer: a new part does not serve" name reason = got mi = C.get_ci_mi(taken[name][1])
+        else
+            by_part[name] = got
+        end
     end
+    memory_mark("provider: the new parts are checked")
     candidates = Any[]
     for name in wanted
         c = get(by_part, name, nothing)
@@ -401,14 +393,14 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
         end
     end
     table = Core.svec(functions, objects, collect(Any, values(aliases)))
-    t_table = (time_ns() - t_table) / 1e9 - r.emit_seconds - r.keys_seconds - r.reads_seconds - t_store[]
+    t_table = (time_ns() - t_table) / 1e9 - r.emit_seconds - r.keys_seconds - r.reads_seconds - t_store[] - t_check
     # The manifest: plain data, which a process can read with no package of the
     # store loaded.
     counts = (held = length(held), new = length(r.parts), linked = count(linked), emit_seconds = r.emit_seconds,
-              reasons = reasons, round_trip_changes = changed[], again = again_names, writer = length(writer_names),
-              by_image = session === nothing ? 0 : session.taken_by_image)
+              reasons = reasons, new_reasons = new_reasons, round_trip_changes = changed[], again = again_names,
+              writer = length(writer_names), by_image = session === nothing ? 0 : session.taken_by_image)
     t_write = @elapsed apart_write_manifest(store, product; settings, root, counts, parts = taken_parts, image)
-    @debug "CompilerServer: the parts that the writer takes" functions = length(taken) held = length(held) new = length(r.parts) linked = count(linked) aliases = length(aliases) reasons = collect(reasons) held_seconds = t_held infer_seconds = t_infer emit_seconds = r.emit_seconds store_seconds = t_store[] globals_seconds = t_globals write_seconds = t_write names_seconds = t_names table_seconds = t_table records_seconds = r.keys_seconds + r.reads_seconds
+    @debug "CompilerServer: the parts that the writer takes" functions = length(taken) held = length(held) new = length(r.parts) linked = count(linked) aliases = length(aliases) reasons = collect(reasons) held_seconds = t_held infer_seconds = t_infer emit_seconds = r.emit_seconds check_seconds = t_check store_seconds = t_store[] globals_seconds = t_globals write_seconds = t_write names_seconds = t_names table_seconds = t_table records_seconds = r.keys_seconds + r.reads_seconds
     return table
 end
 
@@ -659,7 +651,6 @@ precompile(apart_set_provider, (String, Bool, String, String))
 precompile(apart_set_provider, (String, Bool, String, Nothing))
 precompile(apart_provide, (Tuple{String, String, String}, Vector{Any}))
 precompile(apart_set_source_names, ())
-precompile(apart_record_slots, (String, Any, Vector{Any}, IdDict{Core.MethodInstance, Core.CodeInstance}))
 precompile(apart_parts_for_writer, (String, Vector{Any}, Bool, String, String))
 precompile(apart_parts_for_writer, (String, Vector{Any}, Bool, String, Nothing))
 precompile(apart_held_parts, (String, Vector{String}, Dict{String, Any}, IdDict{Any, Tuple{Tuple, Symbol, Tuple}},

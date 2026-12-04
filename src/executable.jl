@@ -3,13 +3,13 @@
 # when a fast way can not carry an edit, the command takes the next way by
 # itself, and it says which way it took.
 #
-#   the first build    the normal build of the application with parts
-#                      (`create_app_with_parts`), and then the first image: a
+#   the first build    the app folder of the application with no image
+#                      (`executable_app_folder!`), and then the first image: a
 #                      loaded process loads the tracked packages from a copy of
-#                      their sources, a fork of it writes the image
-#                      (`src/image.jl`), and that image takes the place of the
-#                      image of the normal build. It holds the program and this
-#                      package.
+#                      their sources, infers the program one time, takes or
+#                      makes the part of each function, and a fork of it writes
+#                      the image (`src/image.jl`). The image holds the program
+#                      and this package.
 #   a file of changes  a process from the first image applies the sources of
 #                      now, and it writes a small file beside the image
 #                      (`src/changes.jl`).
@@ -193,7 +193,7 @@ function executable_build(package_dir::AbstractString, app_dir::AbstractString;
     if way === :first
         # The prints go only after the build: a first build that fails is no first build.
         rm(places.inputs; force = true)
-        executable_normal_build!(places, package_dir, options, steps)
+        executable_app_folder!(places, package_dir, options, steps)
         executable_first_image!(places, package_dir, options, steps)
         open(io -> TOML.print(io, inputs), places.inputs, "w")
     elseif way === :whole
@@ -220,20 +220,47 @@ executable_way_text(way::Symbol, from_image::Bool = false) =
     way === :first ? "the first build" : way === :changes ? "a file of changes" : way === :nothing ? "nothing changed" :
     from_image ? "the whole image, from the image of before" : "the whole image, from the sources"
 
-# The normal build of the application, with the parts of the store.
-function executable_normal_build!(places, package_dir::String, options, steps)
+"""
+    executable_app_folder!(places, package_dir, options, steps)
+
+Make the app folder of the application new, with all that an application of
+PackageCompiler has but its image: the libraries of Julia and of the standard
+libraries, the artifacts, the project with its preferences, the certificates,
+and the executables. They come from the functions with which PackageCompiler
+makes them in `create_app`, in its order. The image comes from the loaded
+process (`executable_first_image!`), so no process of PackageCompiler loads
+the program.
+"""
+function executable_app_folder!(places, package_dir::String, options, steps)
     mkpath(places.state)
-    keywords = Dict{Symbol, Any}(:incremental => true, :cpu_target => options.cpu_target, :executables => options.executables,
-                                 :force => true)
-    options.workload === nothing || (keywords[:precompile_execution_file] = options.workload)
-    isempty(options.statements) || (keywords[:precompile_statements_file] = options.statements)
-    seconds = @elapsed withenv("JULIA_IMAGE_THREADS" => string(options.threads),
-                               MEMORY_LOG_VARIABLE => isempty(options.memory_log) ? nothing : options.memory_log) do
-        Base.invokelatest(create_app_with_parts, package_dir, places.app, places.store;
-                          sysimage_build_args = options.sysimage_build_args, keywords...)
+    seconds = @elapsed Base.invokelatest(executable_bundle!, package_compiler(), package_dir, places.app, options)
+    push!(steps, "app_folder" => seconds)
+    memory_mark("command: the app folder is done"; file = options.memory_log)
+    return nothing
+end
+
+# The work of `executable_app_folder!` with the module `PC` of PackageCompiler:
+# the steps of `PackageCompiler.create_app` before and after its image.
+function executable_bundle!(PC::Module, package_dir::String, app_dir::String, options)
+    # An error now, and not after the work, when the system has no C compiler.
+    PC.get_compiler_cmd()
+    ctx = PC.create_pkg_context(package_dir)
+    ctx.env.pkg === nothing && error("CompilerServer: the package of ", package_dir, " needs a name and a UUID")
+    PC.Pkg.instantiate(ctx; verbose = true, allow_autoprecomp = false)
+    PC.try_rm_dir(app_dir; force = true)
+    stdlibs = unique(vcat(PC.gather_stdlibs_project(ctx), map(pkg -> pkg.name, PC.stdlibs_in_default_sysimage())))
+    library_info = PC.bundle_julia_libraries(app_dir, stdlibs; quiet = false)
+    artifact_info = PC.bundle_artifacts(ctx, app_dir; include_lazy_artifacts = false, quiet = false)
+    PC.bundle_julia_libexec(ctx, app_dir)
+    PC.bundle_julia_executable(app_dir)
+    PC.bundle_project(ctx, app_dir)
+    PC.bundle_preferences(ctx, app_dir)
+    PC.bundle_cert(app_dir)
+    PC.print_bundle_info(library_info, artifact_info)
+    for (name, entry) in options.executables
+        PC.create_executable_from_sysimg(joinpath(app_dir, "bin", name), String(PC.DEFAULT_EMBEDDING_WRAPPER),
+                                         string(ctx.env.pkg.name, ".", entry))
     end
-    push!(steps, "normal_build" => seconds)
-    memory_mark("command: the normal build is done"; file = options.memory_log)
     return nothing
 end
 
@@ -317,9 +344,11 @@ packages that are not tracked, the loaded process with its fork
 (`executable_loaded_main`), the link, and the results of the image
 (`executable_results!`). The base folder holds the sources of the image, the
 image by another name for the processes that start from it, and the results.
+The app folder must be there (`executable_app_folder!`).
 """
 function executable_first_image!(places, package_dir::String, options, steps)
-    isfile(places.image) || error("CompilerServer: the application ", places.app, " has no image: the normal build comes first")
+    isdir(dirname(places.image)) ||
+        error("CompilerServer: the application ", places.app, " has no app folder: the first build makes it")
     out = places.out
     rm(out; recursive = true, force = true)
     mkpath(out)
@@ -570,8 +599,8 @@ function executable_loaded_main(args::Vector{String})
     ccall(:_exit, Cvoid, (Cint,), status)
 end
 
-# Compile what the executable needs, as its normal build does: the workload
-# runs, and each statement of the statements files is evaluated.
+# Compile what the executable needs, as a build of PackageCompiler does: the
+# workload runs, and each statement of the statements files is evaluated.
 function executable_cover(workload::String, statements::Vector{String})
     isempty(workload) || Base.include(Module(:Workload), workload)
     for file in statements, line in eachline(file)

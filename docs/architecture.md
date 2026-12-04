@@ -351,7 +351,11 @@ provider:
 3. checks each version of the record against this process: the same source,
    the same types, the same callees, the same values of the globals;
 4. answers the object file of the version that holds, or compiles a new part
-   and writes it into the pool.
+   and writes it into the pool. A new part serves by the same check, on its
+   record in the pool. So a build that makes a part takes the parts that a
+   later build of the same code takes, and the writer compiles the same
+   functions in both (26 of 46,127 in the test project, medium): the two
+   images have the same code.
 
 The writer then links the object files and writes the package file. The file
 gets a build id from its content. So a package whose bytes did not change
@@ -1255,11 +1259,11 @@ it answers the way that it took and the reason.
 
 | way | when | what runs |
 |---|---|---|
-| the first build | no first image; or an input of the build changed (the manifest of the application, a project file of a tracked package, the workload, an option, Julia, this package) | the normal build with parts, the package files of the packages that are not tracked, the loaded process with its fork, the link, the results of the image |
+| the first build | no first image; or an input of the build changed (the manifest of the application, a project file of a tracked package, the workload, an option, Julia, this package) | the app folder with no image (the bundle functions of PackageCompiler), the package files of the packages that are not tracked, the loaded process with its fork, the link, the results of the image. No process of PackageCompiler loads the program: the loaded process infers it one time, and takes or makes the part of each function. |
 | a file of changes | the process of the changes writes a file | the process, the link of the file, its place beside the image |
 | nothing | the sources are those of the first image | the process; the image has no file of changes from then |
 | the whole image, from the image of before | the process answers that a file can not carry the edit, or the process fails | a process that starts from the image of before applies the sources of now, and its fork writes the image; the link; the base folder and the results of the new image |
-| the whole image, from the sources | the apply refuses the edit; or the base folder has no image; or the process from the image of before fails | the loaded process with its fork, the link, the results of the image. The app folder of the normal build stays. |
+| the whole image, from the sources | the apply refuses the edit; or the base folder has no image; or the process from the image of before fails | the loaded process with its fork, the link, the results of the image. The app folder of the first build stays. |
 
 The folder `<app_dir>.build` holds the state: the store of the parts, the base
 folder, the work folders, the prints of the inputs, and the record of the
@@ -2225,9 +2229,8 @@ small test project"):
 One test function of projectured in such a process, before and after an edit,
 waits for the word of the owner on the machine.
 
-In the first version the build of a project is the whole build of its
-application, with the normal build of the application. A first build that
-makes only the image is a later part.
+The build of a project is the build of its application (`executable_build`):
+a first build makes the app folder and the first image.
 
 **The chain of builds of the small test project** (2026-12-01 13:34, the gate
 `test/gates/project_run.jl` in a job with 6 cores on a machine with a load of

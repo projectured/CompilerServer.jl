@@ -942,7 +942,7 @@ machine code of the objects run on `threads` threads (`apart_threads()` for 0),
 in groups of 32 objects for each thread: a call makes the code of its group on
 the thread of the caller, then the threads compile it, so a larger group keeps
 the threads busy for longer and holds more modules at the same time. Answer the
-parts, the Julia objects of the slots of each part, the tables and the times.
+parts, the tables and the times.
 """
 function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
                           sink = nothing, batch::Int = 2000, threads::Int = 0)
@@ -956,7 +956,6 @@ function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
     chunk = 32 * threads
     world = Base.get_world_counter()
     parts = Any[]
-    slot_objects = Any[]
     keyless_types = Dict{String, Int}()
     root_keys = 0
     t_emit = t_keys = t_reads = 0.0
@@ -1014,10 +1013,9 @@ function apart_emit_parts(pairs, own, cis, names, globals; reads = ApartReads(),
                     calls = part_calls, callees = apart_callees(part_calls, ci_of), types = types,
                     identity = identity::UInt64)
             push!(parts, sink === nothing ? part : sink(part))
-            push!(slot_objects, collect(Any, slots))
         end
     end
-    return (parts = parts, slot_objects = slot_objects, reads = reads,
+    return (parts = parts, reads = reads,
             keyless_types = keyless_types, root_keys = root_keys,
             emit_seconds = t_emit, keys_seconds = t_keys, reads_seconds = t_reads)
 end
