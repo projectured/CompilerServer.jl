@@ -18,7 +18,8 @@
 #
 #   julia --project=<CompilerServer.jl> bench/land_run.jl WORK_FOLDER REPOSITORY [--budget SECONDS] [--tasks N]
 #
-# `--tasks` is the count of fresh loads of the first phase at the same time (4).
+# `--tasks` is the count of fresh loads of the first phase at the same time, beside
+# the process of the chain (6).
 #
 # WORK_FOLDER is made new. The budget is 1800 s with no option: the first phase
 # runs whole, the second one takes half of the time that is left, and the third
@@ -194,7 +195,7 @@ println("WAY ", r.way, '\\t', r.reason, '\\t', join((string(name, "=", round(val
 function run_land(arguments::Vector{String})
     rest = copy(arguments)
     budget = 1800.0
-    tasks = 4
+    tasks = 6
     while (index = findfirst(startswith("--"), rest)) !== nothing
         name, value = rest[index], rest[index + 1]
         name == "--budget" && (budget = parse(Float64, value))

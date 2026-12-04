@@ -3,15 +3,15 @@
 # from their sources and applies each commit as a server applies an edit. After an
 # applied commit it runs the workload, gives the store the new parts of the code,
 # and writes the digest of its program. A commit that the apply does not take ends
-# the process, and a new process loads the project at that commit. Then a new
-# process for each commit loads the sources of the commit, and its digest is
-# compared with the digest of the loaded process.
+# the process, and a new process loads the project at that commit. Beside these
+# processes, a new process for each commit loads the sources of the commit, and its
+# digest is compared with the digest of the loaded process.
 #
 #   JULIA_LOAD_PATH=<repository copy>:<CompilerServer.jl>:@stdlib is set by the script.
 #   julia --threads=1 --project=<CompilerServer.jl> bench/history_run.jl WORK_FOLDER REPOSITORY [--tasks N] [--fault COMMIT]
 #
-# WORK_FOLDER is made new. `--tasks` is the count of fresh loads at the same time (3
-# with no option). `--fault COMMIT` puts a fault into the apply of that commit by
+# WORK_FOLDER is made new. `--tasks` is the count of fresh loads at the same time,
+# beside the process of the chain (2 with no option). `--fault COMMIT` puts a fault into the apply of that commit by
 # hand: the apply gets the text of before of one changed file, so it skips the
 # forms of that file. The run must show that commit as not equal to its fresh load.
 #
@@ -159,18 +159,25 @@ function environment(tree::String)
     return env
 end
 
-# Compare the digest of the loaded process at the commit `k` with a fresh load of
-# the sources of the commit. Answer whether they are equal and the count of the
-# lines that differ; the lines go to `diff-K.txt`.
-function compare_fresh(work::String, clone::String, commits::Vector{String}, k::Int)
+# Write the digest of a fresh load of the sources of the commit `k` to
+# `fresh-K.txt`. Answer whether the load succeeded.
+function load_fresh(work::String, clone::String, commits::Vector{String}, k::Int)
     tree = mkpath(joinpath(work, "fresh", string(k)))
     run(pipeline(Cmd(`git archive $(commits[k])`; dir = clone), Cmd(`tar -x -C $tree`)))
     file = joinpath(work, "fresh-$k.txt")
     command = `$(Base.julia_cmd()) --startup-file=no --threads=1 --project=$SERVER -e $FRESH_CODE $tree $file`
     log = joinpath(work, "fresh-$k.log")
-    success(pipeline(setenv(command, environment(tree)); stdout = log, stderr = log)) || return (equal = "no", differing = -1)
+    success(pipeline(setenv(command, environment(tree)); stdout = log, stderr = log)) || return false
     rm(tree; recursive = true)
-    fresh = Set(normalize_line(line) for line in eachline(file))
+    return true
+end
+
+# Compare the digest of the loaded process at the commit `k` with the digest of its
+# fresh load. Answer whether they are equal and the count of the lines that differ;
+# the lines go to `diff-K.txt`.
+function compare_fresh(work::String, k::Int, loaded_fresh::Bool)
+    loaded_fresh || return (equal = "no", differing = -1)
+    fresh = Set(normalize_line(line) for line in eachline(joinpath(work, "fresh-$k.txt")))
     loaded = Set(normalize_line(line) for line in eachline(joinpath(work, "digest-$k.txt")))
     only_fresh, only_loaded = sort!(collect(setdiff(fresh, loaded))), sort!(collect(setdiff(loaded, fresh)))
     isempty(only_fresh) && isempty(only_loaded) && return (equal = "yes", differing = 0)
@@ -195,7 +202,7 @@ quantile_of(values, share) = isempty(values) ? 0.0 : sort(values)[clamp(ceil(Int
 
 function run_history(arguments::Vector{String})
     rest = copy(arguments)
-    tasks = parse(Int, take_option!(rest, "--tasks", "3"))
+    tasks = parse(Int, take_option!(rest, "--tasks", "2"))
     fault = parse(Int, take_option!(rest, "--fault", "-1"))
     work, repository = abspath(rest[1]), abspath(rest[2])
     started = time()
@@ -210,6 +217,9 @@ function run_history(arguments::Vector{String})
         commit, kind, _ = split(line, '\t')
         push!(get!(() -> String[], kinds, parse(Int, commit)), String(kind))
     end
+    # The fresh loads of the commits run beside the processes of the chain: a fresh
+    # load needs only the sources of its commit.
+    fresh_loads = @async asyncmap(k -> load_fresh(work, clone, commits, k), eachindex(commits); ntasks = tasks)
     # The processes, one after the other: each one loads at a commit and applies
     # the commits after it up to the first one that it does not take.
     start, raw = 1, Vector{String}[]
@@ -224,9 +234,10 @@ function run_history(arguments::Vector{String})
         start = next
     end
     chain_seconds = time() - started
-    # A fresh load for each commit whose program a process holds.
+    # The comparison for each commit whose program a process holds.
+    loaded_fresh = fetch(fresh_loads)
     held = [parse(Int, fields[1]) + 1 for fields in raw if fields[3] in ("loaded", "applied")]
-    compared = Dict(zip(held, asyncmap(k -> compare_fresh(work, clone, commits, k), held; ntasks = tasks)))
+    compared = Dict(k => compare_fresh(work, k, loaded_fresh[k]) for k in held)
     open(joinpath(work, "rows.tsv"), "w") do io
         println(io, join(COLUMNS, '\t'))
         for fields in raw

@@ -789,10 +789,37 @@ the project of before. The unit tests of the package do not use the generated pr
 
       The `small` run meets its limit of 5 minutes, but not the reserve of a fifth (240 s),
       and the time of the generation is not in it. The median step meets the limit of 5 s,
-      and the largest steps do not: they are commits with up to 26 edits, as the real history
-      has. The run of 4 units took 283 s, so the count of units is not the cause. In the
+      and the largest steps do not (the three runs below say why). The run of 4 units took
+      283 s, so the count of units is not the cause. In the
       `medium` run the kernel killed one trial of the apply for the memory of the job, so its
-      commit was not taken. The fresh loads now run 3 at a time.
+      commit was not taken.
+    - **The fresh loads run beside the chain** (a decision of the session, 2026-12-04). With
+      the generation of the history (9 s) in the same job, the run took 308 s: the chain
+      181 s, then the fresh loads 112 s, 3 at a time. A fresh load needs only the sources of
+      its commit, so the run now starts the fresh loads at its start, 2 at a time beside the
+      process of the chain (`--tasks`, 2 with no option), and compares when the chain ends.
+      The chain takes 20 s more, because it shares the cores, and the fresh loads end before
+      it. The run before a land takes 6 fresh loads in its job of 8 cores.
+    - **The run of each change, three runs** (`small`, 30 commits, the generation of the
+      history and the run in one job of 4 cores and 4 GB, 2026-12-04 01:24 to 01:35, a load
+      of the machine of 4 to 7 on 32 cores):
+
+      | Measure | Run 1 | Run 2 | Run 3 |
+      | --- | --- | --- | --- |
+      | The job, from its start to its end (limit 300 s, with the reserve 240 s) | 220 s | 219 s | 213 s |
+      | The chain; with the fresh loads | 205.4 s; 205.8 s | 204.4 s; 204.7 s | 199.1 s; 199.4 s |
+      | `memory.peak` of the job (with the file cache); the largest process | 3.7 GB; 1,460 MiB | 3.7 GB; 1,492 MiB | 3.9 GB; 1,413 MiB |
+      | One step of an applied commit: median; largest (limit 5 s) | 2.7 s; 17.4 s | 2.8 s; 16.9 s | 2.6 s; 15.9 s |
+      | Commits applied; not taken; loads; not equal | 25; 5; 6; 7 | the same | the same |
+
+      Each run meets the limit of 5 minutes with the reserve of a fifth, and the kernel
+      killed no process. The memory of the job reaches the limit because the file cache
+      counts in it; the largest process is 1.5 GB. The largest step is above the limit of
+      5 s in each run: commit 26, whose apply takes 13.0 s. One of its 12 edits changes the
+      body of `node_code` of the low package, which many callers use. That is a time of the
+      compiler, which no size of the project changes. The step of commit 1, with 26 edits,
+      takes 7.7 s. The 7 commits that are not equal are fault 1. So `small` keeps 5
+      packages, 6 units and 30 commits.
     - **Two faults of the compiler that the runs show.** (1) A call of the macro `@node` that
       leaves keeps the entry of its type in the table `NODES` (commits 8 to 13 and 20 of both
       sizes). (2) A method whose code does not change keeps its old line after lines above
