@@ -1018,12 +1018,17 @@ function gen_add_package!(model::GenModel, number::Int, p::String, role::Symbol,
     builder.units[p] = Int[]
     main = GenForm[GenForm(:import, d; gap = d == first(deps)) for d in deps]
     p == "GenLow" || push!(main, GenForm(:using_module, "GenLow"))
-    looped = [("looped$(number)a", gen_pick!(random, 2:9)), ("looped$(number)b", gen_pick!(random, 2:9))]
-    push!(main, GenForm(:nodes_table, "NODES"; gap = true, comment = "# The table of the types by the macro `@node` of this package."),
-          GenForm(:loop_functions, "looped$number"; functions = looped,
-                  comment = "# Code that runs at the load: a loop that defines functions, and a loop that\n# exports their names."),
-          GenForm(:loop_exports, "exports$number"; names = [name for (name, _) in looped]))
-    append!(builder.functions, [(string(p, ".", name), p) for (name, _) in looped])
+    push!(main, GenForm(:nodes_table, "NODES"; gap = true, comment = "# The table of the types by the macro `@node` of this package."))
+    # The low package has code that runs at the load: projectured has 11 such loops
+    # in 81 packages.
+    looped = role === :low ? [("looped$(number)a", gen_pick!(random, 2:9)), ("looped$(number)b", gen_pick!(random, 2:9))] :
+             Tuple{String, Int}[]
+    if !isempty(looped)
+        push!(main, GenForm(:loop_functions, "looped$number"; functions = looped,
+                            comment = "# Code that runs at the load: a loop that defines functions, and a loop that\n# exports their names."),
+              GenForm(:loop_exports, "exports$number"; names = [name for (name, _) in looped]))
+        append!(builder.functions, [(string(p, ".", name), p) for (name, _) in looped])
+    end
     files, units = GenFile[], GenUnit[]
     if p == "GenLow"
         push!(files, GenFile("nodes.jl", gen_low_forms(random)))
@@ -1033,25 +1038,29 @@ function gen_add_package!(model::GenModel, number::Int, p::String, role::Symbol,
         append!(files, made)
         push!(units, unit)
     end
+    # The reports of the units are a file of their own, so that a new call of a unit
+    # changes that file and not the file of the module.
+    reports = GenForm[]
+    for unit in units
+        first_unit = unit === first(units)
+        push!(reports, GenForm(:report, "report$(unit.number)"; unit = unit.number, gap = first_unit,
+                               comment = first_unit ? "# The checksum of the calls of the workload of each unit, and of all units." : ""))
+    end
+    push!(reports, GenForm(:reports, "REPORTS"), GenForm(:report_all, "report"))
+    push!(files, GenFile("reports.jl", reports))
     append!(main, [GenForm(:include, file.name; gap = file === first(files)) for file in files])
     push!(main, GenForm(:node_count, "node_count"; gap = true),
           GenForm(:init, "__init__"; count = length(units), comment = "# The entry of this package in the table of the low package."))
     append!(painters, [string(p, ".", gen_warm_name(role, unit.number)) for unit in units])
     push!(trees, string(p, ".tree", first(units).number))
     role === :application && append!(main, gen_application_forms(painters, trees))
-    for unit in units
-        first_unit = unit === first(units)
-        push!(main, GenForm(:report, "report$(unit.number)"; unit = unit.number, gap = first_unit,
-                            comment = first_unit ? "# The checksum of the calls of the workload of each unit, and of all units." : ""))
-    end
-    push!(main, GenForm(:reports, "REPORTS"), GenForm(:report_all, "report"))
     push!(main, GenForm(:precompile_workload, "workload"; gap = true, application = role === :application,
                         functions = [gen_warm_name(role, unit.number) for unit in units],
                         comment = "# The precompile workload: the writer of the package file compiles what it calls.\n" *
                                   "# `GEN_WORKLOAD=no` skips it, for a measure of the source alone."))
     # The calls of the package as a whole go to its first unit.
-    whole = GenExpr[gen_call(p, "node_count"), gen_call("GenLow", "registered", Symbol(p)),
-                    gen_call(p, first(looped)[1], 3), gen_call(p, last(looped)[1], 1.5)]
+    whole = GenExpr[gen_call(p, "node_count"), gen_call("GenLow", "registered", Symbol(p))]
+    isempty(looped) || append!(whole, [gen_call(p, first(looped)[1], 3), gen_call(p, last(looped)[1], 1.5)])
     role === :application && push!(whole, gen_call(p, "walk"))
     role === :low && append!(whole, [gen_call(p, "core1", 3), gen_call(p, "core1", 2.5)])
     append!(first(units).calls, whole)

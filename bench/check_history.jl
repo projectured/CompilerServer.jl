@@ -17,8 +17,15 @@ function check_commit(work::String, repository::String, number::Int, commit::Str
     passed = success(pipeline(setenv(command, environment); stdout = log, stderr = log))
     rm(joinpath(work, "depot-$number"); recursive = true, force = true)
     passed && rm(folder; recursive = true)
+    # A method that a second definition overwrites, or a package that does not
+    # precompile: Julia loads the package from its sources then, and the tests can
+    # pass.
+    text = read(log, String)
+    clean = !occursin(r"WARNING: Method definition .* overwritten|Method overwriting is not permitted|Failed to precompile", text)
+    passed = passed && clean
     summary = filter(line -> startswith(line, "checked "), readlines(log))
-    return string(passed ? "ok      " : "FAILED  ", isempty(summary) ? "see $log" : only(summary))
+    clean || push!(summary, "a method is overwritten or a package does not precompile, see $log")
+    return string(passed ? "ok      " : "FAILED  ", isempty(summary) ? "see $log" : join(summary, "; "))
 end
 
 function check_history(arguments::Vector{String})

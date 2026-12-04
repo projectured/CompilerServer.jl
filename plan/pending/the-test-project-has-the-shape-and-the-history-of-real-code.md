@@ -716,41 +716,57 @@ the project of before. The unit tests of the package do not use the generated pr
 
       | Goal | `small` | `medium` |
       | --- | --- | --- |
-      | The largest reach of one function, 8 % or more (16.9 %) | 13.2 % | 15.0 % |
-      | Places that end more than 1 % of all, 0.5 % to 2.5 % (1.14 %) | 2.29 % | 0.57 % |
+      | The largest reach of one function, 8 % or more (16.9 %) | 13.3 % | 15.0 % |
+      | Places that end more than 1 % of all, 0.5 % to 2.5 % (1.14 %) | 2.44 % | 0.55 % |
       | The reach of the median place, 4 to 14 (7) | 12 | 12 |
 
       Each goal of the reach holds for both sizes. The list of the tool equals the list of
-      Julia in each of 26 more checks, one of which ends 3,555 pieces of code.
-    - The shape of both sizes holds each goal of step 3 again (`small`: 1,793 forms, methods
-      68.5 %, `using` and `import` 4.8 %, computed constants 5.7 %, names with one method
-      94.8 %, the widest function 90 methods, keyword methods 7.4 %, docstrings 13.6 %, a
-      chain of 6 packages; `medium`: 5,618 forms, a chain of 9 packages, the widest function
+      Julia in each of 26 more checks, 13 for each size.
+    - **Three faults of the generator that the first run of the guard showed, corrected.**
+      - Two packages could get the same method `leaf2(::AbstractString)` of the low package:
+        the edit that adds such a method looked only at the places of its focus. The edits
+        that look for what exists now take each place of the model (`gen_all_places`).
+        The checks did not see it, because Julia loads a package from its sources when its
+        precompile fails, and the tests then pass. The check of the edits and the check of
+        the history now fail on the warning of an overwritten method and on a precompile
+        that fails.
+      - The reports of the units were in the file of the module, so a new call of a unit
+        changed that file in each commit. They are a file of their own, `reports.jl`.
+      - Each package had a loop at the top level, so each change of a file of a module
+        forced a whole image. Projectured has 11 such loops in 81 packages. Now only the low
+        package has them.
+    - The shape of both sizes holds each goal of step 3 again (`small`: 1,790 forms, methods
+      68.6 %, `using` and `import` 4.8 %, computed constants 5.7 %, names with one method
+      95.1 %, the widest function 90 methods, keyword methods 7.4 %, docstrings 13.6 %, a
+      chain of 6 packages; `medium`: 5,612 forms, a chain of 9 packages, the widest function
       288 methods).
     - Each check of the steps before passes again: the same bytes on two versions of Julia;
-      each test on stock 1.13.1 (`small` 1,310 checks in 30 parts, `medium` 4,007 in 96 parts);
-      each of the 43 edits alone; each of the 31 commits of each history (`small` `9b66336`,
-      `medium` `8052a92`); a median of 10 and 9 changed forms in a commit.
+      each test on stock 1.13.1 (`small` 1,307 checks in 30 parts, `medium` 4,001 in 96 parts);
+      each of the 43 edits alone; each of the 31 commits of each history (`small` `d325096`,
+      `medium` `8b9667a`); a median of 9 changed forms in a commit for both sizes.
     - **The run of each change** (`bench/history_run.jl`, the history of 30 commits, a job of 4
-      cores and 4 GB, a machine with two jobs of other sessions):
+      cores and 4 GB, 4 fresh loads at the same time, 2026-12-03 23:30):
 
       | Measure | `small` | `medium` |
       | --- | --- | --- |
-      | The whole run (limit for `small`: 5 minutes) | 264 s | 680 s |
-      | The peak of the job; of the largest process | 3.0 GB; 1.4 GB | 4.0 GB (the limit); 2.0 GB |
-      | One step of an applied commit: median; largest (limit 5 s) | 2.9 s; 12.1 s | 6.2 s; 17.4 s |
-      | Commits applied; not taken; loads | 26; 4; 5 | 25; 5; 6 |
-      | Commits not equal to a fresh load | 15 | 7 |
+      | The whole run, with no generation (limit for `small`: 5 minutes) | 259 s | 679 s |
+      | The peak of the job (`memory.peak`, with the file cache); of the largest process | 3.9 GB; 1.4 GB | 4.0 GB (the limit), 1 process killed; 2.1 GB |
+      | One step of an applied commit: median; largest (limit 5 s) | 2.4 s; 17.1 s | 5.6 s; 16.0 s |
+      | Commits applied; not taken; loads | 25; 5; 6 | 25; 5; 6 |
+      | Commits not equal to a fresh load | 7 | 7 |
 
-      The `small` run meets its limit of 5 minutes and of 4 GB, but not with the reserve of a
-      fifth (240 s), on a busy machine. The median step meets the limit of 5 s, and the
-      largest steps do not: they are commits with up to 26 edits, as the real history has.
-      The run of 4 units took 283 s on the same machine, so the size is not the cause.
+      The `small` run meets its limit of 5 minutes, but not the reserve of a fifth (240 s),
+      and the time of the generation is not in it. The median step meets the limit of 5 s,
+      and the largest steps do not: they are commits with up to 26 edits, as the real history
+      has. The run of 4 units took 283 s, so the count of units is not the cause. In the
+      `medium` run the kernel killed one trial of the apply for the memory of the job, so its
+      commit was not taken. The fresh loads now run 3 at a time.
     - **Two faults of the compiler that the runs show.** (1) A call of the macro `@node` that
       leaves keeps the entry of its type in the table `NODES` (commits 8 to 13 and 20 of both
       sizes). (2) A method whose code does not change keeps its old line after lines above
       it move in its file: `render` of a type in `tree12.jl` has line 35 in the loaded process
-      and line 37 in the sources (commits 22 to 30 of `small`, up to the next load).
+      and line 37 in the sources (commits 22 to 30 of `small`, up to the next load). The
+      histories of the corrected generator do not show fault 2.
     - The run of `medium` is the run before a land, with its two ways only; it takes 11
       minutes of the 30. The package files against stock and the builds of the executable are
       not in it yet (step 8).

@@ -29,11 +29,15 @@ gen_low(model::GenModel) = first(model.packages)
 gen_middle(model::GenModel) = model.packages[2]
 
 # Each place of the model whose form has one of `shapes`, in a package that `fits`.
-# When the model has a focus and a place is in a file of the focus, only these
-# places count.
+gen_all_places(model::GenModel, shapes; fits = package -> true) =
+    GenPlace[GenPlace(package, file, form) for package in model.packages if fits(package)
+             for file in package.files for form in file.forms if form.shape in shapes]
+
+# The places where an edit can take place: when the model has a focus and a place
+# is in a file of the focus, only these places count. What follows from an edit
+# takes each place of the model (`gen_all_places`).
 function gen_places(model::GenModel, shapes; fits = package -> true)
-    places = GenPlace[GenPlace(package, file, form) for package in model.packages if fits(package)
-                      for file in package.files for form in file.forms if form.shape in shapes]
+    places = gen_all_places(model, shapes; fits)
     focused = [place for place in places if place.file.name in model.builder.focus]
     return isempty(focused) ? places : focused
 end
@@ -149,10 +153,10 @@ function gen_drop!(model::GenModel, places::Vector{GenPlace}, random)
     for place in places
         place.form.shape === :node || continue
         type = string(place.package.name, ".", place.form.name)
-        for other in gen_places(model, (:weight_method, :render_method); fits = package -> package === place.package)
+        for other in gen_all_places(model, (:weight_method, :render_method); fits = package -> package === place.package)
             other.form.params[:on] == place.form.name && push!(dropped, other.form)
         end
-        for tree in gen_places(model, (:tree,))
+        for tree in gen_all_places(model, (:tree,))
             filter!(part -> first(part) != type, tree.form.params[:parts])
         end
         filter!(item -> first(item) != type, model.builder.nodes)
@@ -205,7 +209,7 @@ end
 # on it, with a call of it. A function gets one such method at most.
 function gen_edit_string_method!(model, random; package = gen_middle(model), target = nothing)
     if target === nothing
-        taken = Set((place.form.params[:owner], place.form.name) for place in gen_places(model, (:string_method,)))
+        taken = Set((place.form.params[:owner], place.form.name) for place in gen_all_places(model, (:string_method,)))
         usable = [place for place in gen_places(model, (:leaf,); fits = other -> other.name in package.deps)
                   if !haskey(place.form.params, :annotation) && !((place.package.name, place.form.name) in taken)]
         chosen = gen_choose(random, usable)
@@ -387,7 +391,7 @@ end
 
 # A type of a unit gets its method of the second wide function.
 function gen_edit_new_wide_method!(model, random; fits = gen_in(gen_low(model)))
-    rendered = Set((place.package.name, place.form.params[:on]) for place in gen_places(model, (:render_method,)))
+    rendered = Set((place.package.name, place.form.params[:on]) for place in gen_all_places(model, (:render_method,)))
     place = gen_choose(random, [place for place in gen_places(model, (:node,); fits) if !((place.package.name, place.form.name) in rendered)])
     push!(place.file.forms, GenForm(:render_method, "render"; gap = true, owner = "GenLow", on = place.form.name, k = gen_choose(random, 2:9)))
     gen_add_call!(gen_unit_of(place), gen_call("GenLow", "render", gen_call(place.package.name, place.form.name, 2)))

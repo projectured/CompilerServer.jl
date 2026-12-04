@@ -10,7 +10,7 @@
 #   JULIA_LOAD_PATH=<repository copy>:<CompilerServer.jl>:@stdlib is set by the script.
 #   julia --threads=1 --project=<CompilerServer.jl> bench/history_run.jl WORK_FOLDER REPOSITORY [--tasks N] [--fault COMMIT]
 #
-# WORK_FOLDER is made new. `--tasks` is the count of fresh loads at the same time (4
+# WORK_FOLDER is made new. `--tasks` is the count of fresh loads at the same time (3
 # with no option). `--fault COMMIT` puts a fault into the apply of that commit by
 # hand: the apply gets the text of before of one changed file, so it skips the
 # forms of that file. The run must show that commit as not equal to its fresh load.
@@ -195,7 +195,7 @@ quantile_of(values, share) = isempty(values) ? 0.0 : sort(values)[clamp(ceil(Int
 
 function run_history(arguments::Vector{String})
     rest = copy(arguments)
-    tasks = parse(Int, take_option!(rest, "--tasks", "4"))
+    tasks = parse(Int, take_option!(rest, "--tasks", "3"))
     fault = parse(Int, take_option!(rest, "--fault", "-1"))
     work, repository = abspath(rest[1]), abspath(rest[2])
     started = time()

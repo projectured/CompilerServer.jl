@@ -30,8 +30,15 @@ function check_edit(work::String, base::String, number::Int, name::String)
     same = gen_read_files(folder) == files
     rm(joinpath(work, "depot-$number"); recursive = true, force = true)
     passed && same && rm(folder; recursive = true)
+    # A method that a second definition overwrites, or a package that does not
+    # precompile: Julia loads the package from its sources then, and the tests can
+    # pass.
+    text = read(log, String)
+    clean = !occursin(r"WARNING: Method definition .* overwritten|Method overwriting is not permitted|Failed to precompile", text)
+    passed = passed && clean
     summary = filter(line -> startswith(line, "checked "), readlines(log))
-    return string(passed ? "ok      " : "FAILED  ", changed, " files changed; ", isempty(summary) ? "see $log" : only(summary),
+    clean || push!(summary, "a method is overwritten or a package does not precompile, see $log")
+    return string(passed ? "ok      " : "FAILED  ", changed, " files changed; ", isempty(summary) ? "see $log" : join(summary, "; "),
                   same ? "" : "; the files of before did not come back")
 end
 
