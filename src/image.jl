@@ -270,45 +270,176 @@ function image_resume!(writer::ImageWriter; identity::String = "")
             of_image = of_image)
 end
 
-# The work of the driver for the program of now: the pairs of the two passes,
-# each as the pairs that stay followed by the new items. The walk of the compile
-# pass does not enter a code instance that stays. Answer the pairs by pass
-# (`true` for the latest world), the count of the pairs that stay, and the count
-# of the selected items.
-function image_driver_update(writer::ImageWriter, world::UInt, compiler_world::UInt)
+# The count of the selected items that go to the compile queue at one time, and
+# the count of the new functions after which the provider takes a group.
+const IMAGE_GROUP_ROOTS = 16
+const IMAGE_GROUP_FUNCTIONS = 1000
+
+# The world from which the code of the selected item `item` holds: that of its
+# code instance of `world`, else that of its method. The code of a function
+# holds from the newest definition that it needs, so the functions that a
+# function calls have its world or an older one.
+function image_root_world(@nospecialize(item), world::UInt)
+    item isa Core.MethodInstance || return typemax(UInt)
+    ci = apart_cached(item, world)
+    ci isa Core.CodeInstance && return UInt(ci.min_world)
+    def = item.def
+    return def isa Method ? UInt(def.primary_world) : typemax(UInt)
+end
+
+# The selected items in the order of the work of the driver: by the world from
+# which their code holds, the oldest first, and then in the order of the
+# selection. So most of the functions that a function calls come before it, and
+# the inference of one item makes typed code for few functions that are new.
+function image_root_order(selected::Vector{Any}, world::UInt)
+    order = Tuple{UInt, Int}[(image_root_world(selected[i], world), i) for i in 1:length(selected)]
+    sort!(order)
+    return Any[selected[pair[2]] for pair in order]
+end
+
+# A compile queue of the world `pass_world` with a new interpreter and the
+# marks `inspected`. An interpreter holds the typed code of each function that
+# it inferred. A new one for each group lets the typed code of the group before
+# go.
+function image_group_queue(pass_world::UInt, inspected, params)
     C = Base.Compiler
-    selected = image_selection(world, writer.base_world)
+    queue = C.CompilationQueue(; interp = C.NativeInterpreter(pass_world; inf_params = params))
+    union!(queue.inspected, inspected)
+    return queue
+end
+
+# The compile pass of the world `pass_world` for the items `roots`, in groups:
+# the pairs go to the end of `items`, and `take_group!(items, from, marks)` gets
+# each group, the pairs from the index `from`, with the marks of the queue. A
+# group has the functions that some of the roots need and that no group before
+# has. Answer the marks of the pass.
+function image_compile_groups!(take_group!, items::Vector{Any}, roots::Vector{Any}, pass_world::UInt, inspected, later, params)
+    C = Base.Compiler
+    queue = image_group_queue(pass_world, inspected, params)
+    next, taken = 1, length(items)
+    while next <= length(roots)
+        last = min(next + IMAGE_GROUP_ROOTS - 1, length(roots))
+        # The queue gives its last item first.
+        for i in last:-1:next
+            push!(queue, roots[i])
+        end
+        next = last + 1
+        C.compile!(items, queue; invokelatest_queue = later, external_linkage = false)
+        length(items) - taken >= 2 * IMAGE_GROUP_FUNCTIONS || next > length(roots) || continue
+        inspected = queue.inspected
+        take_group!(items, taken + 1, inspected)
+        taken = length(items)
+        next > length(roots) || (queue = image_group_queue(pass_world, inspected, params))
+    end
+    return inspected
+end
+
+# Give the provider the group of the pairs of `items` from the index `from`,
+# and let the typed code of each function go that a part serves now: its source
+# in `items`, and the typed code that Julia keeps in the code instance for the
+# emission of an image. Mark each code instance of the group and its method
+# instance in `inspected`: no later group infers the function again for a source
+# that is gone.
+#
+# With `other`, the marks of the pass of the world of the compiler: a code
+# instance that holds in that world also gets its mark there and its pair in
+# `mirrored`, as a pair of that pass. Answer the time of the provider.
+function image_take_group!(table::ApartTable, items::Vector{Any}, from::Int, inspected, other, compiler_world::UInt,
+                           mirrored::Vector{Any})
+    from > length(items) && return 0.0
+    C = Base.Compiler
+    seconds = @elapsed served = Base.invokelatest(apart_table_add!, table, items[from:end])::Base.IdSet{Any}
+    i = from
+    while i <= length(items)
+        item = items[i]
+        if item isa Core.CodeInstance
+            if item in served
+                items[i + 1] = nothing
+                (@atomic :monotonic item.inferred) isa Core.CodeInfo && (@atomic item.inferred = nothing)
+            end
+            mi = C.get_ci_mi(item)
+            push!(inspected, item)
+            push!(inspected, mi)
+            if other !== nothing && item.min_world <= compiler_world <= item.max_world
+                push!(other, item)
+                push!(other, mi)
+                push!(mirrored, item, items[i + 1])
+            end
+            i += 2
+        else
+            i += 1
+        end
+    end
+    memory_mark("prepare: a group of the driver is done")
+    return seconds
+end
+
+# The work of the driver for the program of now, with the provider `table`: the
+# pairs of the two passes, each as the pairs that stay followed by the new
+# items. The walk of the compile pass does not enter a code instance that stays.
+#
+# The driver works in groups (`image_compile_groups!`), and the provider takes
+# each group when it is made (`image_take_group!`): so the process holds the
+# typed code of one group, and not that of the program.
+#
+# Answer the pairs by pass (`true` for the latest world), the count of the pairs
+# that stay, the count of the selected items, the count of the new functions,
+# and the time of the provider.
+function image_driver_update(writer::ImageWriter, world::UInt, compiler_world::UInt, table::ApartTable)
+    C = Base.Compiler
+    roots = image_root_order(image_selection(world, writer.base_world), world)
     kept = writer.pairs
     params = C.InferenceParams(; force_enable_inference = false, cache_owner = nothing)
-    later = C.CompilationQueue(; interp = C.NativeInterpreter(Base.get_world_counter(); inf_params = params))
+    # The queue of the functions that code calls in the latest world: the passes
+    # fill it, and its items compile after them.
+    later = C.CompilationQueue(; interp = C.NativeInterpreter(world; inf_params = params))
     passes = compiler_world == 0 || compiler_world == world ? [(world, true)] : [(world, true), (compiler_world, false)]
     answer = Dict{Bool, Tuple{Vector{Any}, Vector{Any}}}()
+    marks = Dict{Bool, Any}()
     stay = 0
     for (pass_world, latest) in passes
         staying = Any[]
-        queue = C.CompilationQueue(; interp = C.NativeInterpreter(pass_world; inf_params = params))
+        inspected = Base.IdSet{C.QueueItems}()
         if kept !== nothing
             old = latest ? kept.latest : kept.compiler
             for i in 1:2:length(old)
                 ci = old[i]::Core.CodeInstance
                 image_pair_stays(writer, ci, old[i + 1], pass_world, latest) || continue
                 push!(staying, ci, old[i + 1])
-                for q in (latest ? (queue, later) : (queue,))
-                    C.markinspected!(q, ci)
-                    C.markinspected!(q, C.get_ci_mi(ci))
-                end
+                push!(inspected, ci)
+                push!(inspected, C.get_ci_mi(ci))
                 stay += 1
             end
         end
-        fresh = Any[]
-        append!(queue, selected)
-        C.compile!(fresh, queue; invokelatest_queue = later, external_linkage = false)
-        answer[latest] = (staying, fresh)
+        answer[latest] = (staying, Any[])
+        marks[latest] = inspected
+    end
+    provider_seconds = Ref(0.0)
+    mirrored = Any[]
+    new_functions = 0
+    for (pass_world, latest) in passes
+        staying, fresh = answer[latest]
+        isempty(staying) || (provider_seconds[] += @elapsed Base.invokelatest(apart_table_add!, table, staying))
+        other = latest && haskey(marks, false) ? marks[false] : nothing
+        take_group! = (items, from, inspected) ->
+            (provider_seconds[] += image_take_group!(table, items, from, inspected, other, compiler_world, mirrored); nothing)
+        marks[latest] = image_compile_groups!(take_group!, fresh, roots, pass_world, marks[latest], later, params)
+        new_functions += count(x -> x isa Core.CodeInstance, fresh)
     end
     last = Any[]
-    C.compile!(last, later; invokelatest_queue = later, external_linkage = false)
+    compiler_marks = get(marks, false, nothing)
+    take_last! = (items, from, inspected) ->
+        (provider_seconds[] += image_take_group!(table, items, from, inspected, compiler_marks, compiler_world, mirrored);
+         nothing)
+    while !isempty(later)
+        pending = reverse!(Any[item for item in later.tocompile])
+        empty!(later.tocompile)
+        marks[true] = image_compile_groups!(take_last!, last, pending, world, marks[true], later, params)
+    end
+    new_functions += count(x -> x isa Core.CodeInstance, last)
     append!(answer[true][2], last)
-    return answer, stay, length(selected)
+    haskey(answer, false) && append!(answer[false][2], mirrored)
+    return answer, stay, length(roots), new_functions, provider_seconds[]
 end
 
 # The code instances of the method caches of the image, as the stock driver
@@ -423,16 +554,15 @@ function image_prepare!(writer::ImageWriter)
     apart_for_image!(true)
     world = Base.get_world_counter()
     compiler_world = unsafe_load(cglobal(:jl_typeinf_world, UInt))
-    t_driver = @elapsed answer, stay, selected = image_driver_update(writer, world, compiler_world)
+    parts = Base.invokelatest(apart_table_start, writer.store, true, writer.product, writer.root, writer.session,
+                              writer.identity)::ApartTable
+    t_driver = @elapsed answer, stay, selected, new_functions, t_groups = image_driver_update(writer, world, compiler_world, parts)
     memory_mark("prepare: the driver is done")
     latest = vcat(answer[true]...)
     compiler = haskey(answer, false) ? vcat(answer[false]...) : Any[]
-    new_functions = count(x -> x isa Core.CodeInstance, answer[true][2]) +
-                    (haskey(answer, false) ? count(x -> x isa Core.CodeInstance, answer[false][2]) : 0)
     codeinfos = vcat(latest, compiler)
     t_list = @elapsed cis = image_method_cache_list(codeinfos)
-    t_table = @elapsed table = Base.invokelatest(apart_parts_for_writer, writer.store, codeinfos, true, writer.product,
-                                                 writer.root; session = writer.session, image = writer.identity)
+    t_table = @elapsed table = Base.invokelatest(apart_table_finish!, parts)
     served = Base.IdSet{Any}()
     for entry in table[1]
         push!(served, entry[1])
@@ -457,7 +587,7 @@ function image_prepare!(writer::ImageWriter)
     end
     counts = apart_read_last(writer.store, writer.product)
     memory_mark("prepare: the table is ready"; collect = false)
-    return (driver_seconds = t_driver, list_seconds = t_list, table_seconds = t_table, selected = selected,
+    return (driver_seconds = t_driver - t_groups, list_seconds = t_list, table_seconds = t_table + t_groups, selected = selected,
             pairs_that_stay = stay, new_functions = new_functions, sources_restored = restored,
             code_instances = length(cis), served = length(served), held = counts.held, new = counts.new,
             by_image = counts.by_image, reasons = counts.reasons)

@@ -142,19 +142,190 @@ function apart_callee_mi(@nospecialize(x), name::String, world::UInt)
 end
 
 """
-    apart_parts_for_writer(store, codeinfos, system_image = false, product, root) -> svec
+    ApartTable
 
-The table of the parts for the code `codeinfos` that the writer takes, for
-`jl_set_code_parts`, with the new parts and the manifest of `product` in the
-store folder `store`.
+The work of a provider that makes the table of the parts for a writer
+(`jl_set_code_parts`) from the code of the writer in groups:
+`apart_table_start`, then `apart_table_add!` for each group, then
+`apart_table_finish!`. A group is a list of pairs of a code instance and its
+source. Each function of a group gets its decision in the call of the group: a
+part of the pool serves it, or a new part is made from its source, or the
+writer compiles it. So the caller needs the source of a function that a part
+serves only until the call of its group ends. `apart_parts_for_writer` gives
+all the code of a writer as one group.
+"""
+mutable struct ApartTable
+    store::String
+    system_image::Bool
+    product::String
+    root::Union{String, Nothing}
+    session::Union{ApartSession, Nothing}
+    image::String
+    world::UInt
+    settings::Any
+    # Whether each call writes its steps into the memory log: for a caller with
+    # one group.
+    marks::Bool
+    # By the name of a part: the pair `[code instance, source]` that the part is
+    # checked for and made from (its source goes when its group is done), and
+    # each code instance that the part serves. Then the names in the order of
+    # the code.
+    taken::Dict{String, Any}
+    cis_of::Dict{String, Vector{Any}}
+    order::Vector{String}
+    # Each code instance of the groups, with the name of its part: the names of
+    # the functions that a new part can call.
+    cis::Vector{Any}
+    names::Vector{Any}
+    known::Base.IdSet{Any}
+    known_names::Set{String}
+    # The parts that serve, by name, and of them the parts of the pool, in the
+    # order of the code.
+    by_part::Dict{String, Any}
+    held::Vector{Any}
+    made_new::Int
+    # The functions whose newest version serves no build, and the names whose
+    # newest version does not hold, with the reason.
+    writer_names::Set{String}
+    again_names::Vector{Tuple{String, Symbol}}
+    reasons::Dict{Symbol, Int}
+    new_reasons::Dict{Symbol, Int}
+    reads::ApartReads
+    # The edges of the parts that serve name method instances, types and
+    # bindings: their check needs no map of the constants, and an edge to a
+    # constant object then has no key, so its part does not serve.
+    no_globals::IdDict{Any, Tuple{Tuple, Symbol, Tuple}}
+    # The map of the constants of the process, for the keys of a new part: made
+    # for the first new part.
+    globals::Union{IdDict{Any, Tuple{Tuple, Symbol, Tuple}}, Nothing}
+    global_memo::ApartGlobalPrints
+    made::IdDict{Core.MethodInstance, Core.CodeInstance}
+    # The new functions that call a function with no name yet: their parts are
+    # made at the end, when each function of the writer has its name.
+    waiting::Vector{String}
+    changed::Int
+    seconds::Dict{Symbol, Float64}
+end
 
-A part of the pool serves when its function is in `codeinfos` under the same
-name, the record of one of its versions holds here, the code instance of
-`codeinfos` has the edges of the record, and its slots resolve. Each other
-function of `codeinfos` that has no code of another image compiles as a new
-part, from the code instance and the source of the writer. For a system image,
-the code of another image compiles as a part too: a system image can not call
-the code of another image.
+"""
+    apart_table_start(store, system_image, product, root, session, image) -> ApartTable
+
+Start the table of the parts for a writer that gives its code in groups, with
+the new parts and the manifest of `product` in the store folder `store`. The
+arguments are those of `apart_parts_for_writer`.
+"""
+function apart_table_start(store::String, system_image::Bool, product::String, root::Union{String, Nothing},
+                           session::Union{ApartSession, Nothing}, image::String)
+    world = Base.get_world_counter()
+    apart_for_image!(system_image)
+    # Also the code that the writer compiles itself names the files of the
+    # packages relative to them, with parts held or new alike.
+    apart_set_source_names()
+    session === nothing || (session.taken_by_image = 0)
+    return ApartTable(store, system_image, product, root, session, image, world, apart_settings(), false,
+                      Dict{String, Any}(), Dict{String, Vector{Any}}(), String[], Any[], Any[], Base.IdSet{Any}(),
+                      Set{String}(), Dict{String, Any}(), Any[], 0, Set{String}(), Tuple{String, Symbol}[],
+                      Dict{Symbol, Int}(), Dict{Symbol, Int}(), ApartReads(),
+                      IdDict{Any, Tuple{Tuple, Symbol, Tuple}}(), nothing, ApartGlobalPrints(),
+                      IdDict{Core.MethodInstance, Core.CodeInstance}(), String[], 0, Dict{Symbol, Float64}())
+end
+
+# Add `seconds` to the time of the step `step` of the table `t`.
+apart_table_time!(t::ApartTable, step::Symbol, seconds::Float64) =
+    (t.seconds[step] = get(t.seconds, step, 0.0) + seconds; nothing)
+
+# Take back the decision of the name `name`: another function takes the name.
+function apart_table_forget!(t::ApartTable, name::String)
+    delete!(t.by_part, name)
+    delete!(t.writer_names, name)
+    filter!(h -> h.part.name::String != name, t.held)
+    filter!(!=(name), t.waiting)
+    return nothing
+end
+
+# Whether the table of a writer names code of the part `part` for its function: the
+# part has an entry that is no constant answer. The writer makes a function with
+# a constant answer itself, from its source.
+function apart_part_has_code(@nospecialize(part))
+    for e in part.entries::Vector{Any}
+        e.api == APART_INVOKE_CONST || return true
+    end
+    return false
+end
+
+# Whether each function that the source `source` calls by an `:invoke` of a code
+# instance has its name in the table `t`. The object of a part calls such a
+# function by the name of its part, when the table of the names has it.
+function apart_calls_have_names(t::ApartTable, @nospecialize(source))
+    source isa Core.CodeInfo || return true
+    for statement in source.code
+        statement isa Expr && statement.head === :(=) && (statement = statement.args[2])
+        statement isa Expr && (statement.head === :invoke || statement.head === :invoke_modify) || continue
+        callee = statement.args[1]
+        callee isa Core.CodeInstance || continue
+        callee in t.known && continue
+        apart_part_name(callee) in t.known_names || return false
+    end
+    return true
+end
+
+# Make the new parts of the functions `names` of the table `t` from their pairs
+# `pairs`, write them into the pool, and take each one that serves.
+#
+# A new part serves this build as it serves a later build of the same code: by
+# the check of its record, read from the store. So the function of a new part
+# that serves no build compiles in the writer in this build also.
+function apart_table_emit!(t::ApartTable, names::Vector{String}, pairs::Vector{Any})
+    isempty(names) && return nothing
+    if t.globals === nothing
+        t_globals = @elapsed t.globals = apart_globals()
+        apart_table_time!(t, :globals, t_globals)
+    end
+    # Each new part goes to its files in the pool as soon as it is made.
+    t_store = Ref(0.0)
+    sink = function (part)
+        started = time_ns()
+        c, version = apart_store_part!(t.store, part)
+        t.changed += c
+        t_store[] += (time_ns() - started) / 1e9
+        return apart_part_summary(t.store, part, version)
+    end
+    t.marks && memory_mark("provider: before the emission of the new parts")
+    r = apart_emit_parts(pairs, collect(Any, names), t.cis, t.names, t.globals; reads = t.reads, sink)
+    t.marks && memory_mark("provider: after the emission of the new parts")
+    t.made_new += length(r.parts)
+    t_check = @elapsed for (i, part) in enumerate(r.parts)
+        name = names[i]
+        got = apart_version_holds(t.store, name, part.version::String, t.taken[name][1]::Core.CodeInstance, t.no_globals,
+                                  t.global_memo, t.world, t.made, t.new_reasons)
+        if got isa Symbol
+            t.new_reasons[got] = get(t.new_reasons, got, 0) + 1
+            @debug "CompilerServer: a new part does not serve" name reason = got mi = Base.Compiler.get_ci_mi(t.taken[name][1])
+        else
+            t.by_part[name] = got
+        end
+    end
+    t.marks && memory_mark("provider: the new parts are checked")
+    apart_table_time!(t, :emit, r.emit_seconds)
+    apart_table_time!(t, :records, r.keys_seconds + r.reads_seconds)
+    apart_table_time!(t, :store, t_store[])
+    apart_table_time!(t, :check, t_check)
+    return nothing
+end
+
+"""
+    apart_table_add!(t::ApartTable, codeinfos::Vector{Any}) -> IdSet
+
+Take the group `codeinfos` of the code of the writer into the table `t`: the
+list that a driver of an image build makes, with a code instance and then its
+source for each function.
+
+A part of the pool serves when its function is in the group under the same
+name, the record of one of its versions holds here, the code instance has the
+edges of the record, and its slots resolve. Each other function of the group
+that has no code of another image compiles as a new part, from its code
+instance and its source. For a system image, the code of another image compiles
+as a part too: a system image can not call the code of another image.
 
 A new part serves by the same check as a part of the pool: the check of its
 record, read from the store. So a build that makes a part and a later build of
@@ -163,25 +334,18 @@ in both: the function of a new part that does not serve compiles in the writer
 (the count `new_reasons` of the manifest, by the reason). The images of the two
 builds then have the same code.
 
-The manifest names the parts that the table takes, and `root`, the folder whose
-removal ends the product. A call of a part to a function that no part of the
-table defines names the code of this image for it, the code of another image, or
-a call through `jl_invoke`. The table names the file of the object of each part,
-which the writer reads when it writes the image: no object stays in memory.
+The object of a new part calls another function of the writer by the name of
+its part. So the part of a function that calls a function with no name yet (a
+function of a later group) is made in `apart_table_finish!`.
 
-`session` is the session of a process that stays, and `image` the identity of
-the image that the writer writes, which the manifest then names.
+Answer the code instances of the group that a part serves now: the writer needs
+their sources no more. `apart_table_finish!` can take a part out again, when a
+function that it calls is gone; the writer then needs the source of its
+function again.
 """
-function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_image::Bool = false,
-                                product::String = system_image ? "sysimage" : "package",
-                                root::Union{String, Nothing} = nothing;
-                                session::Union{ApartSession, Nothing} = nothing, image::String = "")
+function apart_table_add!(t::ApartTable, codeinfos::Vector{Any})
     C = Base.Compiler
-    world = Base.get_world_counter()
-    apart_for_image!(system_image)
-    # Also the code that the writer compiles itself names the files of the
-    # packages relative to them, with parts held or new alike.
-    apart_set_source_names()
+    world = t.world
     pairs = apart_pairs(codeinfos)
     # The code that the writer takes, by the name of its part, in the order of the
     # list: a method instance can have two code instances here, with other return
@@ -194,109 +358,139 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
     # replaced, whose code instances Julia keeps. Their functions have one name
     # and other code. The part serves the function of the method that dispatch
     # finds; the writer compiles the other one itself.
-    taken = Dict{String, Any}()
-    cis_of = Dict{String, Vector{Any}}()
-    order = String[]
-    pair_names = Vector{Any}(undef, length(pairs))
+    arrived = String[]
+    pair_names = Vector{String}(undef, length(pairs))
     t_names = @elapsed for (k, p) in enumerate(pairs)
         name = pair_names[k] = apart_part_name(p[1])
-        first = get(taken, name, nothing)
+        push!(t.cis, p[1])
+        push!(t.names, name)
+        push!(t.known, p[1])
+        push!(t.known_names, name)
+        first = get(t.taken, name, nothing)
         if first === nothing
-            taken[name] = p
-            push!(order, name)
+            t.taken[name] = p
+            push!(t.order, name)
+            push!(arrived, name)
         elseif C.get_ci_mi(first[1]) !== C.get_ci_mi(p[1])
             apart_dispatch_finds(C.get_ci_mi(p[1]), world) && !apart_dispatch_finds(C.get_ci_mi(first[1]), world) || continue
-            taken[name] = p
-            empty!(cis_of[name])
+            t.taken[name] = p
+            empty!(t.cis_of[name])
+            apart_table_forget!(t, name)
+            name in arrived || push!(arrived, name)
         end
-        apart_push_once!(get!(Vector{Any}, cis_of, name), p[1])
+        apart_push_once!(get!(Vector{Any}, t.cis_of, name), p[1])
     end
-    settings = apart_settings()
-    reasons = Dict{Symbol, Int}()
-    reads = ApartReads()
-    # The functions that a part can serve: each function of the file, and no code
-    # of another image, which the writer calls as it calls other images.
-    wanted = String[name for name in order if system_image || !apart_from_image(taken[name][1])]
-    # The edges of the parts that serve name method instances, types and
-    # bindings: their check needs no map of the constants, and an edge to a
-    # constant object then has no key, so its part does not serve.
-    no_globals = IdDict{Any, Tuple{Tuple, Symbol, Tuple}}()
+    apart_table_time!(t, :names, t_names)
+    # The functions that a part can serve: each function of the group, and no
+    # code of another image, which the writer calls as it calls other images.
+    wanted = String[name for name in arrived if t.system_image || !apart_from_image(t.taken[name][1])]
     made_again = Tuple{String, Symbol}[]
-    t_held = @elapsed held = apart_held_parts(store, wanted, taken, no_globals, reasons, made_again, session)
-    memory_mark("provider: the held parts are read")
+    t_held = @elapsed held = apart_held_parts(t.store, wanted, t.taken, t.no_globals, t.reasons, made_again, t.session,
+                                              t.global_memo, t.made)
+    apart_table_time!(t, :held, t_held)
+    t.marks && memory_mark("provider: the held parts are read")
     # The code of this function runs in the writer with what its package file
     # compiled: it has loops, and no closure over a part, whose type would
     # follow the type of the part and compile in the writer.
     held_names = Set{String}()
     for h in held
         push!(held_names, h.part.name::String)
+        t.by_part[h.part.name::String] = h
+        push!(t.held, h)
     end
     # The functions whose newest version serves no build: the writer compiles
     # them. So a build makes a part only from code that the pool does not have,
     # and a build of the code of the pool makes none.
-    writer_names = Set{String}()
-    again_names = Tuple{String, Symbol}[]
     for x in made_again
-        x[2] === :writer ? push!(writer_names, x[1]) : push!(again_names, x)
+        x[2] === :writer ? push!(t.writer_names, x[1]) : push!(t.again_names, x)
     end
     # A function with no source gets no part: its code instance comes from the
     # image of the process (`image_resume!`), and no part of the pool holds for
     # it. The writer infers and compiles it, and the next build makes its part.
     new_names = String[name for name in wanted
-                       if !(name in held_names) && !(name in writer_names) && taken[name][2] !== nothing]
-    t_globals = @elapsed globals = isempty(new_names) ? no_globals : apart_globals()
-    # The names of all code that a new part can call: the closure of inference.
-    # Each callee of a system image is in the list of the writer. (The edges of
-    # the code instances do not name each code instance that the code calls:
-    # with them, 91 functions of the test project lost their parts.)
-    t_infer = @elapsed closure = if isempty(new_names) || system_image
-        Any[]
-    else
-        new_mis = Any[]
-        seen_mis = IdDict{Any, Nothing}()
-        for n in new_names
-            mi = C.get_ci_mi(taken[n][1])
-            haskey(seen_mis, mi) || (seen_mis[mi] = nothing; push!(new_mis, mi))
+                       if !(name in held_names) && !(name in t.writer_names) && t.taken[name][2] !== nothing]
+    if !isempty(new_names)
+        # The names of all code that a new part can call: the closure of inference.
+        # Each callee of a system image is in the list of the writer. (The edges of
+        # the code instances do not name each code instance that the code calls:
+        # with them, 91 functions of the test project lost their parts.)
+        t_infer = @elapsed if !t.system_image
+            new_mis = Any[]
+            seen_mis = IdDict{Any, Nothing}()
+            for n in new_names
+                mi = C.get_ci_mi(t.taken[n][1])
+                haskey(seen_mis, mi) || (seen_mis[mi] = nothing; push!(new_mis, mi))
+            end
+            for p in apart_pairs(C.typeinf_ext_toplevel(new_mis, UInt[world], C.TRIM_NO, false)[1])
+                name = apart_part_name(p[1])
+                push!(t.cis, p[1])
+                push!(t.names, name)
+                push!(t.known, p[1])
+                push!(t.known_names, name)
+            end
         end
-        apart_pairs(C.typeinf_ext_toplevel(new_mis, UInt[world], C.TRIM_NO, false)[1])
+        apart_table_time!(t, :infer, t_infer)
+        ready = String[]
+        for name in new_names
+            push!(apart_calls_have_names(t, t.taken[name][2]) ? ready : t.waiting, name)
+        end
+        apart_table_emit!(t, ready, Any[t.taken[name] for name in ready])
     end
-    cis = Any[p[1] for p in pairs]
-    append!(cis, Any[p[1] for p in closure])
-    t_names += @elapsed begin
-        names = copy(pair_names)
-        for p in closure
-            push!(names, apart_part_name(p[1]))
+    # The code instances that a part serves now, and the end of the sources of
+    # the group, but of the functions that wait.
+    served = Base.IdSet{Any}()
+    for (k, p) in enumerate(pairs)
+        c = get(t.by_part, pair_names[k], nothing)
+        c === nothing && continue
+        apart_part_has_code(c.part) || continue
+        for ci in t.cis_of[pair_names[k]]
+            ci === p[1] && (push!(served, ci); break)
         end
     end
-    closure = nothing
-    t_table = time_ns()
-    emit_pairs = Any[taken[n] for n in new_names]
-    # Each new part goes to its files in the pool as soon as it is made.
-    changed = Ref(0)
-    t_store = Ref(0.0)
-    sink = function (part)
-        t = time_ns()
-        c, version = apart_store_part!(store, part)
-        changed[] += c
-        t_store[] += (time_ns() - t) / 1e9
-        return apart_part_summary(store, part, version)
+    for name in arrived
+        name in t.waiting || (t.taken[name][2] = nothing)
     end
-    memory_mark("provider: before the emission of the new parts")
-    r = apart_emit_parts(emit_pairs, collect(Any, new_names), cis, names, globals; reads, sink)
-    emit_pairs = nothing
-    memory_mark("provider: after the emission of the new parts")
+    return served
+end
+
+"""
+    apart_table_finish!(t::ApartTable) -> svec
+
+The table of the parts for the code of the groups of `t`, for
+`jl_set_code_parts`, and the manifest of the product in the store.
+
+The manifest names the parts that the table takes, and the root, the folder
+whose removal ends the product. A call of a part to a function that no part of
+the table defines names the code of this image for it, the code of another
+image, or a call through `jl_invoke`. The table names the file of the object of
+each part, which the writer reads when it writes the image: no object stays in
+memory.
+"""
+function apart_table_finish!(t::ApartTable)
+    C = Base.Compiler
+    world = t.world
+    store = t.store
+    session = t.session
+    started = time_ns()
+    # The parts of the functions that waited for a name.
+    waited = String[name for name in t.waiting if !haskey(t.by_part, name) && t.taken[name][2] !== nothing]
+    apart_table_emit!(t, waited, Any[t.taken[name] for name in waited])
+    for name in waited
+        t.taken[name][2] = nothing
+    end
+    empty!(t.waiting)
     # The table of the writer: each part that serves and each new one.
     by_name = Dict{String, Any}()
-    for (ci, name) in zip(cis, names)
+    for (ci, name) in zip(t.cis, t.names)
         by_name[name] = ci
     end
-    for (name, p) in taken
+    for (name, p) in t.taken
         by_name[name] = p[1]
     end
     # The callees of the parts that serve: the functions that this build does
     # not have in its list.
     records = Dict{String, Any}()
-    for h in held
+    for h in t.held
         for x in h.part.callees
             records[x.name::String] = x
         end
@@ -308,30 +502,11 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
         x === nothing && return nothing
         return apart_callee_mi(x, name, world)
     end
-    # The parts in the order of the list of the writer, the held ones and the new
+    # The parts in the order of the code of the writer, the held ones and the new
     # ones alike: so a rebuild lays out its image as a whole build does.
-    by_part = Dict{String, Any}()
-    for h in held
-        by_part[h.part.name::String] = h
-    end
-    made = IdDict{Core.MethodInstance, Core.CodeInstance}()
-    global_memo = ApartGlobalPrints()
-    new_reasons = Dict{Symbol, Int}()
-    t_check = @elapsed for (i, part) in enumerate(r.parts)
-        name = new_names[i]
-        got = apart_version_holds(store, name, part.version::String, taken[name][1]::Core.CodeInstance, no_globals,
-                                  global_memo, world, made, new_reasons)
-        if got isa Symbol
-            new_reasons[got] = get(new_reasons, got, 0) + 1
-            @debug "CompilerServer: a new part does not serve" name reason = got mi = C.get_ci_mi(taken[name][1])
-        else
-            by_part[name] = got
-        end
-    end
-    memory_mark("provider: the new parts are checked")
     candidates = Any[]
-    for name in wanted
-        c = get(by_part, name, nothing)
+    for name in t.order
+        c = get(t.by_part, name, nothing)
         c === nothing || push!(candidates, c)
     end
     if session !== nothing
@@ -340,7 +515,7 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
         empty!(session.parts)
         for c in candidates
             name = c.part.name::String
-            for ci in cis_of[name]
+            for ci in t.cis_of[name]
                 session.parts[ci] = c
             end
         end
@@ -387,21 +562,45 @@ function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_im
         # The table names each code instance of the list that the part serves.
         for e in c.part.entries::Vector{Any}
             e.api == APART_INVOKE_CONST && continue
-            for ci in cis_of[c.part.name::String]
+            for ci in t.cis_of[c.part.name::String]
                 push!(functions, Core.svec(ci, e.api, e.invoke, e.specptr))
             end
         end
     end
     table = Core.svec(functions, objects, collect(Any, values(aliases)))
-    t_table = (time_ns() - t_table) / 1e9 - r.emit_seconds - r.keys_seconds - r.reads_seconds - t_store[] - t_check
+    seconds = t.seconds
+    t_table = (time_ns() - started) / 1e9
     # The manifest: plain data, which a process can read with no package of the
     # store loaded.
-    counts = (held = length(held), new = length(r.parts), linked = count(linked), emit_seconds = r.emit_seconds,
-              reasons = reasons, new_reasons = new_reasons, round_trip_changes = changed[], again = again_names,
-              writer = length(writer_names), by_image = session === nothing ? 0 : session.taken_by_image)
-    t_write = @elapsed apart_write_manifest(store, product; settings, root, counts, parts = taken_parts, image)
-    @debug "CompilerServer: the parts that the writer takes" functions = length(taken) held = length(held) new = length(r.parts) linked = count(linked) aliases = length(aliases) reasons = collect(reasons) held_seconds = t_held infer_seconds = t_infer emit_seconds = r.emit_seconds check_seconds = t_check store_seconds = t_store[] globals_seconds = t_globals write_seconds = t_write names_seconds = t_names table_seconds = t_table records_seconds = r.keys_seconds + r.reads_seconds
+    counts = (held = length(t.held), new = t.made_new, linked = count(linked), emit_seconds = get(seconds, :emit, 0.0),
+              reasons = t.reasons, new_reasons = t.new_reasons, round_trip_changes = t.changed, again = t.again_names,
+              writer = length(t.writer_names), by_image = session === nothing ? 0 : session.taken_by_image)
+    t_write = @elapsed apart_write_manifest(store, t.product; settings = t.settings, root = t.root, counts,
+                                            parts = taken_parts, image = t.image)
+    @debug "CompilerServer: the parts that the writer takes" functions = length(t.taken) held = length(t.held) new = t.made_new linked = count(linked) aliases = length(aliases) reasons = collect(t.reasons) held_seconds = get(seconds, :held, 0.0) infer_seconds = get(seconds, :infer, 0.0) emit_seconds = get(seconds, :emit, 0.0) check_seconds = get(seconds, :check, 0.0) store_seconds = get(seconds, :store, 0.0) globals_seconds = get(seconds, :globals, 0.0) write_seconds = t_write names_seconds = get(seconds, :names, 0.0) table_seconds = t_table records_seconds = get(seconds, :records, 0.0)
     return table
+end
+
+"""
+    apart_parts_for_writer(store, codeinfos, system_image = false, product, root) -> svec
+
+The table of the parts for the code `codeinfos` that the writer takes, for
+`jl_set_code_parts`, with the new parts and the manifest of `product` in the
+store folder `store`: the table of an `ApartTable` that takes `codeinfos` as
+one group (`apart_table_add!`, `apart_table_finish!`). So a whole build, with an
+empty pool, makes a part of each function.
+
+`session` is the session of a process that stays, and `image` the identity of
+the image that the writer writes, which the manifest then names.
+"""
+function apart_parts_for_writer(store::String, codeinfos::Vector{Any}, system_image::Bool = false,
+                                product::String = system_image ? "sysimage" : "package",
+                                root::Union{String, Nothing} = nothing;
+                                session::Union{ApartSession, Nothing} = nothing, image::String = "")
+    t = apart_table_start(store, system_image, product, root, session, image)
+    t.marks = true
+    apart_table_add!(t, codeinfos)
+    return apart_table_finish!(t)
 end
 
 # Whether the method of `mi` is the method that dispatch finds for its signature
@@ -438,15 +637,16 @@ apart_object_of_image(@nospecialize(x)) = ccall(:jl_object_in_image, UInt8, (Any
 # each name, the versions are read one at a time, the newest first, and the first
 # one that holds serves. `reasons` counts why the newest version of each other
 # name does not serve, and `again` gets each such name that the pool has a
-# version of, with that reason.
+# version of, with that reason. A caller with more than one call gives each call
+# the same `global_memo`, the prints of the globals of this process, and the same
+# `made`. With a session, the caller sets its count `taken_by_image` to 0 first.
 function apart_held_parts(store::String, wanted::Vector{String}, taken::Dict{String, Any}, globals,
                           reasons::Dict{Symbol, Int}, again::Vector{Tuple{String, Symbol}},
-                          session::Union{ApartSession, Nothing} = nothing)
-    global_memo = ApartGlobalPrints()
+                          session::Union{ApartSession, Nothing} = nothing,
+                          global_memo::ApartGlobalPrints = ApartGlobalPrints(),
+                          made::IdDict{Core.MethodInstance, Core.CodeInstance} = IdDict{Core.MethodInstance, Core.CodeInstance}())
     world = Base.get_world_counter()
-    made = IdDict{Core.MethodInstance, Core.CodeInstance}()
     held = Any[]
-    session === nothing || (session.taken_by_image = 0)
     for name in wanted
         if session !== nothing
             # The part that an earlier call of this process served for this very
@@ -653,8 +853,19 @@ precompile(apart_provide, (Tuple{String, String, String}, Vector{Any}))
 precompile(apart_set_source_names, ())
 precompile(apart_parts_for_writer, (String, Vector{Any}, Bool, String, String))
 precompile(apart_parts_for_writer, (String, Vector{Any}, Bool, String, Nothing))
+precompile(apart_table_start, (String, Bool, String, String, Nothing, String))
+precompile(apart_table_start, (String, Bool, String, Nothing, Nothing, String))
+precompile(apart_table_start, (String, Bool, String, String, ApartSession, String))
+precompile(apart_table_start, (String, Bool, String, Nothing, ApartSession, String))
+precompile(apart_table_add!, (ApartTable, Vector{Any}))
+precompile(apart_table_emit!, (ApartTable, Vector{String}, Vector{Any}))
+precompile(apart_table_finish!, (ApartTable,))
+precompile(apart_table_forget!, (ApartTable, String))
+precompile(apart_calls_have_names, (ApartTable, Any))
+precompile(apart_part_has_code, (Any,))
 precompile(apart_held_parts, (String, Vector{String}, Dict{String, Any}, IdDict{Any, Tuple{Tuple, Symbol, Tuple}},
-                              Dict{Symbol, Int}, Vector{Tuple{String, Symbol}}))
+                              Dict{Symbol, Int}, Vector{Tuple{String, Symbol}}, Nothing, ApartGlobalPrints,
+                              IdDict{Core.MethodInstance, Core.CodeInstance}))
 precompile(apart_version_holds, (String, String, String, Core.CodeInstance, IdDict{Any, Tuple{Tuple, Symbol, Tuple}},
                                  ApartGlobalPrints, UInt, IdDict{Core.MethodInstance, Core.CodeInstance},
                                  Dict{Symbol, Int}))
@@ -662,7 +873,8 @@ precompile(apart_record_holds, (String, String, String, Any, Core.CodeInstance, 
                                 ApartGlobalPrints, UInt, IdDict{Core.MethodInstance, Core.CodeInstance},
                                 Dict{Symbol, Int}))
 precompile(apart_held_parts, (String, Vector{String}, Dict{String, Any}, IdDict{Any, Tuple{Tuple, Symbol, Tuple}},
-                              Dict{Symbol, Int}, Vector{Tuple{String, Symbol}}, ApartSession))
+                              Dict{Symbol, Int}, Vector{Tuple{String, Symbol}}, ApartSession, ApartGlobalPrints,
+                              IdDict{Core.MethodInstance, Core.CodeInstance}))
 precompile(apart_image_part, (String, String, String, Core.CodeInstance, IdDict{Core.MethodInstance, Core.CodeInstance}))
 precompile(apart_image_record_serves, (String, String, String, Any, Core.CodeInstance,
                                        IdDict{Core.MethodInstance, Core.CodeInstance}))

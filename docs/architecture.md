@@ -1272,6 +1272,56 @@ fork gets its own copy of nearly each page of its parent then. A process that
 stays (a server, the measure `bench/fork_image.jl`) saves with a fork
 (`image_save`), because the image writer changes the process that calls it.
 
+**The driver and the provider work in groups (2026-12-04).** A driver that
+infers the whole program first holds the typed code of each function until the
+provider is done. So the driver of the loaded process gives the selected items
+to the compile queue of Julia 16 at a time (`image_compile_groups!`), and the
+provider takes the new pairs as a group when they are 1,000 functions or more
+(`ApartTable`: `apart_table_start`, `apart_table_add!` for each group,
+`apart_table_finish!`). The provider takes or makes the part of each function
+of the group, and it answers the functions that a part serves now. Then the
+typed code of each such function goes (`image_take_group!`): its source in
+the list of the driver, and the typed code that Julia keeps in the code
+instance of a function for an image build.
+
+- Each group has a new interpreter: an interpreter holds the typed code of
+  each function that it inferred. The marks of the queue carry over, so no
+  group infers a function of a group before again.
+- The items go to the queue in the order of the world from which their code
+  holds, the oldest first. Most functions that a function calls then come
+  before it, and one item brings few new functions.
+- A new part calls another function by the name of its part, and that name
+  comes from the code instance alone. The part of a function that calls a
+  function with no name yet is made at the end (`apart_table_finish!`).
+- A function with a constant answer keeps its source, which is one statement:
+  the writer makes such a function itself.
+- A later group finds no typed code of a function of an earlier group that
+  can not be inlined, as for a function of another package file in stock
+  Julia.
+
+Measured on the test project `medium` (46,159 functions, 8 cores, a first
+build with an empty store; `bench/build_memory.jl`):
+
+| | one group (the build before) | groups |
+|---|---|---|
+| the data that the loaded process holds after the load (a full collection at each mark) | 117 MiB | 117 MiB |
+| the same when the driver and the provider are done | 926 MiB, and 1,068 MiB after the emission of the parts | 514 MiB; at most 738 MiB after a group |
+| the largest size of the loaded process | 4,764 MiB | 2,530 to 2,857 MiB |
+| the peak of the job | 5,143 MiB, in the save | 3,740 MiB, in the link: the linker has 3,189 MiB |
+| the first build | 162 s | 144 s |
+
+The groups change the code of no function but two: with one source of this
+package, a build with one group and a build with groups give object files with
+the same bytes for 46,157 of the 46,159 functions, and the two manifests name
+the same parts. The two others (specializations of
+`Compiler.reprocess_instruction!`) have the same size and 55 other bytes; they
+differ when only the order of the items changes also. The order of the
+functions in the image follows the order of the work, so two such images do
+not have the same bytes. Of the about 400 MiB that stay after the load, the
+image data of the program is 86 MiB at most, the records of the parts for the
+table are 27 MiB, and 5,711 code instances that are in no list of the driver
+keep their typed code (250,000 statements).
+
 The folder `<app_dir>.build` holds the state: the store of the parts, the base
 folder, the work folders, the prints of the inputs, and the record of the
 builds (one line for each build, with its way and its reason). After a whole
