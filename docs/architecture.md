@@ -8,9 +8,11 @@ person can decide where the work goes next. It has three systems side by side:
   small edit of a large application into a binary in about 10 s.
 - **CompilerServer.jl** on Julia master, as it is today.
 
-Unless a line says otherwise, a number is from the small test project of
-`bench/`: 3 packages in a chain (GenLow, GenMid, GenApp), about 1,100
-functions of their own, 8 cores. The live numbers are in `STATUS.md`.
+Unless a line says otherwise, a number of sections 1 to 11 is from the small
+test project of `bench/` as it was up to 2026-12-03: 3 packages in a chain
+(GenLow, GenMid, GenApp), about 1,100 functions of their own, 8 cores. Section 13
+describes the test project of now, which has the shape and the history of real
+code. The live numbers are in `STATUS.md`.
 
 Contents:
 
@@ -26,6 +28,7 @@ Contents:
 10. [What runs again after an edit: the systems side by side](#10-what-runs-again-after-an-edit-the-systems-side-by-side)
 11. [The gap and the decisions](#11-the-gap-and-the-decisions)
 12. [Where to find things](#12-where-to-find-things)
+13. [The test project](#13-the-test-project)
 
 ## 1. How to read the diagrams
 
@@ -2307,5 +2310,144 @@ packages of projectured and no small file):
 | the image of a loaded process, written by a fork | `src/image.jl`; the gate `test/gates/fork_image.jl`; the measure `bench/fork_image.jl` |
 | the one command for the executable | `src/executable.jl`; the gate `test/gates/executable.jl` |
 | the file of changes | `src/changes.jl`; the gate `test/gates/changes.jl`; the first build `bench/changes_base.jl`; the probe that came before it `docs/probes/changes` |
-| the test project, the harness, the guard | `bench/generate.jl`, `bench/run.jl`, `bench/guard.jl`, `bench/reactive.jl` |
+| the test project, its edits and its history | `bench/generate.jl`, `bench/edits.jl`, `bench/history.jl`, `bench/description.jl`; section 13 |
+| the measures of how real it is | `bench/shape.jl`, `bench/history_mix.jl`, `bench/reach.jl` |
+| the runs of a history | `bench/history_run.jl` (each change), `bench/land_run.jl` (before a land) |
+| the harness and its guard | `bench/run.jl`, `bench/guard.jl`, `bench/reactive.jl` |
 | the merged branch, as built | `contrib/reactive-compiler/doc/architecture.md` on the branch `merged-next` |
+
+## 13. The test project
+
+The test project is the program on which a change of this package is measured
+before projectured. It is generated: a seed and a size give the same files on
+each version of Julia. It has the shape and the history of real code, measured
+against projectured, so that a change that is fast and correct on it has a good
+chance on real code. The plan
+`plan/done/the-test-project-has-the-shape-and-the-history-of-real-code.md` holds
+each measure and each decision.
+
+### 13.1 The model
+
+`bench/generate.jl` makes a model of the project first and prints the files from
+it. A model holds packages, a package holds files and units, and a file holds
+forms. A form has a shape, a name and the parameters of the shape, and it names
+each other definition that it uses, so the model knows who calls whom. A shape has
+two rules side by side: the text of the form, and the value of a call of the
+function that it defines. So the generator writes the expected value of each test
+from the model alone, with no run of the project.
+
+### 13.2 The packages and their roles
+
+| Role | Packages | What it holds |
+| --- | --- | --- |
+| low | `GenLow` | the core chain, the wide functions, the macro `@node`, the walk over a tree, the table that each package fills at its load, the loops that run at the load |
+| middle | `GenMid` (and `GenMid2`) | units that call the low package |
+| part | `GenPart1` to `GenPart4` | units that call the low package, a middle package and parts before them |
+| application | `GenApp` | the session of use, the frames, the stack trace, the walk over one tree of each package, the C entry |
+
+Each package has a test package (`GenLowTest` for `GenLow`) with one part for each
+unit. The size `small` is 5 packages with 6 units each, and `medium` 8 packages
+with 12 units each. A unit is two files: the nine kinds of code that matter for the
+parts (types, generic functions, chains of inlined functions, closures, keyword
+arguments, generated functions, macros, constants, methods for a package below),
+and three types by the macro with their methods of the wide functions and
+functions that call earlier ones. The core chain is 16 functions of the low
+package, each of which calls the next; a caller takes its top in one of two choices
+of a callee, and the small inlined functions of each unit call it, so an edit of
+the chain ends a large part of the code, as an edit of the reactive cell of
+projectured does.
+
+The generator writes `description.toml`: the packages in load order with their
+roles, files, units and test parts, the application and its entries, and the
+targets of an edit. Each tool and each gate takes these names from it
+(`bench/description.jl`).
+
+### 13.3 The edits and the history
+
+An edit is a function that changes a model (`bench/edits.jl`): 43 named edits of 21
+kinds, each with the kind that a count of a history gives it. An edit keeps the
+project valid: a function that leaves gives each caller another callee, and each
+line of names and each call of the tests follows. `gen_apply_edit!` applies an edit
+by its name to a folder.
+
+`bench/history.jl` writes a git repository: the project as the first commit, then
+commits with edits by the kinds and the counts of the last 400 source commits of
+projectured. The edits of a commit take their places in one package and first in
+one unit. The first 21 commits hold each kind, the medium size adds a part package,
+and some commits take back the one before them.
+
+### 13.4 How real it is
+
+| Measure | projectured | `small` | `medium` |
+| --- | --- | --- | --- |
+| Methods among the top-level forms | 67 % | 68.6 % | 68.8 % |
+| Function names with one method | 86 % | 95 % | 95 % |
+| The widest function | 382 methods | 90 | 288 |
+| The longest chain of packages | 10 | 6 | 9 |
+| Changed forms in a commit, median | 10 | 9 | 9 |
+| The largest reach of one function | 16.9 % | 13.3 % | 15.0 % |
+| Places that end more than 1 % of the code | 1.14 % | 2.44 % | 0.55 % |
+
+The tools: `bench/shape.jl` (the forms, from the syntax trees), `bench/history_mix.jl`
+(the kinds of edit of the commits), and `bench/reach.jl` (the code of the callers
+that an edit of each place ends, read from the lists of callers of Julia). Run the
+reach tool in a process of its own: it counts each piece of code that its process
+compiled.
+
+### 13.5 The runs
+
+**For each change of the compiler** (`bench/history_run.jl`, the history of
+`small`): a process loads the project at a commit and applies each commit after it,
+runs the workload, and gives the store the new parts. A commit that the apply does
+not take starts a new process. Beside these processes, a fresh process for each
+commit loads its sources, 2 at a time, and the two digests are compared when the
+chain ends. Each row has the times, the new code and the peak of the process and of
+the job. The run ends with the exit code 1 when a commit is not equal to its fresh
+load. The limit: one step under 5 s and the whole run with the generation of its
+history under 5 minutes, on 4 cores with 4 GB.
+
+**Before a land** (`bench/land_run.jl`, the history of `medium`, a budget of 30
+minutes): the two ways of each change, then the package files of each commit with
+stock and with parts, then the executable of each commit with stock and with the
+one command of this package. The package files take half of the time that the two
+ways leave, and the executables the rest. A pair of builds after the first one of
+its phase starts only when the longest pair before it can end in the phase. A task
+of the run reads the memory of each process once a second. Each build has the peak
+of the job, as the sum of the proportional sizes of its processes, and the largest
+resident size of one process. Each step of the one command has its own peak. The
+run ends with the exit code 1 when it passes its budget.
+
+**The record of a run** (`bench/record.jl`): each of the two runs writes its
+measures into `summary.tsv` in its work folder. With `--record <file>`, the run
+compares them with a stored record and ends with the exit code 1 when one measure
+is worse than the record by more than its tolerance: a time 1.25 times the record,
+a peak 1.15 times, a time against stock in the same run 1.10 times, and a count not
+at all. A stored record holds the worst value of each measure of the runs that were
+accepted. The run of each change then ends with the comparison only, because the
+record holds the count of the commits that are not equal. A time and a peak of the
+record belong to the machine of the accepted runs, so on another machine store a
+record first. The records are in `bench/record/`.
+
+### 13.6 The commands
+
+From the folder of this package, with the Julia of this package:
+
+```
+julia bench/generate.jl <folder> 1 small
+julia bench/history.jl <repository> 1 small 30
+JULIA_LOAD_PATH=<folder>:@stdlib julia bench/check_project.jl <folder>
+julia bench/check_edits.jl <work folder> small 4
+julia bench/check_history.jl <work folder> <repository> 4
+julia bench/shape.jl <folder> <folder>/GenLow/src <folder>/GenMid/src
+julia bench/history_mix.jl <repository> 30 ':(glob)*/src/*.jl' ':(exclude,glob)*Test/src/*.jl'
+julia --threads=1 bench/reach.jl <folder> <out folder> bench/reach_generated.jl <folder>
+julia --threads=1 --project=. bench/history_run.jl <work folder> <repository> --record bench/record/each-change-small.tsv
+julia --threads=1 --project=. bench/land_run.jl <work folder> <repository> --record bench/record/land-medium.tsv
+julia bench/record.jl --store <record> <work folder 1>/summary.tsv <work folder 2>/summary.tsv ...
+```
+
+Run each one in a job of `bounded-run`: the run of each change with 4 cores and
+4 GB, the run before a land with 8 cores and 24 GB. Give `check_project.jl` and
+`reach.jl` a depot of their own (`JULIA_DEPOT_PATH=<depot>:`): they load the
+generated packages, and Julia writes the package files into the first folder of the
+depot path.

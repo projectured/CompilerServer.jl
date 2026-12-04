@@ -1,7 +1,6 @@
 # The test project has the shape and the history of real code
 
-> **Status (2026-12-03, evening): steps 1 to 8 are done for the run of each change. Open: the
-> run before a land (step 8), step 9 and step 10.** The owner asked for the plan on 2026-12-03: "Yes,
+> **Status (2026-12-04): done. Steps 1 to 10 are done.** The owner asked for the plan on 2026-12-03: "Yes,
 > write the plan". After the report of the plan, the owner wrote: "Meanwhile we go on with the
 > compiler stuff". The session reads these words as the word to start, and the owner gave no
 > separate word on a proposed decision. A proposal of the session is marked as a proposal.
@@ -928,10 +927,34 @@ the project of before. The unit tests of the package do not use the generated pr
       depend on the parts that the store held of other sources). The first run had the same 11
       and the start of the executable.
       The 17 gaps of `guard.jl` that the run does not show are listed as closed.
-- [ ] **Step 10. The documents.** The design document of the package gets a section on the
+- [x] **Step 10. The documents.** The design document of the package gets a section on the
   test project: the model, the roles, the history, the two runs, the goals. The file of the
   numbers of the package gets the numbers of step 9.
   - Check: each command of the section runs as it is written.
+  - **Done 2026-12-04.** Section 13 of `docs/architecture.md`: the model, the roles, the
+    history, the measures of how real it is, the two runs with the record of a run, and the
+    commands. Section 12 names the new files. `STATUS.md` (not tracked) has section 3k with the
+    numbers of step 9.
+  - The check (2026-12-04 03:29 to 04:38): a script ran each command of section 13.6 as it is
+    written, from the folder of the package, each in a `bounded-run` job. Each command ended
+    with the exit code 0:
+
+    | Command | Wall | Peak of the job | Result |
+    | --- | --- | --- | --- |
+    | `generate.jl`, `history.jl` (small, 30 commits) | 2 s, 12 s | 0.4 GB | the project and the history |
+    | `check_project.jl` | 19 s | 0.7 GB | 1307 tests pass |
+    | `check_edits.jl` (4 cores) | 364 s | 3.2 GB | 43 of 43 edits pass |
+    | `check_history.jl` (4 cores) | 269 s | 3.1 GB | 31 of 31 commits pass |
+    | `shape.jl`, `history_mix.jl`, `reach.jl` | 1 s, 2 s, 15 s | 0.6 GB | largest reach 13.3 % |
+    | `history_run.jl --record` (4 cores, 4 GB) | 210 s | 3.9 GB | not worse than its record |
+    | `record.jl --store` | 1 s | 0.2 GB | a record from one summary |
+    | `land_run.jl --record` (medium, 8 cores) | 1705 s | 13.9 GB | 1703.3 s of 1800 s; not worse than its record |
+
+    These two runs are a fourth run of each kind, apart from the three of the records. The run
+    of each change: the whole run 207.5 s (record 204.6 s), the largest step 17.0 s (record
+    16.8 s), the job 3975 MiB (record 4019 MiB). The run before a land: the two ways 437.9 s
+    (record 449.3 s), the first build of the executable 288.3 s (record 296.4 s), its job
+    10837 MiB (record 10862 MiB).
 
 ## What this plan does not do
 
