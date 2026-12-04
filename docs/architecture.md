@@ -1322,6 +1322,31 @@ image data of the program is 86 MiB at most, the records of the parts for the
 table are 27 MiB, and 5,711 code instances that are in no list of the driver
 keep their typed code (250,000 statements).
 
+**A heap limit from the live data: measured, and not in the build
+(2026-12-04).** The collector of Julia has a limit for the heap that a process
+can set (`jl_gc_set_max_memory`). A loaded process that sets it to a factor
+times its live data, at the start of the prepare and after each group, and that
+gives the free memory of the C allocator back (`malloc_trim`), was measured on
+`medium` after the groups, in a first build with 8 cores:
+
+| the limit | the largest size of the loaded process | collector time of the build | full collections of the loaded process |
+|---|---|---|---|
+| none (three runs) | 2,530, 2,786 and 2,857 MiB | 13 to 15 s | 11 to 12 |
+| 4 times the live data | 2,616 MiB | 26 s | 46 |
+| 3 times | 2,406 MiB | 45 s | 66 |
+| 2 times | 2,161 MiB | 84 s | 124 |
+
+In each run the linker is the largest process (3,189 to 3,203 MiB), and the
+peak of the job is the link step (3,559 to 3,766 MiB). So the limit changes
+neither of them, and it costs 13 to 71 s of a build of 144 s. The cause: the
+largest size of the loaded process comes from the work on one group. The
+typed code of a group lives until its group is done, so only a full collection
+inside the group frees memory for the limit, and the collector gives few freed
+pages back to the system. A full collection after each group does not lower
+the size of the process (2,443 MiB before the save in the run with a
+collection at each mark). The build has no heap limit. The next lever for the
+loaded process is the size of a group, and for the job it is the linker.
+
 The folder `<app_dir>.build` holds the state: the store of the parts, the base
 folder, the work folders, the prints of the inputs, and the record of the
 builds (one line for each build, with its way and its reason). After a whole
