@@ -97,6 +97,18 @@ end
 # does, so that no caller takes it for a process that did its work.
 executable_exit_code(process::Base.Process) = process.termsignal == 0 ? process.exitcode : 128 + process.termsignal
 
+# Link the archive of an image into the shared library `linked`, with the
+# command and the linker of Julia for a system image (`Base.Linking`), as the
+# build of Julia links its own image. The linker maps each object of the
+# archive from its file, and it refuses an image that names a function that no
+# object defines. Its output goes to the file `log`. Answer the empty string,
+# or the reason why the link wrote no library.
+function executable_link_image(archive::String, linked::String, log::String)
+    mkpath(dirname(linked))
+    code = executable_run(Base.Linking.link_image_cmd(archive, linked; is_sysimage = true), log)
+    return code == 0 && isfile(linked) ? "" : string("the link of the image failed with the exit code ", code, ", see ", log)
+end
+
 # The lines of the file `log` that start with `prefix`, without it.
 executable_lines(log::String, prefix::String) =
     isfile(log) ? String[String(chopprefix(line, prefix)) for line in eachline(log) if startswith(line, prefix)] : String[]
@@ -388,8 +400,8 @@ function executable_first_image!(places, package_dir::String, options, steps)
     end
     executable_report_statements(options.io, log)
     linked = joinpath(out, "sys." * Libdl.dlext)
-    seconds = @elapsed Base.invokelatest(package_compiler().create_sysimg_from_object_file, [archive], linked; version = nothing,
-                                         compat_level = "major", soname = nothing)
+    seconds = @elapsed failure = executable_link_image(archive, linked, joinpath(out, "link.log"))
+    isempty(failure) || error("CompilerServer: ", failure)
     push!(steps, "link" => seconds)
     memory_mark("command: the link of the image is done"; file = options.memory_log)
     executable_place_image!(places, linked)
@@ -445,13 +457,9 @@ function executable_next_image!(places, package_dir::String, options, steps)
     end
     exit_code == 0 && isfile(archive) || return executable_writer_failure(log, exit_code)
     executable_report_statements(options.io, log)
-    try
-        seconds = @elapsed Base.invokelatest(package_compiler().create_sysimg_from_object_file, [archive], linked; version = nothing,
-                                             compat_level = "major", soname = nothing)
-        push!(steps, "link" => seconds)
-    catch e
-        return string("the link failed: ", first(sprint(showerror, e), 400))
-    end
+    seconds = @elapsed failure = executable_link_image(archive, linked, joinpath(out, "link.log"))
+    isempty(failure) || return failure
+    push!(steps, "link" => seconds)
     rm(places.link; force = true)
     rm(places.base; recursive = true, force = true)
     mv(base, places.base)

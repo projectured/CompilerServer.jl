@@ -1454,6 +1454,36 @@ second code instance to the declaration that the module holds for the name.
 With it the two executables of the table start, and the object of a part calls
 no name with a number for this cause.
 
+**The link of the image.** The command links the archive of the image with the
+command and the linker of Julia for a system image (`executable_link_image`,
+through `Base.Linking.link_image_cmd`): the lld that Julia ships, as the build
+of Julia links its own image. Before, the link went through PackageCompiler,
+which calls the compiler of the system and so GNU ld. Measured on one archive
+of the image of the omnet IDE (129,868 object files, 2.0 GB; 2026-12-05):
+
+| | GNU ld 2.46, through PackageCompiler | the linker of Julia (LLD 23.1.4) |
+|---|---|---|
+| time of the link | 17 s | 2.1 s with 8 threads, 2.9 s with 1 thread |
+| memory of the linker, with no mapped file | 9.25 GiB | 0.99 GiB |
+| resident size of the linker, with the mapped files | 10.13 GiB | 2.99 GiB |
+| image file | 1,131 MiB | 1,094 MiB |
+
+- The linker of Julia maps the archive and the output from their files, so
+  most of its resident size is file cache, which the system can take back.
+- The image file is smaller because the command of Julia compresses the debug
+  sections.
+- The executable starts with each image in the same time (the median of 10
+  starts of `--build-info`, in turns on one core: 435 and 434 ms), and each
+  image holds the same 108,833 functions.
+- The command of Julia refuses an image that names a function that no object
+  defines (`-z defs`): the link stops with "undefined symbol", and the build
+  with it. GNU ld wrote such an image, and the fault showed only when a
+  process loaded the image.
+- The image has no name of its own (`SONAME`) and no run path. A process loads
+  it by its path, and the libraries of Julia that it needs are loaded then.
+- The build of the app folder still calls PackageCompiler, and that calls the
+  compiler of the system for the executable.
+
 The folder `<app_dir>.build` holds the state: the store of the parts, the base
 folder, the work folders, the prints of the inputs, and the record of the
 builds (one line for each build, with its way and its reason). After a whole

@@ -161,10 +161,9 @@ if !(reuse && isfile(joinpath(work, "first.done")))
         startswith(line, "CB ") && println("    ", line)
     end
     isfile(joinpath(out, "image.o.a")) || error("the fork wrote no archive, see ", joinpath(out, "image.o.a.log"))
-    PC = Base.require(Base.PkgId(Base.UUID("9b87118b-4619-50d2-8e1e-99f35a4d4d9d"), "PackageCompiler"))
     linked = joinpath(out, "first", "sys.so")
-    tl = @elapsed Base.invokelatest(PC.create_sysimg_from_object_file, [joinpath(out, "image.o.a")], linked; version = nothing,
-                                    compat_level = "major", soname = nothing)
+    tl = @elapsed failure = CS.executable_link_image(joinpath(out, "image.o.a"), linked, joinpath(out, "link.log"))
+    isempty(failure) || error(failure)
     cp(linked, image; force = true)
     println("    the loaded process ", round(t; digits = 1), " s, the link ", round(tl; digits = 1), " s, image ", filesize(image), " bytes")
     touch(joinpath(work, "first.done"))
