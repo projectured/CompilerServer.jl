@@ -1342,7 +1342,7 @@ function rc_remove_name!(removal::RcNameRemoval)
     mod === nothing && return false
     name = removal.name
     if removal.how === :exported
-        Base.isexported(mod, name) || return false
+        changes_shows(mod, name) === :none && return false
         Base.set_binding_visibility!(mod, name, :none)
         changes_record_removal!(mod, name, :exported)
         return true
@@ -1538,8 +1538,16 @@ function rc_delete_removals!(evaluation::RcEvaluation)
     end
     is_module(removal) = removal.how === :bound &&
                          rc_module_or_nothing(vcat(removal.path, removal.name)) !== nothing
+    rc_remove_names!(evaluation, sort(evaluation.names; by = removal -> is_module(removal) ? -length(removal.path) : typemin(Int)))
+    return nothing
+end
+
+# Take the names of `removals` out of their modules, in the order of the
+# list. When a module changed, each expression that resolves a name in another
+# way than at the last record joins the queue (`rc_record_resolutions!`).
+function rc_remove_names!(evaluation::RcEvaluation, removals::Vector{RcNameRemoval})
     changed = false
-    for removal in sort(evaluation.names; by = removal -> is_module(removal) ? -length(removal.path) : typemin(Int))
+    for removal in removals
         Base.invokelatest(rc_remove_name!, removal) || continue
         changed = true
         println("rc: removed ", removal.where, ": the ",

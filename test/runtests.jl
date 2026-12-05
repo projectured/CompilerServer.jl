@@ -1154,6 +1154,8 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         @test record.entries == [('I', -31, Symbol("")), ('N', 43, Symbol("some name"))]
         @test record.forms == Dict(UInt(10) => Int32[1, 2], UInt(11) => Int32[])
         @test record.open == Dict(UInt(12) => :docs)
+        # A record with no replay of the shown names holds no statement names.
+        @test record.shown === nothing
         # An object of the image is found again from its place.
         @test CS.rc_image_object(CS.rc_image_place(Base)) === Base
         @test CS.rc_image_object(CS.rc_image_place(which(sin, (Float64,)))) === which(sin, (Float64,))
@@ -1241,6 +1243,182 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             answer = String(last(split(readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no --threads=1 $script`, env)), '\n')))
             @test answer in ("no record", "open 8:noplace | 1,2,3,4,5,6,7,9 | 1,2,3,4,7 | 1,2,7 | static true | 2,7 | shared 1")
             CS.rc_has_use_record() && @test answer != "no record"
+        end
+    end
+    @testset "the replay of the shown names" begin
+        # The text of a shown name reads back as it was written: the name is
+        # the rest of the line, and `-` is the module `Main`.
+        for shown in [([:App, :Inner], :name, :export), (Symbol[], Symbol("a name"), :public), ([:App], :+, :export)]
+            @test CS.rc_read_shown(CS.rc_shown_text(shown)) == shown
+        end
+        @test CS.rc_shown_text(([:App, :Inner], :name, :public)) == "p App.Inner name"
+        # The record holds the statement names only after a replay that
+        # settled them.
+        lines = ["entry 1 I -1f", "form a 1", "done 1 0", "shown e App.Hub name", "shown p App other name"]
+        @test CS.rc_read_record(lines).shown === nothing
+        @test CS.rc_read_record(vcat(lines, "replay open a statement throws")).shown === nothing
+        @test CS.rc_read_record(vcat(lines, "replay done 2 3 2 0.1")).shown ==
+              [([:App, :Hub], :name, :export), ([:App], Symbol("other name"), :public)]
+        # The settled removals of an edit: a name of an export line that a
+        # statement shows too is no removal, and a statement name that leaves
+        # is one.
+        removals = [CS.RcNameRemoval("C3", :exported, [:App], :stays, nothing, "a line"),
+                    CS.RcNameRemoval("C3", :exported, [:App, :Inner], :leaves, nothing, "a line"),
+                    CS.RcNameRemoval("C3", :bound, [:App], :stays, nothing, "a line")]
+        CS.rc_settle_removals!(removals, [([:App], :stays, :export)], [([:App, :Hub], :leaves, :export)])
+        @test [(removal.how, removal.path, removal.name) for removal in removals] ==
+              [(:exported, [:App, :Inner], :leaves), (:bound, [:App], :stays), (:exported, [:App, :Hub], :leaves)]
+        # A program whose modules show each other the names: the loop of `Hub`
+        # exports the names of `Inner`, of `Extra` and of the root module, and
+        # the loop of the root module exports the names of `Hub`. The root
+        # module also has an export line for one of those names, and the
+        # expansion of a macro exports one more. With a Julia that has no
+        # record of uses, the script answers "no record".
+        if Sys.islinux()
+            packages = mktempdir()
+            root = joinpath(mkpath(joinpath(packages, "ShownApp", "src")), "ShownApp.jl")
+            write(joinpath(packages, "ShownApp", "Project.toml"), "name = \"ShownApp\"\nuuid = \"2b0f7a54-8d7e-4f0e-9a53-6c1d2e3f4a55\"\n")
+            source = """
+                module ShownApp
+                module Inner
+                export first_name, second_name
+                public third_name
+                first_name() = 1
+                second_name() = 2
+                third_name() = 3
+                macro shows(name)
+                    esc(:(export \$name))
+                end
+                @shows kept_name
+                kept_name() = 4
+                end
+                module Extra
+                import ..Inner: second_name
+                end
+                module Hub
+                using ..Inner
+                import ..Extra, ..ShownApp
+                for mod in (Inner, Extra, ShownApp), name in names(mod)
+                    name in (:Inner, :Extra, :ShownApp) || @eval export \$name
+                end
+                end
+                using .Hub
+                export first_name
+                for name in names(Hub)
+                    name === :Hub || @eval export \$name
+                end
+                end
+                """
+            write(root, source)
+            store = mktempdir()
+            old_copy = joinpath(store, "ShownApp.jl")
+            cp(root, old_copy)
+            spec = joinpath(store, "spec.toml")
+            q(x) = repr(x)
+            write(spec, """
+                old_files = [$(q(root))]
+                old_roots = [""]
+                old_copies = [$(q(old_copy))]
+                files = [$(q(root))]
+                roots = [""]
+                old_reads = $(q(joinpath(store, "reads-old.txt")))
+                reads_out = $(q(joinpath(store, "reads.txt")))
+                refusal_out = $(q(joinpath(store, "refusal.txt")))
+                check_reach = true
+                """)
+            script = joinpath(store, "apply.jl")
+            write(script, """
+                using CompilerServer
+                const CS = CompilerServer
+                CS.rc_has_use_record() || (print("no record"); exit())
+                pushfirst!(LOAD_PATH, $(q(packages)))
+                files, roots, copies = [$(q(root))], CS.rc_root_paths([""]), [$(q(old_copy))]
+                CS.rc_load_tracked(files, roots, copies)
+                found = CS.rc_image_results(files, roots, copies, $(q(joinpath(store, "results.log"))))
+                record = CS.rc_read_record(found.record)
+                statement_names = record.shown === nothing ? "open" : join(sort!(map(CS.rc_shown_text, record.shown)), ", ")
+                done = only(filter(line -> startswith(line, "replay "), found.record))
+                CS.RC_STORED[] = found.results
+                CS.RC_RECORD[] = "none" in ARGS ? nothing : record
+                log = $(q(joinpath(store, "apply.log")))
+                refusal = $(q(joinpath(store, "refusal.txt")))
+                rm(refusal; force = true)
+                refused = try
+                    open(io -> redirect_stdout(() -> CS.rc_apply_request($(q(spec))), io), log, "w")
+                    ""
+                catch e
+                    e isa CS.RcRefusal || rethrow()
+                    first(split(read(refusal, String), '\\n'))
+                end
+                text = read(log, String)
+                app = Base.root_module(Base.identify_package("ShownApp"))
+                shows(mod, name) = Base.invokelatest(CS.changes_shows, mod, name)
+                state(name) = join([shows(mod, name) for mod in (app.Inner, app.Extra, app.Hub, app)], ' ')
+                println(statement_names)
+                println(join(split(done, ' ')[1:5], ' '))
+                println(join(sort!(String[String(SubString(line, 26)) for line in split(text, '\\n')
+                                          if startswith(line, "rc: replay: shown names: ") && !occursin("replay", SubString(line, 26))]), "; "))
+                println(count("the program shows the same names after the replay", text), " ", count(" (defines other methods or names)", text))
+                println(state(:first_name), " | ", state(:second_name), " | ", state(:third_name), " | ", state(:kept_name))
+                print("refused: ", refused)
+                """)
+            env = copy(ENV)
+            env["JULIA_LOAD_PATH"] = join([dirname(dirname(pathof(CompilerServer))), "@stdlib"], ':')
+            run_apply(edit, arguments...) = begin
+                write(root, replace(source, edit...))
+                split(readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no --threads=1 $script $(collect(arguments))`, env)), '\n')
+            end
+            # The last six lines: the warm-up of the package prints before them.
+            answer(lines) = length(lines) >= 6 ? lines[(end - 5):end] : lines
+            leaves = ["export first_name, second_name" => "export first_name", "public third_name\n" => "",
+                      "using .Hub\nexport first_name\n" => "using .Hub\n"]
+            lines = answer(run_apply(leaves))
+            if lines != ["no record"]
+                # The record: the names that the two loops show, and not the
+                # names of the export lines, the name of the macro, or the
+                # names that the loops show from the name of the macro.
+                @test lines[1] == "e ShownApp second_name, e ShownApp third_name, e ShownApp.Hub first_name, " *
+                                  "e ShownApp.Hub second_name, e ShownApp.Hub third_name"
+                # Two statements; eight shown names that no export line gives,
+                # of which five are statement names.
+                @test lines[2] == "replay done 2 8 5"
+                # The edit takes two names out of the lines of `Inner`, and
+                # the export line of the root module. The four statement names
+                # of the two names leave, and the name of the root module
+                # stays: its loop shows it too.
+                @test lines[3] == "e ShownApp first_name stays, a statement shows it; " *
+                                  "e ShownApp second_name leaves, no statement shows it; " *
+                                  "e ShownApp third_name leaves, no statement shows it; " *
+                                  "e ShownApp.Hub second_name leaves, no statement shows it; " *
+                                  "e ShownApp.Hub third_name leaves, no statement shows it"
+                # The replay at the end of the trial settles the shown names.
+                # Each of the two loops shows fewer names than before the
+                # edit, so the apply evaluates it again.
+                @test lines[4] == "1 2"
+                # The program after the apply, in `Inner`, `Extra`, `Hub` and
+                # the root module: as a load of the edited sources gives it.
+                @test lines[5] == "export none export export | none none none none | none none none none | export none export export"
+                @test lines[6] == "refused: "
+                # With no record, the trial has no replay: the apply refuses
+                # the edit, and the program stays as it was.
+                lines = answer(run_apply(leaves, "none"))
+                @test lines[5] == "export none export export | export none export export | public none export export | export none export export"
+                @test startswith(lines[6], "refused: C3 ")
+                @test occursin("a name leaves an export line, and this statement lists the names of a module", lines[6])
+                @test endswith(lines[6], "the replay of the shown names did not run: the image has no record")
+                # A name leaves the export line of `Inner`, and a new export
+                # line of `Extra` shows it: the first replay takes the two
+                # statement names out, and then each loop of the trial shows
+                # its name again. The apply evaluates the two loops again.
+                moved = ["export first_name, second_name" => "export first_name",
+                         "import ..Inner: second_name\n" => "import ..Inner: second_name\nexport second_name\n"]
+                lines = answer(run_apply(moved))
+                @test lines[3] == "e ShownApp second_name leaves, no statement shows it; " *
+                                  "e ShownApp.Hub second_name leaves, no statement shows it"
+                @test lines[4] == "1 2"
+                @test lines[5] == "export none export export | none export export export | public none export export | export none export export"
+                @test lines[6] == "refused: "
+            end
         end
     end
     @testset "a file of changes" begin
