@@ -1405,6 +1405,54 @@ The measure went around two faults of the command. The two are corrected:
   log (a line `ES`), and the command reports the second count when it is not
   zero.
 
+**Measured on the omnet IDE (2026-12-05).** A first build of the executable of
+the omnet IDE (omnet-julia `5878ae4fc`, projectured `36c093ffc`) by the
+command, and a build of the merged branch (`bin/build_omnet_ide`) of the same
+sources, under the conditions of the measure on projectured. The manifest of
+the application has 161 packages. The project does not name 9 of the tracked
+ones:
+
+| | the merged branch | the command, as it is | the command, with the content of the merged image |
+|---|---|---|---|
+| wall time | 2,005 s, 787 s of it a workload trace | 632 s | 697 s, with no package files |
+| processor time of the job | 3,010 s | 1,261 s | 1,415 s |
+| memory of the job | 30.1 GiB | 8.8 GiB | 9.6 GiB |
+| largest process | 29.8 GiB, the image process | 9.1 GiB, the linker | 10.1 GiB, the linker |
+| the loaded process, in the save | | 9.1 GiB | 9.9 GiB |
+| functions in the image | 117,209 | 96,743 | 108,830 |
+| of them, of the packages of projectured and of omnet | 58,650 | 46,218 | 57,122 |
+
+- The last column is a build with the lowering of before and with the
+  statements file of the workload trace of the merged build (28,344
+  statements; 86 of them compile no code). It started from the depot of the
+  build before it, so it wrote no package file. The 59 package files of the
+  build as it is take 58 s.
+- The steps of the last column: the app folder 2 s, the loaded process 679 s
+  (the load 75 s, the statements 17 s, the prepare 526 s in 140 groups, the
+  save 54 s), the link 16 s. The results of the image did not run, for the
+  fault below.
+- The loaded process holds 1.1 to 1.4 GiB after the load and 6.2 to 6.6 GiB
+  when all groups are done, and the save adds 2.8 to 3.3 GiB.
+- The linker holds 9.1 to 10.1 GiB. The archive of the last column has 129,868
+  object files.
+- The memory of the job is over 8 GiB in the save (8.8 and 9.6 GiB) and in the
+  link (8.6 and 9.5 GiB).
+
+**A fault that this measure found, and that is not corrected: the image does
+not load.** The load stops with `undefined symbol: japart_14cb9613835dc6ec.2`.
+A name of a part can stand for more than one code instance (`apart_table_add!`;
+4,493 of the 110,391 function names of parts in this image do). The image
+writer of Julia gives each call target of its own code the name of the part
+(`aot_link_output` in `src/aotcompile.cpp`). When its module holds that name
+already, because the same code calls a second code instance of the part, LLVM
+adds a number to the new name, and no object file defines that name. Here the
+part is `Base._throw_boundserror_indices(::Vector{Type}, ::Int64)`, with three
+code instances, and two functions of `Dates` in the code of the writer call it.
+With a preload library that defines the one name, the image loads and the
+executable starts, so it is the only fault of the load. The build of
+projectured did not meet it. The counts of the functions in the table come from
+a process with that library.
+
 The folder `<app_dir>.build` holds the state: the store of the parts, the base
 folder, the work folders, the prints of the inputs, and the record of the
 builds (one line for each build, with its way and its reason). After a whole
