@@ -554,6 +554,13 @@ const GEN_NAME_EDITS = [
     "an export of a function of the first build" => ("export, using or import: new", (model, random) -> gen_edit_new_export!(model, random)),
 ]
 
+# The edits that make a loop of the application write the data of a global when
+# a build evaluates the loop again. A file of changes does not carry them.
+const GEN_DATA_EDITS = [
+    "an export of a function of the middle package of the first build" =>
+        ("export, using or import: new", (model, random) -> gen_edit_new_export!(model, random; package = gen_middle(model))),
+]
+
 # The kinds of edit that the lists above do not have.
 const GEN_KIND_EDITS = [
     "a method that leaves, with a change of each caller" => ("method: removed", (model, random) -> gen_edit_remove_function!(model, random)),
@@ -587,7 +594,7 @@ const GEN_KIND_EDITS = [
     "a new part package" => ("file: new", (model, random) -> gen_edit_new_package!(model, random)),
 ]
 
-gen_all_edits() = vcat(GEN_EDITS, GEN_DOC_EDITS, GEN_RECORD_EDITS, GEN_NAME_EDITS, GEN_KIND_EDITS)
+gen_all_edits() = vcat(GEN_EDITS, GEN_DOC_EDITS, GEN_RECORD_EDITS, GEN_NAME_EDITS, GEN_DATA_EDITS, GEN_KIND_EDITS)
 
 # Apply the edit `name` to the model, at the first place that fits, and note its
 # name in the model.

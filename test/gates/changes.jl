@@ -39,6 +39,16 @@
 # spared candidates too, and the gate fails when one differs
 # (`CompilerServer.RC_RECORD_CHECK`). It needs Linux and the Julia of this
 # package.
+#
+# The results process writes the owner map of the image too
+# (`CompilerServer.pages_write_owner_map`). An edit that makes the build
+# evaluate a statement again gives a file of changes when the check of the
+# written pages accepts each word that the evaluation wrote (`src/pages.jl`).
+# The application exports each exported name of the low package again by a
+# loop, so "an export of a function of the first build" is such an edit. Its
+# loop for the middle package also keeps the names in a list: for each edit of
+# `GEN_DATA_EDITS`, the answer must be the whole image, with a reason that
+# names the list.
 using CompilerServer
 const CS = CompilerServer
 const work = abspath(ARGS[1])
@@ -59,11 +69,16 @@ const given = String[a for a in ARGS[2:end] if !(a in ("reuse", "reuse-build", "
                                                        "check-record"))]
 const cases = isempty(given) ? vcat([[first(e)] for e in GEN_EDITS], [[first(e)] for e in GEN_DOC_EDITS],
                                      [[first(e)] for e in GEN_RECORD_EDITS], [[first(e)] for e in GEN_NAME_EDITS],
+                                     [[first(e)] for e in GEN_DATA_EDITS],
                                      [["the body of a leaf function", "a new function"]]) :
               [[e] for e in given]
 # The edits that a file of changes must carry: the answer "whole image" is a
 # failure of the gate for them.
 const carried = String[first(e) for e in vcat(GEN_DOC_EDITS, GEN_NAME_EDITS)]
+# The edits that the check of the written pages must refuse: the answer must be
+# the whole image, and its reason must name the global whose data the
+# evaluation wrote.
+const refused = Dict{String, String}(first(e) => "at the global $application.KEPT_NAMES" for e in GEN_DATA_EDITS)
 const julia = Base.julia_cmd().exec[1]
 const tree, store, app, out, base = (joinpath(work, name) for name in ("tree", "store", "app", "out", "base"))
 const exe = joinpath(app, "bin", application)
@@ -202,6 +217,9 @@ else
     end
     answer = filter(l -> startswith(l, "CR "), readlines(results_log))
     println("=== the results of the image: the process ", round(t_results; digits = 2), " s", isempty(answer) ? "" : string("; ", last(answer)))
+    for line in readlines(results_log)
+        startswith(line, "rc: pages: ") && println("    ", replace(line, "rc: pages: " => ""))
+    end
     code == 0 && isfile(results_file) || push!(failures, "the results process failed with the exit code $code, see $results_log")
     CS.rc_has_use_record() && !isfile(record_file) && push!(failures, "the results process wrote no record of the forms, see $results_log")
 end
@@ -253,6 +271,10 @@ for (k, edits) in enumerate(cases)
     for line in apply_lines
         (startswith(line, "rc: replay: reach") || startswith(line, "rc: replay: record") || occursin(" candidates, ", line)) &&
             println("    ", replace(line, "rc: replay: " => ""))
+    end
+    # What the check of the written pages found.
+    for line in apply_lines
+        startswith(line, "rc: pages: ") && println("    ", replace(line, "rc: pages: " => "the written pages: "))
     end
     misses = filter(line -> occursin("REACH MISS", line), apply_lines)
     isempty(misses) || push!(failures, "$what: the rule of the reach left out a candidate that differs:\n" * join(misses, '\n'))
@@ -325,6 +347,12 @@ for (k, edits) in enumerate(cases)
         push!(failures, "$what: the process of the changes failed, see $log")
     elseif any(in(carried), edits)
         push!(failures, "$what: the answer is the whole image, and a file of changes must carry this edit")
+    end
+    for edit in edits
+        haskey(refused, edit) || continue
+        code == 11 && !isempty(answer) && occursin(refused[edit], last(answer)) ||
+            push!(failures, "$what: the answer must be the whole image, with a reason that holds \"$(refused[edit])\"; it is: " *
+                            (isempty(answer) ? "no answer" : last(answer)))
     end
     foreach(f -> f(), reverse(undo))
     rm(CS.changes_folder(image); recursive = true, force = true)

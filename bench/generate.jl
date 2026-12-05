@@ -557,6 +557,18 @@ gen_provides(::Val{:loop_functions}, package::GenPackage, form::GenForm) =
 gen_value(::Val{:looped}, context, form, x) = x * only(factor for (name, factor) in form.params[:functions] if name == context.name)
 gen_text(::Val{:loop_exports}, model, package, form) =
     "for name in ($(join((":$name" for name in form.params[:names]), ", ")),)\n    @eval export \$name\nend"
+gen_text(::Val{:loop_names_again}, model, package, form) = string(
+    "for _n in (", join((":$name" for name in form.params[:modules]), ", "), ",)\n",
+    "    _m = getfield(@__MODULE__, _n)\n",
+    "    Core.eval(@__MODULE__, Expr(:export, (s for s in names(_m) if s !== _n)...))\nend")
+gen_text(::Val{:loop_names_kept}, model, package, form) = string(
+    "const $(form.name) = Symbol[]\n",
+    "for _n in (", join((":$name" for name in form.params[:modules]), ", "), ",)\n",
+    "    _m = getfield(@__MODULE__, _n)\n",
+    "    Core.eval(@__MODULE__, Expr(:export, (s for s in names(_m) if s !== _n)...))\n",
+    "    for s in names(_m)\n",
+    "        s in $(form.name) || push!($(form.name), s)\n",
+    "    end\nend")
 
 # The definitions that an edit adds: a method for a text argument, a line that
 # gives a name of another package another name, a function that reads a table
@@ -1018,6 +1030,18 @@ function gen_add_package!(model::GenModel, number::Int, p::String, role::Symbol,
     builder.units[p] = Int[]
     main = GenForm[GenForm(:import, d; gap = d == first(deps)) for d in deps]
     p == "GenLow" || push!(main, GenForm(:using_module, "GenLow"))
+    # The application exports each exported name of the low package again, with a
+    # loop of the form of projectured: the module of its kernel exports the names
+    # of each kernel module again. An export that comes in the low package then
+    # changes what the loop does, and the text of the loop stays.
+    # A second loop does the same for the first middle package, and it keeps each
+    # name in a list. So an export that comes there makes the loop write the data
+    # of a global: no file of changes carries that.
+    role === :application &&
+        push!(main, GenForm(:loop_names_again, "again"; modules = ["GenLow"], gap = true,
+                            comment = "# Code that runs at the load: a loop that exports each exported name of the\n# low package again."),
+              GenForm(:loop_names_kept, "KEPT_NAMES"; modules = ["GenMid"], gap = true,
+                      comment = "# A loop that exports each exported name of the first middle package again, and\n# that keeps the names in a list."))
     push!(main, GenForm(:nodes_table, "NODES"; gap = true, comment = "# The table of the types by the macro `@node` of this package."))
     # The low package has code that runs at the load: projectured has 11 such loops
     # in 81 packages.
