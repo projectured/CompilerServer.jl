@@ -66,8 +66,16 @@ changes on the master of upstream (`docs/julia-changes.md`).
 
 ### 2.3 The cost of a build
 
-**R3. Short wall time.** A build ends soon. This holds for each kind of build:
-the first build, a build after an edit, and a build after no change.
+**R3. Short wall time.** A build ends soon. This holds for each kind of build,
+in this order of weight (the owner, 2026-12-05):
+
+1. **From an edit to a result.** The result is the product that the person or
+   the agent runs next: the executable, a process with the image of the
+   project, the package files. This cycle repeats all day.
+2. **A build after no change.** It is a check, and it costs nearly nothing.
+3. **The first build.** It weighs least, and it counts: each new store, each
+   new version of Julia and each changed input of a build pays it. A first
+   build of the omnet IDE takes 673 to 798 s today (§11.3).
 
 **R4. Little memory.** A build needs little memory, on average and at its
 peak. This holds for the whole job (all processes of the build) and for its
@@ -75,6 +83,11 @@ largest process.
 
 **R5. Busy cores.** A build gives work to each core of the machine while it
 has work. Its steps run in parallel where they can.
+
+**R34. Little processor time in all.** The builds of one machine use little
+processor time together, so that many agents can build on it at the same time
+(the owner, 2026-12-05). With 8 agents at the same time, CompilerServer.jl
+finishes 3,129 cycles in one hour, and stock Julia 2,042 (§9, case 4).
 
 ### 2.4 Reuse of results
 
@@ -265,6 +278,8 @@ The sections (§) are those of `docs/architecture.md`.
 - **R30 serves each plan.** A build that reports its numbers gives the
   measures of section 5.
 - **R5 serves R3**, where the work can run in parallel.
+- **R6 to R9 serve R34.** Work that a build does not do costs no processor
+  time.
 - **R1 and R2 mostly serve each other.** A stage that stock Julia does needs no
   change of Julia.
 
@@ -278,6 +293,7 @@ The sections (§) are those of `docs/architecture.md`.
 | R28 against R3 | The trial of an edit costs time. | The apply of an edit of the body of a leaf function takes 0.32 s, of which the trial takes 0.09 s (§11.3). Before the rule of the reach, the trial took 2.1 s (§8.5). |
 | R29 against R3 | One build at a time for one store: a second build waits. | Two commands at the same time run one build after the other (§11.7). |
 | R3 against R4 | Less memory can cost time. A process that stays costs memory, to save the time of a load. | A heap limit of 2 times the live data lowered the largest process from 2,530 to 2,857 MiB to 2,161 MiB, and it added 71 s to a build of 144 s (§11.3). The two do not always oppose: the groups of the driver gave 144 s against 162 s, and a peak of 3,740 MiB against 5,143 MiB (§11.3). |
+| R5 against R34 | Work in parallel costs work of its own: the split of the work and the join of the results. And one build that takes each core leaves no core to the other builds of the machine. | Not measured. |
 | R5 against R4 | Work in parallel holds the data of more work at once. | Not measured. |
 | R5 against R3 | The fast trial of an apply needs a fork, and the fork needs one thread. | The trial by a fork works only on Linux, in a process with one Julia thread and one GC thread (§11.4). |
 | R32 against R3 | With no fork, each check of an apply starts a new process that loads the project. | 4.5 s for each check on the small test project, and minutes for a large project (§8.5). |
@@ -309,6 +325,7 @@ The sections (§) are those of `docs/architecture.md`.
 | R3 | the wall time of each kind of build, and of each step | `bench/history_run.jl`, `bench/land_run.jl`, the record of the builds |
 | R4 | the peak and the average of the memory of the job (the anonymous memory of its control group), and the largest resident size of one process (`VmHWM`) | the peaks: `src/memory.jl`, `bench/build_memory.jl`, `bench/land_run.jl`; the average: none |
 | R5 | the processor time of a build, against its wall time times its cores | by hand (the tables of §11.3) |
+| R34 | the processor time of each build; the cycles that the agents of one machine finish in one hour | the harness of `bench/run.jl` (2, 4 and 8 worktrees at the same time) |
 | R6 | the functions that a build infers and compiles after an edit, against the cone | the rows of a run: the new parts, the functions that LLVM compiled |
 | R7 | the parts that a build took, and those that it made | the manifest of a product |
 | R8 | the functions that a new worktree of a built commit compiles (none today, §8.3) | `bench/run.jl` |
@@ -343,9 +360,6 @@ The sections (§) are those of `docs/architecture.md`.
 The owner answers them one by one. An answer goes into its requirement, and
 its question leaves this list.
 
-3. **R3, R5.** Which wall time weighs most: from an edit to a result, the first
-   build, or a build after no change? Is the processor time of all builds on
-   one machine a goal too, with many agents on it, or only the wall time?
 4. **R4.** Is it the memory of the job of a build only, or also the memory of a
    server that stays loaded between builds?
 5. **R10, R15.** Is an executable with no compiler in it (smaller, as `--trim`
