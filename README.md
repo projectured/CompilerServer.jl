@@ -4,8 +4,10 @@ Reactive and incremental compilation of Julia packages and binaries.
 
 A server keeps the program loaded. After an edit of the sources, it applies
 only the changed top-level expressions, and it compiles only the code that the
-edit makes invalid. Its goal is that a rebuilt package file or binary equals a
-whole build of the same sources.
+edit makes invalid. A program from a rebuilt package file or binary does what
+a program from a whole build of the same sources does. In the deterministic
+mode, the rebuilt file also has the bytes of that whole build. The
+requirements are in `documentation/requirements.md`.
 
 The package is at its start. It needs Julia 1.14 with the changes that
 `docs/julia-changes.md` lists.

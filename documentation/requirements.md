@@ -29,12 +29,14 @@ next free number.
 ### 2.1 Correctness
 
 **R20. Correct products: a rule.** A program from a product gives what a
-program from a whole build of the same sources gives. When a fast way can not
-promise this for an edit, the build takes a slower way that can (R21). Today
-the gates check the output of a program, its stack traces, its docstrings and
-the names of each module, and the run of each change compares a digest of the
-program with a fresh load (§13.5 of `docs/architecture.md`). What "gives the
-same" means is open (question 2 of section 6).
+program from a whole build of the same sources gives: the same output, the
+same errors and stack traces, and the same methods, names and docstrings in
+each module (the owner, 2026-12-05). R20 is about what a program does; the
+bytes are R17 and R18. When a fast way can not promise this for an edit, the
+build takes a slower way that can (R21). Today the gates check the output of a
+program, its stack traces, its docstrings and the names of each module, and
+the run of each change compares a digest of the program with a fresh load
+(§13.5 of `docs/architecture.md`).
 
 **R21. No refusal.** A build carries each edit. When a fast way can not carry
 an edit, the build takes the next way by itself, and it reports the way that
@@ -163,16 +165,27 @@ the code of a stock image.
 ### 2.7 Determinism and equality with stock
 
 **R17. Deterministic builds.** A build can run in a mode in which the same
-inputs give the same bytes.
+inputs give the same bytes (the owner, 2026-12-05):
+
+- in each folder of a worktree, and on each machine of the same kind: the same
+  build of Julia and the same processor target;
+- the inputs are the sources, the project, Julia and the options of the build,
+  not the builds before it. So in this mode a build after an edit has the
+  bytes of a whole build of the same sources: the goal of the README.
 
 **R18. Builds equal to stock.** A build can run in a mode in which its product
-is that of stock Julia. This mode can need changes of Julia, as few as it can
-(R1). It is the reference: a product of a fast way is compared with it, to
-find a fault.
+has the bytes of a build of stock Julia of the same sources (the owner,
+2026-12-05). This mode can need changes of Julia, as few as it can (R1). It is
+the reference: a product of a fast way is compared with it, to find a fault.
+Two builds of stock Julia give other bytes today: 50 bytes that come from the
+temporary path of the build script of PackageCompiler
+(`docs/julia-changes.md`, group 5). So the reference is a build of stock Julia
+that is itself deterministic.
 
 **R19. Free builds.** Outside the modes of R17 and R18, a build may give other
 bytes in each run, and a product that stock Julia does not give, when that
-makes it faster or smaller. R20 still holds for it.
+makes it faster or smaller. R20 still holds for it, and R17 and R18 do not
+(the owner, 2026-12-05).
 
 ### 2.8 Safety and reports
 
@@ -330,11 +343,6 @@ The sections (§) are those of `docs/architecture.md`.
 The owner answers them one by one. An answer goes into its requirement, and
 its question leaves this list.
 
-2. **R17, R18, R20.** Does "equal" mean the same bytes, or the same behaviour
-   (the output, the errors, the stack traces)? Do the same bytes also hold
-   across the folders of worktrees, and across machines? The README says that
-   the goal is a rebuilt product that equals a whole build of the same
-   sources. With R19, does that goal hold only in the modes of R17 and R18?
 3. **R3, R5.** Which wall time weighs most: from an edit to a result, the first
    build, or a build after no change? Is the processor time of all builds on
    one machine a goal too, with many agents on it, or only the wall time?
