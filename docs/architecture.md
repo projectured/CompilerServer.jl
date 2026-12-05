@@ -1347,6 +1347,56 @@ the size of the process (2,443 MiB before the save in the run with a
 collection at each mark). The build has no heap limit. The next lever for the
 loaded process is the size of a group, and for the job it is the linker.
 
+**Measured on projectured (2026-12-05).** A first build of the executable of
+projectured (its `main`, `c101fa8ed`) by the command, on Julia
+`1.14.0-beta2.34` with `-O3 -g1` and 8 image threads, in a job with 8 cores. A
+build of the merged branch (`bin/build_projectured`, Julia 1.13.4) of the same
+sources ran in the same kind of job on the same day. Each build starts with no
+compiled file of a package of the program in its depot. The memory of the job
+is the anonymous memory of all its processes. The largest process is the
+largest resident size of one process. A function of the image is a code
+instance with machine code in a process that starts from the image:
+
+| | the merged branch | the command, as it is | the command, with the content of the merged image |
+|---|---|---|---|
+| wall time | 1,548 s, 635 s of it a workload trace | 502 s | 585 s |
+| processor time of the job | 2,313 s | 1,023 s | 1,156 s |
+| memory of the job | 24.2 GiB | 7.6 GiB | 8.4 GiB |
+| largest process | 23.9 GiB, the image process | 7.8 GiB, the loaded process in the save | 8.4 GiB, the loaded process in the save |
+| the linker of the image | 1.5 GiB | 7.4 GiB | 8.2 GiB |
+| functions in the image | 93,951 | 79,939 | 89,615 |
+| of them, of the packages of projectured | 47,690 | 37,439 | 46,234 |
+
+- The last column is a build with the lowering of before
+  (`JULIA_USE_FLISP_LOWERING=true`), with the statements file of the workload
+  trace of the merged build (22,785 statements), and with a workload file that
+  gives each loaded package its name in the main module. The lists of calls
+  that projectured compiles ahead name a closure by its number, and the
+  default lowering of Julia 1.14 gives other numbers: 21.0 % of the calls do
+  not resolve with it, against 13.8 % with the lowering of before.
+- The steps of the last column: the app folder 2 s, 26 package files 30 s, the
+  loaded process 512 s (the load 56 s, the statements 13 s, the prepare 400 s
+  in 108 groups, the save 38 s), the link 13 s, the results of the image 28 s.
+- The loaded process follows the size of the program. It holds 1.0 GiB after
+  the load and 5.6 GiB when all groups are done, and the save adds about
+  2.5 GiB. In the collect mode of the memory log, its live data is 0.21 GiB
+  after the load and 2.52 GiB when the groups are done; the image data is
+  0.7 GiB of it.
+- The linker holds 7.4 to 8.2 GiB for 94,043 to 103,900 object files, and the
+  process of the results of the image 2.4 to 3.0 GiB.
+
+The measure shows two faults of the command, which are open:
+
+- A tracked package that the project of the application does not name as a
+  dependency stops the load ("no package ... in the environment"):
+  `rc_load_tracked`, `changes_program_modules` and `chain_modules` look a
+  package up by its name alone, and a name finds only a direct dependency.
+  The measure named the four such packages of projectured in the project.
+- `executable_cover` evaluates each statement of a statements file in the main
+  module, where only the package of the application has a name, and it hides
+  each failure. Without the workload file of the last column, 705 of the
+  22,785 statements compile.
+
 The folder `<app_dir>.build` holds the state: the store of the parts, the base
 folder, the work folders, the prints of the inputs, and the record of the
 builds (one line for each build, with its way and its reason). After a whole
