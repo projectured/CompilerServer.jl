@@ -131,6 +131,15 @@ rejected"):
   it runs, for example a new field of a struct while objects of the old type
   live in the process. The process reports what it rejected, and a process
   that starts later has the edit.
+- **An edit is taken whole or not at all.** When the process rejects a part
+  of an edit, it takes nothing of that edit (the owner, 2026-12-05). So the
+  code of the process is always that of one version of the sources.
+- **The promise.** The process asks for one of two promises (the owner,
+  2026-12-05). With the full promise, R20 holds: the program of the process
+  (its methods, types, names and the values of its top level) is that of a
+  fresh load of the edited sources, and the process rejects each edit after
+  which it can not keep this. With the weaker promise, the code of the process
+  is that of the edited sources, and its data can be from the old code.
 
 R21 is for a build, which refuses no edit. A running process can reject one.
 
@@ -267,7 +276,7 @@ The sections (§) are those of `docs/architecture.md`.
 | R3 against R10 | A small file beside the image is fast to write, and the image keeps the old code. | The file of changes takes 0.3 to 1.4 s for an edit of the small test project, and the image keeps the old code until the next whole build (shape 3, §11.3). |
 | R3, R10 against R26 | A small file beside the image costs time at each start. | The overlay of the merged branch: a start of 110 ms against 60 ms with the image alone (projectured). The file of changes: 0 to 15 ms more (the small test project; §11.6). |
 | R15 against R26, R3, R10 | Code that no build compiled makes its first call slow. Code that a build compiles ahead makes the build longer and the image larger. | Not measured. |
-| R14 against R20 | A process that took an edit while it ran holds the data that the old code made. So it is not the program of a fresh start of the edited sources. | Not measured. |
+| R14 against R20 | With the full promise, a running process rejects each edit after which its data is not that of a fresh load. With the weaker promise, it takes more edits, and it holds data that the old code made. | Not measured. |
 | R14, R15 against R10 | Compile at the first call, and new code in a running process, need the compiler in the program. | Not measured. An executable with no compiler (as `--trim` makes it) is smaller, and it can do neither. |
 | R14, R15 against R16 | Code that a process compiles or takes while it runs is in its own memory. Only the code that the file of an image maps can be shared. | A process with the image of projectured has 0.81 GB resident at its start. How much two processes share is not measured (§11.7). |
 | R6, R9 against R10, R27 | Code in many small units has a cost in size and at run time. | An image with parts has a compile unit of debug information for each part: 4.5 MB more in the executable of the test project, and the first stack trace takes 49.4 ms and 69 MiB against 35.9 ms and 34 MiB of stock (`docs/julia-changes.md`, group 4). |
@@ -321,10 +330,6 @@ The sections (§) are those of `docs/architecture.md`.
 The owner answers them one by one. An answer goes into its requirement, and
 its question leaves this list.
 
-1. **R14, after the answer of 2026-12-05.** When a process rejects a part of an
-   edit, does it take the rest of the edit, or nothing of it? And which
-   promise of R20 holds for a process that took edits while it ran: its code
-   is that of the edited sources, and its data can be from the old code?
 2. **R17, R18, R20.** Does "equal" mean the same bytes, or the same behaviour
    (the output, the errors, the stack traces)? Do the same bytes also hold
    across the folders of worktrees, and across machines? The README says that
