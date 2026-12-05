@@ -77,9 +77,18 @@ in this order of weight (the owner, 2026-12-05):
    new version of Julia and each changed input of a build pays it. A first
    build of the omnet IDE takes 673 to 798 s today (§11.3).
 
-**R4. Little memory.** A build needs little memory, on average and at its
-peak. This holds for the whole job (all processes of the build) and for its
-largest process.
+**R4. Little memory.** A build and a server need little memory, so that tests,
+IDEs and other work fit beside them on the same machine. The owner,
+2026-12-03: "we should bring this down, incremental or not, the compilation
+peak should be much smaller to be able to run multiple tests, ides, etc. on
+the same machine". R4 counts three amounts (the owner, 2026-12-05):
+
+1. the peak of the job of a build (all its processes), and of its largest
+   process;
+2. the average of the job of a build;
+3. the resident memory of a server between builds, for each server of the
+   machine. When each worktree or agent has a server of its own, this amount
+   is paid once for each.
 
 **R5. Busy cores.** A build gives work to each core of the machine while it
 has work. Its steps run in parallel where they can.
@@ -323,7 +332,7 @@ The sections (§) are those of `docs/architecture.md`.
 | R1 | the lines that the Julia branch adds, and the files that it changes | the sums in `docs/julia-changes.md` |
 | R2 | each stage that the package does in place of Julia | none |
 | R3 | the wall time of each kind of build, and of each step | `bench/history_run.jl`, `bench/land_run.jl`, the record of the builds |
-| R4 | the peak and the average of the memory of the job (the anonymous memory of its control group), and the largest resident size of one process (`VmHWM`) | the peaks: `src/memory.jl`, `bench/build_memory.jl`, `bench/land_run.jl`; the average: none |
+| R4 | the peak and the average of the memory of the job (the anonymous memory of its control group), and the largest resident size of one process (`VmHWM`); the resident size of each server between builds | the peaks: `src/memory.jl`, `bench/build_memory.jl`, `bench/land_run.jl`; the average: none; a server: its `status` request (`src/server.jl`) |
 | R5 | the processor time of a build, against its wall time times its cores | by hand (the tables of §11.3) |
 | R34 | the processor time of each build; the cycles that the agents of one machine finish in one hour | the harness of `bench/run.jl` (2, 4 and 8 worktrees at the same time) |
 | R6 | the functions that a build infers and compiles after an edit, against the cone | the rows of a run: the new parts, the functions that LLVM compiled |
@@ -360,8 +369,6 @@ The sections (§) are those of `docs/architecture.md`.
 The owner answers them one by one. An answer goes into its requirement, and
 its question leaves this list.
 
-4. **R4.** Is it the memory of the job of a build only, or also the memory of a
-   server that stays loaded between builds?
 5. **R10, R15.** Is an executable with no compiler in it (smaller, as `--trim`
    makes it) a product too? It can not compile at the first call, and it can
    not take new code.
