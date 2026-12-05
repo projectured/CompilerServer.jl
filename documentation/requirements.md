@@ -241,10 +241,14 @@ in its manifest, about 100,000 functions in its image; §11.3). The test
 project stands for them in the cycle of the work (§13), and a run on them is
 the last check.
 
-**R32. Platforms.** The package works on the platforms that the owner names
-(question 6 of section 6). Today it is built and run on Linux x86-64 only. The
-fork of the trial and the check of the written pages need Linux (§11.4,
-§11.6).
+**R32. Platforms.** Linux first; then macOS and Windows, where slower ways are
+allowed (the owner, 2026-12-05). On each platform R20 and R21 hold: the
+products are correct, and a build carries each edit. A fast way may stay on
+Linux. Today the package is built and run on Linux x86-64 only. The fork of
+the trial and the check of the written pages need Linux (§11.4, §11.6), and
+the changes of Julia were not built on macOS or Windows
+(`docs/julia-changes.md`, group 4). Which processors is open (question 6 of
+section 6).
 
 **R33. The tools of Julia.** The products work with the tools of Julia: the
 projects and manifests of Pkg, the stock loader, stack traces, debuggers,
@@ -373,7 +377,7 @@ The sections (§) are those of `docs/architecture.md`.
 The owner answers them one by one. An answer goes into its requirement, and
 its question leaves this list.
 
-6. **R32.** Which platforms: Linux only, or also macOS and Windows?
+6. **R32.** Which processors: x86-64 only, or also ARM (aarch64)?
 7. **The weights.** Which requirements weigh most? Is one of the directions a
    limit? This question is last, because the answers above change what some
    requirements mean.
