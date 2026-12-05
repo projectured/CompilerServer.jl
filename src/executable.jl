@@ -108,6 +108,20 @@ function executable_writer_failure(log::String, exit_code::Int)
     return isempty(said) ? string("exit code ", exit_code, ", see ", log) : last(said)
 end
 
+# Print to `io` the count of the statements that compiled no code in the
+# process with the log `log`: its line `ES ` holds the count of the statements
+# and the count of those (`executable_cover`).
+function executable_report_statements(io::IO, log::String)
+    for line in executable_lines(log, "ES ")
+        counts = split(line, '\t')
+        length(counts) == 2 || continue
+        statements, failed = parse(Int, counts[1]), parse(Int, counts[2])
+        failed > 0 && println(io, "CompilerServer: ", failed, " of the ", statements,
+                              " statements of the statements files compiled no code")
+    end
+    return nothing
+end
+
 """
     executable_build(package_dir, app_dir; workload = nothing, statements = String[], executables = nothing,
                      sysimage_build_args = ``, cpu_target = "native", threads = executable_threads(),
@@ -372,6 +386,7 @@ function executable_first_image!(places, package_dir::String, options, steps)
         parts = split(line, '\t')
         length(parts) == 2 && push!(steps, String(parts[1]) => parse(Float64, parts[2]))
     end
+    executable_report_statements(options.io, log)
     linked = joinpath(out, "sys." * Libdl.dlext)
     seconds = @elapsed Base.invokelatest(package_compiler().create_sysimg_from_object_file, [archive], linked; version = nothing,
                                          compat_level = "major", soname = nothing)
@@ -429,6 +444,7 @@ function executable_next_image!(places, package_dir::String, options, steps)
         length(parts) == 2 && push!(steps, String(parts[1]) => parse(Float64, parts[2]))
     end
     exit_code == 0 && isfile(archive) || return executable_writer_failure(log, exit_code)
+    executable_report_statements(options.io, log)
     try
         seconds = @elapsed Base.invokelatest(package_compiler().create_sysimg_from_object_file, [archive], linked; version = nothing,
                                              compat_level = "major", soname = nothing)
@@ -489,7 +505,9 @@ function executable_next_main(args::Vector{String})
             step("apply", applied.apply)
             step("compile_again", applied.again)
             memory_mark("next process: the apply is done")
-            step("workload", @elapsed executable_cover(workload, statements))
+            seconds = @elapsed covered = executable_cover(workload, statements)
+            step("workload", seconds)
+            println("ES ", covered.statements, '\t', covered.failed)
             memory_mark("next process: the workload is done")
             seconds = @elapsed prepared = Base.invokelatest(image_prepare!, writer)
             step("prepare", seconds)
@@ -574,7 +592,9 @@ function executable_loaded_main(args::Vector{String})
         memory_mark("loaded process: the load is done")
         # The launcher of the application calls the entry of the package through the main module.
         Core.eval(Main, Expr(:import, Expr(:., Symbol(name))))
-        step("workload", @elapsed executable_cover(workload, statements))
+        seconds = @elapsed covered = executable_cover(workload, statements)
+        step("workload", seconds)
+        println("ES ", covered.statements, '\t', covered.failed)
         memory_mark("loaded process: the workload is done")
         step("prepare", @elapsed Base.invokelatest(image_prepare!, writer))
         memory_mark("loaded process: before the save"; collect = false)
@@ -592,17 +612,46 @@ function executable_loaded_main(args::Vector{String})
     ccall(:_exit, Cvoid, (Cint,), status)
 end
 
+# A module in which each package that this process loaded has its name. A
+# statement of a statements file names a function and the types of its
+# arguments through the names of their packages, and the main module has the
+# name of the application only.
+function executable_statements_module()
+    area = Module(:Statements)
+    loaded = @lock Base.require_lock collect(Base.loaded_modules)
+    named = Set{Symbol}((:Core, :Base, :Main))
+    for (pkg, mod) in loaded
+        name = Symbol(pkg.name)
+        name in named && continue
+        push!(named, name)
+        Core.eval(area, :(const $name = $mod))
+    end
+    return area
+end
+
 # Compile what the executable needs, as a build of PackageCompiler does: the
-# workload runs, and each statement of the statements files is evaluated.
+# workload runs, and each statement of the statements files is evaluated in a
+# module that names each loaded package (`executable_statements_module`).
+# Answer the count of the statements, and the count of those that compiled no
+# code: an error, or an answer that is not `true`. A statements file of another
+# build can name a function that this program does not have, so such a
+# statement stops no build. A line with no expression is no statement.
 function executable_cover(workload::String, statements::Vector{String})
     isempty(workload) || Base.include(Module(:Workload), workload)
+    area = executable_statements_module()
+    count = failed = 0
     for file in statements, line in eachline(file)
-        try
-            Core.eval(Main, Meta.parse(line))
+        compiled = try
+            statement = Meta.parse(line)
+            statement === nothing && continue
+            Core.eval(area, statement) === true
         catch
+            false
         end
+        count += 1
+        compiled || (failed += 1)
     end
-    return nothing
+    return (statements = count, failed = failed)
 end
 
 # The process of the changes, and what follows its answer: the link of its file

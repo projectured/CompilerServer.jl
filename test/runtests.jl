@@ -1117,6 +1117,36 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         write(log, "EL load\t1.0\nEN an earlier reason\nEN the image writer wrote no archive\n")
         @test CS.executable_writer_failure(log, 1) == "the image writer wrote no archive"
     end
+    @testset "a statement names a package that the main module does not name" begin
+        # The main module of this process has no name `TOML`, and the package is
+        # loaded: a statement that names it compiles.
+        @test !isdefined(Main, :TOML)
+        @test CS.executable_statements_module().TOML === CS.TOML
+        dir = mktempdir()
+        statements = joinpath(dir, "statements.jl")
+        write(statements, """
+            precompile(Tuple{typeof(TOML.parse), String})
+            precompile(Tuple{typeof(TOML.no_such_function), String})
+
+            # A line with no expression is no statement.
+            precompile(Tuple{typeof(Base.sum), Vector{Int}})
+            precompile(Tuple{typeof(Base.sum), NoSuchType})
+            a line that does not parse (
+            """)
+        @test CS.executable_cover("", [statements]) == (statements = 5, failed = 3)
+        # The workload runs, in a module of its own.
+        workload, mark = joinpath(dir, "workload.jl"), joinpath(dir, "ran")
+        write(workload, "touch($(repr(mark)))\n")
+        @test CS.executable_cover(workload, String[]) == (statements = 0, failed = 0)
+        @test isfile(mark)
+        # The command reports the statements that compiled no code.
+        log = joinpath(dir, "loaded.log")
+        write(log, "EL workload\t1.0\nES 5\t3\n")
+        @test sprint(CS.executable_report_statements, log) ==
+              "CompilerServer: 3 of the 5 statements of the statements files compiled no code\n"
+        write(log, "EL workload\t1.0\nES 5\t0\n")
+        @test isempty(sprint(CS.executable_report_statements, log))
+    end
     @testset "the record of what a form used" begin
         # The text of a record reads back as it was written.
         record = CS.rc_read_record(["entry 1 I -1f", "entry 2 N 2b some name", "form a 1 2", "form b",

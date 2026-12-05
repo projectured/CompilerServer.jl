@@ -1385,8 +1385,7 @@ instance with machine code in a process that starts from the image:
 - The linker holds 7.4 to 8.2 GiB for 94,043 to 103,900 object files, and the
   process of the results of the image 2.4 to 3.0 GiB.
 
-The measure went around two faults of the command. The first one is
-corrected, and the second one is open:
+The measure went around two faults of the command. The two are corrected:
 
 - A tracked package that the project of the application does not name as a
   dependency stopped the load ("no package ... in the environment"): a name
@@ -1396,10 +1395,15 @@ corrected, and the second one is open:
   (`rc_load_tracked`) and the modules of the program
   (`changes_program_modules`) need no name in the project. The digest of a
   check finds a package among the loaded ones (`chain_module`).
-- `executable_cover` evaluates each statement of a statements file in the main
-  module, where only the package of the application has a name, and it hides
-  each failure. Without the workload file of the last column, 705 of the
-  22,785 statements compile.
+- `executable_cover` evaluated each statement of a statements file in the main
+  module, where only the package of the application has a name, and it hid
+  each failure: without the workload file of the last column, 705 of the
+  22,785 statements compiled. It evaluates a statement now in a module that
+  names each loaded package (`executable_statements_module`), as a build of
+  PackageCompiler does. A statement that compiles no code stops no build: the
+  process writes the count of the statements and the count of those into its
+  log (a line `ES`), and the command reports the second count when it is not
+  zero.
 
 The folder `<app_dir>.build` holds the state: the store of the parts, the base
 folder, the work folders, the prints of the inputs, and the record of the
