@@ -2,7 +2,8 @@
 
 Status: 2026-12-05. A first form. The owner gave the requirements. This
 document says them in the words of `docs/architecture.md`, and it shows how
-they relate. The weights are open (section 3).
+they relate. The weights are open (section 3), and so are the questions of
+section 6.
 
 ## 1. How to read the requirements
 
@@ -10,17 +11,37 @@ they relate. The weights are open (section 3).
   direction is not a strict rule and not a limit. When the rest stays equal,
   a plan that moves the product in the direction of a requirement is better
   on that point.
+- One requirement is a rule, not a direction: R20, correct products. No other
+  requirement is traded against it.
 - Some directions oppose each other: a gain in one costs another. Section 4
   names the known trade-offs, with what the docs measured.
 - The requirements are not equal. Some weigh more than others.
 - So each plan names the requirements that it serves and those that it costs,
-  with a measure of each, and it says why the trade is right.
+  with a measure of each, and it says why the trade is right. Section 5 gives
+  a measure for each requirement, and the tool that gives it today.
 
-Each requirement has a number, R1 to R19. A plan cites it by that number.
+Each requirement has a number. A plan cites it by that number. A number stays
+when its requirement moves to another group, and a new requirement takes the
+next free number.
 
 ## 2. The requirements
 
-### 2.1 Stock Julia
+### 2.1 Correctness
+
+**R20. Correct products: a rule.** A program from a product gives what a
+program from a whole build of the same sources gives. When a fast way can not
+promise this for an edit, the build takes a slower way that can (R21). Today
+the gates check the output of a program, its stack traces, its docstrings and
+the names of each module, and the run of each change compares a digest of the
+program with a fresh load (§13.5 of `docs/architecture.md`). What "gives the
+same" means is open (question 2 of section 6).
+
+**R21. No refusal.** A build carries each edit. When a fast way can not carry
+an edit, the build takes the next way by itself, and it reports the way that
+it took and the reason. The one command for the executable does this today:
+each build writes a line with its way and its reason (`builds.txt`, §11.3).
+
+### 2.2 Stock Julia
 
 **R1. Few changes of Julia.** The package needs as few changes of stock Julia
 as it can, in lines and in places. Each change is work at each new version of
@@ -32,7 +53,16 @@ of stock Julia: inference, the code generation by LLVM, the image writer, the
 loader. It does not write its own form of a stage that Julia has. The package
 decides what goes through the stages, and what comes from earlier results.
 
-### 2.2 The cost of a build
+**R22. Changes that upstream takes.** Each change of Julia has a form that
+upstream can accept. The review of upstream decides this, not the count of
+the lines (R1). `docs/julia-changes.md` lists the open points for upstream.
+
+**R23. New versions of Julia.** The package follows the versions of Julia: its
+changes move to each new version, and the package works there. Today the
+package works on Julia 1.14 (`release-1.14`), and two more branches hold the
+changes on the master of upstream (`docs/julia-changes.md`).
+
+### 2.3 The cost of a build
 
 **R3. Short wall time.** A build ends soon. This holds for each kind of build:
 the first build, a build after an edit, and a build after no change.
@@ -44,7 +74,7 @@ largest process.
 **R5. Busy cores.** A build gives work to each core of the machine while it
 has work. Its steps run in parallel where they can.
 
-### 2.3 Reuse of results
+### 2.4 Reuse of results
 
 **R6. Incremental.** The work of a build after an edit follows the size of the
 edit, not the size of the program.
@@ -62,7 +92,12 @@ Its result is stored under a key from its content (a hash of its inputs), so
 each build that needs it finds it: in the same build, after an edit, or in
 another worktree.
 
-### 2.4 The products and the disk
+**R24. Sharing between machines.** A build can use the results that a build on
+another machine made: the machines of a team, or the machines of CI. A result
+fits only a machine of its kind, because the processor target of the code is
+an input of the build (`--cpu-target`, default `native`).
+
+### 2.5 The products and the disk
 
 **R10. Small executables.** The app folder of an executable, and its image,
 are small.
@@ -74,7 +109,13 @@ store of parts, the base folders, the work folders.
 
 **R13. Little disk access.** A build reads and writes few bytes and few files.
 
-### 2.5 The running program
+**R25. A store that does not grow with no bound.** The store removes the
+results that no build uses, and it keeps each result that a product or a
+running program uses. Today `apart_clean_store` removes a part that no
+manifest names and that no build took for a grace time (7 days by default,
+`src/store.jl`).
+
+### 2.6 The running program
 
 **R14. New code in a running process.** A process that runs can take the code
 of an edit with no new start.
@@ -86,7 +127,17 @@ time.
 **R16. Shared code memory.** Processes that run the same code hold one copy of
 it in memory.
 
-### 2.6 Determinism and equality with stock
+**R26. A fast start, and a fast first call.** A program starts soon, and its
+first call of a function answers soon. The docs set the start below 100 ms,
+with no compile (§11.6). An executable of stock Julia for the small test
+project starts in 78 ms (§6.2).
+
+**R27. Fast code.** A program that a fast way built runs as fast as the
+program of a whole build of stock Julia. Code from parts, code from a file of
+changes, and code that the program compiles at the first call run as fast as
+the code of a stock image.
+
+### 2.7 Determinism and equality with stock
 
 **R17. Deterministic builds.** A build can run in a mode in which the same
 inputs give the same bytes.
@@ -98,13 +149,56 @@ find a fault.
 
 **R19. Free builds.** Outside the modes of R17 and R18, a build may give other
 bytes in each run, and a product that stock Julia does not give, when that
-makes it faster or smaller.
+makes it faster or smaller. R20 still holds for it.
+
+### 2.8 Safety and reports
+
+**R28. A fault damages nothing.** A bad edit, an error, or a crash of a process
+damages neither the server nor the store. The server checks an edit in a copy
+of itself first (the trial, §11.4). Each file of the store is written whole,
+by a rename (`src/store.jl`). After a crash, the next build starts from what
+the disk holds.
+
+**R29. Many at the same time.** Many builds and many processes use one store at
+the same time, and each gets a correct result (R20). Today one build at a time
+holds the store of an app folder, by a lock, and a process that starts takes
+no lock. The gate of the project run starts 39 processes while 3 builds put
+new small files, with no failure (§11.7).
+
+**R30. Reports.** Each build reports its way and its reason (R21), the time of
+each step, the peaks of its memory, the results that it took and those that
+it made, and why each function compiled again. Today: the record of the
+builds, the memory log of `src/memory.jl` (off by default), and the counts of
+the manifest of a product.
+
+### 2.9 Where it works
+
+**R31. Large programs.** The requirements hold on large programs, not only on
+the test project: projectured (124 packages) and the omnet IDE (161 packages
+in its manifest, about 100,000 functions in its image; §11.3). The test
+project stands for them in the cycle of the work (§13), and a run on them is
+the last check.
+
+**R32. Platforms.** The package works on the platforms that the owner names
+(question 6 of section 6). Today it is built and run on Linux x86-64 only. The
+fork of the trial and the check of the written pages need Linux (§11.4,
+§11.6).
+
+**R33. The tools of Julia.** The products work with the tools of Julia: the
+projects and manifests of Pkg, the stock loader, stack traces, debuggers,
+profilers, and the measure of code coverage. Today a package file and an
+image have the formats of stock Julia, and a stack trace of an executable
+with parts equals that of stock (change 4 of `docs/julia-changes.md`). Code
+coverage is open: the code of an image has no counters (§11.7).
 
 ## 3. The weights
 
-Open: the owner names which requirements weigh most.
+Open: the owner names which requirements weigh most (question 7 of section 6).
+R20 is a rule, so it has no weight.
 
 ## 4. How the requirements relate
+
+The sections (§) are those of `docs/architecture.md`.
 
 ### 4.1 Requirements that serve each other
 
@@ -112,21 +206,28 @@ Open: the owner names which requirements weigh most.
   work follows the edit. R7 is reuse in time, and R8 is reuse in space. R9 is
   the mechanism of both: a key from content finds a result, whatever build
   made it. R6 can hold with no store. The server of the merged branch is
-  incremental because it holds the program in its memory (§7 of
-  `docs/architecture.md`). CompilerServer.jl keeps its results in a store
-  (§8).
+  incremental because it holds the program in its memory (§7).
+  CompilerServer.jl keeps its results in a store (§8).
 - **R9 is wider than R7 and R8.** It also counts work that one cycle does two
   times. Today the loaded process infers the cone, and then each writer loads,
   evaluates and infers its whole package again (§10).
-- **R17 serves R9.** A key from content needs a result that does not depend on
-  the history of the process or on its folder. Two facts: Julia names a
-  closure by what the process evaluated before, so 576 parts of each edit
-  could not go from the loaded process to a writer (§11.5). The debug
+- **R24 is R8 between machines.** It needs the same keys on each machine.
+- **R17 serves R9 and R24.** A key from content needs a result that does not
+  depend on the history of the process or on its folder. Two facts: Julia
+  names a closure by what the process evaluated before, so 576 parts of each
+  edit could not go from the loaded process to a writer (§11.5). The debug
   information named the folder of the worktree in 841 of 1,627 parts, until
   change 10 of `docs/julia-changes.md`.
+- **R17 and R18 serve R20.** A fault shows as bytes that differ, or as a
+  product that differs from stock.
+- **R20 bounds R19.** A free build may give other bytes, and never another
+  program.
 - **R14 and R15 can serve R9.** Code that a running process needs can come
   from the store and not from its JIT: `jl_install_objects` (change 3) links
   parts into a running process with no LLVM. No product uses it yet.
+- **R25 serves R12.**
+- **R30 serves each plan.** A build that reports its numbers gives the
+  measures of section 5.
 - **R5 serves R3**, where the work can run in parallel.
 - **R1 and R2 mostly serve each other.** A stage that stock Julia does needs no
   change of Julia.
@@ -136,15 +237,93 @@ Open: the owner names which requirements weigh most.
 | requirements | how they oppose | what the docs measured |
 |---|---|---|
 | R1, R2 against R3, R6 | Stock Julia makes each product in one process that does all seven stages (§3). A fast way needs hooks into the stages, or a writer of its own. | The merged branch is fast with about 4,600 lines of C, which upstream will not take (§7.6). With the stock image writer, the write of the whole image of projectured takes 29 s for each edit (§11.6). |
+| R20 against R3 | A check of a build costs time. | A file of changes for a new body of a kernel function of projectured took 6.8 s, and 16.4 s with the two checks (§11.3). |
+| R21 against R3 | The slower way can be very slow. | A name that leaves an export line of projectured is refused, and the build loads the sources: about 15 minutes, in a job of 30 GB (§11.6). |
+| R28 against R3 | The trial of an edit costs time. | The apply of an edit of the body of a leaf function takes 0.32 s, of which the trial takes 0.09 s (§11.3). Before the rule of the reach, the trial took 2.1 s (§8.5). |
+| R29 against R3 | One build at a time for one store: a second build waits. | Two commands at the same time run one build after the other (§11.7). |
 | R3 against R4 | Less memory can cost time. A process that stays costs memory, to save the time of a load. | A heap limit of 2 times the live data lowered the largest process from 2,530 to 2,857 MiB to 2,161 MiB, and it added 71 s to a build of 144 s (§11.3). The two do not always oppose: the groups of the driver gave 144 s against 162 s, and a peak of 3,740 MiB against 5,143 MiB (§11.3). |
 | R5 against R4 | Work in parallel holds the data of more work at once. | Not measured. |
 | R5 against R3 | The fast trial of an apply needs a fork, and the fork needs one thread. | The trial by a fork works only on Linux, in a process with one Julia thread and one GC thread (§11.4). |
+| R32 against R3 | With no fork, each check of an apply starts a new process that loads the project. | 4.5 s for each check on the small test project, and minutes for a large project (§8.5). |
 | R4 against R17 | An order of the work that saves memory gives another order of the bytes. | With the groups of the driver, the order of the functions in the image follows the order of the work, so two such images do not have the same bytes (§11.3). |
 | R7, R9 against R3, R13 | A small unit of reuse finds more to reuse, and it costs a check and a file for each unit. | The check of the records of 127,000 parts takes 38 s on projectured (§11.3). The linker of the image of the omnet IDE reads up to 130,042 object files (§11.3). |
 | R7, R8, R9 against R12 | Each kept result costs disk until a cleanup removes it. | Not measured. |
+| R25 against R7, R8 | A cleanup removes results that a later build could use. | Today a part stays for a grace time of 7 days after the last build that took it (`src/store.jl`). |
+| R24 against R27 | Results that machines share need one processor target, and code for a generic target can be slower than code for the processor of the machine. | Not measured. |
 | R3 against R10 | A small file beside the image is fast to write, and the image keeps the old code. | The file of changes takes 0.3 to 1.4 s for an edit of the small test project, and the image keeps the old code until the next whole build (shape 3, §11.3). |
+| R3, R10 against R26 | A small file beside the image costs time at each start. | The overlay of the merged branch: a start of 110 ms against 60 ms with the image alone (projectured). The file of changes: 0 to 15 ms more (the small test project; §11.6). |
+| R15 against R26, R3, R10 | Code that no build compiled makes its first call slow. Code that a build compiles ahead makes the build longer and the image larger. | Not measured. |
 | R14, R15 against R10 | Compile at the first call, and new code in a running process, need the compiler in the program. | Not measured. An executable with no compiler (as `--trim` makes it) is smaller, and it can do neither. |
 | R14, R15 against R16 | Code that a process compiles or takes while it runs is in its own memory. Only the code that the file of an image maps can be shared. | A process with the image of projectured has 0.81 GB resident at its start. How much two processes share is not measured (§11.7). |
+| R6, R9 against R10, R27 | Code in many small units has a cost in size and at run time. | An image with parts has a compile unit of debug information for each part: 4.5 MB more in the executable of the test project, and the first stack trace takes 49.4 ms and 69 MiB against 35.9 ms and 34 MiB of stock (`docs/julia-changes.md`, group 4). |
+| R14, R15, R27 against R1 | Code that the JIT links object by object needed a change of Julia to run fast. | A throw through 223 frames in a process with 80,000 compiled functions took 269.86 ms, and 0.37 ms with change 27 (`docs/julia-changes.md`). |
 | R17, R18 against R1 | Equal bytes need changes of Julia. | Changes 12 and 13, and the option `--deterministic-object-ids` (`docs/julia-changes.md`, group 2). |
 | R17, R18 against R3 | Equal bytes need fixed orders and fixed ids; a fast way can need other ones. | R19 is for this case: a fast way need not hold R17 and R18, and the modes of R17 and R18 check it. |
 | R10, R11 against R1 | Some gains of size need changes of Julia. | Changes 7, 8 and 9 made the image of the test project 211.0 MB, against 244.9 MB (`docs/julia-changes.md`). |
+| R30 against R3, R4 | A report costs time and memory. | Not measured. The memory log is off by default. |
+| R33 against R7, R16 | The measure of code coverage needs code with counters, which no image holds. | Not measured (§11.7). |
+
+## 5. The measures
+
+| requirement | measure | the tool today |
+|---|---|---|
+| R1 | the lines that the Julia branch adds, and the files that it changes | the sums in `docs/julia-changes.md` |
+| R2 | each stage that the package does in place of Julia | none |
+| R3 | the wall time of each kind of build, and of each step | `bench/history_run.jl`, `bench/land_run.jl`, the record of the builds |
+| R4 | the peak and the average of the memory of the job (the anonymous memory of its control group), and the largest resident size of one process (`VmHWM`) | the peaks: `src/memory.jl`, `bench/build_memory.jl`, `bench/land_run.jl`; the average: none |
+| R5 | the processor time of a build, against its wall time times its cores | by hand (the tables of §11.3) |
+| R6 | the functions that a build infers and compiles after an edit, against the cone | the rows of a run: the new parts, the functions that LLVM compiled |
+| R7 | the parts that a build took, and those that it made | the manifest of a product |
+| R8 | the functions that a new worktree of a built commit compiles (none today, §8.3) | `bench/run.jl` |
+| R9 | the work that one cycle does two times: evaluations, inferences, compiles | none |
+| R10 | the bytes of the image and of the app folder | by hand |
+| R11 | the bytes of the `.ji` and `.so` files, against stock | by hand |
+| R12 | the bytes of the store, the base folders and the work folders | none |
+| R13 | the bytes and the files that a build reads and writes | none |
+| R14 | the time from an edit to the new code in a running process | none: not built |
+| R15 | the time of the first call of code that no build compiled | none |
+| R16 | the proportional size (`Pss`) of the processes of one image, against their resident size | `bench/land_run.jl` sums the proportional sizes; the share: none |
+| R17 | the bytes of two builds of the same inputs | the gates that compare bytes (`test/gates/link_cascade.jl`); `bench/image_log.jl` for the objects that differ |
+| R18 | the product of the mode, against that of stock | none for a whole product; the harness compares the stack trace with stock |
+| R19 | none: R19 allows, and it asks for nothing | |
+| R20 | the digest of the program after each commit, against a fresh load; the output of a product, against a session of the sources | `bench/history_run.jl`; the gates of the executable, of the file of changes and of the project run |
+| R21 | the edits that a run refuses, and the way of each build | the rows of a run; `builds.txt` |
+| R22 | the changes with a pull request upstream, open or merged | the column "upstream" of `docs/julia-changes.md` (group 2 only) |
+| R23 | the newest Julia on which the unit tests and the gates pass | none |
+| R24 | the results that a build takes from another machine | none: not built |
+| R25 | the bytes of the store, against the bytes that the products of now name | none |
+| R26 | the time of a start (the median of 10 starts) and of a first call | by hand (§11.3) |
+| R27 | the time of a workload in a program of a fast way, against stock | none |
+| R28 | the server and the store after a process is killed in each step | none |
+| R29 | builds and processes at the same time on one store, each with a correct result | `test/gates/project_run.jl` |
+| R30 | the numbers of R30 that each build reports | the record of the builds |
+| R31 | the measures of R3, R4 and R20 on projectured and on the omnet IDE | by hand (§11.3) |
+| R32 | the platforms on which the unit tests and the gates pass | Linux x86-64 |
+| R33 | the tools of Julia that work with a product | none |
+
+## 6. Open questions
+
+The owner answers them one by one. An answer goes into its requirement, and
+its question leaves this list.
+
+1. **R14.** Does a running program, such as the IDE, take an edit with no
+   restart, as Revise does? If so, what happens to the data that the old code
+   made? Point 4 of the design of §11.7 says the opposite today: "A process
+   keeps the state of its start."
+2. **R17, R18, R20.** Does "equal" mean the same bytes, or the same behaviour
+   (the output, the errors, the stack traces)? Do the same bytes also hold
+   across the folders of worktrees, and across machines? The README says that
+   the goal is a rebuilt product that equals a whole build of the same
+   sources. With R19, does that goal hold only in the modes of R17 and R18?
+3. **R3, R5.** Which wall time weighs most: from an edit to a result, the first
+   build, or a build after no change? Is the processor time of all builds on
+   one machine a goal too, with many agents on it, or only the wall time?
+4. **R4.** Is it the memory of the job of a build only, or also the memory of a
+   server that stays loaded between builds?
+5. **R10, R15.** Is an executable with no compiler in it (smaller, as `--trim`
+   makes it) a product too? It can not compile at the first call, and it can
+   not take new code.
+6. **R32.** Which platforms: Linux only, or also macOS and Windows?
+7. **The weights.** Which requirements weigh most? Is one of the directions a
+   limit? This question is last, because the answers above change what some
+   requirements mean.
