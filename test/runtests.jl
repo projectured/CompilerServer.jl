@@ -70,6 +70,61 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         end
     end
 
+    @testset "a tracked package that the active project does not name" begin
+        # The project names `IndirectTop` alone, and `IndirectTop` uses the tracked
+        # package `IndirectLow`. The name `IndirectLow` finds no package in the
+        # project: the project file of the package names its identity.
+        dir = mktempdir()
+        low, top = "5a0c7d1e-3b2f-4e6a-8c9d-0f1e2d3c4b5a", "6b1d8e2f-4c3a-4f7b-9d0e-1a2f3e4d5c6b"
+        low_root = joinpath(mkpath(joinpath(dir, "IndirectLow", "src")), "IndirectLow.jl")
+        top_root = joinpath(mkpath(joinpath(dir, "IndirectTop", "src")), "IndirectTop.jl")
+        write(joinpath(dir, "IndirectLow", "Project.toml"), "name = \"IndirectLow\"\nuuid = \"$low\"\nversion = \"0.1.0\"\n")
+        write(low_root, "module IndirectLow\nbase() = 1\nend\n")
+        write(joinpath(dir, "IndirectTop", "Project.toml"),
+              "name = \"IndirectTop\"\nuuid = \"$top\"\nversion = \"0.1.0\"\n\n[deps]\nIndirectLow = \"$low\"\n")
+        write(top_root, "module IndirectTop\nusing IndirectLow\nvalue() = IndirectLow.base() + 1\nend\n")
+        project = mkpath(joinpath(dir, "env"))
+        write(joinpath(project, "Project.toml"), "[deps]\nIndirectTop = \"$top\"\n")
+        write(joinpath(project, "Manifest.toml"), """
+            julia_version = "$VERSION"
+            manifest_format = "2.0"
+
+            [[deps.IndirectLow]]
+            path = "../IndirectLow"
+            uuid = "$low"
+            version = "0.1.0"
+
+            [[deps.IndirectTop]]
+            deps = ["IndirectLow"]
+            path = "../IndirectTop"
+            uuid = "$top"
+            version = "0.1.0"
+            """)
+        pushfirst!(LOAD_PATH, project)
+        try
+            @test Base.identify_package("IndirectLow") === nothing
+            files, roots = [top_root, low_root], [Symbol[], Symbol[]]
+            @test CS.rc_tracked_packages(files, roots) ==
+                  [Base.PkgId(Base.UUID(low), "IndirectLow"), Base.PkgId(Base.UUID(top), "IndirectTop")]
+            # The copy of the root file of `IndirectLow` differs from the file: the load takes the copy.
+            low_copy = joinpath(dir, "IndirectLow.jl")
+            write(low_copy, replace(read(low_root, String), "base() = 1" => "base() = 10"))
+            mods = CS.rc_load_tracked(files, roots, [top_root, low_copy])
+            @test nameof.(mods) == [:IndirectLow, :IndirectTop]
+            @test Base.invokelatest(mods[2].value) == 11
+            @test CS.changes_program_modules(files, ["", ""]) == Base.IdSet{Module}(mods)
+            @test CS.chain_modules(["IndirectTop", "IndirectLow"]) == reverse(mods)
+            @test_throws ErrorException CS.chain_modules(["IndirectNone"])
+        finally
+            popfirst!(LOAD_PATH)
+        end
+        # A project file with no UUID names no identity.
+        bare = joinpath(mkpath(joinpath(dir, "IndirectBare", "src")), "IndirectBare.jl")
+        write(joinpath(dir, "IndirectBare", "Project.toml"), "name = \"IndirectBare\"\n")
+        write(bare, "module IndirectBare\nend\n")
+        @test_throws ErrorException CS.rc_tracked_packages([bare], [Symbol[]])
+    end
+
     @testset "the warm-up and the filter after the fact" begin
         CS.rc_warm()
         @test CS.RC_WARMED[]

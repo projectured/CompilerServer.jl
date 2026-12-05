@@ -58,8 +58,18 @@ function chain_snapshot(tracked, dir::String)
     return _reactive_read_sources(dir)
 end
 
+# The module of the package `name`, which this process loaded. The name finds
+# a package among the loaded ones, so the active project does not need to
+# name it.
+function chain_module(name::String)
+    found = @lock Base.require_lock Module[mod for (pkg, mod) in Base.loaded_modules if pkg.name == name]
+    length(found) == 1 ||
+        error("CompilerServer: this process loaded ", length(found), " packages with the name ", name, ", and the digest needs one")
+    return only(found)
+end
+
 # The modules of the packages `names`, which this process loaded.
-chain_modules(names::Vector{String}) = Module[Base.root_module(Base.identify_package(name)) for name in names]
+chain_modules(names::Vector{String}) = Module[chain_module(name) for name in names]
 
 # The lines of the output: the code `output`, read in `Main` after a `using` of
 # each package of `names`, answers them.

@@ -1385,13 +1385,17 @@ instance with machine code in a process that starts from the image:
 - The linker holds 7.4 to 8.2 GiB for 94,043 to 103,900 object files, and the
   process of the results of the image 2.4 to 3.0 GiB.
 
-The measure shows two faults of the command, which are open:
+The measure went around two faults of the command. The first one is
+corrected, and the second one is open:
 
 - A tracked package that the project of the application does not name as a
-  dependency stops the load ("no package ... in the environment"):
-  `rc_load_tracked`, `changes_program_modules` and `chain_modules` look a
-  package up by its name alone, and a name finds only a direct dependency.
-  The measure named the four such packages of projectured in the project.
+  dependency stopped the load ("no package ... in the environment"): a name
+  alone finds only a direct dependency. The measure named the four such
+  packages of projectured in the project. The project file of a tracked
+  package names its identity now (`rc_tracked_id`), so the load
+  (`rc_load_tracked`) and the modules of the program
+  (`changes_program_modules`) need no name in the project. The digest of a
+  check finds a package among the loaded ones (`chain_module`).
 - `executable_cover` evaluates each statement of a statements file in the main
   module, where only the package of the application has a name, and it hides
   each failure. Without the workload file of the last column, 705 of the

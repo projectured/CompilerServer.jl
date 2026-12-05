@@ -385,8 +385,7 @@ end
 # packages of the files `files` with the module paths `roots`, and the modules
 # inside them.
 changes_program_modules(files::Vector{String}, roots::Vector{String}) =
-    changes_modules(Module[Base.root_module(Base.identify_package(name))
-                           for (name, _) in rc_tracked_packages(files, rc_root_paths(roots))])
+    changes_modules(Module[Base.root_module(pkg) for pkg in rc_tracked_packages(files, rc_root_paths(roots))])
 
 # Whether dispatch finds the method `m` for its own signature now; and when it
 # does not, whether a method with the same signature is in its place.

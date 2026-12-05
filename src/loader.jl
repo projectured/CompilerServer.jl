@@ -96,10 +96,25 @@ function rc_load_package(pkg::Base.PkgId, copy_of::Dict{String, String})
     return loaded
 end
 
-# The tracked packages of the files `files` with their module paths `roots`, in
-# an order in which each one comes after the tracked packages that it depends
-# on: the root file of a package has the empty module path, and the project
-# file of the package beside its `src` folder names its dependencies.
+# The project file of the package with the root file `root`: it is beside the
+# `src` folder of the package.
+rc_project_file(root::String) = joinpath(dirname(dirname(root)), "Project.toml")
+
+# The identity of the tracked package `name` with the root file `root`: its
+# project file names its UUID. The name alone finds only a package that the
+# active project names, and a tracked package can be a dependency of another
+# package only.
+function rc_tracked_id(name::String, root::String)
+    project = rc_project_file(root)
+    uuid = isfile(project) ? get(Base.parsed_toml(project), "uuid", nothing) : nothing
+    uuid isa String || error("CompilerServer: the project file ", project, " names no UUID for the tracked package ", name)
+    return Base.PkgId(Base.UUID(uuid), name)
+end
+
+# The identities of the tracked packages of the files `files` with their
+# module paths `roots`, in an order in which each one comes after the tracked
+# packages that it depends on: the root file of a package has the empty module
+# path, and the project file of the package names its dependencies.
 function rc_tracked_packages(files::Vector{String}, roots::Vector{Vector{Symbol}})
     root_of = Dict{String, String}()
     for (i, file) in enumerate(files)
@@ -110,7 +125,7 @@ function rc_tracked_packages(files::Vector{String}, roots::Vector{Vector{Symbol}
     function visit(name)
         (name in order || name in visiting) && return
         push!(visiting, name)
-        project = joinpath(dirname(dirname(root_of[name])), "Project.toml")
+        project = rc_project_file(root_of[name])
         if isfile(project)
             for dependency in keys(get(Base.parsed_toml(project), "deps", Dict{String, Any}()))
                 haskey(root_of, dependency) && visit(dependency)
@@ -119,7 +134,7 @@ function rc_tracked_packages(files::Vector{String}, roots::Vector{Vector{Symbol}
         push!(order, name)
     end
     foreach(visit, sort!(collect(keys(root_of))))
-    return [name => root_of[name] for name in order]
+    return Base.PkgId[rc_tracked_id(name, root_of[name]) for name in order]
 end
 
 # Load each tracked package of the files `files`, with their module paths
@@ -130,9 +145,7 @@ end
 function rc_load_tracked(files::Vector{String}, roots::Vector{Vector{Symbol}}, copies::Vector{String})
     copy_of = Dict{String, String}(zip(files, copies))
     loaded = Module[]
-    for (name, file) in rc_tracked_packages(files, roots)
-        pkg = Base.identify_package(name)
-        pkg === nothing && error("CompilerServer: no package ", name, " in the environment for ", file)
+    for pkg in rc_tracked_packages(files, roots)
         if Base.root_module_exists(pkg)
             push!(loaded, Base.root_module(pkg))
             continue
