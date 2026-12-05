@@ -1484,6 +1484,27 @@ of the image of the omnet IDE (129,868 object files, 2.0 GB; 2026-12-05):
 - The build of the app folder still calls PackageCompiler, and that calls the
   compiler of the system for the executable.
 
+Two first builds of the omnet IDE with this link, each from a depot with no
+compiled file of a package of the program (2026-12-05, 8 cores; a test run of
+another session with 10 cores ran beside them):
+
+| | the build as it is | the content of the merged image |
+|---|---|---|
+| time of the command | 673 s | 798 s |
+| time of the link step | 1.8 s | 1.8 s |
+| memory of the linker, with no mapped file | 0.86 GiB | 0.99 GiB |
+| memory of the job before the save, largest | 6.59 GiB | 6.97 GiB |
+| memory of the job in the save, largest | 9.35 GiB | 9.50 GiB |
+| memory of the job after the link, largest | 3.54 GiB | 2.97 GiB |
+| image file | 1,021 MiB | 1,094 MiB |
+| functions in the image | 96,744 | 108,834 |
+
+The memory of the job is `memory.stat anon` of its control group, so it has no
+file cache. Each executable starts as built, and no image has an undefined name
+of a part. The save of the image now decides the largest memory of the job: the
+loaded process holds its heap and writes the image data and the archive. For
+the same content, three builds gave 9.03, 9.50 and 9.66 GiB in the save.
+
 The folder `<app_dir>.build` holds the state: the store of the parts, the base
 folder, the work folders, the prints of the inputs, and the record of the
 builds (one line for each build, with its way and its reason). After a whole
