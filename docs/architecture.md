@@ -1214,8 +1214,10 @@ The limits:
 - **A statement that exports the names that it lists** (2026-11-26). A
   package can export the names of its modules by a statement: a loop over
   `names(M)` with an `export` of each one. projectured has such a statement
-  in 47 files, and the generated test project has none. Two edits then go to
-  the whole image. A new export changes what the statement defines (the trial
+  in 47 files, and the application module of the generated test project has
+  two. With no check of what the statement wrote, two edits then go to the
+  whole image; the check of the written pages (section 11.6) carries the
+  first one. A new export changes what the statement defines (the trial
   prints the names that the module of a statement shows), the apply evaluates
   the statement again, and a file does not carry a statement that gives
   another result: no look at the program finds what else it wrote. An export
@@ -1841,7 +1843,8 @@ The design of this decision is open (it started 2026-11-30). This section
 holds the facts, the options, the probe, the design of a check with the
 rule that the owner chose on 2026-12-01 ("The design of the check", below),
 and the design for a name that leaves, in the way that the owner chose on
-the same day ("A name that leaves: the design"). The two designs are not
+the same day ("A name that leaves: the design"). The check is built ("The
+check as it is built", below). The design for a name that leaves is not
 built.
 
 **The problem.** A top-level statement of a program can change each object of
@@ -1867,9 +1870,11 @@ end
 ```
 
 A new name in the `export` line of `ClockModule` makes the loop give another
-result. The build then writes the whole image: 150 to 170 s. A name that
-leaves the `export` line is refused, because the loop takes no export back,
-and the build loads the sources: about 15 minutes, in a job of 30 GB.
+result. With no check of what the loop wrote, the build writes the whole
+image: 150 to 170 s. With the check of the written pages it writes a file of
+changes: 25.1 s for one such edit (2026-12-05, "The times" below). A name
+that leaves the `export` line is refused, because the loop takes no export
+back, and the build loads the sources: about 15 minutes, in a job of 30 GB.
 
 **How often** (the last 400 commits of projectured that change a source file,
 2026-11-08 to 2026-11-30, counted by the export lines, the module headers and
@@ -1877,7 +1882,7 @@ the top-level assignments of each file before and after the commit):
 
 | kind of edit | commits | the way today |
 |---|---|---|
-| an exported name comes | 121 (30 %) | the whole image |
+| an exported name comes | 121 (30 %) | a file of changes when the check of the written pages accepts each word, else the whole image |
 | an exported name leaves (also a new name of an exported function) | 23 (6 %) | a load of the sources |
 | a new module | 4 (1 %) | the whole image |
 | a new global variable with no `const` | 0 | the whole image |
@@ -2048,8 +2053,9 @@ of the image that differs after the apply is accepted when its owner is a
 cache of the compiler or a table that a look of the file of changes reads.
 Each other owner gives the whole image.
 
-**The design of the check.** The assistant proposes it. It is not built. In
-the diagram, a red border marks a part that is new.
+**The design of the check.** The assistant proposed it. It is built, and "The
+check as it is built" (below) has each point where the code is not as this
+design. In the diagram, a red border marks a part that the check adds.
 
 ![The check of the written pages](diagrams/written-pages-check.svg)
 
@@ -2161,8 +2167,8 @@ list of the compiler at a name of each module: the loop adds a back edge to
 `Base.getfield`.
 
 So the map is made one time for each image and not in each build: the walk
-of projectured takes 1.4 s. The form of its file is open: 5.5 million ranges,
-or two bits for each word of the image, which is 26 MB for projectured.
+of projectured takes 1.4 s. The file of the map has four bits for each word of
+the image ("The check as it is built").
 
 *The copy of before.* The script forks, clears the bits, runs the loop, reads
 the bits, asks the copy for the content of before of each page with the bit,
@@ -2183,6 +2189,173 @@ The words that differ are those of the probe with a full copy of the image:
 adds about 0.1 s to a build of projectured, and most of it is the fork and
 the end of the copy.
 
+**The check as it is built** (2026-12-05; `src/pages.jl`, with its callers
+`rc_apply_tracked`, `changes_build`, `changes_results` and `changes_select`).
+The points below are where the code is more than the design, or not as the
+design.
+
+- **The file of the map.** `owners.map` in the base folder of an image: one
+  text line (`owners <identity> <words> 2`), then four bits for each word of
+  the heap of the image. The design had two bits, and the check has seven
+  classes. The results process writes the file before its other work, as a
+  draft that it then moves into place. A check starts only with a whole map
+  that has the identity of the image of its process.
+- **The classes.**
+
+  | class | what can differ in the word | the words |
+  |---|---|---|
+  | no owner | nothing | each word that the walk gives no class |
+  | accepted | each bit | a cache or an edge list of the compiler, and a table that a look reads |
+  | header | the four bits of the collector | the header of each object that the walk reached |
+  | counter | the low 32 bits | the counter of the generated names of a module of the program; the most arguments of a method for a type name, which the load of a method sets |
+  | scan marks | one byte | the byte of a method with the marks of the scan of its source |
+  | mark byte | the second byte | the mark of a module of the program for an export after its load; the count of the entries of a type name in the type map |
+  | state of this package | each bit | the values of the globals of this package, and the registry of the log ids of Julia, whose content the apply gives back after the evaluations |
+
+- **Words that get no class, because no look reads them.** A statement can
+  change each of them, and a file of changes does not carry it:
+  - the flags of a used module, and the mark of a module for a used module
+    that gives its names on (`Base.Experimental.@reexport`);
+  - the limit of the methods that the inference looks at, of a module and of
+    a type name, the two other limits of the inference of a type name, and
+    the compile options of a module;
+  - the value of each global, and each object below it;
+  - each table of a module that is not of the program.
+
+  The walk gives a class to a list only where the runtime owns the list
+  alone. A list at a field that can also hold a value of the program (the
+  constant result of a function, in a code instance) gets none.
+- **The type map.** A table of a level holds the hash index of its keys as
+  its first item, and then a key and a value for each entry. A value can be
+  one more table: the runtime splits a table of type names by the type again
+  (`jl_typemap_memory_visitor` in `src/typemap.c`). The walk enters each
+  table. The first walk did not enter a table in a table. The measure on
+  projectured found it: the check did not accept 4 words of such a table,
+  and the build wrote the whole image.
+- **Two looks more.** They run in each build, with or with no check
+  (`changes_select`), and each gives the whole image with its reason.
+  - *A method of a module that is not of the program:* a new method of a
+    module of an image, or a method of an image that is not current since
+    the look. The method table is one table for the methods of all modules,
+    so the check accepts its words, and a file carries only the methods of
+    the modules of the program.
+
+    ```julia
+    @eval Base.Unicode normalize(x::Symbol) = x     # a statement that the edit changed
+    # the check alone:  it accepts each word of the method table, and the file holds no such method
+    # with the look:    "a method of a module that is not of the program: Base.Unicode.normalize"
+    ```
+  - *A used module that gives its names on:* the flags of the used modules
+    of a module of the program are not those of the look. A module with more
+    than 7 used modules holds its list outside the image, so the check does
+    not see its flags. The install of a file gives a used module with no
+    flag.
+
+    ```julia
+    Base.Experimental.@reexport using ..GenLow      # a statement that the edit changed
+    # the check alone:  it sees the flags only of a list that is in the module
+    # with the look:    "a used module that gives its names on: GenApp uses GenLow"
+    ```
+- **When the check starts.** Before the first change of the queue with the
+  id X, D2 or E1, and only when each change of the queue has an id that a
+  file carries or one of these three ids. The queue grows while the apply
+  evaluates, so the check starts late, and it covers each change after its
+  start. An apply has one check. The check starts and ends inside the
+  wrappers of the evaluations (the empty storage of the task, and the new
+  registry of the log ids).
+- **Before the copy.** The process waits for each task
+  (`jl_task_wait_empty`), flushes its output, and runs a full collection.
+  Then it makes the copy. There are two reasons.
+  - Julia starts a task in each process that waits for its first run (the
+    listener for a profile). Its first run stores into the table of the open
+    handles of Julia (`Base.uvhandles`), which is an object of the image. A
+    process that never waits runs this task for the first time at the end of
+    the check.
+  - An object of the image that got a pointer to a new object waits in the
+    remembered set of the collector, with other bits in its header. A later
+    collection takes it out and changes the bits again. After a full
+    collection no object waits. A write to a pipe after the collection
+    stores into the table of the open handles too, so the collection is the
+    last work before the copy.
+- **After the evaluations.** The process waits for each task again, runs a
+  full collection and a quick collection, and waits again. Julia does the
+  same before it writes the file (`jl_write_compiler_output`). So the check
+  sees what a task, a timer or a finalizer of a statement writes after the
+  statement ends. When the wait is longer than 10 ms, the runtime prints
+  "Waiting for background task / IO / timer to finish".
+
+  ```julia
+  const PENDING = Int[]                          # an object of the image
+  @async (sleep(1); push!(PENDING, 42))          # a statement that the edit changed
+  # a whole build:   PENDING holds 42 (Julia waits for the task before it writes the image)
+  # the check:       the push is in the check, and the build writes the whole image
+  ```
+- **The counter of the generated names.** The look keeps the counter of each
+  module of the program, the file carries the counter of each module whose
+  counter moved, and the install moves the counter forward. A closure at the
+  top level takes a number from the counter. A closure in a function does
+  not: its name comes from the function.
+- **The answer.** `changes_build` goes on to the file when each id of the
+  apply is carried or checked, and the check accepted each word. Else the
+  build writes the whole image, and the reason names the first word and its
+  owner:
+
+  ```
+  a change that a file of changes does not carry: D2 GenApp.jl:20 other;
+  an evaluation wrote the word +492ce0 of the image, the vector at the
+  global GenApp.KEPT_NAMES, and 1 more words
+  ```
+
+  The text of the owner comes from a search by breadth from the globals, of
+  at most 4 million objects. A word of a table of the runtime has no such
+  text.
+- **Where the check does not start.** The build then writes the whole image,
+  with one of these reasons: the base folder has no owner map; the map is
+  not that of the image of the process, or it is not whole; this Julia does
+  not read an image by object; the process can not make a copy of itself or
+  a pipe; the system does not name the pages that a process writes, or does
+  not clear the bits.
+- **The tests.** The unit tests "the owner map of an image" and "the check
+  of the written pages" run each class and each case of this list in the
+  test process, with `Base.Order` as the program. The gate `changes` has two
+  cases on the small test project, whose application module has two loops of
+  the form of projectured: "an export of a function of the first build" must
+  give a file of changes with the bytes of a whole build, and "an export of
+  a function of the middle package of the first build" must give the whole
+  image with the reason at the global `KEPT_NAMES`, because its loop also
+  stores each name in a list.
+- **The times** (2026-12-05, our Julia `1.14.0-beta2.35`, one Julia thread in
+  the process of the changes).
+
+  | | the small test project | projectured |
+  |---|---|---|
+  | the owner map: words with a class | 9,575,307 | 39,282,595 |
+  | the owner map: time of its write in the results process | 0.54 s | 1.04 s |
+  | the owner map: bytes of the file, against the image file | 12,301,044 against 245,653,040 | 44,144,208 against 872,509,560 |
+  | the edit | an export of a function of the first build | one more name in an `export` line of `ProjecturedKernel.AgentModule` |
+  | pages written, words that differ, words not accepted | 170, 268, 0 | 330, 367, 0 |
+  | from the start of the check to its end, with the evaluations | 64.0 ms | 395.1 ms |
+  | of it: the wait and the collection before the copy | 12.4 ms | 117.4 ms |
+  | of it: the wait and the collections after the evaluations | 8.0 ms | 123.3 ms |
+  | the process of the changes for the edit, which writes the file | 0.73 s | 24.5 s |
+  | the build of the edit, wall time | not recorded | 25.1 s |
+  | a build of the same edit that writes the whole image | not recorded | 149.0 s |
+
+  For projectured the job has 8 cores and a limit of 16 GiB. The first build
+  takes 474.2 s, and the largest memory of its job is 12.0 GiB. The build of
+  the edit needs 3.4 GiB. Two jobs of another work ran on the machine beside
+  the build of the edit.
+
+  Of the 24.5 s of the process of the changes, the apply takes 23.1 s. The
+  trial of the apply takes 20.5 s: it compares 2,564 of 2,701 candidates,
+  because the edit touches 21,995 names. So the trial decides the time of
+  this edit, and the check does not.
+
+  The executable of the build of the edit starts 5 of 5 times, and the image
+  has the new export in each module that gives the name on. The 149.0 s are
+  of a build whose walk of the owner map did not enter each table of the
+  type map, so its check did not accept 4 words.
+
 **What the check does not see, and what is not tested.**
 
 - **A write into memory outside the image.** The check reads the pages of the
@@ -2201,11 +2374,28 @@ the end of the copy.
   that points out of the image before the evaluations, and the copy of before
   gives the objects that such a word reaches; a word that differs in one of
   them gives the whole image.
-- **The check in a build.** The tests ran one statement alone. A real apply
-  also writes the state of this package, and it evaluates the other changes
-  of the edit. A run through the process of the changes of a build shows
-  each owner that a real apply writes. It needs a first build of the small
-  test project with the loop in its sources, in a job of 13 GB.
+- **A statement that runs again with the id of a change that a file
+  carries.** The apply gives a statement that depends on a change the id of
+  that change (`rc_enqueue!` in `rc_evaluate_next!`). The check starts by
+  the id. So it does not start for a statement that runs again because it
+  names a constant with a new value (the id C1):
+
+  ```julia
+  const LIMIT = 2                 # the edit: 1 becomes 2 (C1, a file carries it)
+  push!(REGISTRY, LIMIT)          # a statement that names LIMIT
+  ```
+
+  The code of before the check has this rule. Not examined: which of such
+  statements the trial refuses before the apply evaluates them. A way to
+  close it, not decided: the check also starts for a statement of a kind
+  that a file does not carry by itself.
+- **A finalizer that the runtime holds back.** The runtime runs no finalizer
+  while a task holds a lock. Such a finalizer runs after the check.
+- **A system that is not Linux,** and a process with more than one Julia
+  thread: no check, and the whole image.
+- **Not tested:** a method of an image of another module that a statement
+  deletes. The look for it is built, and no test deletes a method of an
+  image.
 
 **A name that leaves: the facts.** The runtime can take an export back: an
 export is a mark on one version of a name, with a range of worlds, and
