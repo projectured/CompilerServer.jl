@@ -1407,51 +1407,52 @@ The measure went around two faults of the command. The two are corrected:
 
 **Measured on the omnet IDE (2026-12-05).** A first build of the executable of
 the omnet IDE (omnet-julia `5878ae4fc`, projectured `36c093ffc`) by the
-command, and a build of the merged branch (`bin/build_omnet_ide`) of the same
-sources, under the conditions of the measure on projectured. The manifest of
-the application has 161 packages. The project does not name 9 of the tracked
-ones:
+command on Julia `1.14.0-beta2.35` (`054687f6c2`), and a build of the merged
+branch (`bin/build_omnet_ide`) of the same sources, under the conditions of the
+measure on projectured. The manifest of the application has 161 packages. The
+project does not name 9 of the tracked ones:
 
 | | the merged branch | the command, as it is | the command, with the content of the merged image |
 |---|---|---|---|
-| wall time | 2,005 s, 787 s of it a workload trace | 632 s | 697 s, with no package files |
-| processor time of the job | 3,010 s | 1,261 s | 1,415 s |
+| wall time | 2,005 s, 787 s of it a workload trace | 710 s | 921 s |
+| processor time of the job | 3,010 s | 1,350 s | 1,698 s |
 | memory of the job | 30.1 GiB | 8.8 GiB | 9.6 GiB |
-| largest process | 29.8 GiB, the image process | 9.1 GiB, the linker | 10.1 GiB, the linker |
-| the loaded process, in the save | | 9.1 GiB | 9.9 GiB |
-| functions in the image | 117,209 | 96,743 | 108,830 |
+| largest process | 29.8 GiB, the image process | 9.3 GiB, the loaded process in the save | 10.1 GiB, the linker |
+| the loaded process, in the save | | 9.3 GiB | 9.5 GiB |
+| the linker of the image | 2.5 GiB | 9.1 GiB | 10.1 GiB |
+| functions in the image | 117,209 | 96,743 | 108,833 |
 | of them, of the packages of projectured and of omnet | 58,650 | 46,218 | 57,122 |
 
 - The last column is a build with the lowering of before and with the
   statements file of the workload trace of the merged build (28,344
-  statements; 86 of them compile no code). It started from the depot of the
-  build before it, so it wrote no package file. The 59 package files of the
-  build as it is take 58 s.
-- The steps of the last column: the app folder 2 s, the loaded process 679 s
-  (the load 75 s, the statements 17 s, the prepare 526 s in 140 groups, the
-  save 54 s), the link 16 s. The results of the image did not run, for the
-  fault below.
-- The loaded process holds 1.1 to 1.4 GiB after the load and 6.2 to 6.6 GiB
-  when all groups are done, and the save adds 2.8 to 3.3 GiB.
-- The linker holds 9.1 to 10.1 GiB. The archive of the last column has 129,868
-  object files.
-- The memory of the job is over 8 GiB in the save (8.8 and 9.6 GiB) and in the
-  link (8.6 and 9.5 GiB).
+  statements; 72 of them compile no code).
+- The steps of the last column: the app folder 3 s, 59 package files 66 s, the
+  loaded process 798 s (the load 80 s, the statements 18 s, the prepare 629 s
+  in 139 groups, the save 64 s), the link 17 s, the results of the image 33 s.
+  A job of another program with 10 cores ran beside this build. With no other
+  job, in a run of the same day, the prepare of the same build took 526 s.
+- The loaded process holds 1.1 to 1.4 GiB after the load and 6.1 to 6.2 GiB
+  when all groups are done, and the save adds 3.1 to 3.2 GiB.
+- The linker holds 9.1 to 10.1 GiB for 117,709 and 130,042 object files, and
+  the process of the results of the image 2.8 to 3.3 GiB.
+- The memory of the job is over 8 GiB in the save (8.8 and 9.0 GiB) and in the
+  link (8.6 and 9.6 GiB).
 
-**A fault that this measure found, and that is not corrected: the image does
-not load.** The load stops with `undefined symbol: japart_14cb9613835dc6ec.2`.
-A name of a part can stand for more than one code instance (`apart_table_add!`;
+**A name can stand for more than one code instance, and a module has one
+declaration for it.** A first run of this measure, on Julia `4a2d85356f`, gave
+an image that did not load: `undefined symbol: japart_14cb9613835dc6ec.2`. A
+name of a part can stand for more than one code instance (`apart_table_add!`;
 4,493 of the 110,391 function names of parts in this image do). The image
-writer of Julia gives each call target of its own code the name of the part
-(`aot_link_output` in `src/aotcompile.cpp`). When its module holds that name
-already, because the same code calls a second code instance of the part, LLVM
-adds a number to the new name, and no object file defines that name. Here the
+writer of Julia gave each call target of a module the name of its part
+(`aot_link_output` in `src/aotcompile.cpp`). When the module held that name
+already, because its code called a second code instance of the part, LLVM
+added a number to the new name, and no object file defined that name. Here the
 part is `Base._throw_boundserror_indices(::Vector{Type}, ::Int64)`, with three
-code instances, and two functions of `Dates` in the code of the writer call it.
-With a preload library that defines the one name, the image loads and the
-executable starts, so it is the only fault of the load. The build of
-projectured did not meet it. The counts of the functions in the table come from
-a process with that library.
+code instances, and two functions of `Dates` in the code of the writer called
+it. Change 28 of `docs/julia-changes.md` (`054687f6c2`) sends the call to a
+second code instance to the declaration that the module holds for the name.
+With it the two executables of the table start, and the object of a part calls
+no name with a number for this cause.
 
 The folder `<app_dir>.build` holds the state: the store of the parts, the base
 folder, the work folders, the prints of the inputs, and the record of the

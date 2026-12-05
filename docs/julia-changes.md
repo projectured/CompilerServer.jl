@@ -1,8 +1,8 @@
 # The changes of Julia that CompilerServer.jl needs
 
-Status on 2026-12-04: the branch `linked-products-1.14` at `4a2d85356f`, on the
+Status on 2026-12-05: the branch `linked-products-1.14` at `054687f6c2`, on the
 upstream tag `v1.14.0-beta2` (`ae67d51790`, 2026-11-30) of the branch
-`release-1.14`: 34 commits, 29 files, 2,242 lines added and 85 removed. The
+`release-1.14`: 35 commits, 29 files, 2,316 lines added and 85 removed. The
 branch is local: it is not on `levy/julia`.
 
 Two other branches hold the changes on a master of upstream, in 33 commits:
@@ -27,7 +27,7 @@ The groups:
 5. **Tools**: aids for the work on the other groups; not for upstream.
 
 The lines of a change are the added lines of its commits. A later commit replaces
-some lines of an earlier one, so the sum (2,414) is above the net count. All
+some lines of an earlier one, so the sum (2,488) is above the net count. All
 changes were built and run only on Linux x86-64.
 
 ## 1. The minimum
@@ -48,8 +48,9 @@ changes were built and run only on Linux x86-64.
 | 25 | A package file carries the methods that its process added to a module of an image: the process names them (`jl_set_session_methods`), and the writer puts them in the list of the methods that the load makes active | `src/staticdata_utils.c` | 24 (and 81 of its test) | `41ccb10249` | No file of changes (the binary keeps the image of its first build and loads a small package file for each edit): the load does not make a new method of a module of an image active, and the program gives the old result. | `test/compile_apart.jl`: a process adds a method to `Base.sum` and writes it; a new process restores the file, with the list and without it |
 | 26 | A record of what running code uses by a decision of the runtime, while a process sets a holder (`jl_set_use_record`): the method instance that the lookup of a call finds (a dynamic call, a macro call, `invoke`, a compiled top-level thunk), the instance whose code runs for a method instance with no compiled code, the binding that the interpreter reads or that `getglobal` and `isdefined` find by name, the module whose names a call lists, and the tuple type of a query of the methods of a function. The fast path of a dynamic call has no new instruction: the set of a holder empties the call-site cache, and the test is on the slow path of the lookup | `src/gf.c`, `src/interpreter.c`, `src/builtins.c`, `src/module.c`, `src/julia_internal.h` | 89 (and 120 of its test) | `e044721545` | It works, but slowly: the trial of an edit evaluates each top-level form that the names of the sources can not leave out. On projectured that is 2,468 of 2,565 forms and 11.0 of the 17.9 s of a small edit; with the record, the trial of an edit of a function that no form uses evaluates 1 form in 0.5 s. Stock Julia has no such record: its dispatch trace marks a method instance one time for the process, and only when the lookup misses each cache. | `use_record` |
 | 27 | The objects that the JIT placed one after the other share one unwind entry of libunwind, a region whose table grows | `src/debuginfo.cpp` | 176 (and 68 of its test) | `de252dc8ca` | Slow: libunwind walks one entry for each object that the JIT linked, for each frame of a stack walk. A throw through 223 frames in a process with 80,000 compiled functions takes 269.86 ms, and 0.37 ms with the change. The change is the fix for the upstream issue #65482. | `backtrace` |
+| 28 | A module has one declaration for the name of a part: the call to a second code instance of a method instance that has the same part goes to the declaration that the module holds for the name | `src/aotcompile.cpp` | 10 (and 64 of its test) | `054687f6c2` | Wrong: the link of the calls gave each call target the name of its part, LLVM added a number to the name of the second declaration, and no object defines that name. The image of the omnet IDE did not load (`undefined symbol: japart_14cb9613835dc6ec.2`): 4,493 of the 110,391 function names of parts of that image stand for more than one code instance, and the code of the writer called two code instances of one name. The install of a part that calls two such code instances did not link. | `compile_apart`: a new method ends a code instance, a part calls the old one and the new one under one name, and a new process installs the part |
 
-Sum: 1,706 lines.
+Sum: 1,780 lines.
 
 ## 2. Equal bytes
 
