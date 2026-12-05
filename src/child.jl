@@ -2240,15 +2240,24 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
     rc_install_filter(rc_method_filter)
     rc_start_read_record()
     read_records = Tuple{String, Int, String}[]
+    # The check of the written pages (`pages.jl`) starts before the first
+    # evaluation that a file of changes does not carry by its kind, and it
+    # ends after the last evaluation. It starts and ends with the empty
+    # storage of the task and the new registry of the log ids.
+    PAGES_VERDICT[] = nothing
+    check = nothing
     t_eval = @elapsed try
         rc_with_empty_task_storage() do
             rc_with_fresh_log_ids() do
                 while queue.cursor < length(queue.changes)
+                    check === nothing && (check = pages_begin!(queue.changes, queue.cursor + 1))
                     rc_evaluate_next!(evaluation) || rc_stop(refusals, refusal_out)
                 end
+                pages_finish!(check)
             end
         end
     finally
+        pages_close!(check)
         rc_install_filter(nothing)
         read_records = rc_stop_read_record()
     end

@@ -69,11 +69,17 @@ changes_carries(id::AbstractString) = startswith(id, "A") || startswith(id, "B")
 # with no names, and those that Julia gives each module), each name that a
 # module shows with how it shows it, `:export` or `:public`, and the methods of
 # the modules that dispatch does not find. An image holds such a method when
-# the process that wrote it deleted or replaced the method.
+# the process that wrote it deleted or replaced the method. The look also holds
+# the counter of the generated names of each module (`pages_module_counter`),
+# the flags of its used modules (`pages_using_flags`), and the methods of each
+# other module that dispatch does not find (`outside`).
 struct ChangesLook
     used::IdDict{Module, Vector{Any}}
     shown::IdDict{Module, Dict{Symbol, Symbol}}
     gone::Base.IdSet{Method}
+    counters::IdDict{Module, UInt32}
+    flags::IdDict{Module, Vector{UInt}}
+    outside::Base.IdSet{Method}
 end
 
 # The session of a process that writes a file of changes: its module, the moves
@@ -189,6 +195,7 @@ function changes_begin!(out::String)
             const MOVES = Any[]
             const DOCS = Any[]
             const DOC_REMOVALS = Any[]
+            const COUNTERS = Any[]
         end))
     finally
         changes_set_option!(:outputji, C_NULL)
@@ -255,15 +262,41 @@ changes_shown(mod::Module) = Dict{Symbol, Symbol}(name => changes_shows(mod, nam
 
 "The look at the modules `mods` of the program now: the answer is a `ChangesLook`."
 function changes_look(mods)
-    look = ChangesLook(IdDict{Module, Vector{Any}}(), IdDict{Module, Dict{Symbol, Symbol}}(), Base.IdSet{Method}())
+    look = ChangesLook(IdDict{Module, Vector{Any}}(), IdDict{Module, Dict{Symbol, Symbol}}(), Base.IdSet{Method}(),
+                       IdDict{Module, UInt32}(), IdDict{Module, Vector{UInt}}(), Base.IdSet{Method}())
     for mod in mods
         look.used[mod] = ccall(:jl_module_usings, Any, (Any,), mod)::Vector{Any}
         look.shown[mod] = changes_shown(mod)
+        counter = pages_module_counter(mod)
+        counter === nothing || (look.counters[mod] = counter)
+        flags = pages_using_flags(mod)
+        flags === nothing || (look.flags[mod] = flags)
     end
     Base.visit(Core.methodtable) do m
-        m.module in mods && changes_method_state(m) !== :current && push!(look.gone, m)
+        changes_method_state(m) === :current || push!(m.module in mods ? look.gone : look.outside, m)
     end
     return look
+end
+
+# The used modules of the modules `mods` whose flags are not those of the look
+# `look`, as `(module, used module)`: a used module that gives its names on
+# now (`Base.Experimental.@reexport`), or a new used module that does so. A
+# file of changes carries a used module with no flag.
+function changes_new_flags(mods, look::ChangesLook)
+    changed = Any[]
+    for mod in mods
+        known = get(look.flags, mod, nothing)
+        known === nothing && continue
+        flags = pages_using_flags(mod)
+        flags === nothing && continue
+        # `jl_module_usings` gives the last used module first.
+        targets = reverse!(ccall(:jl_module_usings, Any, (Any,), mod)::Vector{Any})
+        for (index, flag) in enumerate(flags)
+            flag == (index <= length(known) ? known[index] : UInt(0)) && continue
+            push!(changed, (mod, index <= length(targets) ? targets[index] : nothing))
+        end
+    end
+    return changed
 end
 
 # The used modules of the modules `mods` that the look `look` of the start of
@@ -302,6 +335,21 @@ function changes_new_shown(mods, look::ChangesLook)
         end
     end
     return shown
+end
+
+# The modules of `mods` whose counter of the generated names moved since the
+# look `look` of the start of the session, as `(module, counter)`. The methods
+# of a file of changes hold generated names up to that number, so the program
+# moves its counter forward to it (`changes_install!`).
+function changes_new_counters(mods, look::ChangesLook)
+    counters = Any[]
+    for mod in mods
+        known = get(look.counters, mod, nothing)
+        known === nothing && continue
+        now = pages_module_counter(mod)
+        now === nothing || now == known || push!(counters, (mod, now))
+    end
+    return counters
 end
 
 # The partition kinds of a name that a module takes through a used module, or
@@ -558,13 +606,21 @@ modules `mods` of the program:
 - `left`: the names with a new meaning of a kind that a file does not carry:
   the global variables;
 - `hidden`: the global variables that the file leaves out: each has a hidden
-  name (`changes_hidden_name`), and no method of `methods` names it.
+  name (`changes_hidden_name`), and no method of `methods` names it;
+- `counters`: the modules whose counter of the generated names moved since the
+  look, as `(module, counter)`;
+- `foreign`: the methods that a file does not carry, of a module of an image
+  that is not one of the modules: a new method, and a method of an image that
+  is not current since the look; none when `look` is `nothing`;
+- `flags`: the used modules of the modules whose flags are not those of the
+  look (`changes_new_flags`), which a file does not carry.
 """
 function changes_select(mods, before = Any[], look::Union{ChangesLook, Nothing} = nothing)
     known = Base.IdSet{Any}(before)
     methods = Any[]
     deleted = Any[]
     code = Any[]
+    foreign = Any[]
     Base.visit(Core.methodtable) do m
         program = m.module in mods
         if program
@@ -576,6 +632,11 @@ function changes_select(mods, before = Any[], look::Union{ChangesLook, Nothing} 
             else
                 return
             end
+        elseif look !== nothing && changes_in_image(m.module)
+            # A method of a module of an image that is not of the program: new,
+            # or of an image and not current since the look.
+            current = changes_method_state(m) === :current
+            (changes_in_image(m) ? !current && !(m in look.outside) : current) && push!(foreign, m)
         end
         for mi in Base.specializations(m)
             isdefined(mi, :cache) || continue
@@ -646,9 +707,11 @@ function changes_select(mods, before = Any[], look::Union{ChangesLook, Nothing} 
     end
     usings = look === nothing ? Any[] : changes_new_usings(mods, look)
     shown = look === nothing ? Any[] : changes_new_shown(mods, look)
+    counters = look === nothing ? Any[] : changes_new_counters(mods, look)
+    flags = look === nothing ? Any[] : changes_new_flags(mods, look)
     settled = changes_settled(methods, code, mods)
     return (methods = methods, deleted = deleted, usings = usings, names = names, shown = shown, settled = settled, code = code,
-            docs = docs, left = left, hidden = hidden)
+            docs = docs, left = left, hidden = hidden, counters = counters, foreign = foreign, flags = flags)
 end
 
 """
@@ -675,6 +738,7 @@ function changes_write!(out::String, selection)
     append!(empty!(Base.invokelatest(getglobal, mod, :MOVES)::Vector{Any}), session.moves)
     append!(empty!(Base.invokelatest(getglobal, mod, :DOCS)::Vector{Any}), selection.docs)
     append!(empty!(Base.invokelatest(getglobal, mod, :DOC_REMOVALS)::Vector{Any}), session.doc_removals)
+    append!(empty!(Base.invokelatest(getglobal, mod, :COUNTERS)::Vector{Any}), selection.counters)
     empty!(CHANGES_NEW_CODE)
     ccall(:jl_set_newly_inferred, Cvoid, (Any,), CHANGES_NEW_CODE)
     ccall(:jl_tag_newly_inferred_enable, Cvoid, ())
@@ -796,10 +860,15 @@ later process of the changes takes them in place of an evaluation in the
 program of before the edit, so one image pays for them one time. The work
 folder `out` gets the log.
 
+Before that work, it writes the owner map of the image into `base`
+(`pages_write_owner_map`), which the check of the written pages of each process
+of the changes reads.
+
 Answer `status`, `:written` or `:failed` with a `reason`, the count of the
 `candidates`, of the `results`, and the `seconds` of the evaluations. No result
 is a state that each process of the changes accepts: its trial computes each
-result itself then.
+result itself then. With no owner map, an edit that needs the check gives the
+whole image.
 """
 function changes_results(base::String, out::String)
     mkpath(out)
@@ -810,6 +879,13 @@ function changes_results(base::String, out::String)
     rm(record_file; force = true)
     state = TOML.parsefile(joinpath(base, "base.toml"))
     state["image"] == CHANGES_IMAGE[] || return failed("the base folder is not that of the image of this process")
+    # The owner map of the image, before the other work of this process: the
+    # walk then reads the tables as the image has them.
+    owners = pages_write_owner_map(base, changes_program_modules(String.(state["files"]), String.(state["roots"])), CHANGES_IMAGE[])
+    println("rc: pages: the owner map: ", owners.written ? "written" : "not written", ", ", owners.words, " words with a class, ",
+            round(owners.seconds; digits = 2), " s")
+    foreach(problem -> println("rc: pages: the owner map: ", problem), owners.problems)
+    flush(stdout)
     found = rc_image_results(String.(state["files"]), rc_root_paths(String.(state["roots"])), String.(state["copies"]),
                              joinpath(out, "results.log"))
     found === nothing && return failed(string("the copy of the process gave no results, see ", joinpath(out, "results.log")))
@@ -921,6 +997,7 @@ function changes_build(app::String, base::String, out::String)
     RC_STORED[] = changes_read_results(base)
     # The record of the image spares a candidate only with a stored result.
     RC_RECORD[] = RC_STORED[] === nothing ? nothing : changes_read_record(base)
+    PAGES_ARMED[] = joinpath(base, PAGES_MAP)
     apply = @elapsed try
         open(joinpath(out, "apply.log"), "w") do io
             redirect_stdout(() -> rc_apply_request(spec), io)
@@ -928,6 +1005,8 @@ function changes_build(app::String, base::String, out::String)
     catch e
         e isa RcRefusal || rethrow()
         refused = true
+    finally
+        PAGES_ARMED[] = nothing
     end
     refused && return (status = :whole, reason = string(CHANGES_REFUSED, ": ",
                                                         isfile(refusal) ? first(split(read(refusal, String), '\n')) : ""),
@@ -938,17 +1017,36 @@ function changes_build(app::String, base::String, out::String)
     # An apply that only moves lines lists no change.
     isempty(ids) && isempty(session.moves) && isempty(session.removals) && isempty(session.doc_removals) &&
         return (status = :nothing, reason = "", apply = apply, again = 0.0, select = 0.0)
-    # A change that a file does not carry, with its id of the catalog and its place.
+    # A change that a file does not carry by its kind, with its id of the
+    # catalog and its place. The file carries such a change of a checked kind
+    # when the check of the written pages accepted each word that the
+    # evaluations of the apply wrote.
     other = unique!(String[join(first(split(line, '\t'), 2), ' ') for line in eachline(listing)
                            if !isempty(line) && !changes_carries(first(split(line, '\t')))])
-    isempty(other) || return (status = :whole, reason = string("a change that a file of changes does not carry: ", join(other, ", ")),
-                              apply = apply, again = 0.0, select = 0.0)
+    if !isempty(other)
+        verdict = PAGES_VERDICT[]
+        checked = all(id -> changes_carries(id) || id in PAGES_CHECKED_IDS, ids)
+        if !(checked && verdict !== nothing && verdict.accepted)
+            why = !checked ? "" : verdict === nothing ? "; the check of the written pages did not run" :
+                  string("; ", verdict.reason)
+            return (status = :whole, reason = string("a change that a file of changes does not carry: ", join(other, ", "), why),
+                    apply = apply, again = 0.0, select = 0.0)
+        end
+    end
     again = @elapsed compiled = Base.invokelatest(changes_compile_again!, before)
     mods = Base.invokelatest(changes_program_modules, files, roots)
     select = @elapsed selection = Base.invokelatest(changes_select, mods, before, session.look)
     isempty(selection.left) || return (status = :whole, reason = string("a global variable with a new declaration: ",
                                                                         join((string(m, ".", n) for (m, n) in selection.left), ", ")),
                                        apply = apply, again = again, select = select)
+    isempty(selection.foreign) ||
+        return (status = :whole, reason = string("a method of a module that is not of the program: ",
+                                                 join((string(m.module, ".", m.name) for m in first(selection.foreign, 5)), ", ")),
+                apply = apply, again = again, select = select)
+    isempty(selection.flags) ||
+        return (status = :whole, reason = string("a used module that gives its names on: ",
+                                                 join((string(m, " uses ", target) for (m, target) in first(selection.flags, 5)), ", ")),
+                apply = apply, again = again, select = select)
     written = changes_write!(out, selection)
     return (status = written ? :written : :nothing, reason = "", apply = apply, again = again, select = select,
             changes = length(ids), compiled = compiled.compiled, methods = length(selection.methods),
@@ -1084,10 +1182,11 @@ end
     changes_install!(mod::Module)
 
 Do again, in the program that restored the module `mod` of a file of changes,
-what the data of the module lists: delete the methods, give each module its
-new used modules, give each name its new meaning, remove the names, show
-each name as its module shows it now, move the methods, take the docstrings
-that left out of the stores of their modules, and put the new docstrings in.
+what the data of the module lists: move the counter of the generated names of
+each module forward, delete the methods, give each module its new used
+modules, give each name its new meaning, remove the names, show each name as
+its module shows it now, move the methods, take the docstrings that left out
+of the stores of their modules, and put the new docstrings in.
 
 A name gets its meaning with the stock replace of a binding, which makes the
 code that read the old meaning invalid. The code of the file was compiled with
@@ -1107,6 +1206,9 @@ function changes_install!(mod::Module)
     usings = Base.invokelatest(getglobal, mod, :USINGS)::Vector{Any}
     shown = Base.invokelatest(getglobal, mod, :SHOWN)::Vector{Any}
     settled = Base.invokelatest(getglobal, mod, :SETTLED)::Vector{Any}
+    for entry in Base.invokelatest(getglobal, mod, :COUNTERS)::Vector{Any}
+        pages_advance_counter!(entry[1]::Module, entry[2]::UInt32)
+    end
     for method in deleted
         Base.delete_method(method::Method)
     end
@@ -1451,5 +1553,7 @@ function changes_warm()
     precompile(rc_evaluate_at, (Module, RcItem, Expr))
     precompile(rc_order_check!, (IOBuffer, RcEvaluation, Vector{RcCandidate}, Vector{String}))
     precompile(rc_module_path, (Vector{Vector{Symbol}}, RcItem))
+    precompile(changes_new_counters, (Base.IdSet{Module}, ChangesLook))
+    pages_warm()
     return nothing
 end

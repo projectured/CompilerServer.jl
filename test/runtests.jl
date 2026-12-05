@@ -1268,6 +1268,7 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             const edits = Dict(
                 "body" => [:(f(x) = x + 10)],
                 "closure" => [:(f(x) = sum(y -> y + x, (10, 0)))],
+                "closure at the top level" => [:(const TOP = map(y -> y + 10, (1, 2))), :(f(x) = x + TOP[1])],
                 "new function" => [:(k(x) = x + 10), :(f(x) = k(x))],
                 "constant" => [:(const LIMIT = 10), :(f(x) = x + LIMIT)],
                 "struct" => [:(struct S; a::Float64; end), :(s(x::S) = x.a + 1)],
@@ -1362,12 +1363,283 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             CS.changes_link(out)
             @test readchomp(setenv(`$julia $names_loader $out`, env)) == answer
         end
+        # The counter of the generated names of a module: a closure at the top
+        # level takes a number from its module, so the file carries the
+        # counter, and the program moves its counter forward. An edit with no
+        # such name leaves the counter.
+        out = mkpath(joinpath(dir, "closure-at-the-top-level"))
+        run(setenv(`$julia $writer $out "closure at the top level"`, env))
+        CS.changes_link(out)
+        @test readchomp(setenv(`$julia $loader $out`, env)) == "78 2 12.5 2 false true true -"
+        counter_loader = joinpath(dir, "load_counter.jl")
+        write(counter_loader, """
+            using CompilerServer, ChangesApp
+            before = CompilerServer.pages_module_counter(ChangesApp)
+            CompilerServer.changes_load(ARGS[1])
+            print(before === nothing ? "no layout" : cmp(CompilerServer.pages_module_counter(ChangesApp), before))
+            """)
+        @test readchomp(setenv(`$julia $counter_loader $out`, env)) == "1"
+        @test readchomp(setenv(`$julia $counter_loader $(joinpath(dir, "body"))`, env)) == "0"
         # A file names the first image that it belongs to (here: none). The
         # program refuses a file of another image before it restores it.
         out = joinpath(dir, "body")
         @test read(joinpath(out, CS.CHANGES_ID), String) == ""
         write(joinpath(out, CS.CHANGES_ID), "another image")
         @test !success(pipeline(setenv(`$julia $loader $out`, env); stdout = devnull, stderr = devnull))
+    end
+
+    @testset "the owner map of an image" begin
+        range = CS.pages_image_range()
+        @test range !== nothing
+        inside(x) = range[1] <= CS.pages_address(x) < range[2]
+        @test inside(Core) && inside(Base) && inside(Base.Order)
+        @test !inside(Ref(1))
+        @test CS.pages_image_range(Ref(1)) === nothing
+        # The counter of the generated names of a module moves forward only.
+        @test CS.pages_counter_offset() == CS.PAGES_MODULE_COUNTER
+        probe = Module(:PagesCounter, false, false)
+        before = CS.pages_module_counter(probe)
+        ccall(:jl_module_next_counter, UInt32, (Any,), probe)
+        @test CS.pages_module_counter(probe) == before + 1
+        CS.pages_advance_counter!(probe, before + UInt32(10))
+        @test CS.pages_module_counter(probe) == before + 10
+        CS.pages_advance_counter!(probe, before)
+        @test CS.pages_module_counter(probe) == before + 10
+        # Eight methods for eight types of one type name: the type map gets a
+        # table in a table for them.
+        splits = Module(:PagesSplits)
+        for T in (Int8, Int16, Int32, Int64, UInt8, UInt16, UInt32, UInt64)
+            Core.eval(splits, :(split(::Type{Vector{$T}}) = $(sizeof(T))))
+        end
+        # The classes, with one module of the image as the program.
+        map = CS.pages_owner_map(Base.IdSet{Module}(Module[Base.Order]))
+        @test isempty(map.problems)
+        class(x, word) = CS.pages_class(map, UInt(Int(CS.pages_address(x)) + 8 * word))
+        word_of(T, field) = Int(fieldoffset(T, findfirst(==(field), fieldnames(T)))) ÷ 8
+        # A method: its caches and its place are accepted, its name and its signature are not.
+        method = which(Base.Order.lt, (Base.Order.ForwardOrdering, Any, Any))
+        @test inside(method)
+        @test class(method, -1) == CS.PAGES_HEADER
+        @test class(method, word_of(Method, :specializations)) == CS.PAGES_ACCEPTED
+        @test class(method, word_of(Method, :roots)) == CS.PAGES_ACCEPTED
+        @test class(method, word_of(Method, :name)) == CS.PAGES_NONE
+        @test class(method, word_of(Method, :sig)) == CS.PAGES_NONE
+        @test class(method, word_of(Method, :did_scan_source)) == CS.PAGES_SCANNED
+        @test CS.pages_accepted_bits(CS.PAGES_SCANNED) == UInt(0xff) << (8 * (fieldoffset(Method, findfirst(==(:did_scan_source), fieldnames(Method))) % 8))
+        # A module of the program: its tables and its counter. Another module: its edge lists only.
+        @test class(Base.Order, -1) == CS.PAGES_HEADER
+        @test class(Base.Order, CS.PAGES_MODULE_TABLES[1]) == CS.PAGES_ACCEPTED
+        @test class(Base.Order, CS.PAGES_MODULE_COUNTER ÷ 8) == CS.PAGES_COUNTER
+        @test class(Base.Order, 0) == CS.PAGES_NONE
+        # Its used modules: the count, the place and the module of each are
+        # accepted, and the flags of each are not. The word of its marks: only
+        # the byte of the mark for an export after the load.
+        usings = first(CS.PAGES_MODULE_USINGS)
+        @test class(Base.Order, usings) == CS.PAGES_ACCEPTED
+        @test class(Base.Order, usings + 3) == CS.PAGES_ACCEPTED
+        @test all(k -> class(Base.Order, usings + 3 + 4 * k + 3) == CS.PAGES_NONE, 0:6)
+        @test class(Base.Order, CS.PAGES_MODULE_MARK ÷ 8) == CS.PAGES_MARK
+        @test CS.pages_accepted_bits(CS.PAGES_MARK) == UInt(0xff00)
+        @test class(Base.Unicode, CS.PAGES_MODULE_MARK ÷ 8) == CS.PAGES_NONE
+        # A type name: its caches, the low half of the word with the most
+        # arguments, and the byte of the count of its entries. The limits of
+        # the inference are bytes that the class does not accept.
+        typename = Base.Order.ForwardOrdering.name
+        @test inside(typename)
+        @test class(typename, word_of(Core.TypeName, :cache)) == CS.PAGES_ACCEPTED
+        @test class(typename, word_of(Core.TypeName, :wrapper)) == CS.PAGES_NONE
+        @test class(typename, word_of(Core.TypeName, :max_args)) == CS.PAGES_COUNTER
+        @test class(typename, word_of(Core.TypeName, :max_methods)) == CS.PAGES_MARK
+        @test all(field -> CS.pages_accepted_bits(CS.PAGES_MARK) &
+                           (UInt(0xff) << (8 * (fieldoffset(Core.TypeName, findfirst(==(field), fieldnames(Core.TypeName))) % 8))) == 0,
+                  (:max_methods, :constprop_heuristic, :concrete_only))
+        # Each table of the type map has a class, also a table in a table. The
+        # walk of this test follows `jl_typemap_memory_visitor` of the runtime.
+        tables, nested = Any[], Ref(0)
+        function visit_table(table, depth)
+            table isa Memory{Any} || return nothing
+            push!(tables, table)
+            depth > 0 && (nested[] += 1)
+            for i in 3:2:length(table)
+                isassigned(table, i) || continue
+                item = table[i]
+                item isa Memory{Any} ? visit_table(item, depth + 1) : visit_map(item)
+            end
+        end
+        function visit_map(x)
+            while x isa Core.TypeMapEntry
+                x = x.next
+            end
+            x isa Core.TypeMapLevel || return nothing
+            for name in (:arg1, :targ, :name1, :tname)
+                isdefined(x, name) && visit_table(getfield(x, name), 0)
+            end
+            isdefined(x, :list) && visit_map(x.list)
+            isdefined(x, :any) && visit_map(x.any)
+        end
+        visit_map(Core.methodtable.defs)
+        @test nested[] > 0
+        reached(table) = inside(table) ? CS.pages_class(map, CS.pages_address(table) - 8) == CS.PAGES_HEADER :
+                                         CS.pages_address(table) in map.outside
+        @test all(reached, tables)
+        @test all(table -> isempty(table) || !(range[1] <= UInt(getfield(table, :ptr)) < range[2]) ||
+                           CS.pages_class(map, UInt(getfield(table, :ptr))) == CS.PAGES_ACCEPTED, tables)
+        # The flags of the used modules of a module, by its list.
+        flagged = Module(:PagesFlags, false, false)
+        @test CS.pages_using_flags(flagged) == UInt[]
+        ccall(:jl_module_using, Cvoid, (Any, Any, Csize_t), flagged, Base.Order, 0)
+        ccall(:jl_module_using, Cvoid, (Any, Any, Csize_t), flagged, Base.Unicode, 1)
+        @test CS.pages_using_flags(flagged) == UInt[0, 1]
+        @test class(Base.Unicode, CS.PAGES_MODULE_TABLES[1]) == CS.PAGES_NONE
+        @test class(Base.Unicode, CS.PAGES_MODULE_EDGES[1]) == CS.PAGES_ACCEPTED
+        @test class(Base.Unicode, CS.PAGES_MODULE_COUNTER ÷ 8) == CS.PAGES_NONE
+        # A name of the program: all but its value. A name of another module: its edge list.
+        own = convert(Core.Binding, GlobalRef(Base.Order, :Forward))
+        other = convert(Core.Binding, GlobalRef(Base, :ARGS))
+        @test inside(own) && inside(other)
+        @test class(own, word_of(Core.Binding, :value)) == CS.PAGES_NONE
+        @test class(own, word_of(Core.Binding, :partitions)) == CS.PAGES_ACCEPTED
+        @test class(other, word_of(Core.Binding, :backedges)) == CS.PAGES_ACCEPTED
+        @test class(other, word_of(Core.Binding, :partitions)) == CS.PAGES_NONE
+        @test class(other, word_of(Core.Binding, :value)) == CS.PAGES_NONE
+        # The data of a global is in no class.
+        @test inside(Base.ARGS)
+        @test all(word -> class(Base.ARGS, word) == CS.PAGES_NONE, -1:2)
+        # The file of the map: its first line, and the class of a word from the file.
+        dir = mktempdir()
+        written = CS.pages_write_owner_map(dir, Base.IdSet{Module}(Module[Base.Order]), "an-image")
+        @test written.written && written.words > 1000 && isempty(written.problems)
+        open(joinpath(dir, CS.PAGES_MAP)) do io
+            header = CS.pages_read_header(io)
+            @test header.identity == "an-image"
+            @test header.words == (range[2] - range[1]) ÷ 8
+            for (object, word) in ((method, word_of(Method, :specializations)), (method, word_of(Method, :sig)),
+                                   (Base.Order, CS.PAGES_MODULE_COUNTER ÷ 8), (Base.Order, -1))
+                index = (UInt(Int(CS.pages_address(object)) + 8 * word) - range[1]) >> 3
+                seek(io, header.classes_at + Int(index >> 1))
+                @test (read(io, UInt8) >> (4 * (index & 1))) & 0x0f == class(object, word)
+            end
+        end
+        write(joinpath(dir, "other.map"), "another form\n")
+        @test open(CS.pages_read_header, joinpath(dir, "other.map")) === nothing
+    end
+
+    @testset "the check of the written pages" begin
+        # The check finds each word of the image that an evaluation wrote, by a
+        # copy of the process and the soft-dirty bits of Linux. This process
+        # plays the process of the changes, with `Base.Order` as the program.
+        if Sys.islinux() && CS.rc_fork_handle() >= 0 && CS.pages_has_bits()
+            dir = mktempdir()
+            image, range = CS.CHANGES_IMAGE[], CS.pages_image_range()
+            CS.CHANGES_IMAGE[] = "pages-test"
+            try
+                CS.pages_write_owner_map(dir, Base.IdSet{Module}(Module[Base.Order]), "pages-test")
+                # The check of the evaluation `f`, for a queue with the ids `ids`.
+                function checked(f, ids = ["X"])
+                    CS.PAGES_VERDICT[] = nothing
+                    changes = [(id = id,) for id in ids]
+                    check = CS.pages_begin!(changes, something(findfirst(in(CS.PAGES_CHECKED_IDS), ids), 1))
+                    check === nothing && return CS.PAGES_VERDICT[]
+                    try
+                        f()
+                        return CS.pages_finish!(check)
+                    finally
+                        CS.pages_close!(check)
+                    end
+                end
+                # Whether the check refused a word of the `words` words of the object `x`.
+                refused_in(verdict, x, words) =
+                    any(word -> CS.pages_address(x) - 8 <= range[1] + word.offset < CS.pages_address(x) + 8 * words, verdict.refused)
+                # A process that is not armed, a queue that a file carries, and
+                # a queue with a change that the check does not cover: no check.
+                @test checked(() -> nothing) === nothing
+                CS.PAGES_ARMED[] = joinpath(dir, CS.PAGES_MAP)
+                @test checked(() -> nothing, ["B1", "C3"]) === nothing
+                @test checked(() -> nothing, ["X", "S1"]) === nothing
+                # A store into the data of a global of the image is not accepted, and the reason names an owner.
+                pushed = checked(() -> push!(Base.ARGS, "pages-test"))
+                pop!(Base.ARGS)
+                @test !pushed.accepted && pushed.pages > 0 && pushed.words > 0
+                @test refused_in(pushed, Base.ARGS, 3)
+                @test occursin("an evaluation wrote the word", pushed.reason)
+                @test "the vector at the global Base.ARGS" in CS.pages_owner_texts(UInt[CS.pages_address(Base.ARGS) + 16])
+                # A value that the evaluation sets and sets back does not count.
+                back = checked(() -> (push!(Base.ARGS, "pages-test"); pop!(Base.ARGS)))
+                @test !refused_in(back, Base.ARGS, 3)
+                # The collector alone changes no word. An object of the image that
+                # holds a pointer to a new object waits in the remembered set of
+                # the collector, and a collection changes the bits of its header.
+                # The check collects before its copy, so the object does not wait.
+                parser = Base.TOML_CACHE.p
+                @test range[1] <= CS.pages_address(parser) < range[2]
+                filepath = parser.filepath
+                parser.filepath = string("pages-test-", rand(UInt32))
+                collected = checked(() -> GC.gc(true))
+                parser.filepath = filepath
+                @test !refused_in(collected, parser, 1)
+                # A new name, a new method with a closure and a new export in the
+                # program: the tables of its module are accepted.
+                grown = checked(["D2", "C3"]) do
+                    Core.eval(Base.Order, :(pages_test_function(x) = map(y -> y + 1, x)))
+                    Core.eval(Base.Order, :(export pages_test_function))
+                end
+                @test grown.words > 0
+                @test !refused_in(grown, Base.Order, CS.PAGES_MODULE_BYTES ÷ 8)
+                @test Base.invokelatest(Base.isexported, Base.Order, :pages_test_function)
+                # A new name in a module that is not of the program is not accepted.
+                foreign = checked(() -> Core.eval(Base.Unicode, :(pages_test_function(x) = x)))
+                @test !foreign.accepted
+                # A method of a module that is not of the program is in no file
+                # of changes: the select names it.
+                look = CS.changes_look(Module[Base.Order])
+                Core.eval(Base.Unicode, :(pages_test_function(x::Int, y::Int) = x + y))
+                selection = CS.changes_select(Module[Base.Order], Any[], look)
+                @test any(m -> m.module === Base.Unicode && m.name === :pages_test_function, selection.foreign)
+                @test !any(m -> m.module === Base.Order, selection.foreign)
+                # What an evaluation leaves to run is in the check: a task that stores later.
+                late = checked(() -> @async (sleep(0.2); push!(Base.ARGS, "pages-test-late")))
+                @test !isempty(Base.ARGS) && last(Base.ARGS) == "pages-test-late"
+                !isempty(Base.ARGS) && last(Base.ARGS) == "pages-test-late" && pop!(Base.ARGS)
+                @test !late.accepted && refused_in(late, Base.ARGS, 3)
+                # A limit of the inference on a type name is in no file of changes.
+                # The store is a statement at the top level, as the macro
+                # `Base.Experimental.@max_methods` makes it.
+                typename = typeof(Base.Order.lt).name
+                limit = typename.max_methods
+                limited = checked(() -> Core.eval(Main, :($typename.max_methods = $(limit + 0x01))))
+                @test typename.max_methods == limit + 0x01
+                Core.eval(Main, :($typename.max_methods = $limit))
+                @test !limited.accepted && refused_in(limited, typename, sizeof(Core.TypeName) ÷ 8)
+                # A used module of the program: a plain one is accepted, and the
+                # look finds no flag. One that gives its names on is not
+                # accepted, and the look names it.
+                plain, onward = Module(:PagesPlain, false, false), Module(:PagesOnward, false, false)
+                look = CS.changes_look(Module[Base.Order])
+                used = checked(() -> ccall(:jl_module_using, Cvoid, (Any, Any, Csize_t), Base.Order, plain, 0))
+                @test !refused_in(used, Base.Order, CS.PAGES_MODULE_BYTES ÷ 8)
+                @test isempty(CS.changes_new_flags(Module[Base.Order], look))
+                given = checked(() -> ccall(:jl_module_using, Cvoid, (Any, Any, Csize_t), Base.Order, onward, 1))
+                @test !given.accepted && refused_in(given, Base.Order, CS.PAGES_MODULE_BYTES ÷ 8)
+                @test CS.changes_new_flags(Module[Base.Order], look) == Any[(Base.Order, onward)]
+                # A map file that is not whole starts no check.
+                part = mktempdir()
+                write(joinpath(part, CS.PAGES_MAP), read(joinpath(dir, CS.PAGES_MAP))[1:4096])
+                CS.PAGES_ARMED[] = joinpath(part, CS.PAGES_MAP)
+                @test checked(() -> nothing).reason == "the owner map is not whole"
+                CS.PAGES_ARMED[] = joinpath(dir, CS.PAGES_MAP)
+                # The map of another image starts no check.
+                CS.CHANGES_IMAGE[] = "another image"
+                stale = checked(() -> nothing)
+                @test !stale.accepted && stale.reason == "the owner map is not that of the image of this process"
+                # No map in the base folder.
+                CS.PAGES_ARMED[] = joinpath(dir, "none", CS.PAGES_MAP)
+                @test checked(() -> nothing).reason == "the base folder has no owner map"
+            finally
+                CS.PAGES_ARMED[] = nothing
+                CS.PAGES_VERDICT[] = nothing
+                CS.CHANGES_IMAGE[] = image
+            end
+        end
     end
 
     @testset "the files of changes of an image, by its identity" begin
