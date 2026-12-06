@@ -1,7 +1,7 @@
 # The probes show whether the shared compile holds
 
-> **Status (2026-12-06): a draft of the assistant, for the owner to correct. Nothing is
-> decided.** The owner asked for it on 2026-12-06: "Now can we create a plan to probe various
+> **Status (2026-12-06): a draft of the assistant; the owner answered its four open points
+> (section 7). Nothing of the design is decided.** The owner asked for it on 2026-12-06: "Now can we create a plan to probe various
 > parts of the design if this is the right direction or if we would need to change the design?
 > I mean not implement the design in full but try the different cases and measure what the
 > requirements want. This is to mitigate risk to be on the wrong track."
@@ -23,8 +23,10 @@
   (section 1 of the requirements), so this plan fixes no number that makes a claim hold or
   fail. After each round of section 5, the owner decides for each claim: it holds, the design
   changes, or the design is set aside.
-- **The first goal comes first.** The switch of projectured and of the omnet IDE (the plan in
-  projectured-julia) is not delayed by a probe. When the probes run is open point 1.
+- **The first goal comes first.** The probes start after the switch of projectured and of the
+  omnet IDE (the plan in projectured-julia), and they run on the machine of the measures of
+  §11.3 of `documentation/design/architecture.md`, where the Julia of the package is built
+  (section 7).
 
 ### 1.1 What is known already
 
@@ -64,8 +66,12 @@ says what the design does then.
 
 ## 3. The cases
 
-- **The programs.** The small test project first, at the sizes `small` and `medium`; then
-  projectured (124 packages); the omnet IDE as the last check of a claim that holds (R31).
+- **The programs.** The generated test project (`bench/generate.jl`) at both of its sizes:
+  `small`, 5 packages, and `medium`, 8 packages, which P4 used too. The generator makes each
+  from a seed, with the same files on each version of Julia, so a probe can make them again on
+  the machine of the measures. Each probe runs both sizes, so that a result shows how it grows
+  with the program. Then projectured (124 packages), and the omnet IDE as the last check of a
+  claim that holds (R31).
 - **The edits.** Each kind of edit of `bench/edits.jl`, and the history of commits of
   `bench/history_run.jl`.
 - **The trees.** 1, 2, 4 and 8 at the same time; at the same commit, and at nearby commits.
@@ -86,8 +92,8 @@ says what the design does then.
   (`libLLVM`), the image writer, the collector. The timings of inference of Julia give a second
   count of inference.
 - **Cases:** the first build, a build after no change, and each kind of edit; the writer of a
-  package file, the executable, and the apply of the loaded program; the small test project
-  and projectured.
+  package file, the executable, and the apply of the loaded program; the test project at both
+  sizes, and projectured.
 - **Measures:** the share of each part in the wall time and in the processor time (R3, R34);
   the serial part, on one thread, against the part on many threads (R5); the split of stage 6
   between the codegen of Julia and LLVM.
@@ -111,7 +117,7 @@ says what the design does then.
 makes a code instance from a record with no inference. For the same functions, the time of
 their inference (from Q0) against the time of the check and the install of their records.
 
-- **Cases:** the small test project and projectured.
+- **Cases:** the test project at both sizes, and projectured.
 - **Measures:** the time of inference that a stored result would save, against the time of its
   check (R3, R34).
 - **Cost:** small.
@@ -121,8 +127,8 @@ keep the inferred code of the functions that callers inline, and that keeps a gr
 functions that call each other as one unit. A tree takes each result whose record holds, and
 infers only the rest.
 
-- **Cases:** the history of the test project in two trees, one a commit behind the other: tree
-  B takes what tree A stored. Then projectured.
+- **Cases:** the history of the test project at both sizes in two trees, one a commit behind
+  the other: tree B takes what tree A stored. Then projectured.
 - **Measures:** the functions that tree B infers, against a build with no stored inference (R9,
   R6); the time of its checks (R3); the digest of the program of B after each commit, against a
   fresh load, and the outputs of the gates (R20); the bytes that the inferred code adds (R12);
@@ -135,7 +141,7 @@ infers only the rest.
 - **Builds:** on a local branch of our Julia, `jl_emit_objects` (change 1) writes the LLVM IR of
   each part before its optimization, and a second entry makes the object from such IR. A second
   process takes the IR over a socket and answers the object.
-- **Cases:** the parts of a build of the small test project and of projectured; one tree, and 4
+- **Cases:** the parts of a build of the test project at both sizes, and of projectured; one tree, and 4
   trees at once to one code process.
 - **Measures:** the time of the codegen of Julia and of LLVM for each part (R3); the bytes of the
   IR and the time of its round trip (R26); the cores that the code process uses (R5); whether
@@ -146,7 +152,7 @@ infers only the rest.
 ### Q4 Packs that processes map (C5; S4)
 
 **Q4a The code that processes share today.** 1, 2 and 4 processes that start with the image of
-the test project, and of projectured, and run a workload.
+the test project at both sizes, and of projectured, and run a workload.
 
 - **Measures:** the proportional size (`Pss`) of each process against its resident size, and
   the part of it that is code of the image, code installed from parts, and code that the JIT
@@ -157,7 +163,8 @@ the test project, and of projectured, and run a workload.
 each slot goes through a table beside the code, as a shared library calls; against direct
 calls, as the parts link today.
 
-- **Cases:** the workloads of the test project, and a short benchmark of small calls.
+- **Cases:** the workloads of the test project at both sizes, and a short benchmark of small
+  calls.
 - **Measures:** the time of each workload against the image of stock (R27).
 - **Cost:** medium: a change of the code generation of a call, on a local branch of Julia.
 
@@ -165,7 +172,7 @@ calls, as the parts link today.
 calls and slots go through its table. A small loader maps it read only and fills the table of
 each process, as `jl_install_objects` links parts today.
 
-- **Cases:** 1, 2 and 4 processes of the test project; then projectured.
+- **Cases:** 1, 2 and 4 processes of the test project at both sizes; then projectured.
 - **Measures:** the proportional size of the code (R16); the time to map and fill at the start
   (R26); the outputs and the stack traces of the workload (R20, R33).
 - **Cost:** large.
@@ -186,7 +193,8 @@ come first. After each round the owner decides on each claim that the round meas
 
 1. **Round 1, with no change of Julia:** Q0, Q1, Q2a, Q4a. They answer C1 and C6, the half of
    C2 that needs no new store, the price of a check of C3, and the baseline of C5.
-2. **Round 2:** Q2b, Q3, Q4b. They answer C3, C4, and the speed of C5.
+2. **Round 2:** Q2b, Q3, Q4b. They answer C3, C4, and the speed of C5. Q4b and Q4c, the
+   largest, wait for the results of round 1 (section 7).
 3. **Round 3:** Q4c, Q5. They answer the sharing and the start of C5, and C7.
 
 When the claims hold, the decided decisions go into the overview plan
@@ -200,11 +208,16 @@ the long-term design in projectured-julia, and the design becomes a plan of work
 - The scripts of a probe, with a README of kind `study`, in `documentation/study/<probe>/`.
 - A new tool that measures a requirement goes into section 5 of the requirements.
 
-## 7. Open points for the owner
+## 7. The answers of the owner
 
-1. When the probes run: beside the switch, at least round 1, which needs no change of Julia; or
-   after the switch.
-2. Where they run: the probes need the Julia of the package, which is built in the workspace of
-   the owner, on the machine of the measures of §11.3.
-3. The order of section 5.
-4. Whether Q4b and Q4c, the largest, wait for the results of round 1.
+The owner answered the four open points of the draft on 2026-12-06:
+
+1. **When the probes run:** after the switch. The owner: "wait for switch".
+2. **Where they run:** on the machine of the measures of §11.3, where the Julia of the package
+   is built. The owner: "same machine".
+3. **The order of section 5** holds. The owner: "right".
+4. **Q4b and Q4c wait for the results of round 1.** The owner: "yes".
+
+The owner also asked for the size `medium` of the test project: "Shouldn't we also test the
+medium project? IIRC we generated test projects with different sizes on my machine." Each
+probe runs both sizes (section 3).
