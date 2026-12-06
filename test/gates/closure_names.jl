@@ -1,5 +1,5 @@
 # A probe: which name does Julia give a closure when its expression is evaluated again in the same process?
-# It prints the names; it checks nothing. See section 11.5 of docs/architecture.md.
+# It prints the names; it checks nothing. See section 11.5 of documentation/design/architecture.md.
 module M end
 closure_of(f, args...) = [string(t) for t in Base.uncompressed_ast(only(methods(f))).code if false]
 inner_type(f) = begin

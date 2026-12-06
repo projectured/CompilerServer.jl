@@ -1,5 +1,5 @@
 # The check of the written pages: the proof that a file of changes carries each
-# write of an evaluation that the apply does again (`docs/architecture.md`,
+# write of an evaluation that the apply does again (`documentation/design/architecture.md`,
 # section 11.6).
 #
 # A file of changes holds what the looks of `changes.jl` find: methods, names,

@@ -1,5 +1,7 @@
 # How a build works: stock Julia, the merged branch, CompilerServer.jl
 
+> **Kind:** decision · **For:** developer · **Status:** current · **Stands on:** [julia-changes.md](julia-changes.md), [compile-apart.md](compile-apart.md), [linked-products.md](linked-products.md)
+
 Status: 2026-11-23. This document explains the whole build process, so that a
 person can decide where the work goes next. It has three systems side by side:
 
@@ -7,7 +9,7 @@ person can decide where the work goes next. It has three systems side by side:
 - **The merged branch**: the reactive compiler in the Julia fork. It writes a
   small edit of a large application into a binary in about 10 s.
 - **CompilerServer.jl** on our Julia, as it is today. The series of our Julia
-  is on Julia 1.14 since 2026-12-04 (`docs/julia-changes.md`). A number of
+  is on Julia 1.14 since 2026-12-04 (`documentation/design/julia-changes.md`). A number of
   this document from before that day is from the series on Julia master
   (1.15-DEV).
 
@@ -46,8 +48,8 @@ Contents:
 | a thick arrow out of a process | the process writes the file |
 | a blue arrow with dashes | a process starts another process |
 
-The pictures are in `docs/diagrams/`. Each has a Graphviz source; the script
-`docs/diagrams/build.sh` makes the pictures again.
+The pictures are in `documentation/design/diagrams/`. Each has a Graphviz source; the script
+`documentation/design/diagrams/build.sh` makes the pictures again.
 
 ## 2. The words
 
@@ -326,7 +328,7 @@ The package has two halves today, and they are **not joined**:
 
 ### 8.2 The changes of Julia
 
-The Julia branch has 34 commits on Julia 1.14. `docs/julia-changes.md` names
+The Julia branch has 34 commits on Julia 1.14. `documentation/design/julia-changes.md` names
 the branch and lists each change with its lines. The three entry points:
 
 | entry point | what it does |
@@ -1451,7 +1453,7 @@ already, because its code called a second code instance of the part, LLVM
 added a number to the new name, and no object file defined that name. Here the
 part is `Base._throw_boundserror_indices(::Vector{Type}, ::Int64)`, with three
 code instances, and two functions of `Dates` in the code of the writer called
-it. Change 28 of `docs/julia-changes.md` (`054687f6c2`) sends the call to a
+it. Change 28 of `documentation/design/julia-changes.md` (`054687f6c2`) sends the call to a
 second code instance to the declaration that the module holds for the name.
 With it the two executables of the table start, and the object of a part calls
 no name with a number for this cause.
@@ -2131,7 +2133,7 @@ design. In the diagram, a red border marks a part that the check adds.
     runs can get a name that the file holds.
 
 **The tests of the design** (2026-12-01; scripts with no change of the
-package, `pg_owner.jl` and `pg_fork.jl` in `docs/probe`; each case in a
+package, `pg_owner.jl` and `pg_fork.jl` in `documentation/study/probe`; each case in a
 process of its own, on one core, with a machine load of 5).
 
 *The owner map.* The walk runs before the statement, and each word that
@@ -2741,14 +2743,14 @@ packages of projectured and no small file):
 |---|---|
 | the live numbers | `STATUS.md` in this worktree (not tracked) |
 | the plan, with each measured fact | `contrib/reactive-compiler/plan/pending/test-project-builds.md` on the branch `merged-next` of the Julia fork |
-| the list of the Julia changes | `docs/julia-changes.md` |
-| the design of the parts and of the install | `docs/compile-apart.md` |
-| the design of a link of package files | `docs/linked-products.md` |
+| the list of the Julia changes | `documentation/design/julia-changes.md` |
+| the design of the parts and of the install | `documentation/design/compile-apart.md` |
+| the design of a link of package files | `documentation/design/linked-products.md` |
 | the writers and the provider | `src/write_parts.jl`, `src/provider.jl`, `src/apart.jl`, `src/store.jl`, `src/codec.jl` |
 | the loaded process | `src/loader.jl`, `src/child.jl` (the apply), `src/replay.jl` (the trial and the checks, in a fork), `src/reach.jl` (the candidates that an edit can reach), `src/server.jl` |
 | the image of a loaded process, written by the process (`image_write`) or by a fork of a process that stays (`image_save`) | `src/image.jl`; the gate `test/gates/fork_image.jl`; the measure `bench/fork_image.jl` |
 | the one command for the executable | `src/executable.jl`; the gate `test/gates/executable.jl` |
-| the file of changes | `src/changes.jl`; the gate `test/gates/changes.jl`; the first build `bench/changes_base.jl`; the probe that came before it `docs/probes/changes` |
+| the file of changes | `src/changes.jl`; the gate `test/gates/changes.jl`; the first build `bench/changes_base.jl`; the probe that came before it `documentation/study/probes/changes` |
 | the test project, its edits and its history | `bench/generate.jl`, `bench/edits.jl`, `bench/history.jl`, `bench/description.jl`; section 13 |
 | the measures of how real it is | `bench/shape.jl`, `bench/history_mix.jl`, `bench/reach.jl` |
 | the runs of a history | `bench/history_run.jl` (each change), `bench/land_run.jl` (before a land) |

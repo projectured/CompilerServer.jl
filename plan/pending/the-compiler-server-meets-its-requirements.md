@@ -19,13 +19,13 @@
   projectured-julia: twelve decisions of the owner of 2026-12-01 ("the system"). It has no plan
   yet. Each mechanism below names the decision that it grows into, and section 5 names where the
   package of today differs from it.
-- The sections (§) are those of `docs/architecture.md`, unless a line names another document.
+- The sections (§) are those of `documentation/design/architecture.md`, unless a line names another document.
 
 ## 2. The parts of the system
 
 | part | what it is |
 |---|---|
-| our Julia | stock Julia 1.14 with a short series of new entries and hooks (`docs/julia-changes.md`) |
+| our Julia | stock Julia 1.14 with a short series of new entries and hooks (`documentation/design/julia-changes.md`) |
 | the store | the parts (the machine code of one function, with its record) and the manifests of the products |
 | the loaded program | a process that holds the program of one version of the sources and applies each edit |
 | the products | the image of a first build with a small file of changes; a whole image; package files; a process that starts with the image |
@@ -41,7 +41,7 @@
   Two more branches hold the series on the master of upstream. Two changes have a pull request
   upstream (#63150, open); the others are not sent.
 - **Next:** the forms that the review asked for (the hook of change 4, the open points of
-  `docs/julia-changes.md`); the moves along `release-1.14`; the move to 1.15 in a later plan.
+  `documentation/design/julia-changes.md`); the moves along `release-1.14`; the move to 1.15 in a later plan.
 - **Long term:** decisions 8 and 12. A hook is off by default, so with each hook off the build
   is stock Julia.
 
@@ -60,7 +60,7 @@
     (R9, R6). The long-term design points to a name from the place of the definition
     (decision 4, rule 2). The plan of this item chooses the way (the owner, 2026-12-06);
   - a cheaper check of the records: 38 s for 127,000 parts on projectured (§11.3) (R3);
-  - the check of the identity of the code at the install (`docs/compile-apart.md`, question 4)
+  - the check of the identity of the code at the install (`documentation/design/compile-apart.md`, question 4)
     (R20);
   - a measure of the size of the store (R12).
 - **Long term:** decision 7: values and answers by the hash of their content, one store for

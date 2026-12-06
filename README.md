@@ -11,4 +11,4 @@ requirements are in `documentation/requirement/requirements.md`, and the map of
 the documents is `documentation/README.md`.
 
 The package is at its start. It needs Julia 1.14 with the changes that
-`docs/julia-changes.md` lists.
+`documentation/design/julia-changes.md` lists.

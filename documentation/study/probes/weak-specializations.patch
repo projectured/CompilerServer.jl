@@ -4,7 +4,7 @@
 # `67820a0472`. State: an executable builds and runs with it (`make -C src`), but
 # a build of Julia itself with it fails: the second stage crashes in
 # `jl_specializations_get_linfo_` (an index of a method's list names a slot that
-# is not valid). See `docs/julia-changes.md`, "Not written yet".
+# is not valid). See `documentation/design/julia-changes.md`, "Not written yet".
 diff --git a/src/staticdata.c b/src/staticdata.c
 index b93e107983..74080413cd 100644
 --- a/src/staticdata.c

@@ -1,6 +1,8 @@
 # The scripts of the probes
 
-These scripts are the probes that `docs/architecture.md` cites in the sections
+> **Kind:** study · **For:** developer · **Status:** current · **Stands on:** [architecture.md](../../design/architecture.md)
+
+These scripts are the probes that `documentation/design/architecture.md` cites in the sections
 11.6 and 11.7. They are no part of the package: they change no file of it, and
 no test runs them. Each one runs in a Julia process that starts from an image
 of a build, on Linux, with the Julia of this package.

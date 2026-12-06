@@ -1,10 +1,10 @@
 # The requirements of the compiler server
 
-> **Kind:** what · **For:** developer · **Status:** current · **Stands on:** `docs/architecture.md`; the plan of the switch in projectured-julia
+> **Kind:** what · **For:** developer · **Status:** current · **Stands on:** [architecture.md](../design/architecture.md); the plan of the switch in projectured-julia
 
 The owner gave the requirements, answered the questions of the first form, and
 set the weights (2026-12-05 and 2026-12-06). This document says the
-requirements in the words of `docs/architecture.md`, and it shows how they
+requirements in the words of `documentation/design/architecture.md`, and it shows how they
 relate.
 
 ## 1. How to read the requirements
@@ -44,7 +44,7 @@ bytes are R17 and R18. When a fast way can not promise this for an edit, the
 build takes a slower way that can (R21). Today the gates check the output of a
 program, its stack traces, its docstrings and the names of each module, and
 the run of each change compares a digest of the program with a fresh load
-(§13.5 of `docs/architecture.md`).
+(§13.5 of `documentation/design/architecture.md`).
 
 **R21. No refusal.** A build carries each edit. When a fast way can not carry
 an edit, the build takes the next way by itself, and it reports the way that
@@ -56,7 +56,7 @@ each build writes a line with its way and its reason (`builds.txt`, §11.3).
 **R1. Few changes of Julia.** The package needs as few changes of stock Julia
 as it can, in lines and in places. Each change is work at each new version of
 Julia, and upstream must review it. The changes of today are in
-`docs/julia-changes.md`.
+`documentation/design/julia-changes.md`.
 
 **R2. The compiler of stock Julia does the work.** The package uses the stages
 of stock Julia: inference, the code generation by LLVM, the image writer, the
@@ -65,12 +65,12 @@ decides what goes through the stages, and what comes from earlier results.
 
 **R22. Changes that upstream takes.** Each change of Julia has a form that
 upstream can accept. The review of upstream decides this, not the count of
-the lines (R1). `docs/julia-changes.md` lists the open points for upstream.
+the lines (R1). `documentation/design/julia-changes.md` lists the open points for upstream.
 
 **R23. New versions of Julia.** The package follows the versions of Julia: its
 changes move to each new version, and the package works there. Today the
 package works on Julia 1.14 (`release-1.14`), and two more branches hold the
-changes on the master of upstream (`docs/julia-changes.md`).
+changes on the master of upstream (`documentation/design/julia-changes.md`).
 
 ### 2.3 The cost of a build
 
@@ -223,7 +223,7 @@ has the bytes of a build of stock Julia of the same sources (the owner,
 the reference: a product of a fast way is compared with it, to find a fault.
 Two builds of stock Julia give other bytes today: 50 bytes that come from the
 temporary path of the build script of PackageCompiler
-(`docs/julia-changes.md`, group 5). So the reference is a build of stock Julia
+(`documentation/design/julia-changes.md`, group 5). So the reference is a build of stock Julia
 that is itself deterministic.
 
 **R19. Free builds.** Outside the modes of R17 and R18, a build may give other
@@ -266,14 +266,14 @@ products are correct, and a build carries each edit. A fast way may stay on
 Linux. Today the package is built and run on Linux x86-64 only. The fork of
 the trial and the check of the written pages need Linux (§11.4, §11.6), and
 the changes of Julia were not built on macOS or Windows, nor for another
-processor (`docs/julia-changes.md`). They change the code generation: objects
+processor (`documentation/design/julia-changes.md`). They change the code generation: objects
 of parts, hidden symbols, the install of objects in a running process.
 
 **R33. The tools of Julia.** The products work with the tools of Julia: the
 projects and manifests of Pkg, the stock loader, stack traces, debuggers,
 profilers, and the measure of code coverage. Today a package file and an
 image have the formats of stock Julia, and a stack trace of an executable
-with parts equals that of stock (change 4 of `docs/julia-changes.md`). Code
+with parts equals that of stock (change 4 of `documentation/design/julia-changes.md`). Code
 coverage is open: the code of an image has no counters (§11.7).
 
 ### 2.10 Decisions
@@ -288,7 +288,7 @@ today. A decision with no measure yet is a proposal. A decision whose probe does
 not show the benefit is changed or set aside. Each design document holds a
 table of its decisions, with the requirements, the probe and the result of each
 (section 12 of `documentation/design/shared-compile.md`). Today the scripts of
-`docs/probe/` measured the decisions of §11.6 and §11.7, and the tables of §11.3
+`documentation/study/probe/` measured the decisions of §11.6 and §11.7, and the tables of §11.3
 hold the measures of the shapes of the product.
 
 ## 3. The first goal and the weights
@@ -296,8 +296,8 @@ hold the measures of the shapes of the product.
 **The first goal: CompilerServer.jl replaces the merged branch on our Julia
 fork, sooner rather than later** (the owner, 2026-12-06). The merged branch is
 the reactive compiler of the branch `merged-next` (§7 of
-`docs/architecture.md`). When the goal is reached, the fork holds only the
-changes of `docs/julia-changes.md`, and the users of the merged branch build
+`documentation/design/architecture.md`). When the goal is reached, the fork holds only the
+changes of `documentation/design/julia-changes.md`, and the users of the merged branch build
 with this package. The plans serve this goal first.
 
 The conditions of the switch, and the work to reach them, are in the plan
@@ -335,12 +335,13 @@ where a decision above names it. The first goal comes before the tiers.
    and Windows.
 
 R20 is a rule, so it has no tier. R19 allows, and it asks for nothing. R31
-holds for each requirement. R35 holds for each decision: the place that the
-assistant proposes (question 1 of section 6).
+holds for each requirement. R35 also holds for each requirement (the owner,
+2026-12-06: "Applies to every requirement"): the measure of a decision covers
+each requirement that it serves or costs, and R35 has no tier.
 
 ## 4. How the requirements relate
 
-The sections (§) are those of `docs/architecture.md`.
+The sections (§) are those of `documentation/design/architecture.md`.
 
 ### 4.1 Requirements that serve each other
 
@@ -361,7 +362,7 @@ The sections (§) are those of `docs/architecture.md`.
   names a closure by what the process evaluated before, so 576 parts of each
   edit could not go from the loaded process to a writer (§11.5). The debug
   information named the folder of the worktree in 841 of 1,627 parts, until
-  change 10 of `docs/julia-changes.md`.
+  change 10 of `documentation/design/julia-changes.md`.
 - **R17 and R18 serve R20.** A fault shows as bytes that differ, or as a
   product that differs from stock.
 - **R20 bounds R19.** A free build may give other bytes, and never another
@@ -396,7 +397,7 @@ The sections (§) are those of `docs/architecture.md`.
 | R5 against R3 | The fast trial of an apply needs a fork, and the fork needs one thread. | The trial by a fork works only on Linux, in a process with one Julia thread and one GC thread (§11.4). |
 | R32 against R3 | With no fork, each check of an apply starts a new process that loads the project. | 4.5 s for each check on the small test project, and minutes for a large project (§8.5). |
 | R4 against R17 | An order of the work that saves memory gives another order of the bytes. | With the groups of the driver, the order of the functions in the image follows the order of the work, so two such images do not have the same bytes (§11.3). |
-| R7, R8, R9, R24 against R20 | A result serves another version only when its record names each thing that its code depends on. A record that misses one gives wrong code, with no error. | Not measured. A known gap: the install of a part does not check the identity of the code yet, so it can take a part whose inlined callee of a callee changed (`docs/compile-apart.md`, open question 4). The modes of R17 and R18 find such a fault. |
+| R7, R8, R9, R24 against R20 | A result serves another version only when its record names each thing that its code depends on. A record that misses one gives wrong code, with no error. | Not measured. A known gap: the install of a part does not check the identity of the code yet, so it can take a part whose inlined callee of a callee changed (`documentation/design/compile-apart.md`, open question 4). The modes of R17 and R18 find such a fault. |
 | R8, R9 against R1 | Julia names a closure by what the process evaluated before, so a part of the server does not serve a build in another process. | 576 parts of each edit (§11.5). The ways: two small changes of Julia, a change of its lowering, or a server that writes its products itself. |
 | R4 against R3, for the servers | A server for each worktree pays its resident memory once for each. One server for several worktrees moves between their versions at each request. | Not measured. |
 | R7, R9 against R3, R13 | A small unit of reuse finds more to reuse, and it costs a check and a file for each unit. | The check of the records of 127,000 parts takes 38 s on projectured (§11.3). The linker of the image of the omnet IDE reads up to 130,042 object files (§11.3). |
@@ -409,11 +410,11 @@ The sections (§) are those of `docs/architecture.md`.
 | R14 against R20 | With the full promise, a running process rejects each edit after which its data is not that of a fresh load. With the weaker promise, it takes more edits, and it holds data that the old code made. | Not measured. |
 | R14, R15 against R10 | Compile at the first call, and new code in a running process, need the compiler in the program, or a process of the system that serves it. The executable with no compiler (R10) is smaller, and it gets the code of a first call only from such a process. | Not measured. |
 | R14, R15 against R16 | Code that a process compiles or takes while it runs is in its own memory. Only the code that the file of an image maps can be shared. | A process with the image of projectured has 0.81 GB resident at its start. How much two processes share is not measured (§11.7). |
-| R6, R9 against R10, R27 | Code in many small units has a cost in size and at run time. | An image with parts has a compile unit of debug information for each part: 4.5 MB more in the executable of the test project, and the first stack trace takes 49.4 ms and 69 MiB against 35.9 ms and 34 MiB of stock (`docs/julia-changes.md`, group 4). |
-| R14, R15, R27 against R1 | Code that the JIT links object by object needed a change of Julia to run fast. | A throw through 223 frames in a process with 80,000 compiled functions took 269.86 ms, and 0.37 ms with change 27 (`docs/julia-changes.md`). |
-| R17, R18 against R1 | Equal bytes need changes of Julia. | Changes 12 and 13, and the option `--deterministic-object-ids` (`docs/julia-changes.md`, group 2). |
+| R6, R9 against R10, R27 | Code in many small units has a cost in size and at run time. | An image with parts has a compile unit of debug information for each part: 4.5 MB more in the executable of the test project, and the first stack trace takes 49.4 ms and 69 MiB against 35.9 ms and 34 MiB of stock (`documentation/design/julia-changes.md`, group 4). |
+| R14, R15, R27 against R1 | Code that the JIT links object by object needed a change of Julia to run fast. | A throw through 223 frames in a process with 80,000 compiled functions took 269.86 ms, and 0.37 ms with change 27 (`documentation/design/julia-changes.md`). |
+| R17, R18 against R1 | Equal bytes need changes of Julia. | Changes 12 and 13, and the option `--deterministic-object-ids` (`documentation/design/julia-changes.md`, group 2). |
 | R17, R18 against R3 | Equal bytes need fixed orders and fixed ids; a fast way can need other ones. | R19 is for this case: a fast way need not hold R17 and R18, and the modes of R17 and R18 check it. |
-| R10, R11 against R1 | Some gains of size need changes of Julia. | Changes 7, 8 and 9 made the image of the test project 211.0 MB, against 244.9 MB (`docs/julia-changes.md`). |
+| R10, R11 against R1 | Some gains of size need changes of Julia. | Changes 7, 8 and 9 made the image of the test project 211.0 MB, against 244.9 MB (`documentation/design/julia-changes.md`). |
 | R30 against R3, R4 | A report costs time and memory. | Not measured. The memory log is off by default. |
 | R33 against R7, R16 | The measure of code coverage needs code with counters, which no image holds. | Not measured (§11.7). |
 | R35 against R3 and the first goal | A probe costs time before a decision, and the first goal asks for the switch sooner rather than later. A probe on a large program takes longer than one on the test project (R31). | Not measured. |
@@ -422,13 +423,13 @@ The sections (§) are those of `docs/architecture.md`.
 
 | requirement | measure | the tool today |
 |---|---|---|
-| R1 | the lines that the Julia branch adds, and the files that it changes | the sums in `docs/julia-changes.md` |
+| R1 | the lines that the Julia branch adds, and the files that it changes | the sums in `documentation/design/julia-changes.md` |
 | R2 | each stage that the package does in place of Julia | none |
 | R3 | the wall time of each kind of build, and of each step | `bench/history_run.jl`, `bench/land_run.jl`, the record of the builds |
 | R4 | the peak and the average of the memory of the job (the anonymous memory of its control group), and the largest resident size of one process (`VmHWM`); the resident size of each server between builds | the peaks: `src/memory.jl`, `bench/build_memory.jl`, `bench/land_run.jl`; the average: none; a server: its `status` request (`src/server.jl`) |
 | R5 | the processor time of a build, against its wall time times its cores | by hand (the tables of §11.3) |
 | R34 | the processor time of each build; the cycles that the agents of one machine finish in one hour | the harness of `bench/run.jl` (2, 4 and 8 worktrees at the same time) |
-| R35 | the decisions of each design document that have a probe and its result, against all its decisions | the tables of decisions of the design documents; the scripts of `docs/probe/` |
+| R35 | the decisions of each design document that have a probe and its result, against all its decisions | the tables of decisions of the design documents; the scripts of `documentation/study/probe/` |
 | R6 | the functions that a build infers and compiles after an edit, against the cone | the rows of a run: the new parts, the functions that LLVM compiled |
 | R7 | the parts that a build took, and those that it made | the manifest of a product |
 | R8 | the functions that a new worktree of a built commit compiles (none today, §8.3) | `bench/run.jl` |
@@ -445,7 +446,7 @@ The sections (§) are those of `docs/architecture.md`.
 | R19 | none: R19 allows, and it asks for nothing | |
 | R20 | the digest of the program after each commit, against a fresh load; the output of a product, against a session of the sources | `bench/history_run.jl`; the gates of the executable, of the file of changes and of the project run |
 | R21 | the edits that a run refuses, and the way of each build | the rows of a run; `builds.txt` |
-| R22 | the changes with a pull request upstream, open or merged | the column "upstream" of `docs/julia-changes.md` (group 2 only) |
+| R22 | the changes with a pull request upstream, open or merged | the column "upstream" of `documentation/design/julia-changes.md` (group 2 only) |
 | R23 | the newest Julia on which the unit tests and the gates pass | none |
 | R24 | the results that a build takes from another machine | none: not built |
 | R25 | the bytes of the store, against the bytes that the products of now name | none |
@@ -463,7 +464,4 @@ The sections (§) are those of `docs/architecture.md`.
 The owner answers them one by one. An answer goes into its requirement, and
 its question leaves this list.
 
-1. **The weight of R35** (2026-12-06). The assistant proposes: R35 holds for
-   each decision, as R31 holds for each requirement, so it has no tier. The
-   other way: R35 is in tier 2, beside R30, so that a decision of the first
-   goal can go before its probe when the switch needs it.
+No question is open (2026-12-06).

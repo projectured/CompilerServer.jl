@@ -1,5 +1,7 @@
 # Compile apart from load (step B)
 
+> **Kind:** design · **For:** developer · **Status:** current · **Stands on:** [architecture.md](architecture.md), [julia-changes.md](julia-changes.md)
+
 Status: built on the branch `pr-compile-apart` of `levy/julia` (off Julia master
 `2aa7c9fd5b`) and in `src/apart.jl`. The plan is Step 9 of
 `compiler-server-on-julia-master.md` (in `contrib/reactive-compiler/plan/pending/`

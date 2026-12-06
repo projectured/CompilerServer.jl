@@ -1,6 +1,6 @@
 # The compile that the processes of a machine share
 
-> **Kind:** decision · **For:** developer · **Status:** current; an analysis in discussion, nothing decided · **Stands on:** [requirements.md](../requirement/requirements.md), `docs/architecture.md`
+> **Kind:** decision · **For:** developer · **Status:** current; an analysis in discussion, nothing decided · **Stands on:** [requirements.md](../requirement/requirements.md), `documentation/design/architecture.md`
 
 This document analyses one shape of the compile for each process of a machine:
 each worktree, agent, test and application. The owner gave the idea and the
@@ -10,7 +10,7 @@ analyse". Each decision of section 12 is a proposal until a probe measures that
 it gives what its requirements want (R35).
 
 A number "R…" is a requirement of [requirements.md](../requirement/requirements.md).
-A section (§) is one of `docs/architecture.md`, unless a line names another
+A section (§) is one of `documentation/design/architecture.md`, unless a line names another
 document. "The long-term design" is section 12 of
 `plan/pending/an-agent-gets-a-cheap-cycle-and-a-user-gets-a-fast-application.md`
 in projectured-julia.
@@ -171,10 +171,10 @@ of Julia and LLVM is not measured (probe Q3).
 - **Code with no key can not go into a pack.** 17 of the 32,198 functions of the
   executable of the test project have a part that can serve no build: a literal
   object with no key, a type of a module with no path, a method that Base
-  deleted (`docs/julia-changes.md`). Such code stays in the process that made
+  deleted (`documentation/design/julia-changes.md`). Such code stays in the process that made
   it.
 - **The tables of unwind and of the debugger** of a pack are registered in each
-  process (change 27 of `docs/julia-changes.md` for unwind).
+  process (change 27 of `documentation/design/julia-changes.md` for unwind).
 
 ## 7. The scenarios
 

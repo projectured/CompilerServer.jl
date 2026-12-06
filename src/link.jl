@@ -1,5 +1,5 @@
 # The cascade by a link of references (step D, the first prototype, design in
-# `docs/linked-products.md`). The file of a package B names each object of a
+# `documentation/design/linked-products.md`). The file of a package B names each object of a
 # package A by the index of A among the required modules of B and the word
 # offset of the object in the heap of A (`add_external_linkage` of
 # `src/staticdata.c`). After A is written again, its objects move: a link of B

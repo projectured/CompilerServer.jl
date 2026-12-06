@@ -1,7 +1,7 @@
 #!/bin/bash
 # The small probe: five kinds of edit of the package P, each written as a file
 # of changes and loaded by a new process.
-#   docs/probes/changes/kinds.sh <julia with session-methods.patch> <work dir>
+#   documentation/study/probes/changes/kinds.sh <julia with session-methods.patch> <work dir>
 J="$1"; W="$2"; H="$(cd "$(dirname "$0")" && pwd)"
 export JULIA_DEPOT_PATH="$W/depot:"
 for kind in body closure newname const struct; do

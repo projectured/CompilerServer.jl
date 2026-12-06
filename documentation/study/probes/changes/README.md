@@ -1,5 +1,7 @@
 # Probe: a file of changes beside the image of the first build
 
+> **Kind:** study · **For:** developer · **Status:** current · **Stands on:** [architecture.md](../../../design/architecture.md)
+
 The mechanism that came from this probe is `src/changes.jl`, with the gate
 `test/gates/changes.jl`. The Julia change of the probe is on the Julia branch
 as `27c6d4974d`. The scripts here stay as the small form of the idea: they
@@ -44,8 +46,8 @@ Julia of 25 lines.
 
 Run them with the Julia of the branch:
 
-    docs/probes/changes/kinds.sh <julia> <work dir>
-    <julia> --project=. docs/probes/changes/scale.jl <work dir> "<edit of bench/edits.jl>" [reuse]
+    documentation/study/probes/changes/kinds.sh <julia> <work dir>
+    <julia> --project=. documentation/study/probes/changes/scale.jl <work dir> "<edit of bench/edits.jl>" [reuse]
 
 ## Results
 

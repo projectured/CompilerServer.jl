@@ -1,6 +1,6 @@
 # A process that starts with the image of a project has each package of the
 # project, with the edits of the sources of the last build
-# (`docs/architecture.md`, 11.7).
+# (`documentation/design/architecture.md`, 11.7).
 #
 #   project_application!   make the application of a project: a package whose
 #                          dependencies are the packages of the project file

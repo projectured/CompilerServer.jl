@@ -1,12 +1,12 @@
 # The probe of a file of changes at the size of the test project.
-#   julia --project=<CompilerServer.jl> docs/probes/changes/scale.jl <work dir> <edit> [reuse]
+#   julia --project=<CompilerServer.jl> documentation/study/probes/changes/scale.jl <work dir> <edit> [reuse]
 # It needs a Julia with `session-methods.patch`. With `reuse` it keeps the
 # executable of the last run in the work dir and takes the first tree again.
 work = abspath(ARGS[1])
 edit = ARGS[2]
 reuse = length(ARGS) >= 3 && ARGS[3] == "reuse"
 const here = @__DIR__
-const server = dirname(dirname(dirname(@__DIR__)))
+const server = dirname(dirname(dirname(dirname(@__DIR__))))
 const bench = joinpath(server, "bench")
 const julia = Base.julia_cmd().exec[1]
 tree, store, app, out = joinpath(work, "tree"), joinpath(work, "store"), joinpath(work, "app"), joinpath(work, "out")

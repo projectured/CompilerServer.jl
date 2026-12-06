@@ -1,5 +1,7 @@
 # Products written by a link (step D)
 
+> **Kind:** design · **For:** developer · **Status:** current; the first prototype is built · **Stands on:** [architecture.md](architecture.md), [compile-apart.md](compile-apart.md)
+
 Status: a design for Step 11 of the plan `compiler-server-on-julia-master.md`
 (in `contrib/reactive-compiler/plan/pending/` of the branch `merged-next` of
 `levy/julia`). The first prototype is built: `src/link.jl` and the gate

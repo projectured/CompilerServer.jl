@@ -3,8 +3,9 @@
 > **Kind:** reference · **For:** developer · **Status:** current · **Stands on:** every document in this folder
 
 This folder holds the documents of CompilerServer.jl, from what it must do to
-how it is built. This file is the map. It has the structure of the
-documentation of projectured-julia, so a reader who knows one knows the other.
+how it is built and what the probes measured. This file is the map. It has the
+structure of the documentation of projectured-julia, so a reader who knows one
+knows the other.
 
 ## The folders and the chain
 
@@ -16,15 +17,31 @@ requirement/   what must it do, and what weighs more
   └─ design/   how is it built, why not otherwise, and what does each decision measure
 ```
 
+Beside the chain:
+
+```
+study/         the probes: experiments and their scripts, which measure a decision before it holds
+```
+
 The folders `rule/`, `guide/` and `package/` of that structure are not here yet,
-because nothing is in them.
+because nothing is in them. The diagrams of the design are in
+`design/diagrams/`: each has a Graphviz source, and `design/diagrams/build.sh`
+makes the pictures again.
 
 ## Every document
+
+In the order of the chain.
 
 | Document | Kind | What it answers |
 | --- | --- | --- |
 | [requirements.md](requirement/requirements.md) | what | What must the compiler server do, what weighs more, and how do the requirements oppose each other? `R…` |
+| [architecture.md](design/architecture.md) | decision | How does a build work in stock Julia, in the merged branch and in CompilerServer.jl, where does the time go, and which decisions shape the package? |
+| [compile-apart.md](design/compile-apart.md) | design | How is the code of each function compiled apart from its load, kept as a part, and installed? |
+| [linked-products.md](design/linked-products.md) | design | How is a package file, and later an image, written by a link of stored parts, with no run of the package? |
+| [julia-changes.md](design/julia-changes.md) | reference | Which changes of Julia does the package need, and which can go upstream? |
 | [shared-compile.md](design/shared-compile.md) | decision | How can the processes of a machine share one compile: one store, a process for each source tree, and one code process? An analysis in discussion, nothing decided. |
+| [probe/README.md](study/probe/README.md) | study | Which scripts measured the check of the written pages and the start of a process (sections 11.6 and 11.7 of the architecture)? |
+| [probes/changes/README.md](study/probes/changes/README.md) | study | How did the probe of a file of changes beside the image of the first build work? |
 
 ## The header
 
@@ -34,11 +51,11 @@ Every document starts with one block-quote line under its title:
 > **Kind:** decision · **For:** developer · **Status:** current · **Stands on:** [requirements.md](../requirement/requirements.md)
 ```
 
-**Kind** is one of `why`, `what`, `decision`, `rule`, `design`, `reference` and
-`procedure`, as in projectured-julia. **Status** is `current`, `snapshot
-<date>`, or `superseded by <document>`; a qualifier can follow `current` after
-a semicolon. **Stands on** names the documents that the document depends on
-directly.
+**Kind** is one of `why`, `what`, `decision`, `rule`, `design`, `reference`,
+`procedure` and `study`, as in projectured-julia. **Status** is `current`,
+`snapshot <date>`, or `superseded by <document>`; a qualifier can follow
+`current` after a semicolon. **Stands on** names the documents that the
+document depends on directly.
 
 A design document holds a table of its decisions: the requirements that each
 serves and costs, the probe that measures it, and its result (R35).
@@ -47,7 +64,6 @@ serves and costs, the probe that measures it, and its result (R35).
 
 | Folder | What it holds |
 | --- | --- |
-| [../docs/](../docs/) | The architecture of today (`architecture.md`), the changes of Julia (`julia-changes.md`), the design of the parts (`compile-apart.md`) and of the linked products (`linked-products.md`), their diagrams, and the scripts of the probes (`probe/`, `probes/`). |
-| [../plan/pending/](../plan/pending/) and [../plan/done/](../plan/done/) | The plans. A done plan is a step of the history. |
+| [../plan/pending/](../plan/pending/) and [../plan/done/](../plan/done/) | The plans. A done plan is a step of the history, so it names the paths of its time. |
 | [../bench/](../bench/) | The runs that measure a build: times, memory, processor time. |
 | [../test/](../test/) | The unit tests and the gates. |

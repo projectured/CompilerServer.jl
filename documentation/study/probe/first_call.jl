@@ -23,9 +23,9 @@
 # a code instance with code as the answer (`jl_compile_method_very_internal`).
 # `jl_set_typeinf_func` sets that function.
 #
-#   julia --startup-file=no --threads=1 --project=<CompilerServer.jl> docs/probe/first_call.jl <work dir> [small|medium] [runs]
+#   julia --startup-file=no --threads=1 --project=<CompilerServer.jl> documentation/study/probe/first_call.jl <work dir> [small|medium] [runs]
 
-const SERVER = normpath(joinpath(@__DIR__, "..", ".."))
+const SERVER = normpath(joinpath(@__DIR__, "..", "..", ".."))
 const FILE = @__FILE__
 
 # The workload: the three reports and a run of the application on a buffer. It

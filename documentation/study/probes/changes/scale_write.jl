@@ -5,7 +5,7 @@
 #   julia --sysimage=<image of the app> --threads=1 scale_write.jl <tree> <out> <edit>
 const T0 = time()
 const tree, OUT, edit = abspath(ARGS[1]), abspath(ARGS[2]), ARGS[3]
-include(joinpath(dirname(dirname(dirname(@__DIR__))), "bench", "edits.jl"))
+include(joinpath(dirname(dirname(dirname(dirname(@__DIR__)))), "bench", "edits.jl"))
 const OUT_O = joinpath(OUT, "Changes.o.a")
 const OUT_JI = joinpath(OUT, "Changes.ji")
 mkpath(OUT)
