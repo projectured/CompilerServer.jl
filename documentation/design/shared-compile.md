@@ -189,6 +189,101 @@ A process with no compiler (R10) can not infer at its first call. It asks the
 tree process of its version, which starts from the image of the version when
 none runs (section 15).
 
+### 7.1 A use case, step by step
+
+An agent works in worktree B, made from `main`. Tree process A holds `main`
+already. The agent edits one function `f`, runs a test, and asks for an
+executable. The words in brackets say where the data goes: **disk read**,
+**disk write**, **shared** (pages that each process maps), **private** (the
+memory of one process), and **message** (between two processes). Section 16
+asks whether the code process earns its place.
+
+![One use case, step by step](diagrams/shared-compile-sequence.svg)
+
+**The machine starts.**
+
+1. The first process that needs the code process starts it. It reads the index
+   of the store (**disk read**), holds no program, and waits for messages.
+
+**Tree process B starts.**
+
+2. B starts Julia and loads the packages of worktree B: it reads the sources
+   and runs their top level (**private**: the methods, the types, the
+   constants).
+3. **The lookup**, each time B needs the code of a function, to run a top-level
+   form or anything later:
+   1. B makes the name of the function from the method, the hash of its source
+      and the argument types, with no inference.
+   2. B reads the versions of the name in the store (**disk read**). When the
+      record of a version holds in its program, B makes the code instance from
+      the record, with no inference.
+   3. When the code of that version is in a pack, B maps the pack read only. Its
+      pages are in memory already when A uses them (**shared**). B fills its own
+      table (**private**), and the code runs.
+   4. On a miss, B asks the code process whether another tree infers the name
+      now (**message**). When one does, B waits and looks again. When none
+      does, B infers the function. Inference needs the callees, and each callee
+      goes through this same lookup: the lookup recurses.
+   5. B makes the LLVM IR, and sends it to the code process with the result of
+      inference (**message**).
+   6. The code process hashes the IR. When the code exists, it answers where it
+      is. When not, it runs LLVM, appends the code to a pack, writes the result
+      of inference (**disk write**), and answers "pack P, offset X"
+      (**message**).
+   7. B maps the pack and fills its table, as in 3.3.
+
+   B is at the commit that A built, so almost each lookup is a hit: no
+   inference and no LLVM. B pays for the load of its program and for the checks
+   of the records.
+
+**The agent edits `f`.**
+
+4. B sees the changed file and finds the changed top-level forms. The trial
+   runs the edit in a fork of B (**shared**: the fork copies a page only when it
+   writes it). An edit that the trial refuses takes a slower way (R21).
+5. B applies the edit. Julia ends the code that depended on the old `f`, and
+   each function that needs code again goes through the lookup:
+   - the new `f` is a miss, because its source changed: B infers it, the code
+     process compiles it, and one new part goes to the disk;
+   - a caller that only calls `f` keeps its code, because its record still
+     holds; the table of B now points it to the new `f`;
+   - a caller that inlined `f` is a miss: inference and LLVM again.
+6. A sees nothing of this. Its table keeps the old `f`, and A and B still share
+   each unchanged code page.
+
+**The agent runs a test.**
+
+7. A fork of B runs the test, and shares all the memory of B; or a new process
+   of version B starts, and runs the same lookup. Each maps the same packs as A
+   and B, so a function that was compiled once has one copy in the memory of
+   the machine.
+
+**The agent asks for an executable.**
+
+8. B writes the image from the parts of the store (**disk write**). It compiles
+   nothing that the store holds.
+
+**Later.**
+
+9. The edit lands on `main`, and A applies it. Each lookup of A is a hit on
+   what B made: no inference and no LLVM.
+10. Worktree B goes. Its process ends, and its private memory with it. The
+    store keeps the parts, and the cleanup removes a part that no product took
+    for a grace time.
+
+**When something fails.** A crash of B stops only B. A crash of the code
+process stops no process that runs: each keeps the code that it mapped, and the
+trees wait for a new code process. A reader takes no file of the store half
+written: a result is written whole by a rename, and a reader maps a pack only
+up to the length that a result names.
+
+| where | what |
+|---|---|
+| disk | the sources, the store (the results of inference and the packs), the images |
+| shared memory | the code pages of the packs and of the images: one copy for the machine |
+| private memory | the objects of the program of each process, its tables, its heap |
+| messages | between a tree and the code process: "who infers X?", "the IR and the result", "the code is at pack P, offset X" |
+
 ## 8. Faults
 
 - **Code of the program runs only in the tree process of its tree.** A bad edit
@@ -318,3 +413,53 @@ section 1.1).
 7. Where this design goes when it is decided: the overview plan
    (`plan/pending/the-compiler-server-meets-its-requirements.md`, sections 3.2
    and 3.7), and the long-term design in projectured-julia.
+8. Whether the code process earns its place (section 16).
+
+## 16. Does the code process earn its place?
+
+The owner, 2026-12-06: "One question is, does the code process really earns
+it's place? What follows is just an idea. It could be replaced by a mechanism
+which writes a placeholder file into the store when it starts producing machine
+code. This would allow for synchronisation. As for sharing loaded code, there
+could be an agreement among the running processes how to find the shared packs,
+so they would find each others shares without a coordinator. I'm not sure this
+would work and it would be beneficial, so think about it and push back if
+necessary."
+
+The analysis of the assistant. Each job of the code process, and what does it
+with no such process:
+
+| job of the code process | with no code process | the price |
+|---|---|---|
+| it shares the code pages | Nothing replaces it, because it never did this: the page cache shares the pages, since each process maps the same files of the store. The layout of the store (a name, its versions, the pack and the offset of a code) is the agreement by which the processes find the code of each other. | none |
+| it says which tree infers a name now | A claim file for the name, held with a lock of the kernel (`flock`). A tree that finds the lock held waits on it. The kernel drops the lock when its process ends, also by a crash. | A plain placeholder file stays after a crash, and needs a timeout or a check of its process. The lock needs neither. |
+| it runs LLVM for each tree | Each tree runs LLVM itself, on threads of LLVM, as the loaded program does today (`jl_emit_objects` with its threads, `src/apart.jl`). No IR goes between processes, and `jl_emit_objects` does not split (section 10). | The fork of the trial must not happen while threads of LLVM run. |
+| it finds equal IR | The key of the IR stays in the store, and a tree looks it up before LLVM. | Two trees that make the same IR at the same moment both compile it. |
+| it is the only writer of the store | A result is written whole by a rename, as the writers of package files do today. A pack has one writer: the process that made it appends to it, and each other process maps it up to the length that a result names. | More and smaller packs: more mappings in a process, and more pages that are partly filled. A compaction under a lock of the whole store joins them later. |
+| it shares the cores of the machine | A job server: a count of tokens that each thread of LLVM takes, as the job server of GNU make does, over a file or a pipe of the store. | It caps the threads of the machine, and it gives no order: the edit of a person does not go before a build in the background. |
+
+Three more facts:
+
+- **A wait inside inference can deadlock**, with or without a code process.
+  Tree B holds the claim of X and needs Y; tree A holds the claim of Y and needs
+  X. A code process can find such a cycle; files can not. So the rule: a tree
+  that holds a claim does not wait for another claim; it does the work itself.
+- **Many writers follow one format.** Two worktrees can hold two versions of
+  CompilerServer.jl itself. With one writer, one version writes the store; with
+  many, each does. The format number of the store (`APART_STORE_FORMAT`) must
+  then keep apart each version that writes another format.
+- **Decision 11 of the long-term design changes**: one system process, the only
+  writer of the store, becomes a store with many writers and no such process.
+
+The proposal of the assistant: no code process. Sharing never needed it, a lock
+of the kernel makes a claim safe after a crash, and each tree runs LLVM as the
+loaded program does today. So the design loses a process that lives long and
+can fail for each tree at once (R28), the round trip of the IR (R26), and a
+change of Julia (R1). It loses an order of the work across the trees (R3 for
+the person who waits, R5). A probe measures that loss, and a code process comes
+back when the loss is real. Nothing is decided.
+
+With no code process, the probes change: Q3, the split, leaves, and a probe of
+the claims takes its place: 4 and 8 trees at one commit; the work that two trees
+do twice; the time of the waits; a kill of a tree that holds claims; and the
+cores with and without the job server.

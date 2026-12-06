@@ -1,0 +1,51 @@
+# One use case of the shared compile, step by step (section 7.1 of shared-compile.md).
+# mscgen -T svg -i shared-compile-sequence.msc -o shared-compile-sequence.svg
+msc {
+  hscale = "1.6", arcgradient = "0";
+
+  agent [label="the agent"],
+  b     [label="tree process B"],
+  st    [label="the store (disk)"],
+  cp    [label="the code process"],
+  a     [label="tree process A"],
+  t     [label="a test process"];
+
+  --- [label="2-3  B starts: it loads the sources and runs the top level"];
+  |||;
+  b => st   [label="look up each name that it needs"];
+  st >> b   [label="a record that holds: no inference"];
+  b => st   [label="map the packs: pages that A shares"];
+  b box b   [label="fill its own table"];
+
+  --- [label="4-6  the agent edits f"];
+  |||;
+  agent -> b [label="edit f"];
+  b box b    [label="the trial in a fork"];
+  b => st    [label="look up the new f"];
+  st >> b    [label="a miss"];
+  b => cp    [label="who infers f?"];
+  cp >> b    [label="nobody: you do"];
+  b box st   [label="infer f: each callee goes through the lookup (recursion)"];
+  b => cp    [label="the LLVM IR of f, and its inference result"];
+  cp => st   [label="LLVM; append the code to a pack; write the result"];
+  cp >> b    [label="f is at pack P, offset X"];
+  b => st    [label="map pack P, point the table at the new f"];
+  a box t    [label="A sees nothing: its table keeps the old f"];
+
+  --- [label="7  the agent runs a test"];
+  |||;
+  agent -> b [label="run a test"];
+  b -> t     [label="fork, or start a process of version B"];
+  t => st    [label="the same lookup: map the same packs"];
+
+  --- [label="8  the agent asks for an executable"];
+  |||;
+  agent -> b [label="build the executable"];
+  b => st    [label="read the parts, write the image"];
+
+  --- [label="9  the edit lands on main, and A applies it"];
+  |||;
+  a => st    [label="look up the new f"];
+  st >> a    [label="a hit: no inference, no LLVM"];
+  a => st    [label="map pack P: the pages that B uses"];
+}

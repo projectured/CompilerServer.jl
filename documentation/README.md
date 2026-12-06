@@ -25,8 +25,9 @@ study/         the probes: experiments and their scripts, which measure a decisi
 
 The folders `rule/`, `guide/` and `package/` of that structure are not here yet,
 because nothing is in them. The diagrams of the design are in
-`design/diagrams/`: each has a Graphviz source, and `design/diagrams/build.sh`
-makes the pictures again.
+`design/diagrams/`: each has a source, for Graphviz (`.dot`) or for mscgen
+(`.msc`, a sequence of messages), and `design/diagrams/build.sh` makes the
+pictures again.
 
 ## Every document
 
