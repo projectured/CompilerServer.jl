@@ -2,9 +2,9 @@
 
 > **Kind:** reference · **For:** developer · **Status:** current · **Stands on:** [architecture.md](architecture.md)
 
-Status on 2026-12-05: the branch `linked-products-1.14` at `054687f6c2`, on the
+Status on 2026-12-06: the branch `linked-products-1.14` at `b646603281`, on the
 upstream tag `v1.14.0-beta2` (`ae67d51790`, 2026-11-30) of the branch
-`release-1.14`: 35 commits, 29 files, 2,316 lines added and 85 removed. The
+`release-1.14`: 36 commits, 29 files, 2,374 lines added and 85 removed. The
 branch is local: it is not on `levy/julia`.
 
 Two other branches hold the changes on a master of upstream, in 33 commits:
@@ -64,13 +64,13 @@ Sum: 1,780 lines.
 | 15 | The tables of an image take the order of emission, not of addresses | `src/aotcompile.cpp` | 42 | `83aa13025b` | not sent |
 | 16 | The list of the emitted code instances takes the order of their functions | `src/aotcompile.cpp` | 28 | `94e8a3f57f` | not sent |
 | 17 | Fixed object ids, with `--deterministic-object-ids=yes`: the id of a new mutable object comes from the key of the object by its kind, else from the top-level statement that runs, and a count; the GC removes the id of a dead object | `src/builtins.c`, `src/toplevel.c`, `src/gc-stock.c`, `src/jloptions.c`, `base/options.jl`, `base/util.jl` | 204 | `77acf07c2f`, `a702979865` | not sent |
-| 18 | With that option, a process writes no byte that it did not set: a new object starts with zero bytes, and the writer writes zeros in the bytes that no field holds | `src/gc-stock.c`, `src/staticdata.c` | 89 | `6d5c1cdef6` | not sent |
+| 18 | With that option, a process writes no byte that it did not set: a new object starts with zero bytes, and the writer writes zeros in the bytes that no field holds. A type with no field, as a primitive type, holds each byte of its value. Without the second commit, an `Int` or a `Float64` in a field of a `Union` type read as zero from each image of such a process: the layout policy `Fill` of projectured had the weight 0.0, and a row that fills had no height | `src/gc-stock.c`, `src/staticdata.c`, `test/compile_apart.jl` | 92 (and 55 of its test) | `6d5c1cdef6`, `b646603281` | not sent |
 | 19 | While the provider runs, an object gets no fixed id (`jl_freeze_object_ids`) | `src/builtins.c`, `src/staticdata.c` | 17 | `8fb638bb47` (the freeze) | not sent |
 | 20 | The writer computes each memoized fact of a `UnionAll` before it saves it | `src/subtype.c`, `src/staticdata.c` | 17 | `892d10c362` | not sent |
 | 22 | With deterministic object ids, the instance of a type that the GC keeps for ever (the empty memory of a memory type, the instance of a mutable type with no field) has a key of its kind, from its type, and an object with a key of its kind gets its id also while the ids are frozen; a module that a writer of a system image makes gets its build id from its name and its parent, not from the clock (`jl_deterministic_key_id`) | `src/builtins.c`, `src/module.c` | 38 | `4f8749c26a` | not sent |
 | 24 | A definition that a part keeps for itself (an adapter of a `@cfunction`, a constant) gets the name `jl_local#<index>`, by its place in the module of the part | `src/aotcompile.cpp`, `test/compile_apart.jl` | 35 | `76047a0210` | not sent. Stock codegen names the adapters of a `@cfunction` with a counter of the process (`j_13_gfthunk`), so the object of a part with a C callback depended on which parts the process emitted before it: one part, emitted two times in one process, gave two objects that differed in 1 byte. A build that listed such functions in another order than the build that made their parts differed from a whole build: the image of the executable of a second worktree of the test project in 112 bytes (50 as between two stock builds, and 62 in the names of 30 adapters). With the change the image of that executable is 44,016 bytes smaller (201,686,216 against 201,730,232), and a build of the package files with each part in the store takes the same time (3.48 s against 3.53 s, the median of 8 builds each, in turn). The harness passed all 369 checks with the change on the master of 2026-11-21: its second worktree listed the four functions with a C callback at another place again (text symbols 3,950 to 3,997 of the image against 13,977 to 23,025 in the first worktree), and its image differs from a whole build in 49 bytes. It has a test in `compile_apart`. |
 
-Sum: 527 lines. Only change 24 has a test in the Julia tree.
+Sum: 530 lines. Only the changes 18 and 24 have a test in the Julia tree.
 
 What equal bytes give:
 
