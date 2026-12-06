@@ -93,13 +93,13 @@
   |---|---|
   | a small file of changes beside the image of the first build | 0.3 to 1.4 s on the small test project; 6.8 to 9.3 s on projectured |
   | an exported name that comes, with the check of the written pages | 25.1 s on projectured |
+  | an exported name that leaves, with the replay of the shown names | 33.4 s on projectured |
   | the whole image, from the image of before | 170 to 221 s on projectured; 96 s with no edit |
   | the whole image, from the sources; the first build | 585 s on projectured, 673 to 798 s on the omnet IDE |
 
-- **Next:** the steps of the plan of the switch (a name that leaves an export line, the
-  builder, the start, the run speed, the omnet IDE, the tests, the report). After the switch:
-  the floor of the whole image, which is the check of the records (38 s) and the write of the
-  image (29 s) (R3).
+- **Next:** the steps of the plan of the switch (the builder, the start, the run speed, the
+  omnet IDE, the tests, the report). After the switch: the floor of the whole image, which is
+  the check of the records (38 s) and the write of the image (29 s) (R3).
 - **Long term:** decision 8, rule 4: a change writes no package file and no image. A definition
   is stored as its lowered form, and a bundle (an image) is written whole in the background,
   never on the path of an edit. The small file stays as an option, for a load of stock Julia
@@ -195,8 +195,8 @@
 
 ## 4. The order
 
-1. **The first goal: the switch.** The plan in projectured-julia, from its step 12 to its step
-   19.
+1. **The first goal: the switch.** The plan in projectured-julia, from its step 13 to its step
+   19. Step 12, a name that leaves an export line, is landed.
 2. **Tier 1, after the switch.** The time from an edit to a result on large programs: the trial
    and the floor of the whole image (R3). The memory of the save (R4, R5). The forms of the
    Julia changes for upstream and the moves of the base (R1, R22, R23). Names that do not come
