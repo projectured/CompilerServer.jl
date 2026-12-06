@@ -192,6 +192,23 @@ end
 # since the last `rc_take_kept!`.
 const RC_KEPT = Method[]
 
+# Whether two line tables have the same content: the file or the method of
+# their code, their lines, and the line tables of the code that they hold.
+function rc_same_debuginfo(a::Core.DebugInfo, b::Core.DebugInfo)
+    a === b && return true
+    a.def === b.def && a.codelocs == b.codelocs && length(a.edges) == length(b.edges) || return false
+    first, second = a.linetable, b.linetable
+    if first isa Core.DebugInfo && second isa Core.DebugInfo
+        rc_same_debuginfo(first, second) || return false
+    else
+        first === second || return false
+    end
+    for i in 1:length(a.edges)
+        rc_same_debuginfo(a.edges[i]::Core.DebugInfo, b.edges[i]::Core.DebugInfo) || return false
+    end
+    return true
+end
+
 # The filter that each method of an evaluation passes after the evaluation
 # (`rc_settle!`), with the world `world` before it: answer true to keep the
 # method that `world` held with the same signature in the same module and the
@@ -201,8 +218,11 @@ const RC_KEPT = Method[]
 # line table is not compared. The kept method stands for the definition of
 # now, so it takes the two places of `m`, the file and the line of its text
 # and those of the top-level expression that defines it, and the line table
-# of `m`. Its code instances keep theirs, and the lookup of a frame of their
-# machine code takes the place of now (decision D14).
+# of `m`. A line table with the content of that of the kept method is not
+# stored: the store would write the method for nothing, and the check of the
+# written pages has no class for that word. Its code instances keep theirs, and
+# the lookup of a frame of their machine code takes the place of now (decision
+# D14).
 function rc_method_filter(m::Method, world::UInt)
     defined = RC_REACH_DEFINED[]
     defined === nothing || push!(defined, m)
@@ -227,7 +247,8 @@ function rc_method_filter(m::Method, world::UInt)
     setfield!(old, :file, m.file)
     setfield!(old, :line, m.line)
     RC_DEFINER[old] = (rc_toplevel_file(m), rc_toplevel_line(m))
-    isdefined(m, :debuginfo) && setfield!(old, :debuginfo, m.debuginfo)
+    isdefined(m, :debuginfo) && !(isdefined(old, :debuginfo) && rc_same_debuginfo(old.debuginfo, m.debuginfo)) &&
+        setfield!(old, :debuginfo, m.debuginfo)
     push!(RC_KEPT, old)
     return true
 end
@@ -1342,7 +1363,7 @@ function rc_remove_name!(removal::RcNameRemoval)
     mod === nothing && return false
     name = removal.name
     if removal.how === :exported
-        Base.isexported(mod, name) || return false
+        changes_shows(mod, name) === :none && return false
         Base.set_binding_visibility!(mod, name, :none)
         changes_record_removal!(mod, name, :exported)
         return true
@@ -1538,8 +1559,16 @@ function rc_delete_removals!(evaluation::RcEvaluation)
     end
     is_module(removal) = removal.how === :bound &&
                          rc_module_or_nothing(vcat(removal.path, removal.name)) !== nothing
+    rc_remove_names!(evaluation, sort(evaluation.names; by = removal -> is_module(removal) ? -length(removal.path) : typemin(Int)))
+    return nothing
+end
+
+# Take the names of `removals` out of their modules, in the order of the
+# list. When a module changed, each expression that resolves a name in another
+# way than at the last record joins the queue (`rc_record_resolutions!`).
+function rc_remove_names!(evaluation::RcEvaluation, removals::Vector{RcNameRemoval})
     changed = false
-    for removal in sort(evaluation.names; by = removal -> is_module(removal) ? -length(removal.path) : typemin(Int))
+    for removal in removals
         Base.invokelatest(rc_remove_name!, removal) || continue
         changed = true
         println("rc: removed ", removal.where, ": the ",

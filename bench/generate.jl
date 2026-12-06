@@ -557,8 +557,19 @@ gen_provides(::Val{:loop_functions}, package::GenPackage, form::GenForm) =
 gen_value(::Val{:looped}, context, form, x) = x * only(factor for (name, factor) in form.params[:functions] if name == context.name)
 gen_text(::Val{:loop_exports}, model, package, form) =
     "for name in ($(join((":$name" for name in form.params[:names]), ", ")),)\n    @eval export \$name\nend"
-gen_text(::Val{:loop_names_again}, model, package, form) = string(
-    "for _n in (", join((":$name" for name in form.params[:modules]), ", "), ",)\n",
+gen_text(::Val{:loop_names_shared}, model, package, form) = string(
+    "module $(form.name)\n",
+    join(("using ..$name\n" for name in form.params[:modules])),
+    "module Names\n",
+    join(("using ...$name\n" for name in form.params[:modules])),
+    "for _m in (", join(form.params[:modules], ", "), ", parentmodule(@__MODULE__))\n",
+    "    Core.eval(@__MODULE__, Expr(:export, (s for s in names(_m) if s !== nameof(_m))...))\nend\n",
+    "end\n",
+    "for _n in (:Names,)\n",
+    "    _m = getfield(@__MODULE__, _n)\n",
+    "    Core.eval(@__MODULE__, Expr(:export, (s for s in names(_m) if s !== _n)...))\nend\n",
+    "end\n",
+    "for _n in (:$(form.name),)\n",
     "    _m = getfield(@__MODULE__, _n)\n",
     "    Core.eval(@__MODULE__, Expr(:export, (s for s in names(_m) if s !== _n)...))\nend")
 gen_text(::Val{:loop_names_kept}, model, package, form) = string(
@@ -1030,16 +1041,23 @@ function gen_add_package!(model::GenModel, number::Int, p::String, role::Symbol,
     builder.units[p] = Int[]
     main = GenForm[GenForm(:import, d; gap = d == first(deps)) for d in deps]
     p == "GenLow" || push!(main, GenForm(:using_module, "GenLow"))
-    # The application exports each exported name of the low package again, with a
-    # loop of the form of projectured: the module of its kernel exports the names
-    # of each kernel module again. An export that comes in the low package then
-    # changes what the loop does, and the text of the loop stays.
+    # The application exports each exported name of the low package and of its
+    # first part package again, with three loops of the form of projectured, in
+    # its module `Kernel`. The loop of the module `Names` there exports the names
+    # of the two packages and of `Kernel`, as the kernel module of projectured
+    # exports the names of each module of its package and of the package. The
+    # loop of `Kernel` exports the names of `Names`, and the loop of the
+    # application exports the names of `Kernel`. So `Names` and `Kernel` show each
+    # other the names, and each loop gives the same names when it runs again in
+    # the loaded program. An export that comes in one of the two packages, or
+    # that leaves it, then changes what the loops do, and their text stays. The
+    # low package has loops of its own, and the part package has none.
     # A second loop does the same for the first middle package, and it keeps each
     # name in a list. So an export that comes there makes the loop write the data
     # of a global: no file of changes carries that.
     role === :application &&
-        push!(main, GenForm(:loop_names_again, "again"; modules = ["GenLow"], gap = true,
-                            comment = "# Code that runs at the load: a loop that exports each exported name of the\n# low package again."),
+        push!(main, GenForm(:loop_names_shared, "Kernel"; modules = vcat("GenLow", filter(startswith("GenPart"), deps)[1:1]), gap = true,
+                            comment = "# Code that runs at the load: the loop of the module `Names` exports each\n# exported name of the low package, of the first part package and of the\n# module `Kernel` again, the loop of `Kernel` exports each name of `Names`\n# again, and a loop of this package exports each name of `Kernel` again."),
               GenForm(:loop_names_kept, "KEPT_NAMES"; modules = ["GenMid"], gap = true,
                       comment = "# A loop that exports each exported name of the first middle package again, and\n# that keeps the names in a list."))
     push!(main, GenForm(:nodes_table, "NODES"; gap = true, comment = "# The table of the types by the macro `@node` of this package."))

@@ -1007,6 +1007,8 @@ function rc_results!(report::IO, evaluation::RcEvaluation, candidates::Vector{Rc
             before = Dict{Int, Tuple{UInt, UInt}}()
             active = Set{Int}(candidate.index for candidate in candidates)
             form_keys = rc_form_keys(candidates, evaluation.roots)
+            # The names that the image shows, before a statement runs again.
+            image_shown = recorder === nothing ? nothing : Base.invokelatest(rc_shown_names, rc_program_paths(evaluation))
             seconds = @elapsed rc_first_half!(before, candidates, active, evaluation, problems, nothing, form_keys, recorder)
             rc_record_stop!(recorder)
             results = 0
@@ -1020,7 +1022,16 @@ function rc_results!(report::IO, evaluation::RcEvaluation, candidates::Vector{Rc
             for problem in unique!(problems)
                 println(report, "problem ", problem)
             end
-            recorder === nothing || rc_record_report!(report, recorder, form_keys)
+            if recorder !== nothing
+                rc_record_report!(report, recorder, form_keys)
+                # The statement names, last of all: their replays change each
+                # module of this copy.
+                try
+                    rc_shown_record!(report, evaluation, candidates, image_shown)
+                catch e
+                    println(report, "use replay open ", first(split(sprint(showerror, e), '\n')))
+                end
+            end
             println(report, "done ", length(candidates), " ", results, " ", round(seconds; digits = 2))
             return nothing
         end
@@ -1144,7 +1155,11 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
         nothing
     end
     stopped = false
+    # The replay of the shown names of an edit that takes a name out of an
+    # export line (`rc_shown_start!`), or `nothing`.
+    replay = nothing
     t_trial = @elapsed try
+        replay = rc_shown_start!(report, evaluation, candidates)
         rc_delete_removals!(evaluation)
         rc_spare_removals!(sparing, evaluation)
         rc_install_filter(rc_method_filter)
@@ -1160,19 +1175,37 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
                 limit = change === nothing ? nothing : rc_order(order, change.item)
                 first_of_run = candidate
                 next, found = rc_run_differences(candidates, next, limit, active, before, evaluation, problems, sparing)
-                # A statement that exports the names that it lists (the names
-                # of the modules of a package, by a loop) exports a name that
-                # leaves an export line by this edit, and the evaluation of
-                # the statement again takes no export back. So its prints of
-                # now are those of before, and a load of the edited sources
-                # does not show the name. The trial can not tell what such a
-                # statement shows: the apply refuses the edit.
-                if found === nothing && first_of_run.statement && first_of_run.index in active &&
-                   !(objectid(first_of_run.item) in queue.queued) &&
-                   any(removal -> removal.how === :exported, evaluation.names) && rc_lists_other_names(sparing, first_of_run.index)
+                if rc_shown_given_back!(replay)
+                    # A candidate that is no statement leaves nothing in the
+                    # program of the apply, so the apply would not show the
+                    # name.
+                    if !first_of_run.statement
+                        println(report, "refuse C3 ", rc_where(first_of_run.item), " ", rc_what(first_of_run.item),
+                                ": a name that the edit takes out of its module is there again after the evaluation of ",
+                                "this candidate or of one after it, and the apply evaluates none of them")
+                        stopped = true
+                        break
+                    end
+                    # The statement showed again a name that left. With the
+                    # prints of before the edit it still differs from the
+                    # program of the apply, which does not show the name.
+                    found === nothing && (found = (first_of_run, 's'))
+                end
+                # With no replay of the shown names: a statement that exports the
+                # names that it lists (the names of the modules of a package,
+                # by a loop) exports a name that leaves an export line by this
+                # edit, and the evaluation of the statement again takes no
+                # export back. So its prints of now are those of before, and a
+                # load of the edited sources does not show the name. The trial
+                # can not tell what such a statement shows: the apply refuses
+                # the edit.
+                no_replay = rc_shown_missing(replay)
+                if no_replay !== nothing && found === nothing && first_of_run.statement && first_of_run.index in active &&
+                   !(objectid(first_of_run.item) in queue.queued) && rc_lists_other_names(sparing, first_of_run.index)
                     println(report, "refuse C3 ", rc_where(first_of_run.item), " ", rc_what(first_of_run.item),
                             ": a name leaves an export line, and this statement lists the names of a module; ",
-                            "it can export the name, and its evaluation takes no export back")
+                            "it can export the name, and its evaluation takes no export back; ",
+                            "the replay of the shown names did not run: ", no_replay)
                     stopped = true
                     break
                 end
@@ -1192,6 +1225,9 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
                     stopped = true
                     break
                 end
+                # A change that shows again a name that left shows it in the
+                # apply too.
+                rc_shown_given_back!(replay)
             end
         end
         # The generated methods, in the whole program of after the changes: a
@@ -1221,6 +1257,14 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
                 end
             end
             filter!(candidate -> !(objectid(candidate.item) in queue.queued), pending)
+        end
+        # The program after the changes shows the names that its statements
+        # show (`rc_shown_end!`).
+        unsettled = stopped ? nothing : rc_shown_end!(report, replay, evaluation, candidates)
+        if unsettled !== nothing
+            println(report, "refuse C3 the shown names of the modules: the statements of the program after the edit do not ",
+                    "show the names that the program shows: ", unsettled)
+            stopped = true
         end
     catch e
         println(report, "stopped ", first(split(sprint(showerror, e), '\n')))
@@ -1752,12 +1796,13 @@ end
 # to `io`, or `nothing` when the fork ends with no answer. `handle` is the
 # handle of the JIT (`rc_fork_handle`). What the fork prints goes to the file
 # `output`: Julia keeps its own copies of the standard streams, so the streams
-# of Julia are redirected, and the descriptors with them. The fork collects no
-# garbage: it does not have the threads of the collector, and it ends after its
-# answer. It leaves through `_exit`: it never comes back into the caller, and it
-# runs no exit hook of the process. The fork leaves the output mode when the
-# ids of the objects allow it (`rc_leave_output_mode!`), and it ends with this
-# process (`rc_end_with_parent!`).
+# of Julia are redirected, and the descriptors with them. The fork starts with
+# the collector off: it does not have the threads of the collector, and it ends
+# after its answer. A replay of the shown names turns the collector on
+# (`rc_collect_in_copy!`). The fork leaves through `_exit`: it never comes back
+# into the caller, and it runs no exit hook of the process. The fork leaves the
+# output mode when the ids of the objects allow it (`rc_leave_output_mode!`),
+# and it ends with this process (`rc_end_with_parent!`).
 function rc_in_fork(@nospecialize(produce), output::String, handle::Cint)
     pipe = zeros(Cint, 2)
     ccall(:pipe, Cint, (Ptr{Cint},), pipe) == 0 || error("rc: pipe: ", Libc.strerror())
@@ -1937,6 +1982,7 @@ function rc_replay!(evaluation::RcEvaluation, log::String)
     t0 = time()
     stopped = nothing
     candidates = rc_candidates(evaluation.items, evaluation.queue.order)
+    RC_SHOWN_OUTPUT[] = string(log, ".shown")
     report = rc_in_copy(io -> rc_trial!(io, evaluation, candidates, false), log)
     report === nothing && return string("the trial ended with no answer, see ", log)
     # The evaluation of a change gave a name that the rule of the reach did
@@ -1946,10 +1992,14 @@ function rc_replay!(evaluation::RcEvaluation, log::String)
     if wide !== nothing
         println("rc: replay: the rule of the reach did not touch the name ", SubString(split(report, '\n')[wide], 6),
                 ", which the evaluation of a change gave; the trial runs again with each candidate")
+        RC_SHOWN_OUTPUT[] = string(log, ".whole.shown")
         report = rc_in_copy(io -> rc_trial!(io, evaluation, candidates, true), string(log, ".whole"))
         report === nothing && return string("the trial ended with no answer, see ", log, ".whole")
     end
     again = Tuple{Int, String}[]
+    # The names of export lines that stay and the shown names that leave, by
+    # the replay of the shown names of the trial (`rc_shown_start!`).
+    kept, taken = RcShown[], RcShown[]
     for line in split(report, '\n'; keepempty = false)
         parts = split(line, ' '; limit = 3)
         if parts[1] == "differs"
@@ -1958,6 +2008,21 @@ function rc_replay!(evaluation::RcEvaluation, log::String)
             rc_enqueue!(evaluation.queue, rc_replay_change(item, how))
         elseif parts[1] == "again"
             push!(again, (parse(Int, parts[2]), String(parts[3])))
+        elseif parts[1] == "keeps"
+            push!(kept, rc_read_shown(SubString(line, 7)))
+            println("rc: replay: shown names: ", SubString(line, 7), " stays, a statement shows it")
+        elseif parts[1] == "takes"
+            push!(taken, rc_read_shown(SubString(line, 7)))
+            println("rc: replay: shown names: ", SubString(line, 7), " leaves, no statement shows it")
+        elseif parts[1] == "replayed"
+            numbers = split(line, ' ')
+            println("rc: replay: shown names: the replay hid ", numbers[2], " names of export lines that leave and ",
+                    numbers[3], " statement names of the same name; ", numbers[4], " names of export lines stay and ",
+                    numbers[5], " statement names leave; ", numbers[6], " s")
+        elseif parts[1] == "settled"
+            numbers = split(line, ' ')
+            println("rc: replay: shown names: the program shows the same names after the replay of its ", numbers[2],
+                    " statement names; ", numbers[3], " s")
         elseif parts[1] == "early"
             item = evaluation.items[parse(Int, parts[2])]
             push!(evaluation.refusals, string(parts[3], " ", rc_where(item), " ", rc_what(item),
@@ -2012,6 +2077,7 @@ function rc_replay!(evaluation::RcEvaluation, log::String)
                     RC_STORED_CHECK[] ? " (each one computed too, by the check)" : "")
         end
     end
+    rc_settle_removals!(evaluation.names, kept, taken)
     stopped === nothing && isempty(evaluation.refusals) && rc_check_again!(evaluation, again, string(log, ".again"))
     return stopped
 end
