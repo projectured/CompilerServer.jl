@@ -27,6 +27,7 @@ end
 gen_package(model::GenModel, name::String) = only(package for package in model.packages if package.name == name)
 gen_low(model::GenModel) = first(model.packages)
 gen_middle(model::GenModel) = model.packages[2]
+gen_first_part(model::GenModel) = first(package for package in model.packages if package.role === :part)
 
 # Each place of the model whose form has one of `shapes`, in a package that `fits`.
 gen_all_places(model::GenModel, shapes; fits = package -> true) =
@@ -561,6 +562,17 @@ const GEN_DATA_EDITS = [
         ("export, using or import: new", (model, random) -> gen_edit_new_export!(model, random; package = gen_middle(model))),
 ]
 
+# The edits that take a name out of an export line of the first part package.
+# The loops of the application show the names of that package again, and the
+# package has no statement of its own that runs again. So a file of changes
+# carries them.
+const GEN_LEAVE_EDITS = [
+    "an export line of a part package that loses a name" =>
+        ("export, using or import: new", (model, random) -> gen_edit_remove_name!(model, random, :export_names; package = gen_first_part(model))),
+    "an export line of a part package that leaves" =>
+        ("export, using or import: removed", (model, random) -> gen_edit_remove_names!(model, random, :export_names; package = gen_first_part(model))),
+]
+
 # The kinds of edit that the lists above do not have.
 const GEN_KIND_EDITS = [
     "a method that leaves, with a change of each caller" => ("method: removed", (model, random) -> gen_edit_remove_function!(model, random)),
@@ -594,7 +606,7 @@ const GEN_KIND_EDITS = [
     "a new part package" => ("file: new", (model, random) -> gen_edit_new_package!(model, random)),
 ]
 
-gen_all_edits() = vcat(GEN_EDITS, GEN_DOC_EDITS, GEN_RECORD_EDITS, GEN_NAME_EDITS, GEN_DATA_EDITS, GEN_KIND_EDITS)
+gen_all_edits() = vcat(GEN_EDITS, GEN_DOC_EDITS, GEN_RECORD_EDITS, GEN_NAME_EDITS, GEN_DATA_EDITS, GEN_LEAVE_EDITS, GEN_KIND_EDITS)
 
 # Apply the edit `name` to the model, at the first place that fits, and note its
 # name in the model.

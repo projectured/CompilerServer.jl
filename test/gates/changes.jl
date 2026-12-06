@@ -49,6 +49,18 @@
 # loop for the middle package also keeps the names in a list: for each edit of
 # `GEN_DATA_EDITS`, the answer must be the whole image, with a reason that
 # names the list.
+#
+# The module `Kernel` of the application and its module `Names` show each other
+# the names that the low package and the first part package export, and the
+# application shows them again. An edit that takes a name out of an export
+# line of one of the two packages needs the replay of the shown names
+# (`rc_shown_start!`), which finds each module that shows the name: the names
+# of each module must be those of a session from the edited sources. For the
+# part package (`GEN_LEAVE_EDITS`) the answer must be a file of changes. For
+# the low package (`leaving_low`) the gate asks for no way: the build also
+# evaluates the two loops of that package again, and the check of the written
+# pages has no class for the table of the global roots of the runtime, which
+# the compile of such a loop writes.
 using CompilerServer
 const CS = CompilerServer
 const work = abspath(ARGS[1])
@@ -67,14 +79,19 @@ const no_results = "no-results" in ARGS
 const check_record = "check-record" in ARGS
 const given = String[a for a in ARGS[2:end] if !(a in ("reuse", "reuse-build", "medium", "check-reach", "check-stored", "no-results",
                                                        "check-record"))]
+# The edits that take a name out of an export line of the low package: the last
+# name of a line, and a whole line.
+const leaving_low = ["a changed export line", "an export line that leaves"]
+# Each edit that takes a name out of an export line.
+const leaving = vcat(String[first(e) for e in GEN_LEAVE_EDITS], leaving_low)
 const cases = isempty(given) ? vcat([[first(e)] for e in GEN_EDITS], [[first(e)] for e in GEN_DOC_EDITS],
                                      [[first(e)] for e in GEN_RECORD_EDITS], [[first(e)] for e in GEN_NAME_EDITS],
-                                     [[first(e)] for e in GEN_DATA_EDITS],
+                                     [[first(e)] for e in GEN_DATA_EDITS], [[e] for e in leaving],
                                      [["the body of a leaf function", "a new function"]]) :
               [[e] for e in given]
 # The edits that a file of changes must carry: the answer "whole image" is a
 # failure of the gate for them.
-const carried = String[first(e) for e in vcat(GEN_DOC_EDITS, GEN_NAME_EDITS)]
+const carried = String[first(e) for e in vcat(GEN_DOC_EDITS, GEN_NAME_EDITS, GEN_LEAVE_EDITS)]
 # The edits that the check of the written pages must refuse: the answer must be
 # the whole image, and its reason must name the global whose data the
 # evaluation wrote.
@@ -219,8 +236,13 @@ else
     println("=== the results of the image: the process ", round(t_results; digits = 2), " s", isempty(answer) ? "" : string("; ", last(answer)))
     for line in readlines(results_log)
         startswith(line, "rc: pages: ") && println("    ", replace(line, "rc: pages: " => ""))
+        startswith(line, "rc: results: the replay of the shown names: ") && println("    ", replace(line, "rc: results: " => ""))
     end
     code == 0 && isfile(results_file) || push!(failures, "the results process failed with the exit code $code, see $results_log")
+    # The record holds the names that the statements of the image show: with
+    # no such names, the trial of an edit of `leaving` has no replay.
+    !isfile(record_file) || any(line -> startswith(line, "replay done "), readlines(record_file)) ||
+        push!(failures, "the replay of the shown names did not settle the statement names of the image, see $results_log")
     CS.rc_has_use_record() && !isfile(record_file) && push!(failures, "the results process wrote no record of the forms, see $results_log")
 end
 reference_first = first_lines(read(joinpath(work, "reference-first.txt"), String))
@@ -269,8 +291,18 @@ for (k, edits) in enumerate(cases)
     # What the trial of the apply compared, and what its copy ran in the interpreter.
     apply_lines = isfile(joinpath(folder, "apply.log")) ? readlines(joinpath(folder, "apply.log")) : String[]
     for line in apply_lines
-        (startswith(line, "rc: replay: reach") || startswith(line, "rc: replay: record") || occursin(" candidates, ", line)) &&
+        (startswith(line, "rc: replay: reach") || startswith(line, "rc: replay: record") ||
+         startswith(line, "rc: replay: shown names: ") || occursin(" candidates, ", line)) &&
             println("    ", replace(line, "rc: replay: " => ""))
+    end
+    # An edit that takes a name out of an export line: the replay of the shown
+    # names ran, a statement name left with the name of the line, and the
+    # replay at the end of the trial settled the names.
+    if !no_results && any(in(leaving), edits)
+        any(line -> startswith(line, "rc: replay: shown names: ") && occursin(" leaves, no statement shows it", line), apply_lines) ||
+            push!(failures, "$what: no statement name leaves by the replay of the shown names")
+        any(line -> occursin("the program shows the same names after the replay", line), apply_lines) ||
+            push!(failures, "$what: the replay at the end of the trial did not settle the shown names")
     end
     # What the check of the written pages found.
     for line in apply_lines
@@ -287,6 +319,12 @@ for (k, edits) in enumerate(cases)
     replay_log = joinpath(folder, "refusal.txt.replay.log")
     interpreted = isfile(replay_log) ? filter(line -> startswith(line, "rc: copy: interpreted "), readlines(replay_log)) : String[]
     isempty(interpreted) || println("    the copy of the trial: ", replace(first(interpreted), "rc: copy: " => ""))
+    for (name, end_of_name) in (("the first replay of the shown names", ".shown"), ("the second replay of the shown names", ".shown.end"))
+        shown_log = replay_log * end_of_name
+        isfile(shown_log) || continue
+        interpreted = filter(line -> startswith(line, "rc: copy: interpreted "), readlines(shown_log))
+        isempty(interpreted) || println("    the copy of ", name, ": ", replace(first(interpreted), "rc: copy: " => ""))
+    end
     if code in (0, 10)
         whole_reference = session("session-depot")
         reference = first_lines(whole_reference)
