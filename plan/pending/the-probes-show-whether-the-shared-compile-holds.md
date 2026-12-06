@@ -66,12 +66,12 @@ says what the design does then.
 
 ## 3. The cases
 
-- **The programs.** The generated test project (`bench/generate.jl`) at both of its sizes:
-  `small`, 5 packages, and `medium`, 8 packages, which P4 used too. The generator makes each
-  from a seed, with the same files on each version of Julia, so a probe can make them again on
-  the machine of the measures. Each probe runs both sizes, so that a result shows how it grows
-  with the program. Then projectured (124 packages), and the omnet IDE as the last check of a
-  claim that holds (R31).
+- **The programs.** The generated test project (`bench/generate.jl`) at each of its sizes:
+  `small`, 5 packages; `medium`, 8 packages, which P4 used too; and `large`, which section 3.1
+  adds. The generator makes each from a seed, with the same files on each version of Julia, so
+  a probe can make them again on the machine of the measures. Each probe runs each size, so
+  that a result shows how it grows with the program. Then projectured (124 packages), and the
+  omnet IDE as the last check of a claim that holds (R31).
 - **The edits.** Each kind of edit of `bench/edits.jl`, and the history of commits of
   `bench/history_run.jl`.
 - **The trees.** 1, 2, 4 and 8 at the same time; at the same commit, and at nearby commits.
@@ -81,6 +81,44 @@ says what the design does then.
   the writers of package files with one store. And stock Julia.
 - **Each number** has its machine, the commits, the build of Julia, and the median of 3 runs,
   as P4 did.
+
+### 3.1 The size `large` of the generator
+
+The generator has two sizes, and the step between `medium` and projectured is large:
+
+| program | packages | source |
+|---|---|---|
+| `small` | 5 | 1,735 lines |
+| `medium` | 8 | 7,111 lines |
+| projectured | 124 | real code |
+
+A third size gives a point that the probes can repeat, with a history that the generator
+controls, at a cost below a run on projectured. It shows how a result grows where the size
+matters: the price of a check against inference (C3), the memory that processes share (C5),
+the serial part of a cycle (C6).
+
+- **The size.** One more entry of `GEN_SIZES` in `bench/generate.jl`: more units in each
+  package, and more packages. Each middle package depends on the one before it, and each part
+  package on the part before it (`gen_package_plan`), so each package of a size is on its
+  longest chain. The proposal: 24 units, 2 middle packages and 6 part packages, which gives 10
+  packages on a chain of 10 (projectured: 10), and 2.5 times the units of `medium`. The step
+  fixes the counts by the goals below.
+- **The goals of the shape** are those of the plan that made the generator
+  (`plan/done/the-test-project-has-the-shape-and-the-history-of-real-code.md`, "The goals of
+  the shape"). The shares hold at each size. The two goals that grow with the size, as a
+  proposal: the widest function has 200 methods or more (`small` 30, `medium` 100,
+  projectured 382), and the longest chain of packages has 10 or more.
+- **The history.** At `medium`, a commit of the history adds a part package
+  (`bench/history.jl`); `large` does the same.
+- **The tools of the probes take the size:** `bench/generate.jl`, `bench/history.jl`,
+  `bench/run.jl`, `bench/check_edits.jl` and `bench/build_memory.jl`. The gates keep `small`
+  and `medium`.
+- **The checks:** `bench/check_project.jl` and `bench/check_history.jl` pass for the size and
+  its history; `bench/shape.jl` gives its shape against projectured; the measure of the step
+  gives the time and the memory of its generation, of its first build and of a run of its
+  history, against `medium` and projectured.
+- **Cost:** small to medium. A change of `bench/` only, on its own branch, landed on the word
+  of the owner.
 
 ## 4. The probes
 
@@ -92,8 +130,8 @@ says what the design does then.
   (`libLLVM`), the image writer, the collector. The timings of inference of Julia give a second
   count of inference.
 - **Cases:** the first build, a build after no change, and each kind of edit; the writer of a
-  package file, the executable, and the apply of the loaded program; the test project at both
-  sizes, and projectured.
+  package file, the executable, and the apply of the loaded program; the test project at each
+  size, and projectured.
 - **Measures:** the share of each part in the wall time and in the processor time (R3, R34);
   the serial part, on one thread, against the part on many threads (R5); the split of stage 6
   between the codegen of Julia and LLVM.
@@ -117,7 +155,7 @@ says what the design does then.
 makes a code instance from a record with no inference. For the same functions, the time of
 their inference (from Q0) against the time of the check and the install of their records.
 
-- **Cases:** the test project at both sizes, and projectured.
+- **Cases:** the test project at each size, and projectured.
 - **Measures:** the time of inference that a stored result would save, against the time of its
   check (R3, R34).
 - **Cost:** small.
@@ -127,7 +165,7 @@ keep the inferred code of the functions that callers inline, and that keeps a gr
 functions that call each other as one unit. A tree takes each result whose record holds, and
 infers only the rest.
 
-- **Cases:** the history of the test project at both sizes in two trees, one a commit behind
+- **Cases:** the history of the test project at each size in two trees, one a commit behind
   the other: tree B takes what tree A stored. Then projectured.
 - **Measures:** the functions that tree B infers, against a build with no stored inference (R9,
   R6); the time of its checks (R3); the digest of the program of B after each commit, against a
@@ -141,7 +179,7 @@ infers only the rest.
 - **Builds:** on a local branch of our Julia, `jl_emit_objects` (change 1) writes the LLVM IR of
   each part before its optimization, and a second entry makes the object from such IR. A second
   process takes the IR over a socket and answers the object.
-- **Cases:** the parts of a build of the test project at both sizes, and of projectured; one tree, and 4
+- **Cases:** the parts of a build of the test project at each size, and of projectured; one tree, and 4
   trees at once to one code process.
 - **Measures:** the time of the codegen of Julia and of LLVM for each part (R3); the bytes of the
   IR and the time of its round trip (R26); the cores that the code process uses (R5); whether
@@ -152,7 +190,7 @@ infers only the rest.
 ### Q4 Packs that processes map (C5; S4)
 
 **Q4a The code that processes share today.** 1, 2 and 4 processes that start with the image of
-the test project at both sizes, and of projectured, and run a workload.
+the test project at each size, and of projectured, and run a workload.
 
 - **Measures:** the proportional size (`Pss`) of each process against its resident size, and
   the part of it that is code of the image, code installed from parts, and code that the JIT
@@ -163,7 +201,7 @@ the test project at both sizes, and of projectured, and run a workload.
 each slot goes through a table beside the code, as a shared library calls; against direct
 calls, as the parts link today.
 
-- **Cases:** the workloads of the test project at both sizes, and a short benchmark of small
+- **Cases:** the workloads of the test project at each size, and a short benchmark of small
   calls.
 - **Measures:** the time of each workload against the image of stock (R27).
 - **Cost:** medium: a change of the code generation of a call, on a local branch of Julia.
@@ -172,7 +210,7 @@ calls, as the parts link today.
 calls and slots go through its table. A small loader maps it read only and fills the table of
 each process, as `jl_install_objects` links parts today.
 
-- **Cases:** 1, 2 and 4 processes of the test project at both sizes; then projectured.
+- **Cases:** 1, 2 and 4 processes of the test project at each size; then projectured.
 - **Measures:** the proportional size of the code (R16); the time to map and fill at the start
   (R26); the outputs and the stack traces of the workload (R20, R33).
 - **Cost:** large.
@@ -191,6 +229,7 @@ each process, as `jl_install_objects` links parts today.
 The probes go from cheap to expensive, and the claims that would change most of the design
 come first. After each round the owner decides on each claim that the round measured.
 
+0. **Before round 1:** the size `large` of the generator (section 3.1).
 1. **Round 1, with no change of Julia:** Q0, Q1, Q2a, Q4a. They answer C1 and C6, the half of
    C2 that needs no new store, the price of a check of C3, and the baseline of C5.
 2. **Round 2:** Q2b, Q3, Q4b. They answer C3, C4, and the speed of C5. Q4b and Q4c, the
@@ -220,4 +259,6 @@ The owner answered the four open points of the draft on 2026-12-06:
 
 The owner also asked for the size `medium` of the test project: "Shouldn't we also test the
 medium project? IIRC we generated test projects with different sizes on my machine." Each
-probe runs both sizes (section 3).
+probe runs each size (section 3). The owner then asked whether a large generated project
+exists ("Is there a large generated project as well or there isn't?"). There is none, and the
+owner agreed to add one before round 1 ("Yes"; section 3.1).
