@@ -1,6 +1,11 @@
-# The plan of this work
+# The plans of this work
 
-The plan that builds this package is
-`contrib/reactive-compiler/plan/pending/compiler-server-on-julia-master.md` on
-the branch `merged-next` of `levy/julia`. Its design is
-`compiler-server-outside-julia.md` in the same folder.
+- `the-compiler-server-meets-its-requirements.md`: the overview of how the package meets the
+  requirements of `documentation/requirements.md`, mechanism by mechanism, and in which order.
+- The plan of the switch of projectured and of the omnet IDE to this package is in
+  projectured-julia: `plan/pending/projectured-and-the-omnet-ide-build-with-the-compiler-server.md`.
+
+The plan that first built this package is
+`contrib/reactive-compiler/plan/pending/compiler-server-on-julia-master.md` on the branch
+`merged-next` of `levy/julia`. Its design is `compiler-server-outside-julia.md` in the same
+folder.
