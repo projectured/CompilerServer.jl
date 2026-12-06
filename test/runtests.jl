@@ -878,6 +878,48 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         end
     end
 
+    @testset "a copy of a process collects garbage when a replay asks for it" begin
+        # A copy starts with the collector off. After `rc_collect_in_copy!` it
+        # collects, when the process has no thread of the collector, and it
+        # runs no finalizer: the object that the process dropped before the
+        # copy has one, and the copy collects it. In a process with a thread
+        # of the collector the copy collects nothing. The answer of the copy:
+        # the count of its collections before the call, whether it collected
+        # after the call, whether the object is gone, and the count of the
+        # runs of the finalizer.
+        if Sys.islinux()
+            dir = mktempdir()
+            script = joinpath(dir, "copy.jl")
+            write(script, """
+                using CompilerServer
+                const CS = CompilerServer
+                const finalized = Ref(0)
+                # The process must not collect the object before the copy.
+                GC.enable(false)
+                const held = Ref{Any}(Ref(1))
+                finalizer(_ -> (finalized[] += 1), held[])
+                const weak = WeakRef(held[])
+                held[] = nothing
+                allocate() = for _ in 1:400; Base.donotdelete(Vector{UInt8}(undef, 1 << 20)); end
+                answer = CS.rc_in_fork($(repr(joinpath(dir, "copy.log"))), CS.rc_fork_handle()) do io
+                    start = Base.gc_num().pause
+                    allocate()
+                    off = Base.gc_num().pause
+                    CS.rc_collect_in_copy!()
+                    allocate()
+                    GC.gc()
+                    print(io, off - start, " ", Base.gc_num().pause > off, " ", weak.value === nothing, " ", finalized[])
+                end
+                print(answer)
+                """)
+            env = copy(ENV)
+            env["JULIA_LOAD_PATH"] = join([dirname(dirname(pathof(CompilerServer))), "@stdlib"], ':')
+            run_with(flags) = readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no --threads=1 $flags $script`, env))
+            @test run_with(`--gcthreads=1,0`) == "0 true true 0"
+            @test run_with(`--gcthreads=2,1`) == "0 false false 0"
+        end
+    end
+
     @testset "a fork ends with its parent" begin
         # The copy of a process writes its number and then waits. A signal ends
         # the process while it waits for the copy: the system must end the copy
@@ -1245,6 +1287,34 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             CS.rc_has_use_record() && @test answer != "no record"
         end
     end
+    @testset "a kept method keeps a line table with the same content" begin
+        mod = Module(:KeptLines)
+        file = Symbol(joinpath(tempdir(), "kept-lines.jl"))
+        loop(gap, three) = Meta.parse(string("for (name, k) in ((:two, 2), (:three, ", three, "))", gap,
+                                             "\n    @eval \$name(x) = \$k * x\nend"))
+        CS.rc_marked_eval(mod, file, 7, loop("", 3))
+        two = only(methods(Base.invokelatest(getfield, mod, :two)))
+        table = two.debuginfo
+        function again(gap, three)
+            CS.rc_install_filter(CS.rc_method_filter)
+            try
+                CS.rc_marked_eval(mod, file, 7, loop(gap, three))
+            finally
+                CS.rc_install_filter(nothing)
+            end
+            return CS.rc_take_kept!()
+        end
+        # The same lines: the filter keeps the method, and it stores no line
+        # table in it.
+        @test again("", 30) == [two]
+        @test two.debuginfo === table
+        @test CS.rc_same_debuginfo(table, table)
+        # One line further: the kept method takes the line table of the
+        # definition of now.
+        @test again("\n", 31) == [two]
+        @test two.debuginfo !== table
+        @test !CS.rc_same_debuginfo(two.debuginfo, table)
+    end
     @testset "the replay of the shown names" begin
         # The text of a shown name reads back as it was written: the name is
         # the rest of the line, and `-` is the module `Main`.
@@ -1364,8 +1434,10 @@ const PACKAGES = joinpath(@__DIR__, "packages")
                 """)
             env = copy(ENV)
             env["JULIA_LOAD_PATH"] = join([dirname(dirname(pathof(CompilerServer))), "@stdlib"], ':')
-            run_apply(edit, arguments...) = begin
-                write(root, replace(source, edit...))
+            # The program of `from` is the one of the image, and `edit` is its edit.
+            run_apply(edit, arguments...; from = source) = begin
+                write(old_copy, from)
+                write(root, replace(from, edit...))
                 split(readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no --threads=1 $script $(collect(arguments))`, env)), '\n')
             end
             # The last six lines: the warm-up of the package prints before them.
@@ -1418,6 +1490,28 @@ const PACKAGES = joinpath(@__DIR__, "packages")
                 @test lines[4] == "1 2"
                 @test lines[5] == "export none export export | none export export export | public none export export | export none export export"
                 @test lines[6] == "refused: "
+                # A program with a statement that shows other names when it
+                # runs again: a loop of `Extra` lists the names of the root
+                # module, which shows no name when `Extra` loads. The record
+                # of its image holds no statement names, so the trial has no
+                # replay, and the apply refuses the edit.
+                reads_later = replace(source, "import ..Inner: second_name\n" =>
+                    "import ..Inner: second_name\nimport ..ShownApp\nfor name in names(ShownApp)\n    name === :ShownApp || @eval export \$name\nend\n")
+                lines = answer(run_apply(leaves; from = reads_later))
+                @test lines[1] == "open"
+                @test lines[2] == "replay open a statement shows"
+                @test startswith(lines[6], "refused: C3 ")
+                @test endswith(lines[6], "the replay of the shown names did not run: the record of the image holds no statement names")
+                # A program where the expansion of a macro shows, in `Extra`,
+                # a name that leaves the export line of `Inner`. No export
+                # line and no statement gives that name in `Extra`, so the
+                # trial has no replay, and the apply refuses the edit.
+                kept_twice = replace(source, "import ..Inner: second_name\n" => "import ..Inner: second_name, @shows\n@shows second_name\n")
+                lines = answer(run_apply(leaves; from = kept_twice))
+                @test lines[2] == "replay done 2 9 5"
+                @test startswith(lines[6], "refused: C3 ")
+                @test endswith(lines[6], "the replay of the shown names did not run: the module ShownApp.Extra shows the name second_name, " *
+                                         "and no export line and no statement of the image gives it")
             end
         end
     end

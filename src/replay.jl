@@ -1007,6 +1007,8 @@ function rc_results!(report::IO, evaluation::RcEvaluation, candidates::Vector{Rc
             before = Dict{Int, Tuple{UInt, UInt}}()
             active = Set{Int}(candidate.index for candidate in candidates)
             form_keys = rc_form_keys(candidates, evaluation.roots)
+            # The names that the image shows, before a statement runs again.
+            image_shown = recorder === nothing ? nothing : Base.invokelatest(rc_shown_names, rc_program_paths(evaluation))
             seconds = @elapsed rc_first_half!(before, candidates, active, evaluation, problems, nothing, form_keys, recorder)
             rc_record_stop!(recorder)
             results = 0
@@ -1025,7 +1027,7 @@ function rc_results!(report::IO, evaluation::RcEvaluation, candidates::Vector{Rc
                 # The statement names, last of all: their replays change each
                 # module of this copy.
                 try
-                    rc_shown_record!(report, evaluation, candidates)
+                    rc_shown_record!(report, evaluation, candidates, image_shown)
                 catch e
                     println(report, "use replay open ", first(split(sprint(showerror, e), '\n')))
                 end
@@ -1794,12 +1796,13 @@ end
 # to `io`, or `nothing` when the fork ends with no answer. `handle` is the
 # handle of the JIT (`rc_fork_handle`). What the fork prints goes to the file
 # `output`: Julia keeps its own copies of the standard streams, so the streams
-# of Julia are redirected, and the descriptors with them. The fork collects no
-# garbage: it does not have the threads of the collector, and it ends after its
-# answer. It leaves through `_exit`: it never comes back into the caller, and it
-# runs no exit hook of the process. The fork leaves the output mode when the
-# ids of the objects allow it (`rc_leave_output_mode!`), and it ends with this
-# process (`rc_end_with_parent!`).
+# of Julia are redirected, and the descriptors with them. The fork starts with
+# the collector off: it does not have the threads of the collector, and it ends
+# after its answer. A replay of the shown names turns the collector on
+# (`rc_collect_in_copy!`). The fork leaves through `_exit`: it never comes back
+# into the caller, and it runs no exit hook of the process. The fork leaves the
+# output mode when the ids of the objects allow it (`rc_leave_output_mode!`),
+# and it ends with this process (`rc_end_with_parent!`).
 function rc_in_fork(@nospecialize(produce), output::String, handle::Cint)
     pipe = zeros(Cint, 2)
     ccall(:pipe, Cint, (Ptr{Cint},), pipe) == 0 || error("rc: pipe: ", Libc.strerror())

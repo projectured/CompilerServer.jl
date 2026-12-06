@@ -941,7 +941,30 @@ end
 # the edit, so the apply would not evaluate it again: the trial names it a
 # statement that differs (`rc_shown_given_back!`).
 #
-# The replay does not see a kept name whose giver shows it no more.
+# The replay does not know who gives a kept name. So a trial has no replay
+# when a module shows a name that leaves as a kept name (`rc_kept_shower`).
+
+# Turn the collector on for the rest of this copy of the process: a copy starts
+# with the collector off (`rc_in_fork`). Each hide of a shown name allocates
+# memory that is garbage at once, and a replay hides thousands of names, so a
+# replay with no collection needs many times the memory of the program. A
+# collection wakes each thread of the collector, and a copy has only the thread
+# that made it: in a process with such threads the collector stays off (a
+# build process has none, `--gcthreads=1,0`). In a process whose collector is
+# on, the call changes nothing.
+#
+# A finalizer of the program must not run in the copy: it would do its work a
+# second time there. So the task of the caller runs no finalizer from now on.
+# Julia keeps that state for each task: when a statement of the replay
+# switches to another task and a collection ends there, a finalizer can run.
+# The finalizers go off first: the first allocation after the collector is on
+# can collect.
+function rc_collect_in_copy!()
+    Threads.ngcthreads() == 1 || return nothing
+    GC.enable_finalizers(false)
+    GC.enable(true) && GC.enable_finalizers(true)
+    return nothing
+end
 
 # How the module at `path` shows the name now: `:export`, `:public` or `:none`.
 function rc_shows(path::Vector{Symbol}, name::Symbol)
@@ -1028,23 +1051,41 @@ end
 rc_left_shown_text(left::Vector{RcShown}) =
     string(length(left), " shown names do not come back after the replay, the first one is ", minimum(rc_shown_text, left))
 
+# A text of how the names that the program shows after each statement ran one
+# more time (`again`) are not those that its image shows (`image`).
+function rc_other_shown_text(image::Set{RcShown}, again::Set{RcShown})
+    new, left = setdiff(again, image), setdiff(image, again)
+    return string("a statement shows other names when it runs again in the loaded program: ", length(new), " new names and ",
+                  length(left), " names that left, the first one is ", minimum(rc_shown_text, isempty(new) ? left : new))
+end
+
 # The statement names of the program of this process, for the record of its
 # image: write to `report` a line `use shown <text>` for each one
 # (`rc_shown_text`) and then a line `use replay done <statements> <given>
 # <shown> <seconds>`; or a line `use replay open <why>` when the replay does
 # not settle them, and the trial of an edit then has no replay. The results
-# process runs it at its end, in its copy.
+# process runs it at its end, in its copy. `image` holds the names that the
+# program showed before the process evaluated a statement (`rc_shown_names`).
+#
+# Each statement ran one more time before the call, in the loaded program. A
+# statement that lists the names of a module can then see names that come
+# after it in the load order, and show them. So the program must show the
+# names of `image` now: else the record would hold names that the image does
+# not show.
 #
 # The first replay hides each shown name that no export line gives: a name
 # that comes back is a statement name. The second replay hides the statement
 # names alone, with the kept names there, as the replay at the end of a trial
-# does: the program must show the same names after it.
-function rc_shown_record!(report::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate})
+# does: the program must show the same names after it. The two replays hide
+# each such name of the program, so the collector runs (`rc_collect_in_copy!`).
+function rc_shown_record!(report::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate}, image::Set{RcShown})
     started = time()
+    rc_collect_in_copy!()
     answer_open(why) = (println(report, "use replay open ", why); nothing)
     paths = rc_program_paths(evaluation)
     lines = rc_given_names(evaluation.items, item -> rc_module_path(evaluation.roots, item)).exported
     before = Base.invokelatest(rc_shown_names, paths)::Set{RcShown}
+    before == image || return answer_open(rc_other_shown_text(image, before))
     given = RcShown[shown for shown in before if !rc_is_own_name(shown) && !((shown[1], shown[2]) in lines)]
     sort!(given; by = rc_shown_text)
     any(shown -> '\n' in String(shown[2]), given) && return answer_open("a shown name holds a line break")
@@ -1084,10 +1125,12 @@ end
 # that did not come back (`rc_shown_text`), and then a line `done <seconds>`;
 # or a line `fail <why>` in place of it: a statement throws, or a name comes
 # back in another way. With `paths`, the module paths of the program, a name
-# that the program did not show before the replay is a failure too.
+# that the program did not show before the replay is a failure too. The
+# collector runs in this copy (`rc_collect_in_copy!`).
 function rc_shown_answer!(io::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate}, hidden::Vector{RcShown},
                           changed::Bool, paths::Union{Nothing, Vector{Vector{Symbol}}})
     started = time()
+    rc_collect_in_copy!()
     before = paths === nothing ? nothing : Base.invokelatest(rc_shown_names, paths)::Set{RcShown}
     why = rc_shown_replay!(evaluation, candidates, hidden, changed)
     if why === nothing
@@ -1177,6 +1220,24 @@ apply settles its removals in the same way, and a line `replayed <lines>
 <statement names> <kept> <taken> <seconds>`. A trial with no replay keeps its
 removals as they are, and `why` of the answer says why.
 """
+# The first module of the program that shows a name of `leaving` now, with no
+# export line of the sources and no entry of `known` (a module path and a name)
+# for it: a text of the module and the name, or `nothing`. Such a name is a
+# kept name.
+function rc_kept_shower(evaluation::RcEvaluation, leaving::Vector{Symbol}, known::Set{Tuple{Vector{Symbol}, Symbol}})
+    lines = rc_given_names(evaluation.items, item -> rc_module_path(evaluation.roots, item)).exported
+    for path in rc_program_paths(evaluation)
+        mod = rc_module_or_nothing(path)
+        mod === nothing && continue
+        for name in leaving
+            (path, name) in known || (path, name) in lines || changes_shows(mod, name) === :none ||
+                return string("the module ", isempty(path) ? "Main" : join(path, '.'), " shows the name ", name,
+                              ", and no export line and no statement of the image gives it")
+        end
+    end
+    return nothing
+end
+
 function rc_shown_start!(report::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate})
     any(removal -> removal.how === :exported, evaluation.names) || return nothing
     trial = RcShownTrial(nothing, RcShown[], Tuple{Vector{Symbol}, Symbol}[],
@@ -1196,6 +1257,14 @@ function rc_shown_start!(report::IO, evaluation::RcEvaluation, candidates::Vecto
     leaving = Set{Symbol}(shown[2] for shown in lines)
     same_name = RcShown[shown for shown in names if shown[2] in leaving]
     hidden = Base.invokelatest(rc_still_shown, same_name)::Vector{RcShown}
+    # A kept name with the name of a name that leaves: the replay does not
+    # know who gives it, so it can not tell whether the name leaves there too.
+    known = Set{Tuple{Vector{Symbol}, Symbol}}((shown[1], shown[2]) for shown in vcat(lines, hidden))
+    kept_shower = Base.invokelatest(rc_kept_shower, evaluation, sort!(collect(leaving)), known)
+    if kept_shower !== nothing
+        trial.why = kept_shower
+        return trial
+    end
     answer = rc_shown_left(evaluation, candidates, vcat(lines, hidden), false, nothing, trial.output)
     if answer isa String
         trial.why = answer
