@@ -87,7 +87,7 @@ Step 4 alone is not most of the work: a part saves the work of LLVM, which is
 a quarter of a package writer and a third of an executable build (§10). The
 load and the inference are the rest. So the store keeps the results of
 inference too (sections 4 and 5). How stage 6 of §3 splits between the codegen
-of Julia and LLVM is not measured (probe Q3).
+of Julia and LLVM is not measured (probes Q0 and Q3).
 
 ## 4. The store: two levels
 
@@ -218,7 +218,11 @@ runs on one thread, as in the loaded program of today.
 2. Code reads its slots and calls its callees through the table beside its pack,
    and an install maps a pack in place of a copy. Today `jl_install_objects`
    (change 3) copies each part into the memory of the process.
-3. A hook at the first call: the runtime asks the store before it infers.
+
+The question at the first call needs no change of Julia: `jl_set_typeinf_func`
+sets the function that the runtime calls when a method instance has no code
+(P4 of the long-term design, its section 12.21;
+`documentation/study/probe/first_call.jl`).
 
 No change for two versions of one module in one process. A code instance from a
 stored result is made by the package, as `install_apart` does today; whether it
@@ -256,21 +260,16 @@ that it gives what they want. No decision here has a measure yet.
 | decision | serves | costs | the measure | probe | result |
 |---|---|---|---|---|---|
 | S1 one store for each machine, with one writer | R8, R9, R25, R29 | R12 | the functions that tree B compiles after tree A built the same commit; the processor time of 4 trees with the same edit | Q1 | not measured |
-| S2 results of inference in the store, under the name before inference | R9, R34, R3 | R12, R20 | the time of inference that a tree saves, against the time of its checks; the bytes of the store; the digest of the program against a fresh load | Q2 | not measured |
-| S3 the split after the codegen of Julia | R5, R28, R9 | R26 | how stage 6 splits between the codegen of Julia and LLVM; the time of a round trip of IR; the bytes of the IR | Q3 | not measured |
-| S4 packs that processes map, with a table for each process | R16, R4 | R27, R26 | the proportional size (`Pss`) of the code of 4 processes, against private copies; the time of a workload with calls through the table, against stock; the time to map and fill at the start | Q4 | not measured |
-| S5 code of the program only in tree processes, each with one Julia thread | R28, R5 | R3 | what tree A and an application see when tree B crashes, hangs or takes all memory; the wall time of a build against today | Q5 | not measured |
-| S6 a group that calls itself is one unit | R20, R17 | R12 | the parts that the check refuses for groups: about 41 in each image today (§11.3) | Q2 | not measured |
+| S2 results of inference in the store, under the name before inference | R9, R34, R3 | R12, R20 | the time of inference that a tree saves, against the time of its checks; the bytes of the store; the digest of the program against a fresh load | Q2a, Q2b | not measured |
+| S3 the split after the codegen of Julia | R5, R28, R9 | R26 | how stage 6 splits between the codegen of Julia and LLVM; the time of a round trip of IR; the bytes of the IR | Q0, Q3 | not measured |
+| S4 packs that processes map, with a table for each process | R16, R4 | R27, R26 | the proportional size (`Pss`) of the code of 4 processes, against private copies; the time of a workload with calls through the table, against stock; the time to map and fill at the start | Q4a, Q4b, Q4c | not measured |
+| S5 code of the program only in tree processes, each with one Julia thread | R28, R5 | R3 | what tree A and an application see when tree B crashes, hangs or takes all memory; the wall time of a build against today | Q0, Q5 | not measured |
+| S6 a group that calls itself is one unit | R20, R17 | R12 | the parts that the check refuses for groups: about 41 in each image today (§11.3) | Q2b | not measured |
 
-The probes run on the small test project first, and then on projectured (R31).
-
-| probe | what it does |
-|---|---|
-| Q1 | Two worktrees of the test project on one store: build A, then B at the same commit, then the same edit in 4 trees at once. |
-| Q2 | Build tree A, then tree B with an edit, with the results of inference in the store. Count the functions that B infers, and time its inference and its checks. Compare the digest of the program of B with a fresh load. |
-| Q3 | Time the codegen of Julia and LLVM apart for the parts of one build; send the IR of each part to a second process that makes its object, and time the round trip. |
-| Q4 | A second process maps a pack read only, fills its own table, and runs the code. Then 4 such processes: their proportional sizes. A workload with calls through the table, against stock. |
-| Q5 | A crash, a hang and a growth of memory in tree B, while tree A builds and an application runs. |
+The probes, their cases and their order are in the plan
+`plan/pending/the-probes-show-whether-the-shared-compile-holds.md`. The long-term
+design measured some parts of this shape already; that plan lists them (its
+section 1.1).
 
 ## 13. Against the long-term design
 

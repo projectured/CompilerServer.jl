@@ -5,6 +5,8 @@
   which order.
 - The analysis of one compile that the processes of a machine share is a design document in
   discussion: `documentation/design/shared-compile.md`.
+- `the-probes-show-whether-the-shared-compile-holds.md`: the probes that try the claims of the
+  design of the shared compile, and measure what the requirements want, before it is decided.
 - The plan of the switch of projectured and of the omnet IDE to this package is in
   projectured-julia: `plan/pending/projectured-and-the-omnet-ide-build-with-the-compiler-server.md`.
 
