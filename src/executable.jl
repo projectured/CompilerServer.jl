@@ -22,9 +22,9 @@
 #                      the apply refuses the edit, or when that process fails,
 #                      the first image is made again from the sources of now.
 #
-# After a change of an input of the build (the manifest of the application, a
-# project file of a tracked package, the workload, an option, Julia, this
-# package), the command makes the first build again.
+# After a change of an input of the build (the manifest of the application, its
+# preferences files, a project file of a tracked package, the workload, an
+# option, Julia, this package), the command makes the first build again.
 #
 # The folder `<app_dir>.build` holds the state of the builds of an application:
 # the store of the parts, the base folder of the image, the work folders, the
@@ -59,6 +59,13 @@ function executable_inputs(package_dir::String, workload, statements::Vector{Str
     project = Base.env_project_file(package_dir)
     manifest = project isa String ? Base.project_file_manifest_path(project) : nothing
     inputs["the manifest of the application"] = manifest === nothing ? "absent" : executable_file_print(manifest)
+    # A package of the first image reads its preferences when it loads, and
+    # the app folder gets a copy of them. No later build reads them again.
+    if project isa String
+        for name in Base.preferences_names
+            inputs[string("the preferences file ", name)] = executable_file_print(joinpath(dirname(project), name))
+        end
+    end
     workload === nothing || (inputs[string("the workload ", workload)] = executable_file_print(workload))
     for file in statements
         inputs[string("the statements ", file)] = executable_file_print(file)
@@ -136,7 +143,8 @@ end
 
 """
     executable_build(package_dir, app_dir; workload = nothing, statements = String[], executables = nothing,
-                     sysimage_build_args = ``, cpu_target = "native", threads = executable_threads(),
+                     sysimage_build_args = ``, cpu_target = "native", include_lazy_artifacts = false,
+                     threads = executable_threads(),
                      first = false, whole = false, check_reach = false, check_stored = false,
                      check_record = false, memory_log = nothing,
                      io = stdout) -> NamedTuple
@@ -160,7 +168,10 @@ steps (`steps`):
 `workload` is a script that runs the application, and `statements` are files
 of `precompile` statements: the image holds the code that they compile.
 `executables` are `name => entry` pairs, the name of the package and
-`julia_main` when not given. `threads` is the count of the threads with which
+`julia_main` when not given; with an empty list the command makes no
+executable, and the caller links its own launcher. With
+`include_lazy_artifacts`, the app folder also gets the lazy artifacts of the
+packages. `threads` is the count of the threads with which
 an image writer emits code; the memory of a writer grows with it. With
 `check_reach`, the trial of an apply compares each candidate
 (`RC_REACH_CHECK`). With `check_stored`, it computes each result that it takes
@@ -175,7 +186,8 @@ or none.
 function executable_build(package_dir::AbstractString, app_dir::AbstractString;
                           workload::Union{Nothing, AbstractString} = nothing, statements::Vector{String} = String[],
                           executables::Union{Nothing, Vector{Pair{String, String}}} = nothing,
-                          sysimage_build_args::Cmd = ``, cpu_target::String = "native", threads::Int = executable_threads(),
+                          sysimage_build_args::Cmd = ``, cpu_target::String = "native", include_lazy_artifacts::Bool = false,
+                          threads::Int = executable_threads(),
                           first::Bool = false, whole::Bool = false, check_reach::Bool = false, check_stored::Bool = false,
                           check_record::Bool = false, memory_log::Union{Nothing, AbstractString} = nothing, io::IO = stdout)
     package_dir = String(abspath(package_dir))
@@ -185,11 +197,13 @@ function executable_build(package_dir::AbstractString, app_dir::AbstractString;
     workload === nothing || (workload = String(abspath(workload)))
     statements = String[abspath(file) for file in statements]
     options = (name = name, workload = workload, statements = statements, executables = executables,
-               sysimage_build_args = sysimage_build_args, cpu_target = cpu_target, threads = threads, check_reach = check_reach,
+               sysimage_build_args = sysimage_build_args, cpu_target = cpu_target,
+               include_lazy_artifacts = include_lazy_artifacts, threads = threads, check_reach = check_reach,
                check_stored = check_stored, check_record = check_record,
                memory_log = memory_log === nothing ? memory_log_file() : String(abspath(memory_log)), io = io)
     inputs = executable_inputs(package_dir, workload, statements,
-                               string(executables, " ", sysimage_build_args.exec, " ", cpu_target))
+                               string(executables, " ", sysimage_build_args.exec, " ", cpu_target,
+                                      include_lazy_artifacts ? " with the lazy artifacts" : ""))
     started = time()
     steps = Pair{String, Float64}[]
     way, reason = :changes, ""
@@ -268,7 +282,7 @@ function executable_bundle!(PC::Module, package_dir::String, app_dir::String, op
     PC.try_rm_dir(app_dir; force = true)
     stdlibs = unique(vcat(PC.gather_stdlibs_project(ctx), map(pkg -> pkg.name, PC.stdlibs_in_default_sysimage())))
     library_info = PC.bundle_julia_libraries(app_dir, stdlibs; quiet = false)
-    artifact_info = PC.bundle_artifacts(ctx, app_dir; include_lazy_artifacts = false, quiet = false)
+    artifact_info = PC.bundle_artifacts(ctx, app_dir; include_lazy_artifacts = options.include_lazy_artifacts, quiet = false)
     PC.bundle_julia_libexec(ctx, app_dir)
     PC.bundle_julia_executable(app_dir)
     PC.bundle_project(ctx, app_dir)

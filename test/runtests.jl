@@ -995,6 +995,16 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         @test differ(CS.executable_inputs(package, workload, String[], "options")) == [string("the workload ", workload)]
         write(joinpath(package, "Manifest.toml"), "julia_version = \"1.14.0\"\nmanifest_format = \"2.0\"\n")
         @test "the manifest of the application" in differ(CS.executable_inputs(package, workload, String[], "options"))
+        # A package reads its preferences when the first image loads it, so a
+        # preferences file that comes, changes or leaves is a changed input.
+        preferences = "the preferences file LocalPreferences.toml"
+        @test inputs[preferences] == "absent"
+        inputs = CS.executable_inputs(package, workload, String[], "options")
+        write(joinpath(package, "LocalPreferences.toml"), "[Lower]\nlevel = 1\n")
+        @test differ(CS.executable_inputs(package, workload, String[], "options")) == [preferences]
+        inputs = CS.executable_inputs(package, workload, String[], "options")
+        write(joinpath(package, "LocalPreferences.toml"), "[Lower]\nlevel = 2\n")
+        @test differ(CS.executable_inputs(package, workload, String[], "options")) == [preferences]
         @test CS.executable_threads() >= 1
     end
 
