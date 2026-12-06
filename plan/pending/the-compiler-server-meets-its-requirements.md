@@ -100,7 +100,8 @@
   image (29 s) (R3).
 - **Long term:** decision 8, rule 4: a change writes no package file and no image. A definition
   is stored as its lowered form, and a bundle (an image) is written whole in the background,
-  never on the path of an edit.
+  never on the path of an edit. The small file stays as an option, for a load of stock Julia
+  that needs it for speed (the owner, 2026-12-06; section 5).
 
 ### 3.5 A process that starts with the image
 
@@ -127,7 +128,7 @@
 
 ### 3.7 Code from the store in a running process
 
-- **Serves:** R14, R15, R9, R27.
+- **Serves:** R14, R15, R9, R27; R10 for the code of a first call.
 - **Today:** `jl_install_objects` (change 3) links parts into a running process with no LLVM. No
   product uses it. Change 27 makes a throw fast through code that the JIT linked object by
   object.
@@ -142,7 +143,9 @@
 
 - **Serves:** R10, R26.
 - **Today:** nothing. Stock Julia has the option `--trim`.
-- **Next:** not designed. Section 5 has the question that it raises.
+- **Next:** not designed. Its build compiles each call ahead, or the program asks a process of
+  the system for the code of a call at its first call (R10, the owner, 2026-12-06), with the
+  install of 3.7.
 
 ### 3.9 Determinism and the reference modes
 
@@ -209,12 +212,12 @@ and tier 3 is planned so that it moves toward that design and not away from it.
 
 ## 5. Where the package and the long-term design differ
 
-| | the package today | the long-term design | the question |
+| | the package today | the long-term design | the answer, or the question |
 |---|---|---|---|
-| a change | writes a small package file beside the image | writes no package file and no image: lowered forms and machine code (decision 8, rule 4) | Does the small file stay after the switch, or does it end when the lowered forms work? |
+| a change | writes a small package file beside the image | writes no package file and no image: lowered forms and machine code (decision 8, rule 4) | The small file stays as an option. The owner, 2026-12-06: "the small file can stay as an option if stock loading performance needs it. Our own lower may not need it" |
 | the writer of the store | each writer process | the system process alone (decision 11, rule 2) | |
 | the store | one for each app folder for the one command | one for each machine (decision 7, rule 2) | |
-| a process with no compiler | can not compile at the first call, so R15 does not hold for it (R10) | asks the system for the machine code at the first call (decision 5, rules 4 and 5; proof P4) | Is R10 too strict: can a product with no compiler get code at the first call from a system process? |
+| a process with no compiler | can not compile at the first call | asks the system for the machine code at the first call (decision 5, rules 4 and 5; proof P4) | Allowed: R10 says so now (the owner, 2026-12-06: "This could be allowed") |
 | the names of closures | from the history of the process | from the slot of the form and a number inside it (decision 4, rule 2) | §11.5 has three ways; the owner chose to fix it, not the way |
 
 ## 6. Coverage: each requirement and its mechanisms

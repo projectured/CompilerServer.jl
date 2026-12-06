@@ -138,9 +138,10 @@ an input of the build (`--cpu-target`, default `native`).
 **R10. Small executables.** The app folder of an executable, and its image,
 are small. An executable can also have no compiler in it, as the option
 `--trim` of Julia makes it (the owner, 2026-12-05). Such an executable is a
-product too, and R10 weighs more for it. Its build compiles each call ahead,
-because a call that no build compiled is an error when it runs. R14 and R15
-do not hold for it.
+product too, and R10 weighs more for it. It can not compile a call itself. So
+its build compiles each call ahead, or the program asks a process of the
+system for the machine code of a call at its first call (the owner,
+2026-12-06: "This could be allowed"). R14 does not hold for it.
 
 **R11. Small package files.** The package files (`.ji` and `.so`) are small.
 
@@ -185,7 +186,8 @@ R21 is for a build, which refuses no edit. A running process can reject one.
 
 **R15. Compile at the first call.** The program can run code that no build
 compiled ahead: Julia compiles such code when the program calls it the first
-time. This holds for each product that has the compiler (R10).
+time. This holds for each product that has the compiler. A product with no
+compiler can get the code of a first call from a process of the system (R10).
 
 **R16. Shared code memory.** Processes that run the same code hold one copy of
 it in memory.
@@ -382,7 +384,7 @@ The sections (§) are those of `docs/architecture.md`.
 | R3, R10 against R26 | A small file beside the image costs time at each start. | The overlay of the merged branch: a start of 110 ms against 60 ms with the image alone (projectured). The file of changes: 0 to 15 ms more (the small test project; §11.6). |
 | R15 against R26, R3, R10 | Code that no build compiled makes its first call slow. Code that a build compiles ahead makes the build longer and the image larger. | Not measured. |
 | R14 against R20 | With the full promise, a running process rejects each edit after which its data is not that of a fresh load. With the weaker promise, it takes more edits, and it holds data that the old code made. | Not measured. |
-| R14, R15 against R10 | Compile at the first call, and new code in a running process, need the compiler in the program. So the executable with no compiler (R10) is smaller, and it can do neither. | Not measured. |
+| R14, R15 against R10 | Compile at the first call, and new code in a running process, need the compiler in the program, or a process of the system that serves it. The executable with no compiler (R10) is smaller, and it gets the code of a first call only from such a process. | Not measured. |
 | R14, R15 against R16 | Code that a process compiles or takes while it runs is in its own memory. Only the code that the file of an image maps can be shared. | A process with the image of projectured has 0.81 GB resident at its start. How much two processes share is not measured (§11.7). |
 | R6, R9 against R10, R27 | Code in many small units has a cost in size and at run time. | An image with parts has a compile unit of debug information for each part: 4.5 MB more in the executable of the test project, and the first stack trace takes 49.4 ms and 69 MiB against 35.9 ms and 34 MiB of stock (`docs/julia-changes.md`, group 4). |
 | R14, R15, R27 against R1 | Code that the JIT links object by object needed a change of Julia to run fast. | A throw through 223 frames in a process with 80,000 compiled functions took 269.86 ms, and 0.37 ms with change 27 (`docs/julia-changes.md`). |
