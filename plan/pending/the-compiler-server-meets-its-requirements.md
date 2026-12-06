@@ -1,6 +1,7 @@
 # The compiler server meets its requirements
 
-> **Status (2026-12-06): a draft of the assistant, for the owner to correct.** An overview:
+> **Status (2026-12-06): agreed by the owner.** The assistant drafted it; the owner answered
+> its questions and agreed the order of section 4 on 2026-12-06. An overview:
 > for each mechanism of the package, the requirements that it serves, what exists, what comes
 > next, and where it goes in the long term. It has no steps of work: each item of section 4
 > gets a plan of its own when its turn comes.
@@ -55,8 +56,9 @@
   builds share nothing between worktrees (the gap of R8).
 - **Next:**
   - one store for each machine for the one command too (R8, R34);
-  - names that do not come from the history of a process: the names of closures (§11.5, the
-    way is not chosen) (R9, R6);
+  - names that do not come from the history of a process: the names of closures (§11.5)
+    (R9, R6). The long-term design points to a name from the place of the definition
+    (decision 4, rule 2). The plan of this item chooses the way (the owner, 2026-12-06);
   - a cheaper check of the records: 38 s for 127,000 parts on projectured (§11.3) (R3);
   - the check of the identity of the code at the install (`docs/compile-apart.md`, question 4)
     (R20);
@@ -218,7 +220,7 @@ and tier 3 is planned so that it moves toward that design and not away from it.
 | the writer of the store | each writer process | the system process alone (decision 11, rule 2) | |
 | the store | one for each app folder for the one command | one for each machine (decision 7, rule 2) | |
 | a process with no compiler | can not compile at the first call | asks the system for the machine code at the first call (decision 5, rules 4 and 5; proof P4) | Allowed: R10 says so now (the owner, 2026-12-06: "This could be allowed") |
-| the names of closures | from the history of the process | from the slot of the form and a number inside it (decision 4, rule 2) | §11.5 has three ways; the owner chose to fix it, not the way |
+| the names of closures | from the history of the process | from the slot of the form and a number inside it (decision 4, rule 2) | §11.5 has three ways. The design points to a name from the place of the definition. The plan of this item chooses the way (the owner, 2026-12-06) |
 
 ## 6. Coverage: each requirement and its mechanisms
 
