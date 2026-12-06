@@ -360,6 +360,7 @@ that it gives what they want. No decision here has a measure yet.
 | S4 packs that processes map, with a table for each process | R16, R4 | R27, R26 | the proportional size (`Pss`) of the code of 4 processes, against private copies; the time of a workload with calls through the table, against stock; the time to map and fill at the start | Q4a, Q4b, Q4c | not measured |
 | S5 code of the program only in tree processes, each with one Julia thread | R28, R5 | R3 | what tree A and an application see when tree B crashes, hangs or takes all memory; the wall time of a build against today | Q0, Q5 | not measured |
 | S6 a group that calls itself is one unit | R20, R17 | R12 | the parts that the check refuses for groups: about 41 in each image today (§11.3) | Q2b | not measured |
+| S7 who coordinates the trees: a code process, or claims in files (section 16) | R9, R34, R3, R5, R28 | R1 for a code process; work done twice for claims | the work that two trees do twice; the time of the waits; the wall time of the tree of a person while 8 trees build; a kill of a holder of claims, and of the code process | Q1, Q3, Q6 | not measured |
 
 The probes, their cases and their order are in the plan
 `plan/pending/the-probes-show-whether-the-shared-compile-holds.md`. The long-term
@@ -413,7 +414,9 @@ section 1.1).
 7. Where this design goes when it is decided: the overview plan
    (`plan/pending/the-compiler-server-meets-its-requirements.md`, sections 3.2
    and 3.7), and the long-term design in projectured-julia.
-8. Whether the code process earns its place (section 16).
+8. Whether the code process earns its place, or claims in files coordinate the
+   trees: the probes Q3 and Q6 measure both forms, and the measures choose
+   (section 16).
 
 ## 16. Does the code process earn its place?
 
@@ -442,8 +445,16 @@ Three more facts:
 
 - **A wait inside inference can deadlock**, with or without a code process.
   Tree B holds the claim of X and needs Y; tree A holds the claim of Y and needs
-  X. A code process can find such a cycle; files can not. So the rule: a tree
-  that holds a claim does not wait for another claim; it does the work itself.
+  X. So X calls Y and Y calls X: a deadlock needs a cycle of calls that spans
+  the claims of two trees. A code process sees each claim and each wait, so it
+  finds such a cycle exactly. Files do not show it, so a tree that holds a claim
+  waits for another one only up to a time limit, and then does the work itself.
+  The first rule of the analysis, that a tree that holds a claim never waits,
+  does work twice too often: when two trees start from different functions that
+  call one function g, the second tree infers g and each callee of g that the
+  first tree holds, so it does a whole part of the call graph again, not one
+  small unit. With the time limit, work is done twice only for a cycle or for a
+  tree that holds a claim longer than the limit.
 - **Many writers follow one format.** Two worktrees can hold two versions of
   CompilerServer.jl itself. With one writer, one version writes the store; with
   many, each does. The format number of the store (`APART_STORE_FORMAT`) must
@@ -451,15 +462,27 @@ Three more facts:
 - **Decision 11 of the long-term design changes**: one system process, the only
   writer of the store, becomes a store with many writers and no such process.
 
-The proposal of the assistant: no code process. Sharing never needed it, a lock
-of the kernel makes a claim safe after a crash, and each tree runs LLVM as the
-loaded program does today. So the design loses a process that lives long and
-can fail for each tree at once (R28), the round trip of the IR (R26), and a
-change of Julia (R1). It loses an order of the work across the trees (R3 for
-the person who waits, R5). A probe measures that loss, and a code process comes
-back when the loss is real. Nothing is decided.
+So two forms of the design stand side by side:
 
-With no code process, the probes change: Q3, the split, leaves, and a probe of
-the claims takes its place: 4 and 8 trees at one commit; the work that two trees
-do twice; the time of the waits; a kill of a tree that holds claims; and the
-cores with and without the job server.
+| | the form with a code process | the form with claims |
+|---|---|---|
+| who says which tree infers a name | the code process | a claim file with a lock of the kernel |
+| a cycle of waits | found exactly by the code process | broken by a time limit |
+| LLVM | in the code process, one queue for the machine | in each tree, with a job server for the cores |
+| the writer of the store | the code process | each tree; a pack has one writer |
+| decision 11 of the long-term design | holds | changes |
+
+**The owner decided how to choose** (2026-12-06): "We should probe the current
+and this new design against the requirements and choose based on that.
+Decision 11 may be overturned if necessary. Performance measures drive the
+design." On the claims: "I'm a bit afraid of the lock held no lock is waited for
+design may result in a lot of duplicated work, but maybe not if the unit of
+work is small enough." That fear holds for the first rule, so the form with
+claims waits with a time limit (above).
+
+The assistant proposed the form with claims: it has no process that lives long
+and can stop each tree at once (R28), no round trip of the IR (R26), and no
+split of `jl_emit_objects` (R1); and it loses an order of the work across the
+trees (R3 for the person who waits, R5). The probes Q3 and Q6 of the plan
+`plan/pending/the-probes-show-whether-the-shared-compile-holds.md` measure both
+forms, and the measures choose (decision S7 of section 12).

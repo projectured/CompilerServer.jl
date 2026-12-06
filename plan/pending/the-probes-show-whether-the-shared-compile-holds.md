@@ -10,7 +10,8 @@
 
 - **The design** is `documentation/design/shared-compile.md`: one store for each machine with
   the results of inference and the code in packs, a process for each source tree, and one code
-  process that does LLVM and writes the store. Its decisions are S1 to S6 (its section 12).
+  process that does LLVM and writes the store, or claims in files in place of that process
+  (its section 16). Its decisions are S1 to S7 (its section 12).
 - **The rule** is R35 of `documentation/requirement/requirements.md`: a decision holds when a
   probe measures that it gives what its requirements want. A number "R…" in this plan is a
   requirement there.
@@ -63,6 +64,7 @@ says what the design does then.
 | C5 Packs that processes map share their code pages, keep the speed of the code, and start fast. | S4 | R16, R4, R27, R26 | The proportional size of the code does not fall with more processes; a workload with calls through the table is slower than stock beyond the noise; to map and fill takes longer than the load of an image. | Each process keeps a copy of its code, as today; or calls are direct inside a pack, with a table only between packs. |
 | C6 One Julia thread in a tree process is enough. | S5 | R3, R5 | The serial part of a cycle (the top level and inference) is most of its wall time. | Inference on many threads in the tree process, with a fork for the trial that handles threads (§11.4). |
 | C7 A fault stays in its process. | S5 | R28, R29 | A running process loses code when the code process dies, or a kill leaves a part of a file in the store. | The writes of the store and the mapping of the packs change. |
+| C8 Claims in files coordinate the trees about as well as a code process (section 16 of the design). | S7 | R9, R34, R3, R5, R28 | The trees do much work twice, or wait long, or the tree of a person is slow while the trees of agents build. | The code process stays, and decision 11 of the long-term design holds. |
 
 ## 3. The cases
 
@@ -144,7 +146,9 @@ the serial part of a cycle (C6).
   stays. The writers of package files share a store already (`bench/run.jl`).
 - **Cases:** tree A builds a commit; then tree B at the same commit, and at the next commit; then
   the same edit in 4 trees. Scenarios 1 and 2.
-- **Measures:** the functions that tree B infers and compiles (R8); the wall time and the
+- **Measures:** the functions that tree B infers and compiles (R8); the parts that two trees
+  at nearby commits both make when nothing coordinates them, which is the most work that a
+  coordination can save (R9, C8); the wall time and the
   processor time of each tree (R3, R34); the bytes of the store (R12); each part that two trees
   name differently, and why.
 - **Cost:** small.
@@ -174,7 +178,7 @@ infers only the rest.
 - **Cost:** medium. In the package; whether a code instance with inferred code from a record
   needs a change of Julia is open.
 
-### Q3 The split after the codegen of Julia (C4; S3)
+### Q3 The split after the codegen of Julia (C4, C8; S3, S7)
 
 - **Builds:** on a local branch of our Julia, `jl_emit_objects` (change 1) writes the LLVM IR of
   each part before its optimization, and a second entry makes the object from such IR. A second
@@ -185,6 +189,10 @@ infers only the rest.
   IR and the time of its round trip (R26); the cores that the code process uses (R5); whether
   the object from the second process has the bytes of the object of today (R17); the work that
   the key of the IR saves when 4 trees build (R9, R34).
+- **And LLVM in each tree:** the same builds with LLVM in each tree process, and a job server
+  that caps the threads of LLVM of the machine. The measure that compares the two: the wall
+  time of the tree of a person while 8 trees of agents build (R3, R5), and the processor time
+  of all (R34).
 - **Cost:** large: a change of Julia, on a local branch.
 
 ### Q4 Packs that processes map (C5; S4)
@@ -217,12 +225,28 @@ each process, as `jl_install_objects` links parts today.
 
 ### Q5 Faults (C7; S5)
 
-- **Builds:** the faults, on the code process of Q3 and the packs of Q4c: a kill of the code
-  process during a request; IR that the verifier of LLVM refuses; a tree process that crashes,
-  and one that hangs; a full disk during a write of the store.
+- **Builds:** the faults, on the form that the owner chose after round 2 and the packs of Q4c:
+  a kill of the code process during a request, or of a tree that holds claims or appends to a
+  pack; IR that the verifier of LLVM refuses; a tree process that crashes, and one that hangs;
+  a full disk during a write of the store.
 - **Measures:** what each other tree and each running process sees; the store after each fault;
-  the time to start a new code process (R28, R29).
-- **Cost:** small, after Q3 and Q4c.
+  the time until the other trees go on (R28, R29).
+- **Cost:** small, after Q4c.
+
+### Q6 Claims against a code process (C8; S7)
+
+- **Builds:** the lookup of Q2b with two coordinations: claim files with a lock of the kernel
+  (`flock`), where a tree that holds a claim waits for another one up to a time limit; and a
+  small coordinator process that holds the claims and finds each cycle of waits. LLVM runs in
+  each tree in both, so that only the coordination differs; Q3 compares the place of LLVM.
+- **Cases:** 2, 4 and 8 trees: at one commit with one edit; at nearby commits; with different
+  first functions, a build beside a test, so that their calls meet in the middle of the call
+  graph; at each size, and on projectured. A kill of a tree that holds claims, and of the
+  coordinator.
+- **Measures:** the names that more than one tree infers or compiles, and their processor time
+  (R9, R34); the time of the waits, and the waits that the time limit ended (R3); the wall time
+  of each tree (R3); what each other tree sees after a kill (R28).
+- **Cost:** medium, after Q2b. No change of Julia.
 
 ## 5. The order
 
@@ -232,9 +256,12 @@ come first. After each round the owner decides on each claim that the round meas
 0. **Before round 1:** the size `large` of the generator (section 3.1).
 1. **Round 1, with no change of Julia:** Q0, Q1, Q2a, Q4a. They answer C1 and C6, the half of
    C2 that needs no new store, the price of a check of C3, and the baseline of C5.
-2. **Round 2:** Q2b, Q3, Q4b. They answer C3, C4, and the speed of C5. Q4b and Q4c, the
+2. **Round 2:** Q2b, then Q3, Q6 and Q4b. They answer C3, C4, C8, and the speed of C5. After
+   round 2 the owner chooses between the form with a code process and the form with claims,
+   so that round 3 builds the packs and the faults of one form. Q4b and Q4c, the
    largest, wait for the results of round 1 (section 7).
-3. **Round 3:** Q4c, Q5. They answer the sharing and the start of C5, and C7.
+3. **Round 3:** Q4c, Q5, for the chosen form. They answer the sharing and the start of C5,
+   and C7.
 
 When the claims hold, the decided decisions go into the overview plan
 (`plan/pending/the-compiler-server-meets-its-requirements.md`, sections 3.2 and 3.7) and into
@@ -262,3 +289,10 @@ medium project? IIRC we generated test projects with different sizes on my machi
 probe runs each size (section 3). The owner then asked whether a large generated project
 exists ("Is there a large generated project as well or there isn't?"). There is none, and the
 owner agreed to add one before round 1 ("Yes"; section 3.1).
+
+The owner then asked whether the code process earns its place, with the idea of claim files
+in the store (section 16 of the design), and decided how to choose (2026-12-06): "We should
+probe the current and this new design against the requirements and choose based on that.
+Decision 11 may be overturned if necessary. Performance measures drive the design." So the
+claim C8 and the probe Q6 measure the two forms, Q3 measures LLVM in each tree too, and the
+owner chooses the form after round 2 (section 5).
