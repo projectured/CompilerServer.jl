@@ -1843,9 +1843,9 @@ The design of this decision is open (it started 2026-11-30). This section
 holds the facts, the options, the probe, the design of a check with the
 rule that the owner chose on 2026-12-01 ("The design of the check", below),
 and the design for a name that leaves, in the way that the owner chose on
-the same day ("A name that leaves: the design"). The check is built ("The
-check as it is built", below). The design for a name that leaves is not
-built.
+the same day ("A name that leaves: the design as built"). The check is built
+("The check as it is built", below), and the design for a name that leaves
+is built.
 
 **The problem.** A top-level statement of a program can change each object of
 the program. When an edit changes what such a statement does, the apply
@@ -1873,8 +1873,10 @@ A new name in the `export` line of `ClockModule` makes the loop give another
 result. With no check of what the loop wrote, the build writes the whole
 image: 150 to 170 s. With the check of the written pages it writes a file of
 changes: 25.1 s for one such edit (2026-12-05, "The times" below). A name
-that leaves the `export` line is refused, because the loop takes no export
-back, and the build loads the sources: about 15 minutes, in a job of 30 GB.
+that leaves the `export` line was refused, because the loop takes no export
+back, and the build loaded the sources: about 15 minutes, in a job of 30 GB.
+With the replay of the shown names it gives a file of changes: 33.4 s for one
+such edit (2026-12-06, "The times of a name that leaves" below).
 
 **How often** (the last 400 commits of projectured that change a source file,
 2026-11-08 to 2026-11-30, counted by the export lines, the module headers and
@@ -1883,7 +1885,7 @@ the top-level assignments of each file before and after the commit):
 | kind of edit | commits | the way today |
 |---|---|---|
 | an exported name comes | 121 (30 %) | a file of changes when the check of the written pages accepts each word, else the whole image |
-| an exported name leaves (also a new name of an exported function) | 23 (6 %) | a load of the sources |
+| an exported name leaves (also a new name of an exported function) | 23 (6 %) | a file of changes when the replay of the shown names runs and the check of the written pages accepts each word; the whole image when the check does not; else a load of the sources |
 | a new module | 4 (1 %) | the whole image |
 | a new global variable with no `const` | 0 | the whole image |
 
@@ -2220,7 +2222,11 @@ design.
     a type name, the two other limits of the inference of a type name, and
     the compile options of a module;
   - the value of each global, and each object below it;
-  - each table of a module that is not of the program.
+  - each table of a module that is not of the program;
+  - the line table of a method, and each other field of a method that is
+    not a cache, an edge list or a field that a look reads;
+  - the table of the global roots of the runtime, which no symbol of the
+    library names ("What the replay does not see, and its limits", below).
 
   The walk gives a class to a list only where the runtime owns the list
   alone. A list at a field that can also hold a value of the program (the
@@ -2318,7 +2324,7 @@ design.
 - **The tests.** The unit tests "the owner map of an image" and "the check
   of the written pages" run each class and each case of this list in the
   test process, with `Base.Order` as the program. The gate `changes` has two
-  cases on the small test project, whose application module has two loops of
+  cases on the small test project, whose application module has loops of
   the form of projectured: "an export of a function of the first build" must
   give a file of changes with the bytes of a whole build, and "an export of
   a function of the middle package of the first build" must give the whole
@@ -2402,10 +2408,11 @@ export is a mark on one version of a name, with a range of worlds, and
 `Base.set_binding_visibility!` (stock Julia 1.14) makes a new version with no
 mark. The package calls it now for a name that leaves an `export` line, and
 the file of changes carries that as a removal (`rc_remove_name!`). The part
-that is not there: which names a statement exported before the edit and does
-not export after it. The trial refuses such an edit today, with the reason
-"it can export the name, and its evaluation takes no export back"
-(`rc_trial_parts!`).
+that was not there: which names a statement exported before the edit and
+does not export after it. Before the replay of the shown names, the trial
+refused such an edit, with the reason "it can export the name, and its
+evaluation takes no export back" (`rc_trial_parts!`). It still does so for
+an edit with no replay.
 
 One more fact decides where the work is done. When the export mark of a name
 goes away, Julia marks as invalid each compiled function that depends on the
@@ -2415,83 +2422,267 @@ exports the names of each of its sub-modules by its loop. A take back of each
 of them in the process of the build makes the build compile again each
 function that reaches one of these names through a `using`.
 
-**A name that leaves: the design** (the owner, 2026-12-01: "Yes, design it
-that way", to the question: before the loop of `KernelModule` runs again, the
-build takes back each export of `KernelModule` that no `export` line of
-`KernelModule` gives; then the loop runs and gives the exports of now, and
-the compare of names finds the name that left). The assistant proposes the
-points below. It is not built and not tested.
+**A name that leaves: the design as built** (2026-12-06; the section "the
+replay of the shown names" of `src/record.jl`, with its callers `rc_results!`,
+`rc_trial_parts!` and `rc_replay!`). The owner decided the principle on
+2026-12-01 ("Yes, design it that way", to the question: before the loop of
+`KernelModule` runs again, the build takes back each export of `KernelModule`
+that no `export` line of `KernelModule` gives; then the loop runs and gives
+the exports of now, and the compare of names finds the name that left). The
+points below are the decision of the assistant, and they are proposed.
 
 ![A name that leaves](diagrams/name-leaves.svg)
 
-The words: an **export line** is an `export` or a `public` form in the
-sources of a module. A **mark** is the export or the public state of a name.
-A **given mark** of a module is a mark that no export line of the module
-gives: the evaluation of a statement made it.
+The words. An **export line** is an `export` or a `public` form in the
+sources of a module. A module **shows** a name when it exports the name or
+makes it public, and a **shown name** is a module, a name and the way
+(`RcShown`). To **hide** a shown name is to take that state back
+(`Base.set_binding_visibility!` with `:none`). A **statement name** is a
+shown name that no export line gives and that comes back when the statements
+of the program run again. A **kept name** is a shown name that no export line
+gives and that does not come back: the expansion of a macro showed it, or
+code that the replay does not know.
 
 ```julia
 # ClockModule.jl before the edit        # after the edit
 export Clock, get_clock_time            export Clock
 
-# before the edit:   KernelModule exports get_clock_time (the loop gave the mark)
+# before the edit:   KernelModule exports get_clock_time (its loop showed it)
 # a load of the edited sources:   KernelModule does not export it
-# the apply of today:   the edit is refused, and the build loads the sources
-# the apply of this design:   KernelModule does not export it, by a file of changes
+# the apply of before:   the edit is refused, and the build loads the sources
+# the apply of now:   KernelModule does not export it, by a file of changes
 ```
 
-1. **A given mark gets an owner.** Julia does not keep which statement made a
-   mark. So the record of the image keeps it: for each statement, the names
-   that the statement gives to its module.
-2. **The record, one time for each image.** The results process evaluates
-   each statement in a copy of the process today. For a statement of a module
-   M that has given marks, one more copy takes back each given mark of M,
-   evaluates the statement, and reads the marks that came back. These are the
-   names that the statement gives.
-3. **A module is covered** when each given mark of M comes back by a
-   statement of M. A module is not covered when a statement of another module
-   gave one of its marks, or when a statement gives a name only while its
-   module shows another name. An edit that needs a take back in a module that
-   is not covered goes the slow way of today, with the name as the reason.
-4. **The trial, in its copy of the process.** A statement of M is a candidate
-   when its record holds a touched entry of the names of a module (the rule of
-   today). The copy then takes back each given mark of M, evaluates the
-   statement, and reads the names that it gives now. It gives back the marks
-   of the other statements of M from the record. The print of the statement
-   then shows the names of now. So the trial finds the name that left, and a
-   statement of a module above M that lists the names of M is the next
-   candidate by the same rule.
-5. **The apply, in the process of the build.** It evaluates the statement
-   again as today, which gives each new name its mark. Then it takes back
-   each name that the statement gave before and does not give now, when no
-   export line of M and no other statement of M gives the name. It does not
-   take back the other given marks: the fact above makes that a compile of a
-   large part of the program. The take back of one name is that of an export
-   line (`rc_remove_name!`).
-6. **The file of changes** needs no new item. The compare of names finds the
-   name that left, the file carries it as a removal, and the install takes
-   the mark back at the start of the program.
-7. **The check of the written pages** covers the evaluation of the statement
-   again in the process of the build, by the rule. A statement that also
-   writes the data of a global gives the whole image.
-8. **The base is the record of the image at each build.** The process of the
-   changes starts from the image and applies each edit since the first image,
-   so no build needs the names of the build before it.
-9. **The slow way stays** for a module that is not covered, for a statement
-   with no record, and for a process that can not fork.
+**Why one statement does not own a name.** The first design gave each
+statement the names that it shows, with one copy of the process for each
+statement. It does not hold for two modules that show each other a name. The
+loop of `KernelModule` of projectured lists each module of its package and
+the package module, and the package module exports each name of
+`KernelModule`. When one of the two statements runs again alone, the other
+module still shows the name, and the name comes back. So the replay hides a
+name in each module that shows it, and then it evaluates each statement in
+the load order: a statement sees the names that the statements before it
+showed, as in a load of the sources.
 
-What the design does not know yet:
+1. **The record, one time for each image** (`rc_shown_record!`). The results
+   process runs it at its end, in its copy, when the Julia has the record of
+   uses.
+   - It compares the names that the program shows with the names that the
+     image showed before the process evaluated a statement. The process
+     evaluated each statement one more time before, in the loaded program.
+     When the names differ, the record is open ("What the replay does not
+     see", below).
+   - The first replay hides each shown name that no export line gives, but
+     not the own name of a module, and evaluates each statement. A name that
+     comes back is a statement name. The process shows the kept names again
+     by hand.
+   - The second replay hides the statement names alone and evaluates each
+     statement. The program must show the names of before: no name that
+     left, and no new name.
+   - The record gets a line `use shown <e|p> <module path> <name>` for each
+     statement name, and a line `use replay done <statements> <given> <shown>
+     <seconds>`. When a step fails, it gets the line `use replay open <why>`
+     and no statement name.
+2. **The trial, the first replay** (`rc_shown_start!`). An edit that takes a
+   name out of an export line starts it, before the first change, in a copy
+   of the copy of the trial. It hides the names of the export lines that
+   leave and the statement names of the same name, and it evaluates each
+   statement that the edit does not change. A hidden name that does not come
+   back leaves by the edit: it is a removal, as the name of the export line
+   is. A name of an export line that comes back stays, because a statement
+   shows it too, and its removal is dropped (`rc_settle_removals!`). The
+   report gets a line `takes <shown name>` or `keeps <shown name>` for each
+   one, and the process of the build reads the lines and does the same.
+3. **Between the two replays** (`rc_shown_given_back!`). A statement of the
+   trial can show again a name that left, because a change of the edit made
+   it do so. Its prints are those of before the edit. So the trial makes it a
+   statement that differs, and the apply evaluates it again. A candidate
+   that is no statement and that shows such a name again is refused.
+4. **The trial, the second replay** (`rc_shown_end!`). At the end of a trial
+   that no refusal stopped, a copy of the copy hides each statement name of
+   the image that the program shows now, and it evaluates each statement. The
+   program must show the same names. A name that does not come back is one
+   that no statement shows now, and a new name is one that a statement shows
+   and the program does not: the edit is refused.
+5. **The apply, in the process of the build.** It takes each removal out of
+   the program (`rc_remove_name!`, which also takes a public state back), and
+   then it evaluates again each statement that differs. The print of a
+   statement holds the names of its module. So each statement of a module
+   that loses a shown name differs, and the apply evaluates it again.
+6. **The file of changes** needs no new item. It carries each removal, and
+   the install takes the state back at the start of the program.
+7. **The check of the written pages** covers each statement that the apply
+   evaluates again, by the rule.
+8. **No replay.** The refusal of before stays, with the reason added ("the
+   replay of the shown names did not run: ..."): the image has no record, the
+   record is open, a module shows a name that leaves as a kept name, the
+   process can not fork, a statement throws in the replay, or a name comes
+   back in another way.
 
-- **The cost of point 2.** It is one more copy of the process for each
-  statement of a module with given marks, and a take back of each given mark
-  in that copy. A fork of the process of projectured takes 32 to 33 ms (one
-  core). The count of such statements and the time of a take back of each
-  given mark of a large module are not measured.
-- **Whether each module of projectured is covered.** The loop of a module
-  lists the names of the parent module and exports the names of each
-  sub-module, so the design expects it. No run shows it.
-- **The size of what the take back of one name makes invalid.** It is each
+**What the replay does not see, and its limits.**
+
+- **A kept name.** No replay hides a kept name, because the replay does not
+  know who gives it. So a trial has no replay when a module shows a name that
+  leaves as a kept name (`rc_kept_shower`), and the refusal of before stays:
+
+  ```julia
+  module Extra
+  import ..Inner: second_name, @shows
+  @shows second_name        # the expansion of the macro exports the name in Extra
+  end
+  # the edit takes second_name out of the export line of Inner:
+  #     the replay can not tell whether Extra still shows the name
+  ```
+
+  One case stays open, and it is older than the replay. A name that leaves an
+  export line is hidden in the module of the line, also when the expansion of
+  a macro in that module shows the same name.
+- **A statement that shows other names when it runs again in the loaded
+  program.** A statement that lists the names of a module sees, in the
+  loaded program, the names that come after it in the load order:
+
+  ```julia
+  module Names
+  for _m in (GenLow, parentmodule(@__MODULE__))      # the parent shows no name yet at the load
+      Core.eval(@__MODULE__, Expr(:export, (s for s in names(_m) if s !== nameof(_m))...))
+  end
+  end
+  export tree25                                      # an export line of the parent, after `Names`
+  # the load:    Names does not export tree25
+  # the loop again, in the loaded program:    Names exports tree25
+  ```
+
+  The record of such an image is open, so an edit that takes a name out of
+  an export line is refused as before. The same statement is a fault of each
+  build that evaluates it again: for an edit where an exported name comes,
+  the apply evaluates it in the loaded program, and the program then shows
+  more names than a load of the sources gives. The gate found this with a
+  form of the small test project that had such a loop. It is not closed. The
+  loops of projectured do not have this form: each one gives the names of
+  the load when it runs again.
+- **The table of the global roots of the runtime** (`jl_as_global_root` in
+  `src/staticdata.c`). The compile of a top-level statement with a loop
+  stores each literal value and each quote of the statement there. The table
+  is a list with a hash index in the image, and no symbol of the library
+  names it, so the owner map gives its words no class. A statement with such
+  a loop that the apply evaluates again gives the whole image. By point 5,
+  each statement candidate of a module that loses a shown name runs again.
+  So a name that leaves a module with an `@eval` loop gives the whole image
+  (the low package of the small test project: 18 words of the table).
+- **The functions that the hide of a name makes invalid.** It is each
   function that reaches the name through a `using`. This is the work that
   the edit needs, and a load of the sources does the same.
+
+**The method filter and the line table.** A statement that runs again
+defines its methods again, and the filter keeps the method of before for the
+same code (`rc_method_filter`). The filter stored the line table of the new
+definition in the kept method each time, so the word of the line table
+differed, and the check has no class for it. The filter now stores a line
+table only when its content differs (`rc_same_debuginfo`).
+
+**The tests.** The unit test "the replay of the shown names" runs the record
+and three edits on a program with three modules, a loop in two of them, an
+export line beside a loop, and a macro that exports a name: names that
+leave, a name that an export line of another module gives again, and no
+record. It also runs a program with a statement that shows other names when
+it runs again (its record is open), and a program where the expansion of a
+macro shows a name that leaves (no replay). The unit test "a kept method
+keeps a line table with the same content" runs the filter. The unit test "a
+copy of a process collects garbage when a replay asks for it" runs a copy
+that collects and that runs no finalizer. The gate `changes` has four
+cases on the small test project. The module `Kernel` of the application and
+its module `Names` show each other the names of the low package and of the
+first part package, and the application shows them again. An export line of
+the part package that loses a name, and one that leaves, must give a file of
+changes, with the names of a session from the edited sources. The same two
+edits in the low package run the replay too; the gate asks for no way there,
+because the two loops of the low package run again.
+
+**The times of a name that leaves** (2026-12-06, our Julia
+`1.14.0-beta2.35`, one Julia thread in the process of the changes).
+
+| | the small test project | projectured |
+|---|---|---|
+| the statements; the shown names that no export line gives; the statement names | 6; 260; 260 | 72; 20,138; 7,718 |
+| the record of the image: the two replays, in the results process | 0.07 s | 13.1 s |
+| the edit | an export line of the first part package loses a name | `_format_kinds` leaves an `export` line of `ProjecturedKernel.AgentModule` |
+| the first replay: names hidden, statement names that leave, time | 4, 3, 0.04 s | 3, 2, 1.06 s |
+| the second replay: statement names hidden, time | 257, 0.05 s | 7,716, 6.84 s |
+| pages written, words that differ, words not accepted | 210, 359, 0 | 326, 351, 0 |
+| from the start of the check to its end, with the evaluations | 76.5 ms | 363.9 ms |
+| the trial of the apply, with the two replays | 0.23 s | 26.9 s |
+| the process of the changes for the edit, which writes the file | 0.90 s | 32.4 s |
+| the build of the edit, wall time | not recorded | 33.4 s |
+| the largest memory of the job of the build of the edit | not recorded | 3.8 GiB |
+
+For projectured each build runs alone, in a job of 8 cores with a limit of
+16 GiB. The first build takes 471.3 s, and the largest memory of its job is
+11.3 GiB. Its results process takes 43.4 s, with the 13.1 s of the record. A
+build with no edit takes 2.0 s. The executable of the build of the edit
+starts 5 of 5 times (0.32 to 0.35 s), and no module of its image shows
+`_format_kinds`: `AgentModule`, `KernelModule` and `ProjecturedKernel` showed
+it before.
+
+The build of this edit takes 8.3 s more than the build of the edit where the
+name comes (25.1 s, "The times" above): the two replays take 7.9 s.
+
+**The memory of a replay: the collector runs in the copy.** A copy of the
+process starts with the collector off (`rc_in_fork`). Each hide of a shown
+name allocates about 0.23 MiB that is garbage at once: the hide of the 7,718
+statement names of projectured allocates 1.8 GiB. So a replay turns the
+collector on in its copy, for the rest of the copy (`rc_collect_in_copy!`):
+
+- A collection wakes each thread of the collector, and a copy has only the
+  thread that made it. So the collector goes on only in a process with no
+  such thread. A build process has none (`--gcthreads=1,0`).
+- A finalizer of the program must not run in the copy, because it would do
+  its work a second time there. The call turns the finalizers off before it
+  turns the collector on, because the first allocation after that can
+  collect.
+- Julia keeps the state of the finalizers for each task. When a statement
+  of the replay switches to another task and a collection ends there, a
+  finalizer can run. This limit is not closed.
+
+The numbers for projectured, with the collector off in the copy and with the
+collector on (2026-12-06, each build alone, 8 cores, a limit of 16 GiB):
+
+| | collector off | collector on |
+|---|---|---|
+| first build: the largest memory of the job | 16.0 GiB, the limit | 11.3 GiB |
+| first build: the largest resident memory of the copy of the results process, where the record runs | 12.0 GiB | 3.2 GiB |
+| first build: the two replays of the record | 11.0 s | 13.1 s |
+| build of the edit: the largest memory of the job | 7.6 GiB | 3.8 GiB |
+| build of the edit: the first and the second replay | 0.79 s and 5.8 s | 1.06 s and 6.84 s |
+| build of the edit: wall time | 32.3 s | 33.4 s |
+
+The first build of step 11, which has no replay, needs 12.0 GiB for its job.
+The build of the edit where a name comes needs 3.4 GiB.
+
+One more build of the edit with the collector on (34.3 s), with a sample of
+each of its processes each 0.2 s:
+
+| process | time | largest memory (proportional set size) | of it: pages of its own that it wrote |
+|---|---|---|---|
+| the process of the changes | 33.6 s | 0.92 GiB | 0.77 GiB |
+| the copy of the trial | 28.7 s | 2.87 GiB | 2.46 GiB |
+| the copy of the first replay | 0.8 s | 0.62 GiB | 0.21 GiB |
+| the copy of the second replay | 6.6 s | 1.67 GiB | 0.36 GiB |
+| the copy of before of the check | under 0.2 s | 0.42 GiB | 0.03 GiB |
+
+The largest sum of the processes that live at one time is 3.80 GiB. With the
+collector off, the copy of the second replay needed 5.63 GiB, of which
+4.15 GiB were pages of its own, and the largest sum was 7.56 GiB.
+
+A probe gave the cause before the change: a process from the image of
+projectured hides the 7,718 statement names in a copy of itself. With the
+collector off the copy takes 3.1 s and writes 1.81 GiB of pages of its own.
+With the collector on it takes 2.3 s and writes 0.08 GiB (54 collections).
+When the process holds 3 GiB of live data, the copy with the collector on
+takes 5.2 s and writes 0.28 GiB.
+
+Not examined: the collector in the other copies. The copy of the trial
+needs 2.87 GiB, and the copy of the results process grows by about 2 GiB
+when it evaluates the candidates, before the record.
 
 ### 11.7 Decision 5: a process that starts with the image has the project
 
