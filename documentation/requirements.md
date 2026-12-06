@@ -280,18 +280,9 @@ the reactive compiler of the branch `merged-next` (§7 of
 changes of `docs/julia-changes.md`, and the users of the merged branch build
 with this package. The plans serve this goal first.
 
-What the merged branch gives, and where this package is today. The numbers
-are those of `docs/architecture.md`:
-
-| what | the merged branch | CompilerServer.jl today |
-|---|---|---|
-| a first build of projectured | 1,548 s, a job of 24.2 GiB | 502 to 585 s, a job of 7.6 to 8.4 GiB (§11.3) |
-| a first build of the omnet IDE | 2,005 s, a job of 30.1 GiB | 673 to 921 s, a job of 8.8 to 9.6 GiB (§11.3) |
-| an edit of the body of a function of a large application | 9.0 s on projectured, 11.9 s on a second application (§7.4) | a file of changes: 6.8 to 9.3 s on projectured (§11.3) |
-| an edit that a small file can not carry | the overlay holds each change that the apply takes; the apply refuses a change that only a whole build can apply, and a whole build takes 27 to 42 minutes (§7.3, §7.4) | the whole image from the image of before: 170 to 221 s on projectured; an exported name that a statement gives: 25.1 s, with the check of the written pages; a name that leaves an export line: refused, then a load of the sources, about 15 minutes in a job of 30 GB (§11.3, §11.6) |
-| the start of the program | 60 ms after a whole build, 110 ms with an overlay (projectured, §7.4) | not measured on projectured against the merged branch; a file of changes adds 0 to 15 ms on the small test project (§11.6) |
-| the command line: `build`, `status`, `stop`, `watch` | yes | the verbs exist, but `build` and `watch` go through the driver of `src/driver.jl`: each rebuild is a whole build by stock PackageCompiler. The fast ways are in `executable_build` and in the verb `run` |
-| a new worktree | a whole build: a store belongs to one checkout (§7.6) | the same for an executable: a store for each app folder (R8) |
+The conditions of the switch, and the work to reach them, are in the plan
+`plan/pending/projectured-and-the-omnet-ide-build-with-the-compiler-server.md`
+of the repository projectured-julia.
 
 The weights of the other requirements are open (question 7 of section 6). R20
 is a rule, so it has no weight.
@@ -417,6 +408,3 @@ The owner answers them one by one. An answer goes into its requirement, and
 its question leaves this list.
 
 7. **The weights.** Which requirements weigh most, after the first goal?
-8. **The first goal.** Which uses of the merged branch must this package carry
-   before the merged branch leaves the fork, and how well: as fast as the
-   merged branch, or fast enough?
