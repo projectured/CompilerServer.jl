@@ -284,6 +284,23 @@ The conditions of the switch, and the work to reach them, are in the plan
 `plan/pending/projectured-and-the-omnet-ide-build-with-the-compiler-server.md`
 of the repository projectured-julia.
 
+**The weights that the owner decided already.** The plan of the switch holds
+these decisions of the owner (its D2 to D4, D9, D11 and D13, of 2026-12-04):
+
+- **R1 and R23: a minimal Julia.** D2: "The compiler server is a separate
+  project and it should stay like that, all fancy code goes there." D3: "This
+  should be minimal, so we can easily update to upstream changes."
+- **R1 weighs more than R26.** The image format of upstream is the limit for
+  the start, and our Julia carries no change of its own for the start (D9).
+  The start gets faster with the release of Julia 1.15 (D11).
+- **R3 and R5 weigh more than R4.** A change that lowers the memory does not
+  use fewer threads, and it does not make the build much slower (D4: "I don't
+  want to make the build slower by reducing the number of threads"). So the
+  build sets no heap limit (D13).
+- **The switch does not need the bytes of a whole build** (the owner,
+  2026-12-06: "relax M8"). For the builds of the switch R19 holds, and R20
+  holds for each of them.
+
 The weights of the other requirements are open (question 7 of section 6). R20
 is a rule, so it has no weight.
 
