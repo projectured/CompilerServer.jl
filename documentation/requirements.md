@@ -1,9 +1,8 @@
 # The requirements of the compiler server
 
-Status: 2026-12-06. A first form. The owner gave the requirements. This
-document says them in the words of `docs/architecture.md`, and it shows how
-they relate. The weights are open (section 3), and so are the questions of
-section 6.
+Status: 2026-12-06. The owner gave the requirements, answered the questions
+of the first form, and set the weights. This document says the requirements
+in the words of `docs/architecture.md`, and it shows how they relate.
 
 ## 1. How to read the requirements
 
@@ -301,8 +300,21 @@ these decisions of the owner (its D2 to D4, D9, D11 and D13, of 2026-12-04):
   2026-12-06: "relax M8"). For the builds of the switch R19 holds, and R20
   holds for each of them.
 
-The weights of the other requirements are open (question 7 of section 6). R20
-is a rule, so it has no weight.
+**The tiers** (the owner, 2026-12-06). When two requirements oppose each
+other, the one of the higher tier weighs more. Inside a tier, an order holds
+where a decision above names it. The first goal comes before the tiers.
+
+1. R3, with R5, which serves it; R4, below R3 and R5 (D4); R1, with R22 and
+   R23 (D2, D3); R6.
+2. R7, R8, R9 and R34: reuse, and many agents on one machine. R21, R28 and
+   R29: no refusal, no damage, many at the same time. R27: fast code. R17 and
+   R18: the reference modes. R2. R30: reports. R26, below R1 (D9).
+3. R10 and R11: size. R12 and R13: the disk. R14, R15 and R16: the running
+   program. R24: between machines. R33: the tools of Julia. R32 for macOS
+   and Windows.
+
+R20 is a rule, so it has no tier. R19 allows, and it asks for nothing. R31
+holds for each requirement.
 
 ## 4. How the requirements relate
 
@@ -424,4 +436,4 @@ The sections (§) are those of `docs/architecture.md`.
 The owner answers them one by one. An answer goes into its requirement, and
 its question leaves this list.
 
-7. **The weights.** Which requirements weigh most, after the first goal?
+No question is open (2026-12-06).
