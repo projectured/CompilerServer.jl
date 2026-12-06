@@ -1,6 +1,6 @@
 # The requirements of the compiler server
 
-Status: 2026-12-05. A first form. The owner gave the requirements. This
+Status: 2026-12-06. A first form. The owner gave the requirements. This
 document says them in the words of `docs/architecture.md`, and it shows how
 they relate. The weights are open (section 3), and so are the questions of
 section 6.
@@ -109,7 +109,15 @@ when nothing that it depends on changed.
 **R8. Sharing between versions at the same time.** Worktrees, branches and
 agents that hold different versions of one project share the results that
 their versions have in common. This holds also while they build at the same
-time.
+time. The store of the parts holds the results of many versions of a program
+at once, and each server holds one version at a time, because a Julia process
+can not hold two versions of one module (the owner, 2026-12-06). So a store
+gets the results of many versions from many servers, one for each worktree,
+and from one server that moves from version to version with each edit. Today
+the writers of package files share one store between worktrees (§9, case 4).
+The one command for executables and for projects keeps a store for each app
+folder (`<app_dir>.build/store`), so its builds share nothing between
+worktrees.
 
 **R9. No computation twice.** A computation with the same inputs runs once.
 Its result is stored under a key from its content (a hash of its inputs), so
@@ -242,13 +250,14 @@ project stands for them in the cycle of the work (§13), and a run on them is
 the last check.
 
 **R32. Platforms.** Linux first; then macOS and Windows, where slower ways are
-allowed (the owner, 2026-12-05). On each platform R20 and R21 hold: the
+allowed (the owner, 2026-12-05). The processors are those that Julia supports
+(the owner, 2026-12-06). On each platform R20 and R21 hold: the
 products are correct, and a build carries each edit. A fast way may stay on
 Linux. Today the package is built and run on Linux x86-64 only. The fork of
 the trial and the check of the written pages need Linux (§11.4, §11.6), and
-the changes of Julia were not built on macOS or Windows
-(`docs/julia-changes.md`, group 4). Which processors is open (question 6 of
-section 6).
+the changes of Julia were not built on macOS or Windows, nor for another
+processor (`docs/julia-changes.md`). They change the code generation: objects
+of parts, hidden symbols, the install of objects in a running process.
 
 **R33. The tools of Julia.** The products work with the tools of Julia: the
 projects and manifests of Pkg, the stock loader, stack traces, debuggers,
@@ -276,7 +285,9 @@ The sections (§) are those of `docs/architecture.md`.
   CompilerServer.jl keeps its results in a store (§8).
 - **R9 is wider than R7 and R8.** It also counts work that one cycle does two
   times. Today the loaded process infers the cone, and then each writer loads,
-  evaluates and infers its whole package again (§10).
+  evaluates and infers its whole package again (§10). And a part saves only
+  the work of LLVM, which is a quarter of a package writer and a third of an
+  executable build (§10): the load and the inference are paid again.
 - **R24 is R8 between machines.** It needs the same keys on each machine.
 - **R17 serves R9 and R24.** A key from content needs a result that does not
   depend on the history of the process or on its folder. Two facts: Julia
@@ -315,6 +326,9 @@ The sections (§) are those of `docs/architecture.md`.
 | R5 against R3 | The fast trial of an apply needs a fork, and the fork needs one thread. | The trial by a fork works only on Linux, in a process with one Julia thread and one GC thread (§11.4). |
 | R32 against R3 | With no fork, each check of an apply starts a new process that loads the project. | 4.5 s for each check on the small test project, and minutes for a large project (§8.5). |
 | R4 against R17 | An order of the work that saves memory gives another order of the bytes. | With the groups of the driver, the order of the functions in the image follows the order of the work, so two such images do not have the same bytes (§11.3). |
+| R7, R8, R9, R24 against R20 | A result serves another version only when its record names each thing that its code depends on. A record that misses one gives wrong code, with no error. | Not measured. A known gap: the install of a part does not check the identity of the code yet, so it can take a part whose inlined callee of a callee changed (`docs/compile-apart.md`, open question 4). The modes of R17 and R18 find such a fault. |
+| R8, R9 against R1 | Julia names a closure by what the process evaluated before, so a part of the server does not serve a build in another process. | 576 parts of each edit (§11.5). The ways: two small changes of Julia, a change of its lowering, or a server that writes its products itself. |
+| R4 against R3, for the servers | A server for each worktree pays its resident memory once for each. One server for several worktrees moves between their versions at each request. | Not measured. |
 | R7, R9 against R3, R13 | A small unit of reuse finds more to reuse, and it costs a check and a file for each unit. | The check of the records of 127,000 parts takes 38 s on projectured (§11.3). The linker of the image of the omnet IDE reads up to 130,042 object files (§11.3). |
 | R7, R8, R9 against R12 | Each kept result costs disk until a cleanup removes it. | Not measured. |
 | R25 against R7, R8 | A cleanup removes results that a later build could use. | Today a part stays for a grace time of 7 days after the last build that took it (`src/store.jl`). |
@@ -377,7 +391,6 @@ The sections (§) are those of `docs/architecture.md`.
 The owner answers them one by one. An answer goes into its requirement, and
 its question leaves this list.
 
-6. **R32.** Which processors: x86-64 only, or also ARM (aarch64)?
 7. **The weights.** Which requirements weigh most? Is one of the directions a
    limit? This question is last, because the answers above change what some
    requirements mean.
