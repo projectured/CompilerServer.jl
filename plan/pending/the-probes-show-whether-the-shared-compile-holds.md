@@ -239,12 +239,16 @@ each process, as `jl_install_objects` links parts today.
   (`flock`), where a tree that holds a claim waits for another one up to a time limit; and a
   small coordinator process that holds the claims and finds each cycle of waits. LLVM runs in
   each tree in both, so that only the coordination differs; Q3 compares the place of LLVM.
+- **The units of a claim** (section 16.1 of the design): a name with the time limit; a group of
+  functions that call each other, known from the edges of earlier results; and the whole set
+  of an edit.
 - **Cases:** 2, 4 and 8 trees: at one commit with one edit; at nearby commits; with different
   first functions, a build beside a test, so that their calls meet in the middle of the call
   graph; at each size, and on projectured. A kill of a tree that holds claims, and of the
   coordinator.
-- **Measures:** the names that more than one tree infers or compiles, and their processor time
-  (R9, R34); the time of the waits, and the waits that the time limit ended (R3); the wall time
+- **Measures:** for each unit and each coordination: the names that more than one tree infers
+  or compiles, and their processor time (R9, R34); the time of the waits, and the waits that
+  the time limit ended (R3); the time to find the groups and the sets; the wall time
   of each tree (R3); what each other tree sees after a kill (R28).
 - **Cost:** medium, after Q2b. No change of Julia.
 

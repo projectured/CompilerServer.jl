@@ -486,3 +486,46 @@ split of `jl_emit_objects` (R1); and it loses an order of the work across the
 trees (R3 for the person who waits, R5). The probes Q3 and Q6 of the plan
 `plan/pending/the-probes-show-whether-the-shared-compile-holds.md` measure both
 forms, and the measures choose (decision S7 of section 12).
+
+### 16.1 The unit of a claim
+
+The owner, 2026-12-06: "Can a build cheaply identify what it needs to infer
+together at once and lock that? I'm thinking about if a different locking
+scheme could help."
+
+What a tree knows before it infers:
+
+- **After an edit, most of it.** The apply ends the code that depended on the
+  old definitions, and Julia keeps the list of the callers of each code, so the
+  set is known at the apply, before any inference (`bench/reach.jl` reads it
+  that way). What the new code calls for the first time is known only when
+  inference finds it.
+- **The groups of functions that call each other**, from the stored results of
+  an earlier version: the edges of each result form a graph, and its strongly
+  connected parts are the groups, found in one pass over the graph. A result can
+  name its group when it is written, so a lookup gives the group with the name.
+  A new function is a group of its own until inference finds more.
+- **At the first build of a tree, little.** Its lookups are mostly hits; the
+  manifest of an earlier build of a nearby version tells what the build will
+  need.
+
+The units of a claim:
+
+| unit | known before inference | a cycle of waits | work done twice | waits |
+|---|---|---|---|---|
+| one name | yes | possible inside a group whose members two trees enter from different ends; the time limit breaks it | the part of a cycle, and each wait that the time limit ends | short |
+| one group of functions that call each other | yes, from the edges of earlier results | only when the calls of two versions differ so that they make a cycle together: rare; the time limit stays for that case | rare | short |
+| the whole set of an edit | after an edit, all but the new calls | none between trees that hold the same set | none when the trees apply the same edit; the overlap of two different sets | a tree waits for the whole set of the other |
+| the names of a set, each locked in one order of the names | as the set | none: the order rules a cycle out | the names that inference finds later | a tree waits on the overlap until the other tree ends its set |
+
+A cycle of waits needs a cycle of calls across the claims of two trees, and in
+one version a cycle of calls is a group. So with the group as the unit, a tree
+can wait without a limit in nearly each case, and almost no work is done
+twice. The group is also the unit that the store keeps (4.1, decision S6), and
+the unit that inference does together. The whole set of an edit is a fast way
+for trees that apply the same edit, as the trees of agents after a land do: one
+claim in place of one for each group.
+
+The proposal of the assistant: the group as the unit, with the time limit only
+for a cycle across two versions, and the set of an edit as a fast way. The probe
+Q6 measures the name, the group and the set.
