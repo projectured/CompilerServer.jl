@@ -1263,7 +1263,7 @@ it answers the way that it took and the reason.
 
 | way | when | what runs |
 |---|---|---|
-| the first build | no first image; or an input of the build changed (the manifest of the application, a project file of a tracked package, the workload, an option, Julia, this package) | the app folder with no image (the bundle functions of PackageCompiler), the package files of the packages that are not tracked, the loaded process, which writes the image itself, the link, the results of the image. No process of PackageCompiler loads the program: the loaded process infers it one time, and takes or makes the part of each function. |
+| the first build | no first image; or an input of the build changed (the manifest of the application, its preferences files, a project file of a tracked package, the workload, an option, Julia, this package) | the app folder with no image (the bundle functions of PackageCompiler), the package files of the packages that are not tracked, the loaded process, which writes the image itself, the link, the results of the image. No process of PackageCompiler loads the program: the loaded process infers it one time, and takes or makes the part of each function. |
 | a file of changes | the process of the changes writes a file | the process, the link of the file, its place beside the image |
 | nothing | the sources are those of the first image | the process; the image has no file of changes from then |
 | the whole image, from the image of before | the process answers that a file can not carry the edit, or the process fails | a process that starts from the image of before applies the sources of now, and writes the image itself; the link; the base folder and the results of the new image |
