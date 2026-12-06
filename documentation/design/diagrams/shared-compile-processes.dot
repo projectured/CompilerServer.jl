@@ -1,0 +1,36 @@
+digraph shared_compile_processes {
+  rankdir=LR;
+  graph [fontname="Helvetica", fontsize=12, bgcolor="white", nodesep=0.35, ranksep=0.7, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  node [shape=note, style=filled, fillcolor="#fff3c4"];
+  srcA  [label="sources of\nworktree A"];
+  srcB  [label="sources of\nworktree B"];
+  prodA [label="the products of A:\nan image, package files"];
+
+  node [shape=box, style="rounded,filled", fillcolor="#dbe9ff"];
+  treeA [label="tree process A\none version of the program\nruns its top level, lowers, infers,\nmakes the LLVM IR of new code,\nchecks the results of the store"];
+  treeB [label="tree process B\nthe same for version B"];
+
+  code [label="the code process\none for each machine and build of Julia\nLLVM: from IR to machine code\nthe only writer of the store\nsays which tree infers a name now",
+        fillcolor="#eef4ff", color="#1f4fbf", penwidth=2];
+
+  store [shape=cylinder, style=filled, fillcolor="#e9f7e4",
+         label="the store: files\ninference results, by the name before inference\ncode, by the hash of the IR, in packs"];
+
+  node [shape=box, style="rounded,filled", fillcolor="#d9f0ff"];
+  test [label="a test of A"];
+  app  [label="the application"];
+
+  srcA -> treeA;
+  srcB -> treeB;
+  treeA -> code [label="LLVM IR,\nnew inference results"];
+  treeB -> code;
+  code -> store [penwidth=2, label="writes"];
+  store -> treeA [style=dashed, label="records read,\npacks mapped"];
+  store -> treeB [style=dashed];
+  store -> test [style=dashed, label="packs mapped,\nread only"];
+  store -> app [style=dashed];
+  treeA -> prodA;
+}

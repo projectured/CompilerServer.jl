@@ -8,7 +8,7 @@
 
 ## 1. The frame
 
-- **The requirements** are `documentation/requirements.md`: R1 to R34, the rule R20, the first
+- **The requirements** are `documentation/requirement/requirements.md`: R1 to R35, the rule R20, the first
   goal and the tiers of its section 3. A number "R…" in this plan is a requirement there.
 - **The first goal** is the switch of the builds of projectured and of the omnet IDE from the
   merged branch to this package. Its plan is
@@ -263,3 +263,4 @@ State: **built**, **in part** (built for some cases), **designed** (a design, no
 | R32 platforms | 3.12, 3.1 | in part: Linux x86-64 |
 | R33 the tools of Julia | 3.12, 3.5 | in part: stack traces; coverage open |
 | R34 little processor time in all | 3.2, 3.10 | in part: not measured as a run |
+| R35 a decision is measured | each | in part: the probes of §11.6 and §11.7; each design document has a table of its decisions |

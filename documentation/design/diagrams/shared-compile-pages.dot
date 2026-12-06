@@ -1,0 +1,38 @@
+digraph shared_compile_pages {
+  rankdir=TB;
+  graph [fontname="Helvetica", fontsize=12, bgcolor="white", nodesep=0.4, ranksep=0.5, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  pack  [shape=note, style=filled, fillcolor="#fff3c4",
+         label="a pack in the store\nthe machine code of many parts\nwritten once by the code process, never changed"];
+  cache [shape=box, style="rounded,filled", fillcolor="#e9f7e4",
+         label="the page cache of Linux\none copy of each page, for each process of the machine"];
+  pack -> cache;
+
+  subgraph cluster_a {
+    label="tree process A"; style="rounded,filled"; fillcolor="#eef4ff"; color="#1f4fbf";
+    node [shape=box, style="rounded,filled"];
+    codeA  [fillcolor="#e9f7e4", label="the code pages\nmapped read only"];
+    tableA [fillcolor="#dbe9ff", label="its table: the slots and\nthe callees of version A"];
+    codeA -> tableA [label="loads and calls\nthrough the table"];
+  }
+  subgraph cluster_b {
+    label="tree process B"; style="rounded,filled"; fillcolor="#eef4ff"; color="#1f4fbf";
+    node [shape=box, style="rounded,filled"];
+    codeB  [fillcolor="#e9f7e4", label="the code pages\nmapped read only"];
+    tableB [fillcolor="#dbe9ff", label="its table: the slots and\nthe callees of version B"];
+    codeB -> tableB;
+  }
+  subgraph cluster_c {
+    label="the application"; style="rounded,filled"; fillcolor="#eef4ff"; color="#1f4fbf";
+    node [shape=box, style="rounded,filled"];
+    codeC  [fillcolor="#e9f7e4", label="the code pages\nmapped read only"];
+    tableC [fillcolor="#dbe9ff", label="its table"];
+    codeC -> tableC;
+  }
+
+  cache -> codeA [style=dashed, label="shared"];
+  cache -> codeB [style=dashed, label="shared"];
+  cache -> codeC [style=dashed, label="shared"];
+}

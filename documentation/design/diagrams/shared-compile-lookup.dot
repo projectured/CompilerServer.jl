@@ -1,0 +1,47 @@
+digraph shared_compile_lookup {
+  rankdir=TB;
+  graph [fontname="Helvetica", fontsize=12, bgcolor="white", nodesep=0.35, ranksep=0.35, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  subgraph cluster_tree {
+    label="the tree process";
+    style="rounded,filled"; fillcolor="#eef4ff"; color="#1f4fbf";
+    node [shape=box, style="rounded,filled", fillcolor="#dbe9ff"];
+    need  [label="a function with its argument types,\nwhich the tree needs"];
+    name  [label="its name: the settings, the method,\nthe hash of its source, the argument types"];
+    holds [shape=diamond, style=filled, fillcolor="#fff3c4", label="a version of the name\nwhose record\nholds here?"];
+    make  [label="a code instance from the record,\nwith no inference"];
+    coded [shape=diamond, style=filled, fillcolor="#fff3c4", label="its code\nin the store?"];
+    other [shape=diamond, style=filled, fillcolor="#fff3c4", label="another tree\ninfers the name\nnow?"];
+    wait  [label="wait for its result"];
+    infer [label="infer here\n(a group that calls itself: as one unit)"];
+    emit  [label="make the LLVM IR"];
+    map   [label="map the pack,\nfill the table of this process", penwidth=2, color="#1f4fbf"];
+  }
+
+  subgraph cluster_code {
+    label="the code process";
+    style="rounded,filled"; fillcolor="#f2f2f2"; color="#666666";
+    node [shape=box, style="rounded,filled", fillcolor="#e6e6e6"];
+    write [label="write the inference result"];
+    same  [shape=diamond, style=filled, fillcolor="#fff3c4", label="code with the\nhash of this IR?"];
+    llvm  [label="LLVM,\nwrite the code into a pack"];
+  }
+
+  need -> name -> holds;
+  holds -> make [label="yes"];
+  make -> coded;
+  coded -> map [label="yes"];
+  coded -> emit [label="no"];
+  holds -> other [label="no"];
+  other -> wait [label="yes"];
+  wait -> holds;
+  other -> infer [label="no"];
+  infer -> write [style=dashed];
+  infer -> emit;
+  emit -> same;
+  same -> map [label="yes"];
+  same -> llvm [label="no"];
+  llvm -> map;
+}

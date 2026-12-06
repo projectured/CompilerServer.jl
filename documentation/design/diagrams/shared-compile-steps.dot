@@ -1,0 +1,32 @@
+digraph shared_compile_steps {
+  rankdir=LR;
+  graph [fontname="Helvetica", fontsize=12, bgcolor="white", nodesep=0.4, ranksep=0.5, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  subgraph cluster_tree {
+    label="the tree process: one version, and the code of its program";
+    style="rounded,filled"; fillcolor="#eef4ff"; color="#1f4fbf";
+    node [shape=box, style="rounded,filled", fillcolor="#dbe9ff"];
+    lower [label="1  lower\nexpands the macros:\nruns code of the program"];
+    infer [label="2  infer\nruns the generators,\nfolds calls:\nruns code of the program"];
+    emit  [label="3  codegen of Julia\nfrom typed code to LLVM IR\nreads the layouts of the types"];
+  }
+
+  subgraph cluster_code {
+    label="the code process: no program, no version";
+    style="rounded,filled"; fillcolor="#f2f2f2"; color="#666666";
+    node [shape=box, style="rounded,filled", fillcolor="#e6e6e6"];
+    llvm [label="4  LLVM\nfrom IR to machine code\nreads only the IR"];
+  }
+
+  node [shape=cylinder, style=filled, fillcolor="#e9f7e4"];
+  results [label="inference results"];
+  objects [label="code in packs"];
+
+  lower -> infer -> emit;
+  emit -> llvm [penwidth=2, label="the IR"];
+  llvm -> objects [penwidth=2];
+  results -> infer [style=dashed, label="a hit skips 2 and 3,\nand 4 when its code is stored"];
+  objects -> llvm [style=dashed, label="a hit skips 4"];
+}

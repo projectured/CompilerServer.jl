@@ -1,8 +1,11 @@
 # The requirements of the compiler server
 
-Status: 2026-12-06. The owner gave the requirements, answered the questions
-of the first form, and set the weights. This document says the requirements
-in the words of `docs/architecture.md`, and it shows how they relate.
+> **Kind:** what · **For:** developer · **Status:** current · **Stands on:** `docs/architecture.md`; the plan of the switch in projectured-julia
+
+The owner gave the requirements, answered the questions of the first form, and
+set the weights (2026-12-05 and 2026-12-06). This document says the
+requirements in the words of `docs/architecture.md`, and it shows how they
+relate.
 
 ## 1. How to read the requirements
 
@@ -22,7 +25,8 @@ in the words of `docs/architecture.md`, and it shows how they relate.
 - The requirements are not equal. Some weigh more than others.
 - So each plan names the requirements that it serves and those that it costs,
   with a measure of each, and it says why the trade is right. Section 5 gives
-  a measure for each requirement, and the tool that gives it today.
+  a measure for each requirement, and the tool that gives it today. R35 asks
+  the same of each decision of the architecture: a probe measures its benefit.
 
 Each requirement has a number. A plan cites it by that number. A number stays
 when its requirement moves to another group, and a new requirement takes the
@@ -272,6 +276,21 @@ image have the formats of stock Julia, and a stack trace of an executable
 with parts equals that of stock (change 4 of `docs/julia-changes.md`). Code
 coverage is open: the code of an image has no counters (§11.7).
 
+### 2.10 Decisions
+
+**R35. A decision is measured.** Each decision of the architecture names the
+requirements that it serves, and a probe measures that it gives what they want
+(the owner, 2026-12-06: "decisions in the architecture should be measured to
+provide benefits that the requirements want. This should be probed"). A probe
+is a small program or run that tries the decision on the test project, and then
+on a large program (R31), and gives the measures of section 5 against the way of
+today. A decision with no measure yet is a proposal. A decision whose probe does
+not show the benefit is changed or set aside. Each design document holds a
+table of its decisions, with the requirements, the probe and the result of each
+(section 12 of `documentation/design/shared-compile.md`). Today the scripts of
+`docs/probe/` measured the decisions of §11.6 and §11.7, and the tables of §11.3
+hold the measures of the shapes of the product.
+
 ## 3. The first goal and the weights
 
 **The first goal: CompilerServer.jl replaces the merged branch on our Julia
@@ -316,7 +335,8 @@ where a decision above names it. The first goal comes before the tiers.
    and Windows.
 
 R20 is a rule, so it has no tier. R19 allows, and it asks for nothing. R31
-holds for each requirement.
+holds for each requirement. R35 holds for each decision: the place that the
+assistant proposes (question 1 of section 6).
 
 ## 4. How the requirements relate
 
@@ -357,6 +377,9 @@ The sections (§) are those of `docs/architecture.md`.
   time.
 - **R1 and R2 mostly serve each other.** A stage that stock Julia does needs no
   change of Julia.
+- **Section 5 and R30 serve R35.** A probe gives its numbers by the measures of
+  section 5. A build that reports them (R30) gives them with no probe of its
+  own.
 
 ### 4.2 Trade-offs
 
@@ -393,6 +416,7 @@ The sections (§) are those of `docs/architecture.md`.
 | R10, R11 against R1 | Some gains of size need changes of Julia. | Changes 7, 8 and 9 made the image of the test project 211.0 MB, against 244.9 MB (`docs/julia-changes.md`). |
 | R30 against R3, R4 | A report costs time and memory. | Not measured. The memory log is off by default. |
 | R33 against R7, R16 | The measure of code coverage needs code with counters, which no image holds. | Not measured (§11.7). |
+| R35 against R3 and the first goal | A probe costs time before a decision, and the first goal asks for the switch sooner rather than later. A probe on a large program takes longer than one on the test project (R31). | Not measured. |
 
 ## 5. The measures
 
@@ -404,6 +428,7 @@ The sections (§) are those of `docs/architecture.md`.
 | R4 | the peak and the average of the memory of the job (the anonymous memory of its control group), and the largest resident size of one process (`VmHWM`); the resident size of each server between builds | the peaks: `src/memory.jl`, `bench/build_memory.jl`, `bench/land_run.jl`; the average: none; a server: its `status` request (`src/server.jl`) |
 | R5 | the processor time of a build, against its wall time times its cores | by hand (the tables of §11.3) |
 | R34 | the processor time of each build; the cycles that the agents of one machine finish in one hour | the harness of `bench/run.jl` (2, 4 and 8 worktrees at the same time) |
+| R35 | the decisions of each design document that have a probe and its result, against all its decisions | the tables of decisions of the design documents; the scripts of `docs/probe/` |
 | R6 | the functions that a build infers and compiles after an edit, against the cone | the rows of a run: the new parts, the functions that LLVM compiled |
 | R7 | the parts that a build took, and those that it made | the manifest of a product |
 | R8 | the functions that a new worktree of a built commit compiles (none today, §8.3) | `bench/run.jl` |
@@ -438,4 +463,7 @@ The sections (§) are those of `docs/architecture.md`.
 The owner answers them one by one. An answer goes into its requirement, and
 its question leaves this list.
 
-No question is open (2026-12-06).
+1. **The weight of R35** (2026-12-06). The assistant proposes: R35 holds for
+   each decision, as R31 holds for each requirement, so it has no tier. The
+   other way: R35 is in tier 2, beside R30, so that a decision of the first
+   goal can go before its probe when the switch needs it.

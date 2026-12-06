@@ -1,9 +1,10 @@
 # The plans of this work
 
 - `the-compiler-server-meets-its-requirements.md`: the overview of how the package meets the
-  requirements of `documentation/requirements.md`, mechanism by mechanism, and in which order.
-- `one-compiler-server-serves-each-process-of-a-machine.md`: an analysis in discussion, with
-  nothing decided: one service that compiles for each process, worktree and agent of a machine.
+  requirements of `documentation/requirement/requirements.md`, mechanism by mechanism, and in
+  which order.
+- The analysis of one compile that the processes of a machine share is a design document in
+  discussion: `documentation/design/shared-compile.md`.
 - The plan of the switch of projectured and of the omnet IDE to this package is in
   projectured-julia: `plan/pending/projectured-and-the-omnet-ide-build-with-the-compiler-server.md`.
 
