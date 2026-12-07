@@ -188,6 +188,16 @@ end
 
 gen_in(package::GenPackage) = other -> other === package
 
+# The body of a leaf function of the application gets a string that no other
+# place of the project holds, or a longer one. The application defines the
+# function after its loops: a build that evaluates a loop again defines the
+# method after the loop.
+function gen_edit_body_text!(model, random; fits = gen_in(last(model.packages)))
+    form = gen_choose(random, gen_places(model, (:leaf,); fits)).form
+    form.params[:text] = string(get(form.params, :text, string("the text of ", form.name)), " and more")
+    return model
+end
+
 # The body of a function of one of `shapes` changes.
 gen_edit_body!(model, random, shapes; fits = gen_in(gen_low(model))) =
     gen_change_body!(gen_choose(random, gen_places(model, shapes; fits)).form)
@@ -562,6 +572,15 @@ const GEN_DATA_EDITS = [
         ("export, using or import: new", (model, random) -> gen_edit_new_export!(model, random; package = gen_middle(model))),
 ]
 
+# The edits that make the definition of a method write the table of the global
+# roots of the runtime: the definition adds each string of its body to the
+# table. A file of changes carries them, also after a statement that a build
+# evaluates again.
+const GEN_ROOT_EDITS = [
+    "the body of a leaf function of the application with a new text" =>
+        ("method: changed", (model, random) -> gen_edit_body_text!(model, random)),
+]
+
 # The edits that take a name out of an export line of the first part package.
 # The loops of the application show the names of that package again, and the
 # package has no statement of its own that runs again. So a file of changes
@@ -606,7 +625,8 @@ const GEN_KIND_EDITS = [
     "a new part package" => ("file: new", (model, random) -> gen_edit_new_package!(model, random)),
 ]
 
-gen_all_edits() = vcat(GEN_EDITS, GEN_DOC_EDITS, GEN_RECORD_EDITS, GEN_NAME_EDITS, GEN_DATA_EDITS, GEN_LEAVE_EDITS, GEN_KIND_EDITS)
+gen_all_edits() = vcat(GEN_EDITS, GEN_DOC_EDITS, GEN_RECORD_EDITS, GEN_NAME_EDITS, GEN_DATA_EDITS, GEN_ROOT_EDITS, GEN_LEAVE_EDITS,
+                       GEN_KIND_EDITS)
 
 # Apply the edit `name` to the model, at the first place that fits, and note its
 # name in the model.

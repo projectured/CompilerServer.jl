@@ -360,8 +360,12 @@ gen_value(::Val{:bump}, context, form, c) = (c.fields[:n] += form.params[:k]; c)
 # The argument of a function of one argument: an edit can give it a type.
 gen_argument(form::GenForm) = haskey(form.params, :annotation) ? string("x::", form.params[:annotation]) : "x"
 
-# The kind `generic`.
-gen_text(::Val{:leaf}, model, package, form) = "$(form.name)($(gen_argument(form))) = x * $(form.params[:k]) + 1"
+# The kind `generic`. An edit can give a leaf a text: its body then holds a
+# string, and its value stays the same.
+gen_leaf_text(form::GenForm) =
+    haskey(form.params, :text) ? string(" + sizeof(", repr(form.params[:text]), ") - ", sizeof(form.params[:text])) : ""
+gen_text(::Val{:leaf}, model, package, form) =
+    "$(form.name)($(gen_argument(form))) = x * $(form.params[:k])$(gen_leaf_text(form)) + 1"
 gen_value(::Val{:leaf}, context, form, x) = x * form.params[:k] + 1
 gen_text(::Val{:inl}, model, package, form) = string(form.name, "(", gen_argument(form), ") = ",
                                                     haskey(form.params, :core) ? string(gen_ref(package, form.params[:core]), "(x)") : "x",

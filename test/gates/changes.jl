@@ -16,9 +16,9 @@
 # checksums) are compared with a session from the edited sources, and so are
 # the docstrings of the project in a process with the image and the file, and
 # the exports, the used modules and the imported names of each module of the
-# project. Each edit starts from the sources of the first build; the last case
-# has two edits. The gate takes the names of the packages and of the entry from
-# the description of the project.
+# project. Each case starts from the sources of the first build; the last two
+# cases have two edits. The gate takes the names of the packages and of the
+# entry from the description of the project.
 # With `reuse`, the first build of the work dir stays. With `reuse-build`, the
 # normal build stays and the first image is made again: the image holds the
 # code of this package. With `medium`, the generated project has its medium
@@ -56,11 +56,11 @@
 # line of one of the two packages needs the replay of the shown names
 # (`rc_shown_start!`), which finds each module that shows the name: the names
 # of each module must be those of a session from the edited sources. For the
-# part package (`GEN_LEAVE_EDITS`) the answer must be a file of changes. For
-# the low package (`leaving_low`) the gate asks for no way: the build also
-# evaluates the two loops of that package again, and the check of the written
-# pages has no class for the table of the global roots of the runtime, which
-# the compile of such a loop writes.
+# part package (`GEN_LEAVE_EDITS`) and for the low package (`leaving_low`) the
+# answer must be a file of changes. For the low package the build also
+# evaluates the two loops of that package again. The compile of such a loop
+# writes the table of the global roots of the runtime, and the check of the
+# written pages accepts the words of the table.
 using CompilerServer
 const CS = CompilerServer
 const work = abspath(ARGS[1])
@@ -84,14 +84,22 @@ const given = String[a for a in ARGS[2:end] if !(a in ("reuse", "reuse-build", "
 const leaving_low = ["a changed export line", "an export line that leaves"]
 # Each edit that takes a name out of an export line.
 const leaving = vcat(String[first(e) for e in GEN_LEAVE_EDITS], leaving_low)
+# An export that makes the build evaluate the loops of the application again,
+# and a body with a new string in a function that the application defines after
+# the loops: the definition of the method writes the table of the global roots
+# of the runtime inside the check of the written pages, and the answer must be
+# a file of changes.
+const rooted_after_a_statement = ["an export of a function of the first build",
+                                  "the body of a leaf function of the application with a new text"]
 const cases = isempty(given) ? vcat([[first(e)] for e in GEN_EDITS], [[first(e)] for e in GEN_DOC_EDITS],
                                      [[first(e)] for e in GEN_RECORD_EDITS], [[first(e)] for e in GEN_NAME_EDITS],
-                                     [[first(e)] for e in GEN_DATA_EDITS], [[e] for e in leaving],
-                                     [["the body of a leaf function", "a new function"]]) :
+                                     [[first(e)] for e in GEN_DATA_EDITS], [[first(e)] for e in GEN_ROOT_EDITS],
+                                     [[e] for e in leaving], [["the body of a leaf function", "a new function"]],
+                                     [rooted_after_a_statement]) :
               [[e] for e in given]
 # The edits that a file of changes must carry: the answer "whole image" is a
 # failure of the gate for them.
-const carried = String[first(e) for e in vcat(GEN_DOC_EDITS, GEN_NAME_EDITS, GEN_LEAVE_EDITS)]
+const carried = vcat(String[first(e) for e in vcat(GEN_DOC_EDITS, GEN_NAME_EDITS, GEN_LEAVE_EDITS, GEN_ROOT_EDITS)], leaving_low)
 # The edits that the check of the written pages must refuse: the answer must be
 # the whole image, and its reason must name the global whose data the
 # evaluation wrote.
