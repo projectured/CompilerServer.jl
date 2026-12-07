@@ -3,8 +3,8 @@
 > **Status (2026-12-07): agreed by the owner on 2026-12-06; the first goal is reached.** The
 > assistant drafted it; the owner answered its questions and agreed the order of section 4 on
 > 2026-12-06. On 2026-12-07 the builds switched, and the assistant brought the facts of the
-> sections 1, 3, 4 and 6 to that state. Which item of section 4 comes next is not decided. An
-> overview:
+> sections 1, 3, 4 and 6 to that state. The owner agreed the next first goal on the same day:
+> a test starts from the image of the compiler server (section 4). An overview:
 > for each mechanism of the package, the requirements that it serves, what exists, what comes
 > next, and where it goes in the long term. It has no steps of work: each item of section 4
 > gets a plan of its own when its turn comes.
@@ -126,8 +126,9 @@
 - **Next:** a small file in a plain process of projectured; the code of the tests in the image;
   a measure of the memory that processes share (R16); the measure of code coverage (R33). The
   owner decided that the tests of projectured and of the omnet IDE run on our Julia, and that
-  the merged branch retires from them (D25 of the plan of the switch). That move has no plan
-  yet.
+  the merged branch retires from them (D25 of the plan of the switch). The plan of that move
+  is `plan/pending/the-tests-run-on-the-julia-of-the-compiler-server.md` in projectured-julia,
+  approved on 2026-12-07 and not started.
 - **Long term:** decision 6, rule 3: a process is a copy of the loaded program of its worktree
   (32 to 33 ms on projectured, one thread), or a bundle.
 
@@ -226,12 +227,17 @@
 Where the long-term design joins: its plan comes on the word of the owner. Each item of tier 2
 and tier 3 is planned so that it moves toward that design and not away from it.
 
-Two more pieces of work wait beside this order, and the owner did not place them in it:
+**The next first goal** (the owner, 2026-12-07): a test starts from the image of the compiler
+server. It is the item "the code of the tests in the image" of 3.5, and it comes before the
+tiers, as the switch did. Its first step is the move of the tests to our Julia (D25 of the plan
+of the switch), which has its plan in projectured-julia. The goal itself has no plan yet.
 
-- **The tests on our Julia** (D25 of the plan of the switch). It is the base of the item "the
-  code of the tests in the image" of 3.5.
+One more piece of work waits beside this order, and the owner did not place it:
+
 - **The probes of the shared compile** (`the-probes-show-whether-the-shared-compile-holds.md`).
-  The owner set their start after the switch. Their round 1 needs no change of Julia.
+  The owner set their start after the switch. Their round 1 needs no change of Julia. The
+  assistant proposed them after the goal of the tests, and the memory of the first build after
+  them.
 
 ## 5. Where the package and the long-term design differ
 

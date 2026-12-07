@@ -302,10 +302,17 @@ with this package. The plans serve this goal first.
 
 **The goal is reached** (2026-12-07). The builds of projectured and of the
 omnet IDE compile with this package, the builder of projectured-julia holds no
-code for the merged branch, and the owner closed the plan of the switch. A
-test run of a worktree still uses the Julia of the merged branch: the tests
-move in a plan of their own (D25 of the plan of the switch). The owner did not
-name the next first goal yet.
+code for the merged branch, and the owner closed the plan of the switch.
+
+**The next first goal: a test starts from the image of the compiler server**
+(the owner, 2026-12-07: "yes", the answer to the question "Do you agree that
+the next first goal is "a test starts from the image of the compiler server",
+with the move of the tests to our Julia as its first step?"). A test run of a
+worktree still uses the Julia of the merged branch. The move of the tests to
+our Julia is the plan
+`plan/pending/the-tests-run-on-the-julia-of-the-compiler-server.md` of
+projectured-julia (D25 of the plan of the switch). The goal itself has no plan
+yet.
 
 The conditions of the switch, the measures and the work are in the plan
 `plan/done/projectured-and-the-omnet-ide-build-with-the-compiler-server.md`
