@@ -1,7 +1,10 @@
 # The compiler server meets its requirements
 
-> **Status (2026-12-06): agreed by the owner.** The assistant drafted it; the owner answered
-> its questions and agreed the order of section 4 on 2026-12-06. An overview:
+> **Status (2026-12-07): agreed by the owner on 2026-12-06; the first goal is reached.** The
+> assistant drafted it; the owner answered its questions and agreed the order of section 4 on
+> 2026-12-06. On 2026-12-07 the builds switched, and the assistant brought the facts of the
+> sections 1, 3, 4 and 6 to that state. Which item of section 4 comes next is not decided. An
+> overview:
 > for each mechanism of the package, the requirements that it serves, what exists, what comes
 > next, and where it goes in the long term. It has no steps of work: each item of section 4
 > gets a plan of its own when its turn comes.
@@ -10,10 +13,11 @@
 
 - **The requirements** are `documentation/requirement/requirements.md`: R1 to R35, the rule R20, the first
   goal and the tiers of its section 3. A number "R…" in this plan is a requirement there.
-- **The first goal** is the switch of the builds of projectured and of the omnet IDE from the
-  merged branch to this package. Its plan is
-  `plan/pending/projectured-and-the-omnet-ide-build-with-the-compiler-server.md` in
-  projectured-julia. This plan does not repeat it.
+- **The first goal** was the switch of the builds of projectured and of the omnet IDE from the
+  merged branch to this package. It is reached (2026-12-07). Its plan is
+  `plan/done/projectured-and-the-omnet-ide-build-with-the-compiler-server.md` in
+  projectured-julia, and "the plan of the switch" below is that plan. Its step 18 holds the
+  measures of the two systems, and its section 11 names what it left open.
 - **The long-term design** is section 12 of
   `plan/pending/an-agent-gets-a-cheap-cycle-and-a-user-gets-a-fast-application.md` in
   projectured-julia: twelve decisions of the owner of 2026-12-01 ("the system"). It has no plan
@@ -37,9 +41,10 @@
 ### 3.1 Our Julia: a short series of hooks
 
 - **Serves:** R1, R2, R22, R23; a part of R17 and R32.
-- **Today:** 35 commits on `v1.14.0-beta2`, 2,316 lines, built and run on Linux x86-64 only.
-  Two more branches hold the series on the master of upstream. Two changes have a pull request
-  upstream (#63150, open); the others are not sent.
+- **Today:** the branch `compiler-server-1.14` of `levy/julia`: 37 commits on `v1.14.0-beta2`,
+  2,394 lines added, built and run on Linux x86-64 only. The builds of projectured and of the
+  omnet IDE use it. Two more branches hold the series on the master of upstream. Two changes
+  have a pull request upstream (#63150, open); the others are not sent.
 - **Next:** the forms that the review asked for (the hook of change 4, the open points of
   `documentation/design/julia-changes.md`); the moves along `release-1.14`; the move to 1.15 in a later plan.
 - **Long term:** decisions 8 and 12. A hook is off by default, so with each hook off the build
@@ -91,15 +96,21 @@
 
   | way | time |
   |---|---|
-  | a small file of changes beside the image of the first build | 0.3 to 1.4 s on the small test project; 6.8 to 9.3 s on projectured |
-  | an exported name that comes, with the check of the written pages | 25.1 s on projectured |
-  | an exported name that leaves, with the replay of the shown names | 33.4 s on projectured |
-  | the whole image, from the image of before | 170 to 221 s on projectured; 96 s with no edit |
-  | the whole image, from the sources; the first build | 585 s on projectured, 673 to 798 s on the omnet IDE |
+  | a small file of changes beside the image of the first build | 0.3 to 1.4 s on the small test project; 7.8 to 9.1 s on projectured |
+  | an exported name that comes, with the check of the written pages | 26.3 s on projectured; 27.4 s when a body edit is in the changes |
+  | an exported name that leaves, with the replay of the shown names | 19.3 to 19.4 s on projectured; 36.5 s when a body edit is in the changes |
+  | the whole image, from the image of before | 113.7 s for a new global variable and 90.0 s for a new module on projectured |
+  | the first build | 513 to 525 s on projectured, 725.9 s on the omnet IDE |
+  | a build with no change | 2.9 s on projectured |
 
-- **Next:** the steps of the plan of the switch (the builder, the start, the run speed, the
-  omnet IDE, the tests, the report). After the switch: the floor of the whole image, which is
-  the check of the records (38 s) and the write of the image (29 s) (R3).
+  The times of projectured and of the omnet IDE are the wall time of the build command through
+  the builder of projectured-julia, in a job with 8 cores (step 18 of the plan of the switch).
+  The memory of the job of a first build is 8.12 GiB for projectured and 9.43 GiB for the omnet
+  IDE. An edit of a body needs 1.62 GiB, and a whole image 4.39 to 4.67 GiB.
+
+- **Next:** the floor of the whole image, which is the check of the records (38 s) and the
+  write of the image (29 s) (R3). The switch accepted that a new global variable and a new
+  module give the whole image (D10 of the plan of the switch).
 - **Long term:** decision 8, rule 4: a change writes no package file and no image. A definition
   is stored as its lowered form, and a bundle (an image) is written whole in the background,
   never on the path of an edit. The small file stays as an option, for a load of stock Julia
@@ -113,7 +124,10 @@
   link to the small file of now. A package that the image does not hold loads from its
   sources. One build at a time holds a store.
 - **Next:** a small file in a plain process of projectured; the code of the tests in the image;
-  a measure of the memory that processes share (R16); the measure of code coverage (R33).
+  a measure of the memory that processes share (R16); the measure of code coverage (R33). The
+  owner decided that the tests of projectured and of the omnet IDE run on our Julia, and that
+  the merged branch retires from them (D25 of the plan of the switch). That move has no plan
+  yet.
 - **Long term:** decision 6, rule 3: a process is a copy of the loaded program of its worktree
   (32 to 33 ms on projectured, one thread), or a bundle.
 
@@ -195,8 +209,8 @@
 
 ## 4. The order
 
-1. **The first goal: the switch.** The plan in projectured-julia, from its step 13 to its step
-   19. Step 12, a name that leaves an export line, is landed.
+1. **The first goal: the switch.** Done on 2026-12-07: each step of the plan in
+   projectured-julia is landed, and the builder holds no code for the merged branch.
 2. **Tier 1, after the switch.** The time from an edit to a result on large programs: the trial
    and the floor of the whole image (R3). The memory of the save (R4, R5). The forms of the
    Julia changes for upstream and the moves of the base (R1, R22, R23). Names that do not come
@@ -211,6 +225,13 @@
 
 Where the long-term design joins: its plan comes on the word of the owner. Each item of tier 2
 and tier 3 is planned so that it moves toward that design and not away from it.
+
+Two more pieces of work wait beside this order, and the owner did not place them in it:
+
+- **The tests on our Julia** (D25 of the plan of the switch). It is the base of the item "the
+  code of the tests in the image" of 3.5.
+- **The probes of the shared compile** (`the-probes-show-whether-the-shared-compile-holds.md`).
+  The owner set their start after the switch. Their round 1 needs no change of Julia.
 
 ## 5. Where the package and the long-term design differ
 
@@ -229,10 +250,10 @@ State: **built**, **in part** (built for some cases), **designed** (a design, no
 
 | requirement | mechanisms | state |
 |---|---|---|
-| R1 few changes of Julia | 3.1 | built: 35 changes, 2,316 lines |
+| R1 few changes of Julia | 3.1 | built: 37 commits, 2,394 lines |
 | R2 the compiler of stock Julia | 3.1, 3.6 | built |
 | R3 short wall time | 3.3, 3.4, 3.10 | in part: a small edit in seconds; the trial on large programs and the whole image are slow |
-| R4 little memory | 3.10, 3.3 | in part: 9.35 to 9.50 GiB on the omnet IDE; the server between builds is not measured |
+| R4 little memory | 3.10, 3.3 | in part: 9.43 GiB for the first build of the omnet IDE; the server between builds is not measured |
 | R5 busy cores | 3.10 | in part: the trial in a fork has one thread |
 | R6 incremental | 3.3, 3.2 | in part: the names of closures |
 | R7 reuse across edits | 3.2 | built |
@@ -254,8 +275,8 @@ State: **built**, **in part** (built for some cases), **designed** (a design, no
 | R23 new versions of Julia | 3.1 | built for 1.14 |
 | R24 sharing between machines | 3.2, 3.12 | open |
 | R25 a store with a bound | 3.2 | built: the cleanup with a grace time |
-| R26 a fast start | 3.4, 3.1 | open: the image format of upstream (#64840), Julia 1.15 |
-| R27 fast code | 3.7, 3.10 | open: the measure is a step of the plan of the switch |
+| R26 a fast start | 3.4, 3.1 | in part: 313 ms for projectured, which the owner accepted for the switch (D17); the target waits for the image format of upstream (#64840), Julia 1.15 |
+| R27 fast code | 3.7, 3.10 | in part: measured in the steps 15 and 16 of the plan of the switch. The drive of projectured and of the omnet IDE is not slower than with the merged branch. The program compiles 310 statements against 296, and 164 against 116 |
 | R28 a fault damages nothing | 3.11, 3.3 | in part: no test of a crash |
 | R29 many at the same time | 3.11, 3.5 | built for one build at a time for a store |
 | R30 reports | 3.11 | in part |

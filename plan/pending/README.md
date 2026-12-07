@@ -7,8 +7,10 @@
   discussion: `documentation/design/shared-compile.md`.
 - `the-probes-show-whether-the-shared-compile-holds.md`: the probes that try the claims of the
   design of the shared compile, and measure what the requirements want, before it is decided.
-- The plan of the switch of projectured and of the omnet IDE to this package is in
-  projectured-julia: `plan/pending/projectured-and-the-omnet-ide-build-with-the-compiler-server.md`.
+- The plan of the switch of projectured and of the omnet IDE to this package is done
+  (2026-12-07). It is in projectured-julia:
+  `plan/done/projectured-and-the-omnet-ide-build-with-the-compiler-server.md`. Its section 11
+  names what it left open.
 
 The plan that first built this package is
 `contrib/reactive-compiler/plan/pending/compiler-server-on-julia-master.md` on the branch

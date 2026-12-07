@@ -300,8 +300,15 @@ the reactive compiler of the branch `merged-next` (§7 of
 changes of `documentation/design/julia-changes.md`, and the users of the merged branch build
 with this package. The plans serve this goal first.
 
-The conditions of the switch, and the work to reach them, are in the plan
-`plan/pending/projectured-and-the-omnet-ide-build-with-the-compiler-server.md`
+**The goal is reached** (2026-12-07). The builds of projectured and of the
+omnet IDE compile with this package, the builder of projectured-julia holds no
+code for the merged branch, and the owner closed the plan of the switch. A
+test run of a worktree still uses the Julia of the merged branch: the tests
+move in a plan of their own (D25 of the plan of the switch). The owner did not
+name the next first goal yet.
+
+The conditions of the switch, the measures and the work are in the plan
+`plan/done/projectured-and-the-omnet-ide-build-with-the-compiler-server.md`
 of the repository projectured-julia.
 
 **The weights that the owner decided already.** The plan of the switch holds

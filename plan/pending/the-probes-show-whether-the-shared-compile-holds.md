@@ -1,7 +1,9 @@
 # The probes show whether the shared compile holds
 
-> **Status (2026-12-06): a draft of the assistant; the owner answered its four open points
-> (section 7). Nothing of the design is decided.** The owner asked for it on 2026-12-06: "Now can we create a plan to probe various
+> **Status (2026-12-07): a draft of the assistant; the owner answered its four open points
+> (section 7). Nothing of the design is decided. The switch is done, so the condition of the
+> start holds (answer 1 of section 7). No probe ran, and the start of step 0 needs the word of
+> the owner.** The owner asked for the plan on 2026-12-06: "Now can we create a plan to probe various
 > parts of the design if this is the right direction or if we would need to change the design?
 > I mean not implement the design in full but try the different cases and measure what the
 > requirements want. This is to mitigate risk to be on the wrong track."
@@ -24,10 +26,12 @@
   (section 1 of the requirements), so this plan fixes no number that makes a claim hold or
   fail. After each round of section 5, the owner decides for each claim: it holds, the design
   changes, or the design is set aside.
-- **The first goal comes first.** The probes start after the switch of projectured and of the
-  omnet IDE (the plan in projectured-julia), and they run on the machine of the measures of
-  §11.3 of `documentation/design/architecture.md`, where the Julia of the package is built
-  (section 7).
+- **The first goal came first.** The probes start after the switch of projectured and of the
+  omnet IDE. The switch is done (2026-12-07; the plan is in `plan/done/` of projectured-julia).
+  The probes run on the machine of the measures of §11.3 of
+  `documentation/design/architecture.md`, where the Julia of the package is built (section 7).
+- **The Julia of the probes** is the branch `compiler-server-1.14` of `levy/julia` (37 commits
+  on `v1.14.0-beta2`), which the builds use since the switch.
 
 ### 1.1 What is known already
 
