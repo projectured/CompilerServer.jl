@@ -7,8 +7,9 @@
   discussion: `documentation/design/shared-compile.md`.
 - `the-probes-show-whether-the-shared-compile-holds.md`: the probes that try the claims of the
   design of the shared compile, and measure what the requirements want, before it is decided.
-- `a-build-shows-what-it-does.md`: the console shows the stages of a build and one line that
-  moves, so that no stage is silent. Approved 2026-12-07, in work.
+- The plan of the progress on the console is done (2026-12-07):
+  `plan/done/a-build-shows-what-it-does.md`. The console shows the stages of a build and one
+  line that moves, so that no stage is silent.
 - The plan of the switch of projectured and of the omnet IDE to this package is done
   (2026-12-07). It is in projectured-julia:
   `plan/done/projectured-and-the-omnet-ide-build-with-the-compiler-server.md`. Its section 11

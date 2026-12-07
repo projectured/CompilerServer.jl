@@ -257,9 +257,13 @@ silent (the owner, 2026-12-07: "the user should be able to follow what the
 build is doing, not as a debug tool but to be able to tell it's progressing
 and have a gut feeling what's happening", and "I would like to see a line that
 moves but there should not be a large silence"). The details of a build are in
-a file of its build state, not on the console. Today a build prints nothing
-while it compiles: the console of a first build of projectured did not change
-for about 12 minutes of its 738.3 s (2026-12-07).
+a file of its build state, not on the console. Today the build of an
+executable shows them (`src/progress.jl`): 10 lines for a first build and 3
+lines for a build after an edit, and the longest time with no change of the
+console inside a first build is 1.2 s for projectured and 2.5 s for the omnet
+IDE (2026-12-07). Before, the console of a first build of projectured did not
+change for about 12 minutes. A compile that Julia does by itself shows no
+progress: the package files of a start from the sources or of a test.
 
 ### 2.9 Where it works
 
@@ -444,7 +448,7 @@ The sections (§) are those of `documentation/design/architecture.md`.
 | R17, R18 against R3 | Equal bytes need fixed orders and fixed ids; a fast way can need other ones. | R19 is for this case: a fast way need not hold R17 and R18, and the modes of R17 and R18 check it. |
 | R10, R11 against R1 | Some gains of size need changes of Julia. | Changes 7, 8 and 9 made the image of the test project 211.0 MB, against 244.9 MB (`documentation/design/julia-changes.md`). |
 | R30 against R3, R4 | A report costs time and memory. | Not measured. The memory log is off by default. |
-| R36 against R3, R4 | A child process that reports during a step, and a line that is drawn each second, cost time and memory. | Not measured. |
+| R36 against R3, R4 | A child process that reports during a step, and a line that is drawn each second, cost time and memory. | Not measured apart. With the progress, no stage of a first build of projectured or of the omnet IDE took longer than in the record of the build before, under other conditions (`plan/done/a-build-shows-what-it-does.md`, step 6). |
 | R33 against R7, R16 | The measure of code coverage needs code with counters, which no image holds. | Not measured (§11.7). |
 | R35 against R3 and the first goal | A probe costs time before a decision, and the first goal asks for the switch sooner rather than later. A probe on a large program takes longer than one on the test project (R31). | Not measured. |
 
@@ -484,7 +488,7 @@ The sections (§) are those of `documentation/design/architecture.md`.
 | R28 | the server and the store after a process is killed in each step | none |
 | R29 | builds and processes at the same time on one store, each with a correct result | `test/gates/project_run.jl` |
 | R30 | the numbers of R30 that each build reports | the record of the builds |
-| R36 | the longest time with no change of the console in a build | by hand, from the times of the steps in the record of the builds |
+| R36 | the longest time with no change of the console in a build | by hand: a build in a terminal that `script --log-timing` records, and the longest time between two outputs |
 | R31 | the measures of R3, R4 and R20 on projectured and on the omnet IDE | by hand (§11.3) |
 | R32 | the platforms on which the unit tests and the gates pass | Linux x86-64 |
 | R33 | the tools of Julia that work with a product | none |

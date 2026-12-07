@@ -1,9 +1,13 @@
 # A build shows what it does
 
-> **Status (2026-12-07): in work. The steps 1 to 5 are done.** The owner asked for it on 2026-12-07 ("yes,
+> **Status (2026-12-07): done, not landed.** The owner asked for it on 2026-12-07 ("yes,
 > the clock is enough, write the short plan"), approved it on the same day with its proposed
 > decisions ("yes, approved, land and push, don't overtest it, it's just logging"), and started
-> it ("yes, start the progress plan now"). The work is on the branch `build-progress`.
+> it ("yes, start the progress plan now"). Each of the 6 steps is done. The work is on the
+> branch `build-progress` of CompilerServer.jl and on the branch `build-progress` of
+> projectured-julia. The land and the push need the word of the owner. Three decisions of
+> the plan changed in the work, each with its reason at its step: P2 and P3 (step 2), P5
+> (step 4), and the place of the description of the binary in P6 (step 5).
 
 ## 1. The problem
 
@@ -261,10 +265,98 @@ Of the assistant (proposed; approved with the plan):
   - The line "Building <program> with CompilerServer.jl" is gone: the first line of the
     compiler server says it.
   - **The check:** `test_builder`, 4 parts, 653 pass, 0 fail, 0 error, 2 broken (marked).
-- [ ] **6. The look** (P8): one first build and one build after an edit of projectured, and
+- [x] **6. The look** (P8): one first build and one build after an edit of projectured, and
   one build after an edit of the omnet IDE. The record holds the text of each console, the
   longest time with no change of the console, and the times of the stages beside those of
   the same builds of before.
+  - Done 2026-12-07. Four builds, each in a terminal that `script` recorded with the time
+    of each output: the first build and a build after an edit, of projectured and of the
+    omnet IDE. Each ran in a worktree with the two branches of this plan, on 16 cores,
+    with no other job on the machine, and each ended with exit code 0. The new build
+    state got the record of the builds of the main checkout, so the lines show the times
+    of the last real builds.
+  - **The first build of projectured.** The compiler server puts 10 lines on the console:
+
+    ```
+    Building ProjecturedApp: the first build. The last one took 12 min 18 s.
+      Bundle the libraries             4.2 s
+      Compile the dependencies          30 s
+      Load the sources                  32 s
+      Compile the program         5 min 55 s
+      Write the image                   40 s
+      Link the image                   1.8 s
+      Prepare the next builds           46 s
+    Built build/projectured in 8 min 28 s: the first build.
+    Details: build/projectured.build/build.log
+    ```
+
+    While a stage runs, its line changes in place, for example:
+
+    ```
+      Compile the dependencies   30 of 92 packages, 24 s (the last time: 7.7 s): Libglvnd_jll
+      Load the sources           21 of 46 packages, 25 s (the last time: 27 s): ProjecturedMath
+      Compile the program        25,280 of 87,527 functions, 18 s (the last time: 9 min 4 s)
+      Write the image            39 s (the last time: 1 min 9 s)
+      Prepare the next builds    evaluate the expressions, 37 s (the last time: 1 min 21 s)
+    ```
+
+    The count of the compile does not move at one speed: it passed 39,000 of the 87,527
+    functions in the first 45 s of the 5 min 55 s.
+
+  - **The build after an edit of projectured** (a new body of one function), 3 lines:
+
+    ```
+    Building ProjecturedApp: a file of changes. The last one took 6.8 s.
+      Compile the changes              6.3 s
+    Built build/projectured in 6.5 s: a file of changes.
+    ```
+
+    The line that moves names the step of the process: `apply the edit, 4 s (the last
+    time: 6.7 s)`, then `compile the code again`, `select the code`, `write the file`.
+  - **The omnet IDE** shows the same lines, with no work in omnet-julia. Its first build:
+    11 min 2 s, 10 lines. Its build after an edit of one method: a file of changes in 28
+    s, 3 lines, and the line that moves showed `apply the edit` for 25 of them.
+  - **The longest time with no change of the console (the measure of R36):**
+
+    | build | inside the build | in the whole command |
+    |---|---|---|
+    | projectured, the first build | 1.2 s | 2.3 s |
+    | projectured, after an edit | 1.0 s | 1.5 s |
+    | the omnet IDE, the first build | 2.5 s | 4.6 s |
+    | the omnet IDE, after an edit | 1.0 s | 1.2 s |
+
+    Before this plan: about 12 minutes in a first build of projectured. The 2.5 s is the
+    copy of the linked image to its place, which the build process does with no wait
+    (the limit of step 2). The longest time of each whole command is at its start, before
+    the compiler server works: the builder loads and resolves the project.
+  - **The times of the stages, in seconds, beside the same builds of before** (P8). The
+    builds of before are those of the record of the main checkouts, of 2026-12-07.
+
+    | stage | projectured, now | before | the omnet IDE, now | before |
+    |---|---|---|---|---|
+    | the whole build | 508.4 | 738.3 | 662.2 | 674.1 |
+    | the app folder | 3.9 | 1.5 | 3.8 | 2.2 |
+    | the package files | 29.7 | 7.7 | 58.8 | 0.1 |
+    | the load | 27.5 | 27.0 | 32.7 | 30.2 |
+    | the compile | 354.6 | 543.9 | 453.9 | 524.9 |
+    | the save | 39.6 | 69.3 | 51.8 | 54.0 |
+    | the link | 1.5 | 2.7 | 2.0 | 2.0 |
+    | the results process | 46.4 | 81.3 | 52.5 | 54.8 |
+
+    The build after an edit of projectured: 6.49 s now, 6.8 s before. The build after an
+    edit of the omnet IDE has no pair: its edit is another one than that of the record.
+  - **What the comparison says:** no stage that reports is slower than before. It does not
+    measure the cost of the progress: the builds of before ran under conditions that the
+    record does not hold (the cores, the other jobs), and the package files compiled again
+    here, because the depot of a worktree did not hold them. No run was made for the cost
+    alone (D3).
+  - **The whole command prints more than the compiler server.** The builder of
+    projectured-julia adds its own lines before and after: 37 lines in all for the first
+    build of projectured, against about 155 before, and 28 lines for the build after an
+    edit. They are the resolve of the project by Pkg and the notes of the bundle (the
+    fonts, the assets, the size, the start). This plan did not change them.
+  - The requirement R36 holds the measure now (section 2.8 and section 5 of the
+    requirements).
 
 ## 7. What this plan does not do
 
