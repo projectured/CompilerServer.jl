@@ -768,7 +768,7 @@ function changes_base!(app::String, base::String)
     tracked = chain_tracked(app)
     snapshot = joinpath(base, "snapshot")
     files, roots, copies = chain_snapshot(tracked, snapshot)
-    seconds = @elapsed rc_load_tracked(files, rc_root_paths(roots), copies)
+    seconds = @elapsed rc_load_tracked(files, rc_root_paths(roots), copies; stage = "load")
     projects = chain_projects(tracked)
     CHANGES_IMAGE[] = string(hash((time_ns(), ccall(:getpid, Cint, ()), base)); base = 16)
     open(joinpath(base, "base.toml"), "w") do io
@@ -837,6 +837,7 @@ function changes_next_base!(app::String, base::String, next::String, out::String
     refused && return failed(string(CHANGES_REFUSED, ": ", isfile(refusal) ? first(split(read(refusal, String), '\n')) : ""), apply)
     changed = String[file for (file, copy) in zip(files, copies) if !isfile(file) || read(file) != read(copy)]
     isempty(changed) || return failed(string("a source changed while the process applied the edit: ", join(changed, ", ")), apply)
+    progress_report("compile_again")
     again = @elapsed compiled = Base.invokelatest(changes_compile_again!, before)
     CHANGES_IMAGE[] = string(hash((time_ns(), ccall(:getpid, Cint, ()), base)); base = 16)
     placed = joinpath(base, "snapshot")
@@ -881,14 +882,17 @@ function changes_results(base::String, out::String)
     state["image"] == CHANGES_IMAGE[] || return failed("the base folder is not that of the image of this process")
     # The owner map of the image, before the other work of this process: the
     # walk then reads the tables as the image has them.
+    progress_report("results_process", 0, 0, "map the image")
     owners = pages_write_owner_map(base, changes_program_modules(String.(state["files"]), String.(state["roots"])), CHANGES_IMAGE[])
     println("rc: pages: the owner map: ", owners.written ? "written" : "not written", ", ", owners.words, " words with a class, ",
             round(owners.seconds; digits = 2), " s")
     foreach(problem -> println("rc: pages: the owner map: ", problem), owners.problems)
     flush(stdout)
+    progress_report("results_process", 0, 0, "evaluate the expressions")
     found = rc_image_results(String.(state["files"]), rc_root_paths(String.(state["roots"])), String.(state["copies"]),
                              joinpath(out, "results.log"))
     found === nothing && return failed(string("the copy of the process gave no results, see ", joinpath(out, "results.log")))
+    progress_report("results_process", 0, 0, "write the results")
     draft = file * ".draft"
     open(draft, "w") do io
         println(io, "results ", CHANGES_IMAGE[])
@@ -999,6 +1003,7 @@ function changes_build(app::String, base::String, out::String)
     # The record of the image spares a candidate only with a stored result.
     RC_RECORD[] = RC_STORED[] === nothing ? nothing : changes_read_record(base)
     PAGES_ARMED[] = joinpath(base, PAGES_MAP)
+    progress_report("changes_process", 0, 0, "apply the edit")
     apply = @elapsed try
         open(joinpath(out, "apply.log"), "w") do io
             redirect_stdout(() -> rc_apply_request(spec), io)
@@ -1034,8 +1039,10 @@ function changes_build(app::String, base::String, out::String)
                     apply = apply, again = 0.0, select = 0.0)
         end
     end
+    progress_report("changes_process", 0, 0, "compile the code again")
     again = @elapsed compiled = Base.invokelatest(changes_compile_again!, before)
     mods = Base.invokelatest(changes_program_modules, files, roots)
+    progress_report("changes_process", 0, 0, "select the code")
     select = @elapsed selection = Base.invokelatest(changes_select, mods, before, session.look)
     isempty(selection.left) || return (status = :whole, reason = string("a global variable with a new declaration: ",
                                                                         join((string(m, ".", n) for (m, n) in selection.left), ", ")),
@@ -1048,6 +1055,7 @@ function changes_build(app::String, base::String, out::String)
         return (status = :whole, reason = string("a used module that gives its names on: ",
                                                  join((string(m, " uses ", target) for (m, target) in first(selection.flags, 5)), ", ")),
                 apply = apply, again = again, select = select)
+    progress_report("changes_process", 0, 0, "write the file")
     written = changes_write!(out, selection)
     return (status = written ? :written : :nothing, reason = "", apply = apply, again = again, select = select,
             changes = length(ids), compiled = compiled.compiled, methods = length(selection.methods),

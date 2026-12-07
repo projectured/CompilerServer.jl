@@ -244,7 +244,7 @@ function run_modes(arguments::Vector{String})
         println("════ mode ", mode, ": ", ok ? "done" : "FAILED", " in ", round(seconds; digits = 1), " s; processor time of the job ",
                 round(cpu; digits = 1), " s; load of the machine ", round.(Sys.loadavg(); digits = 1))
         for line in eachline(log)
-            (startswith(line, "WAY ") || startswith(line, "CompilerServer: the executable")) && println(line)
+            (startswith(line, "WAY ") || startswith(line, "Built ")) && println(line)
         end
         ok || (failed += 1; println(last(read(log, String), 3000)))
         memory = report(folder, t0)

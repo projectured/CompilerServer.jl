@@ -61,7 +61,7 @@ const ways = Dict("the first build" => "first", "a file of changes" => "changes"
                   "the whole image, from the image of before" => "whole from the image",
                   "the whole image, from the sources" => "whole from the sources")
 function way_of(report)
-    found = match(Regex("CompilerServer: the executable in [^\\n]*?: (" * join(keys(ways), '|') * "), "), report)
+    found = match(Regex("Built [^\\n]*? in [^\\n]*?: (" * join(keys(ways), '|') * ")\\."), report)
     return found === nothing ? "no build" : ways[found[1]]
 end
 

@@ -141,16 +141,21 @@ end
 # `roots` and their stored copies `copies`, after the tracked packages that it
 # depends on: a package that a tracked package uses must load from its copies
 # too, else its `using` loads it from its cache file, whose methods have no
-# place. A package that is loaded already stays.
-function rc_load_tracked(files::Vector{String}, roots::Vector{Vector{Symbol}}, copies::Vector{String})
+# place. A package that is loaded already stays. With `stage`, a child process
+# of a build reports each package as the work of that stage of the build
+# (`progress_report`).
+function rc_load_tracked(files::Vector{String}, roots::Vector{Vector{Symbol}}, copies::Vector{String}; stage::String = "")
     copy_of = Dict{String, String}(zip(files, copies))
     loaded = Module[]
-    for pkg in rc_tracked_packages(files, roots)
+    packages = rc_tracked_packages(files, roots)
+    for (index, pkg) in enumerate(packages)
         if Base.root_module_exists(pkg)
             push!(loaded, Base.root_module(pkg))
             continue
         end
+        isempty(stage) || progress_report(stage, index - 1, length(packages), pkg.name)
         push!(loaded, rc_load_package(pkg, copy_of))
     end
+    isempty(stage) || progress_report(stage, length(packages), length(packages))
     return loaded
 end

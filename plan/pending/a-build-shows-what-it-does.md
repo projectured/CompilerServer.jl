@@ -1,6 +1,6 @@
 # A build shows what it does
 
-> **Status (2026-12-07): in work. The steps 1 and 2 are done.** The owner asked for it on 2026-12-07 ("yes,
+> **Status (2026-12-07): in work. The steps 1 to 3 are done.** The owner asked for it on 2026-12-07 ("yes,
 > the clock is enough, write the short plan"), approved it on the same day with its proposed
 > decisions ("yes, approved, land and push, don't overtest it, it's just logging"), and started
 > it ("yes, start the progress plan now"). The work is on the branch `build-progress`.
@@ -167,10 +167,62 @@ Of the assistant (proposed; approved with the plan):
     time and of a count, each of the two forms into a buffer, the read of a log, and the
     times of the last build from the record. The unit tests of the package pass with it:
     470 of 470 checks, 2 min 3 s.
-- [ ] **3. The stages report** (P2, P4): the load by packages, the compile by roots, the
+- [x] **3. The stages report** (P2, P4): the load by packages, the compile by roots, the
   results process by its list where the code has the count, the process of a file of changes
   by its steps, and the stages of the parent process. The first line with the way, the reason
   and the last time.
+  - Done 2026-12-07. A stage has the name of its step in the record of the builds, so the
+    time of the last build of the same way comes from that record with no new field (P4).
+  - **What each stage shows:** the package files and the load, a count of packages with the
+    name of the package. The compile, a count of the roots of the image, one report for
+    each 64 roots. The write of the image, a clock (D2). The process of a file of changes,
+    the name of its step: apply the edit, compile the code again, select the code, write
+    the file. The results process, the name of its part and a clock.
+  - **The results process has no count.** Its loop runs in a copy of the process, and the
+    output of that copy goes to a file of its own. A count needs a second file that the
+    build process reads. Not done: the stage took 81 s of the 738 s of the first build of
+    projectured, and it shows a clock beside its last time.
+  - **The first line** names the way, the reason of a slower way and the time of the last
+    build of that way. When a file of changes can not carry the edit, one more line says
+    why, and names the way that the build takes then.
+  - **The last line changed:** `Built <folder> in <time>: <way>.`, in place of
+    `CompilerServer: the executable in <folder>: <way>, <seconds> s; <reason>`. The reason
+    is in the first line and in the record of the builds. The gate of the project run and
+    `bench/build_memory.jl` read the new line.
+  - **The check:** the unit tests, and the gate of the executable build, which makes 18
+    builds of the small test project in each way. It passes: each build takes the expected
+    way, and each executable gives the output of its sources (8 min 6 s for the job, 5.0
+    GiB at its peak). The console of its first build, on an output that is no terminal:
+
+    ```
+    Building GenApp: the first build.
+      Bundle the libraries ...
+      Bundle the libraries             4.7 s
+      Load the sources ...
+      Load the sources                 6.6 s
+      Run the workload ...
+      Run the workload                 0.0 s
+      Compile the program ...
+      Compile the program        31,744 of 91,358 functions, 30 s
+      Compile the program        41,472 of 91,358 functions, 1 min
+      Compile the program         1 min 19 s
+      Write the image ...
+      Write the image                  7.6 s
+      Link the image ...
+      Link the image                   0.6 s
+      Prepare the next builds ...
+      Prepare the next builds          2.4 s
+    Built /var/tmp/.../app in 1 min 41 s: the first build.
+    ```
+
+    And of a build after an edit:
+
+    ```
+    Building GenApp: a file of changes. The last one took 2.2 s.
+      Compile the changes ...
+      Compile the changes              2.2 s
+    Built /var/tmp/.../app in 2.2 s: a file of changes.
+    ```
 - [ ] **4. The details in a file** (P6, P7): the lists of the bundle go to `build.log`, and
   the last line of a build names it.
 - [ ] **5. The builder of projectured-julia** (P6): the description of the binary and the

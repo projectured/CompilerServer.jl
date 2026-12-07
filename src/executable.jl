@@ -80,13 +80,15 @@ end
 
 # The environment of a child process of a build with the options `options`:
 # the project of the application first, then this package, then the standard
-# libraries. The process writes its marks into the memory log of the build.
+# libraries. The process writes its marks into the memory log of the build,
+# and it reports its stages to the build (`progress_report`).
 function executable_environment(options)
     env = copy(ENV)
     env["JULIA_LOAD_PATH"] = join(["@", dirname(@__DIR__), "@stdlib"], ':')
     env["JULIA_DEPOT_PATH"] = join(DEPOT_PATH, ':')
     env["JULIA_PKG_PRECOMPILE_AUTO"] = "0"
     env["JULIA_IMAGE_THREADS"] = string(options.threads)
+    env[PROGRESS_VARIABLE] = "1"
     isempty(options.memory_log) || (env[MEMORY_LOG_VARIABLE] = options.memory_log)
     delete!(env, "JULIA_PROJECT")
     return env
@@ -142,6 +144,14 @@ function executable_report_statements(io::IO, log::String)
         failed > 0 && println(io, "CompilerServer: ", failed, " of the ", statements,
                               " statements of the statements files compiled no code")
     end
+    return nothing
+end
+
+# Show the line of `executable_report_statements` for the log `log` on the
+# console of the build.
+function executable_show_statements!(progress::BuildProgress, log::String)
+    text = chomp(sprint(executable_report_statements, log))
+    isempty(text) || progress_message!(progress, text)
     return nothing
 end
 
@@ -204,7 +214,9 @@ function executable_build(package_dir::AbstractString, app_dir::AbstractString;
                sysimage_build_args = sysimage_build_args, cpu_target = cpu_target,
                include_lazy_artifacts = include_lazy_artifacts, threads = threads, check_reach = check_reach,
                check_stored = check_stored, check_record = check_record,
-               memory_log = memory_log === nothing ? memory_log_file() : String(abspath(memory_log)), io = io)
+               memory_log = memory_log === nothing ? memory_log_file() : String(abspath(memory_log)), io = io,
+               progress = BuildProgress(io))
+    progress = options.progress
     inputs = executable_inputs(package_dir, workload, statements,
                                string(executables, " ", sysimage_build_args.exec, " ", cpu_target,
                                       include_lazy_artifacts ? " with the lazy artifacts" : ""))
@@ -224,32 +236,71 @@ function executable_build(package_dir::AbstractString, app_dir::AbstractString;
             way, reason = :whole, "asked"
         end
     end
-    way === :changes && ((way, reason) = executable_changes!(places, package_dir, options, steps))
+    executable_show_way!(progress, places, name, way, reason)
+    progress_start!(progress)
     from_image = false
-    if way === :first
-        # The prints go only after the build: a first build that fails is no first build.
-        rm(places.inputs; force = true)
-        executable_app_folder!(places, package_dir, options, steps)
-        executable_first_image!(places, package_dir, options, steps)
-        open(io -> TOML.print(io, inputs), places.inputs, "w")
-    elseif way === :whole
-        # An edit that the apply refuses needs a load of the sources, and so
-        # does a base folder with no image.
-        if isfile(places.link) && !startswith(reason, CHANGES_REFUSED)
-            failure = executable_next_image!(places, package_dir, options, steps)
-            from_image = isempty(failure)
-            from_image || (reason = string(reason, "; the process from the image of before wrote no image: ", failure))
+    try
+        if way === :changes
+            way, reason = executable_changes!(places, package_dir, options, steps)
+            progress_stage!(progress, "")
+            way === :first || way === :whole ? executable_show_way!(progress, places, name, way, reason; tried = true) : nothing
         end
-        from_image || executable_first_image!(places, package_dir, options, steps)
+        if way === :first
+            # The prints go only after the build: a first build that fails is no first build.
+            rm(places.inputs; force = true)
+            executable_app_folder!(places, package_dir, options, steps)
+            executable_first_image!(places, package_dir, options, steps)
+            open(io -> TOML.print(io, inputs), places.inputs, "w")
+        elseif way === :whole
+            # An edit that the apply refuses needs a load of the sources, and so
+            # does a base folder with no image.
+            if isfile(places.link) && !startswith(reason, CHANGES_REFUSED)
+                failure = executable_next_image!(places, package_dir, options, steps)
+                from_image = isempty(failure)
+                if !from_image
+                    reason = string(reason, "; the process from the image of before wrote no image: ", failure)
+                    progress_stage!(progress, "")
+                    progress_message!(progress, string("The process from the image of before wrote no image (", failure,
+                                                       "). The build loads the sources."))
+                end
+            end
+            from_image || executable_first_image!(places, package_dir, options, steps)
+        end
+        progress_stage!(progress, "")
+    finally
+        progress_close!(progress)
     end
     seconds = time() - started
     memory_mark("command: the build is done"; file = options.memory_log)
     text = executable_way_text(way, from_image)
     _reactive_record!(places.state, String(way), "seconds" => round(seconds; digits = 2), "reason" => reason,
                       "form" => text, (name => round(value; digits = 2) for (name, value) in steps)...)
-    println(io, "CompilerServer: the executable in ", places.app, ": ", text, ", ", round(seconds; digits = 2), " s",
-            isempty(reason) ? "" : string("; ", reason))
+    println(io, "Built ", executable_place_text(places.app), " in ", progress_time_text(seconds), ": ", text, ".")
     return (way = way, reason = reason, seconds = seconds, steps = steps, from_image = from_image)
+end
+
+# The folder `path` for a reader: from the working folder when it is in it.
+function executable_place_text(path::String)
+    relative = relpath(path)
+    return startswith(relative, "..") ? path : relative
+end
+
+# Print the line that names the way `way` of the build of the application
+# `name`, with the reason of a slower way and the time of the last build of
+# that way. The lines of the stages then show the times of that build. With
+# `tried`, the build tried a file of changes first.
+function executable_show_way!(progress::BuildProgress, places, name::String, way::Symbol, reason::String; tried::Bool = false)
+    last = progress_last_times(places.state, String(way))
+    @lock progress.lock progress.last = last
+    took = haskey(last, "seconds") ? string(" The last one took ", progress_time_text(last["seconds"]), ".") : ""
+    text = way === :first ? "the first build" : way === :whole ? "the whole image" : "a file of changes"
+    if tried
+        progress_message!(progress, string("A file of changes can not carry the edit (", reason, "). The build makes ", text, ".", took))
+    else
+        why = isempty(reason) || reason == "no first build" ? "" : reason == "asked" ? ", as asked" : string(", because ", reason)
+        progress_message!(progress, string("Building ", name, ": ", text, why, ".", took))
+    end
+    return nothing
 end
 
 executable_way_text(way::Symbol, from_image::Bool = false) =
@@ -269,6 +320,7 @@ the program.
 """
 function executable_app_folder!(places, package_dir::String, options, steps)
     mkpath(places.state)
+    progress_stage!(options.progress, "app_folder")
     seconds = @elapsed Base.invokelatest(executable_bundle!, package_compiler(), package_dir, places.app, options)
     push!(steps, "app_folder" => seconds)
     memory_mark("command: the app folder is done"; file = options.memory_log)
@@ -321,10 +373,13 @@ end
 # and a UUID for each). A process in the output mode of an image loads a
 # package from its package file when one holds for its flags, and else from
 # its source, with no call of `__init__`. A package that fails is printed, and
-# the loaded process then loads it from its source.
+# the loaded process then loads it from its source. The process reports each
+# package to the build, as `progress_report` does.
 const EXECUTABLE_PACKAGES_CODE = """
 let made = 0
     for i in 1:2:length(ARGS)
+        println("$(PROGRESS_PREFIX)package_files\\t", i ÷ 2, "\\t", length(ARGS) ÷ 2, "\\t", ARGS[i])
+        flush(stdout)
         pkg = Base.PkgId(Base.UUID(ARGS[i + 1]), ARGS[i])
         (Base.in_sysimage(pkg) || Base.locate_package(pkg) === nothing || Base.isprecompiled(pkg)) && continue
         try
@@ -396,7 +451,9 @@ function executable_first_image!(places, package_dir::String, options, steps)
     if !isempty(untracked)
         log = joinpath(out, "packages.log")
         arguments = String[text for pair in untracked for text in pair]
-        seconds = @elapsed code = executable_run(setenv(`$julia $flags -e $EXECUTABLE_PACKAGES_CODE $arguments`, env), log)
+        progress_stage!(options.progress, "package_files")
+        seconds = @elapsed code = executable_run(setenv(`$julia $flags -e $EXECUTABLE_PACKAGES_CODE $arguments`, env), log,
+                                                 options.progress)
         code == 0 || error("CompilerServer: the package files of the packages that are not tracked failed, see ", log)
         push!(steps, "package_files" => seconds)
     end
@@ -406,7 +463,8 @@ function executable_first_image!(places, package_dir::String, options, steps)
               -e 'using CompilerServer; CompilerServer.executable_loaded_main(ARGS)'
               $package_dir $(places.app) $(places.store) $out $(places.base) $(options.name) $(something(options.workload, ""))
               $(options.statements)`
-    seconds = @elapsed code = executable_run(setenv(loaded, env), log)
+    progress_stage!(options.progress, "load")
+    seconds = @elapsed code = executable_run(setenv(loaded, env), log, options.progress)
     if code != 0 || !isfile(archive)
         failure = executable_writer_failure(log, code)
         error("CompilerServer: the loaded process wrote no image: ", failure, occursin(log, failure) ? "" : string(", see ", log))
@@ -416,8 +474,9 @@ function executable_first_image!(places, package_dir::String, options, steps)
         parts = split(line, '\t')
         length(parts) == 2 && push!(steps, String(parts[1]) => parse(Float64, parts[2]))
     end
-    executable_report_statements(options.io, log)
+    executable_show_statements!(options.progress, log)
     linked = joinpath(out, "sys." * Libdl.dlext)
+    progress_stage!(options.progress, "link")
     seconds = @elapsed failure = executable_link_image(archive, linked, joinpath(out, "link.log"))
     isempty(failure) || error("CompilerServer: ", failure)
     push!(steps, "link" => seconds)
@@ -467,14 +526,16 @@ function executable_next_image!(places, package_dir::String, options, steps)
            --threads=1 --gcthreads=1,0 -e $code
            $package_dir $(places.app) $(places.store) $out $(places.base) $base $(something(options.workload, ""))
            $(options.statements) $checks`
-    seconds = @elapsed exit_code = executable_run(setenv(cmd, executable_environment(options)), log)
+    progress_stage!(options.progress, "apply")
+    seconds = @elapsed exit_code = executable_run(setenv(cmd, executable_environment(options)), log, options.progress)
     push!(steps, "next_process" => seconds)
     for line in executable_lines(log, "EL ")
         parts = split(line, '\t')
         length(parts) == 2 && push!(steps, String(parts[1]) => parse(Float64, parts[2]))
     end
     exit_code == 0 && isfile(archive) || return executable_writer_failure(log, exit_code)
-    executable_report_statements(options.io, log)
+    executable_show_statements!(options.progress, log)
+    progress_stage!(options.progress, "link")
     seconds = @elapsed failure = executable_link_image(archive, linked, joinpath(out, "link.log"))
     isempty(failure) || return failure
     push!(steps, "link" => seconds)
@@ -507,8 +568,9 @@ manifest of the image serve with no check of their code), applies the sources
 of now (`changes_next_base!`), runs the
 workload and the statements again, and writes the archive of the image into
 the work folder itself (`image_write`): it ends after the save, so it needs no
-fork for it. It prints a line `EL <step><tab><seconds>` for each step, a line
-`EN <reason>` when it writes no image, and it ends the process.
+fork for it. It reports the start of each step to the build
+(`progress_report`). It prints a line `EL <step><tab><seconds>` for each step,
+a line `EN <reason>` when it writes no image, and it ends the process.
 """
 function executable_next_main(args::Vector{String})
     package_dir, app_dir, store, out, base, next, workload = args[1:7]
@@ -519,6 +581,7 @@ function executable_next_main(args::Vector{String})
         RC_REACH_CHECK[] = "--check-reach" in args
         RC_STORED_CHECK[] = "--check-stored" in args
         RC_RECORD_CHECK[] = "--check-record" in args
+        progress_report("apply")
         writer = image_writer_for_app(store, app_dir)
         # The identity of the image of this process, then that of the image that it writes.
         pairs = image_resume!(writer; identity = CHANGES_IMAGE[])
@@ -531,10 +594,12 @@ function executable_next_main(args::Vector{String})
             step("apply", applied.apply)
             step("compile_again", applied.again)
             memory_mark("next process: the apply is done")
+            isempty(workload) && isempty(statements) || progress_report("workload")
             seconds = @elapsed covered = executable_cover(workload, statements)
             step("workload", seconds)
             println("ES ", covered.statements, '\t', covered.failed)
             memory_mark("next process: the workload is done")
+            progress_report("prepare")
             seconds = @elapsed prepared = Base.invokelatest(image_prepare!, writer)
             step("prepare", seconds)
             memory_mark("next process: before the save"; collect = false)
@@ -547,6 +612,7 @@ function executable_next_main(args::Vector{String})
                     " new parts ", prepared.new, " reasons ", prepared.reasons,
                     "; driver ", round(prepared.driver_seconds; digits = 2), " s, table ", round(prepared.table_seconds; digits = 2),
                     " s; resident ", rc_resident_kb() ÷ 1024, " MiB")
+            progress_report("save")
             saved = Base.invokelatest(image_write, writer, joinpath(out, "image.o.a"))
             step("save", saved.seconds)
             memory_mark("next process: after the save"; collect = false)
@@ -584,10 +650,11 @@ function executable_results!(places, package_dir::String, options, steps, out::S
     cmd = `$julia --startup-file=no --project=$package_dir --sysimage=$(places.link) --threads=1 --gcthreads=1,0 -e $code
            $(places.base) $out`
     log = joinpath(out, "results-process.log")
-    seconds = @elapsed exit_code = executable_run(setenv(cmd, executable_environment(options)), log)
+    progress_stage!(options.progress, "results_process")
+    seconds = @elapsed exit_code = executable_run(setenv(cmd, executable_environment(options)), log, options.progress)
     push!(steps, "results_process" => seconds)
-    exit_code == 0 || println(options.io, "CompilerServer: the results of the image are not written (exit code ", exit_code,
-                              ", see ", log, "); each trial computes them itself")
+    exit_code == 0 || progress_message!(options.progress, string("CompilerServer: the results of the image are not written (exit code ",
+                                                                 exit_code, ", see ", log, "); each trial computes them itself"))
     return exit_code == 0
 end
 
@@ -601,7 +668,8 @@ folder, the name of the package, the workload file (empty for none), and the
 statements files. It loads the tracked packages from a copy of their sources
 (`changes_base!`), compiles what the workload and the statements need, and
 writes the archive of the image into the work folder itself (`image_write`):
-it ends after the save, so it needs no fork for it. It prints a line
+it ends after the save, so it needs no fork for it. It reports the start of
+each step to the build (`progress_report`). It prints a line
 `EL <step><tab><seconds>` for each step, a line `EN <reason>` when it writes
 no image, and it ends the process.
 """
@@ -611,6 +679,7 @@ function executable_loaded_main(args::Vector{String})
     step(what, seconds) = (println("EL ", what, '\t', round(seconds; digits = 2)); flush(stdout))
     status = 1
     try
+        progress_report("load")
         writer = image_writer_for_app(store, app_dir)
         _, seconds = changes_base!(package_dir, base)
         writer.identity = CHANGES_IMAGE[]
@@ -618,12 +687,15 @@ function executable_loaded_main(args::Vector{String})
         memory_mark("loaded process: the load is done")
         # The launcher of the application calls the entry of the package through the main module.
         Core.eval(Main, Expr(:import, Expr(:., Symbol(name))))
+        isempty(workload) && isempty(statements) || progress_report("workload")
         seconds = @elapsed covered = executable_cover(workload, statements)
         step("workload", seconds)
         println("ES ", covered.statements, '\t', covered.failed)
         memory_mark("loaded process: the workload is done")
+        progress_report("prepare")
         step("prepare", @elapsed Base.invokelatest(image_prepare!, writer))
         memory_mark("loaded process: before the save"; collect = false)
+        progress_report("save")
         saved = Base.invokelatest(image_write, writer, joinpath(out, "image.o.a"))
         step("save", saved.seconds)
         memory_mark("loaded process: after the save"; collect = false)
@@ -698,7 +770,8 @@ function executable_changes!(places, package_dir::String, options, steps)
            $package_dir $(places.base) $work $(options.check_reach ? ["--check-reach"] : String[])
            $(options.check_stored ? ["--check-stored"] : String[]) $(options.check_record ? ["--check-record"] : String[])`
     log = joinpath(work, "process.log")
-    seconds = @elapsed exit_code = executable_run(setenv(cmd, executable_environment(options)), log)
+    progress_stage!(options.progress, "changes_process")
+    seconds = @elapsed exit_code = executable_run(setenv(cmd, executable_environment(options)), log, options.progress)
     push!(steps, "changes_process" => seconds)
     answer = executable_lines(log, "CH ")
     if exit_code == 0
