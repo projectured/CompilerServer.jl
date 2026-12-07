@@ -1766,6 +1766,24 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         @test all(reached, tables)
         @test all(table -> isempty(table) || !(range[1] <= UInt(getfield(table, :ptr)) < range[2]) ||
                            CS.pages_class(map, UInt(getfield(table, :ptr))) == CS.PAGES_ACCEPTED, tables)
+        # The table of the global roots of the runtime: the walk reaches its
+        # list and its key set, and their data in the image is accepted. A
+        # Julia that does not export the two variables gives no table.
+        roots = CS.pages_global_roots()
+        exported = Base.Libc.Libdl.dlsym(unsafe_load(cglobal(:jl_libjulia_internal_handle, Ptr{Cvoid})), :jl_global_roots_list;
+                                         throw_error = false) !== nothing
+        @test (roots !== nothing) == exported
+        if roots !== nothing
+            @test roots.list isa Memory{Any} && !isempty(roots.list)
+            @test roots.keys isa Union{Memory{UInt8}, Memory{UInt16}, Memory{UInt32}}
+            @test reached(roots.list) && reached(roots.keys)
+            for table in roots
+                first_word, last_word = UInt(getfield(table, :ptr)), UInt(getfield(table, :ptr)) + UInt(sizeof(table)) - 8
+                range[1] <= first_word < range[2] || continue
+                @test CS.pages_class(map, first_word) == CS.PAGES_ACCEPTED
+                @test CS.pages_class(map, last_word & ~UInt(7)) == CS.PAGES_ACCEPTED
+            end
+        end
         # The flags of the used modules of a module, by its list.
         flagged = Module(:PagesFlags, false, false)
         @test CS.pages_using_flags(flagged) == UInt[]
@@ -1868,6 +1886,24 @@ const PACKAGES = joinpath(@__DIR__, "packages")
                 @test grown.words > 0
                 @test !refused_in(grown, Base.Order, CS.PAGES_MODULE_BYTES ÷ 8)
                 @test Base.invokelatest(Base.isexported, Base.Order, :pages_test_function)
+                # A new method with a string in its body, beside a statement
+                # that runs again: the definition adds the string to the table
+                # of the global roots of the runtime, and the check accepts the
+                # words of the table.
+                roots = CS.pages_global_roots()
+                if roots !== nothing
+                    in_data(verdict, table) = any(word -> UInt(getfield(table, :ptr)) <= range[1] + word.offset <
+                                                          UInt(getfield(table, :ptr)) + UInt(sizeof(table)), verdict.refused)
+                    is_held(text) = ccall(:jl_as_global_root, Ptr{Cvoid}, (Any, Cint), text, 0) != C_NULL
+                    text = string("pages-test-", rand(UInt64))
+                    @test !is_held(text)
+                    rooted = checked(["D2", "A2"]) do
+                        Core.eval(Base.Order, :(pages_test_text() = sizeof($text)))
+                    end
+                    @test is_held(text)
+                    @test rooted.words > 0
+                    @test !in_data(rooted, roots.list) && !in_data(rooted, roots.keys)
+                end
                 # A new name in a module that is not of the program is not accepted.
                 foreign = checked(() -> Core.eval(Base.Unicode, :(pages_test_function(x) = x)))
                 @test !foreign.accepted

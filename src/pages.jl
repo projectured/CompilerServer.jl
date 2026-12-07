@@ -15,8 +15,9 @@
 #   - Each word that differs gets a class from the owner map of the image. The
 #     results process makes the map one time for each image, by a walk over the
 #     tables of the runtime through their typed fields (`pages_owner_map`).
-#   - A word of a cache of the compiler, or of a table that a look reads, is
-#     accepted. Each other word gives the whole image.
+#   - A word of a cache of the compiler, of the table of the global roots of
+#     the runtime, or of a table that a look reads, is accepted. Each other
+#     word gives the whole image.
 #
 # The map names no wrong owner: the walk reads only real fields of real
 # objects, and it gives a class only to the lists that the runtime owns alone.
@@ -36,8 +37,8 @@ const PAGES_CHECKED_IDS = ("X", "D2", "E1")
 
 # The classes of a word of the image, four bits for each word in the map:
 #   none      no owner that the rule accepts
-#   accepted  a cache or an edge list of the compiler, or a table that a look
-#             reads
+#   accepted  a cache or an edge list of the compiler, the table of the
+#             global roots of the runtime, or a table that a look reads
 #   header    the header of an object of the map: only the bits of the garbage
 #             collector can differ
 #   counter   only the low 32 bits of the word can differ: the counter of the
@@ -356,6 +357,49 @@ function pages_list!(map::PagesMap, @nospecialize(value), indexed::Bool = false)
     return nothing
 end
 
+# ── the table of the global roots ──
+
+"""
+    pages_global_roots() -> (list, keys), or nothing
+
+The table of the global roots of the runtime, as the process has it now: its
+list, and the hash index of the list (`jl_global_roots_list` and
+`jl_global_roots_keyset` in `src/staticdata.c`). `nothing` when the Julia of
+this process does not export the two variables.
+"""
+function pages_global_roots()
+    handle = unsafe_load(cglobal(:jl_libjulia_internal_handle, Ptr{Cvoid}))
+    list = Base.Libc.Libdl.dlsym(handle, :jl_global_roots_list; throw_error = false)
+    keys = Base.Libc.Libdl.dlsym(handle, :jl_global_roots_keyset; throw_error = false)
+    (list === nothing || keys === nothing) && return nothing
+    return (list = unsafe_load(Ptr{Any}(list))::GenericMemory, keys = unsafe_load(Ptr{Any}(keys))::GenericMemory)
+end
+
+# The words of the table of the global roots. The runtime owns the table alone:
+# `jl_as_global_root` gives one object for each value, and it keeps the object
+# alive. The definition of a method adds each string of its body, the compile of
+# code adds each value that the code holds, and a new type adds a parameter that
+# is a value. A program reads no word of the table: a value of the table that
+# the program uses has a holder of its own (the roots of its method, the code
+# of a file of changes, its type), and the runtime writes an image with no value
+# that only the table holds. So a write into the table changes no result of the
+# program, and a file of changes does not carry it.
+#
+# The walk reads the table at its start, when the two memory objects are those
+# of the image. The runtime packs a full list in place, or it copies the list to
+# a new memory object (`jl_idset_put_key` in `src/idset.c`). A new memory object
+# is outside the image, and the process then writes no word of the image for
+# that part of the table. A part that left the image before the walk gets no
+# class: a process that still writes that part in the image gives the whole
+# image.
+function pages_global_roots!(map::PagesMap)
+    roots = pages_global_roots()
+    roots === nothing && return nothing
+    pages_memory!(map, roots.list)
+    pages_memory!(map, roots.keys)
+    return nothing
+end
+
 # ── the types ──
 
 function pages_type!(map::PagesMap, @nospecialize(x))
@@ -671,9 +715,10 @@ end
     pages_owner_map(program) -> PagesMap, or nothing
 
 The owner map of the image of this process: the class of each word of its heap,
-by a walk over the method table, the types and the modules, in the state that
-the process has now. `program` holds the modules of the program. `nothing` when
-the Julia of this process does not read an image by object.
+by a walk over the table of the global roots, the method table, the types and
+the modules, in the state that the process has now. `program` holds the modules
+of the program. `nothing` when the Julia of this process does not read an image
+by object.
 """
 function pages_owner_map(program)
     range = pages_image_range()
@@ -693,6 +738,7 @@ function pages_owner_map(program)
     add_own(@__MODULE__)
     map = PagesMap(range[1], range[2], zeros(UInt8, (words + 1) ÷ 2), PAGES_ACCEPTED, Set{UInt}(), Any[], Module[],
                    Base.IdSet{Module}(program), own, pages_counter_offset() == PAGES_MODULE_COUNTER, String[])
+    pages_guarded(() -> pages_global_roots!(map), map, "the table of the global roots")
     pages_guarded(() -> pages_method_table!(map, Core.methodtable), map, "the method table")
     # The registry of the log ids: the apply gives it its content back after
     # the evaluations (`rc_with_fresh_log_ids`).
