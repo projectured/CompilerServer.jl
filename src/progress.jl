@@ -18,15 +18,23 @@
 # so no report can stop a child.
 #
 # The output has two forms. A terminal gets one line that changes in place. Any
-# other output gets a line at the start and at the end of each stage, and one
-# line each `PROGRESS_PLAIN_PERIOD` seconds between them.
+# other output gets a line of a stage after `PROGRESS_FIRST_LINE` seconds, one
+# line each `PROGRESS_PLAIN_PERIOD` seconds after it, and a line at the end of
+# the stage. A stage of less than `PROGRESS_SHORT` seconds leaves no line.
+#
+# Each line that stays on the console also goes to the details file of the
+# build, with what the console does not show.
 
 const PROGRESS_VARIABLE = "COMPILER_SERVER_PROGRESS"
 const PROGRESS_PREFIX = "PR "
 # The seconds between two reads of the log of a child process.
 const PROGRESS_PERIOD = 0.2
-# The seconds between two lines of a stage on an output that is no terminal.
+# On an output that is no terminal: the seconds before the first line of a
+# stage, and between two of its lines.
+const PROGRESS_FIRST_LINE = 1.0
 const PROGRESS_PLAIN_PERIOD = 30.0
+# The seconds below which a stage leaves no line.
+const PROGRESS_SHORT = 0.05
 const PROGRESS_TITLE_WIDTH = 27
 
 # ── the child process ───────────────────────────────────────────────────────
@@ -111,6 +119,7 @@ end
 What a build shows on the output `io`: the stage that runs, with the last
 report of its child process. `last` holds the time of each stage in the last
 build of the same way, which the line shows beside the clock of the stage.
+`details` is the open details file of the build, when it has one.
 `progress_start!` starts the timer that reads the log of the child and draws,
 and `progress_close!` ends it.
 """
@@ -125,9 +134,10 @@ mutable struct BuildProgress
     done::Int
     total::Int
     name::String
-    # The line that the terminal shows now, and the time of the last line of
-    # the stage on another output.
+    # The line that the terminal shows now. On another output: whether the
+    # stage has a line, and the time of its last one.
     shown::String
+    announced::Bool
     printed::Float64
     # The log of the child process that runs, the empty string for none: the
     # bytes that are read, and the start of a line whose end is not written.
@@ -135,10 +145,11 @@ mutable struct BuildProgress
     offset::Int
     partial::String
     timer::Union{Nothing, Timer}
+    details::Union{Nothing, IO}
 end
 
 BuildProgress(io::IO; terminal::Bool = progress_is_terminal(io), last::Dict{String, Float64} = Dict{String, Float64}()) =
-    BuildProgress(io, terminal, ReentrantLock(), last, "", 0.0, 0, 0, "", "", 0.0, "", 0, "", nothing)
+    BuildProgress(io, terminal, ReentrantLock(), last, "", 0.0, 0, 0, "", "", false, 0.0, "", 0, "", nothing, nothing)
 
 progress_is_terminal(io::IO) = io isa Base.TTY
 progress_is_terminal(io::IOContext) = progress_is_terminal(io.io)
@@ -170,9 +181,20 @@ progress_end_line(stage::String, seconds::Float64) =
 
 # ── the output ──────────────────────────────────────────────────────────────
 
+# Write `text` into the details file of the build, when it has one.
+function progress_details!(progress::BuildProgress, text::AbstractString)
+    details = progress.details
+    details === nothing && return nothing
+    println(details, text)
+    flush(details)
+    return nothing
+end
+
 # Put `line` in the place of the line that moves. With `stays`, the line stays
-# on the terminal, and the next one goes below it.
+# on the terminal, and the next one goes below it: such a line also goes to the
+# details file.
 function progress_put!(progress::BuildProgress, line::String, stays::Bool)
+    stays && progress_details!(progress, line)
     io = progress.io
     if progress.terminal
         width = max(20, displaysize(io)[2] - 1)
@@ -186,35 +208,49 @@ function progress_put!(progress::BuildProgress, line::String, stays::Bool)
 end
 
 # Draw the line of the stage that runs, when it is due: on a terminal when its
-# text changed, and on another output after `PROGRESS_PLAIN_PERIOD` seconds.
+# text changed, and on another output after `PROGRESS_FIRST_LINE` seconds and
+# then each `PROGRESS_PLAIN_PERIOD` seconds.
 function progress_draw!(progress::BuildProgress, now::Float64)
     isempty(progress.stage) && return nothing
     line = progress_line(progress, now)
     if progress.terminal
         line == progress.shown || progress_put!(progress, line, false)
-    elseif now - progress.printed >= PROGRESS_PLAIN_PERIOD
-        progress.printed = now
+    elseif now - progress.printed >= (progress.announced ? PROGRESS_PLAIN_PERIOD : PROGRESS_FIRST_LINE)
+        progress.announced, progress.printed = true, now
         progress_put!(progress, line, false)
     end
+    return nothing
+end
+
+# End the stage that runs at the time `now`, with a line that holds its time.
+function progress_end_stage!(progress::BuildProgress, now::Float64)
+    isempty(progress.stage) && return nothing
+    seconds = now - progress.started
+    if seconds >= PROGRESS_SHORT || progress.announced
+        progress_put!(progress, progress_end_line(progress.stage, seconds), true)
+    elseif progress.terminal && !isempty(progress.shown)
+        print(progress.io, "\r\e[K")
+        progress.shown = ""
+    end
+    progress.stage = ""
     return nothing
 end
 
 """
     progress_stage!(progress, stage, now = time())
 
-Start the stage `stage` of the build: the stage that runs ends, with a line
-that holds its time. The empty string starts no stage. The stage that runs
+Start the stage `stage` of the build: the stage that runs ends
+(`progress_end_stage!`). The empty string starts no stage. The stage that runs
 stays when it is `stage`.
 """
 function progress_stage!(progress::BuildProgress, stage::String, now::Float64 = time())
     @lock progress.lock begin
         stage == progress.stage && return nothing
-        isempty(progress.stage) || progress_put!(progress, progress_end_line(progress.stage, now - progress.started), true)
-        progress.stage, progress.started, progress.printed = stage, now, now
+        progress_end_stage!(progress, now)
+        progress.stage, progress.started, progress.printed, progress.announced = stage, now, now, false
         progress.done = progress.total = 0
         progress.name = ""
-        isempty(stage) && return nothing
-        progress.terminal ? progress_draw!(progress, now) : progress_put!(progress, string("  ", progress_title(stage), " ..."), false)
+        progress.terminal && progress_draw!(progress, now)
     end
     return nothing
 end
@@ -271,7 +307,8 @@ end
     progress_watch(run, progress, log)
 
 Call `run()`, which runs a child process of the build with its output in the
-file `log`, and take the reports of that file while it runs.
+file `log`, and take the reports of that file while it runs. The details file
+names the log.
 """
 function progress_watch(run, progress::BuildProgress, log::String)
     @lock progress.lock (progress.log, progress.offset, progress.partial) = (log, 0, "")
@@ -279,7 +316,10 @@ function progress_watch(run, progress::BuildProgress, log::String)
         return run()
     finally
         progress_read_log!(progress)
-        @lock progress.lock progress.log = ""
+        @lock progress.lock begin
+            progress.log = ""
+            progress_details!(progress, string("    the log of the process: ", log))
+        end
     end
 end
 progress_watch(run, ::Nothing, log::String) = run()
@@ -302,8 +342,8 @@ function progress_start!(progress::BuildProgress)
     return progress
 end
 
-# End the work of `progress`. A stage that runs still, after an error of the
-# build, leaves its last line on the terminal.
+# End the work of `progress`, and close its details file. A stage that runs
+# still, after an error of the build, leaves its last line on the terminal.
 function progress_close!(progress::BuildProgress)
     timer = progress.timer
     timer === nothing || close(timer)
@@ -313,6 +353,9 @@ function progress_close!(progress::BuildProgress)
             progress.terminal && !isempty(progress.shown) && progress_put!(progress, progress.shown, true)
             progress.stage = ""
         end
+        details = progress.details
+        progress.details = nothing
+        details === nothing || close(details)
     end
     return nothing
 end

@@ -315,17 +315,16 @@ end
 # the pairs go to the end of `items`, and `take_group!(items, from, marks)` gets
 # each group, the pairs from the index `from`, with the marks of the queue. A
 # group has the functions that some of the roots need and that no group before
-# has. Answer the marks of the pass. With `total`, a child process of a build
-# reports the roots of the pass as the work of the stage `prepare`, which has
-# `total` roots, of which `done` are done before the pass (`progress_report`):
-# one report for each `IMAGE_REPORT_ROOTS` roots.
+# has. Answer the marks of the pass. With `report`, a child process of a build
+# reports the roots of the pass as the work of the stage `prepare`
+# (`progress_report`): one report for each `IMAGE_REPORT_ROOTS` roots.
 function image_compile_groups!(take_group!, items::Vector{Any}, roots::Vector{Any}, pass_world::UInt, inspected, later, params;
-                               done::Int = 0, total::Int = 0)
+                               report::Bool = false)
     C = Base.Compiler
     queue = image_group_queue(pass_world, inspected, params)
     next, taken = 1, length(items)
     while next <= length(roots)
-        total > 0 && (next - 1) % IMAGE_REPORT_ROOTS == 0 && progress_report("prepare", done + next - 1, total)
+        report && (next - 1) % IMAGE_REPORT_ROOTS == 0 && progress_report("prepare", next - 1, length(roots))
         last = min(next + IMAGE_GROUP_ROOTS - 1, length(roots))
         # The queue gives its last item first.
         for i in last:-1:next
@@ -339,6 +338,7 @@ function image_compile_groups!(take_group!, items::Vector{Any}, roots::Vector{An
         taken = length(items)
         next > length(roots) || (queue = image_group_queue(pass_world, inspected, params))
     end
+    report && progress_report("prepare", length(roots), length(roots))
     return inspected
 end
 
@@ -425,8 +425,9 @@ function image_driver_update(writer::ImageWriter, world::UInt, compiler_world::U
     provider_seconds = Ref(0.0)
     mirrored = Any[]
     new_functions = 0
-    # The work that the build shows: each root in each pass.
-    total = length(passes) * length(roots)
+    # The work that the build shows is the first pass. That pass gives the pass
+    # of the world of the compiler the mark of each code instance that holds in
+    # both worlds (`image_take_group!`), so the second pass is short.
     for (index, (pass_world, latest)) in enumerate(passes)
         staying, fresh = answer[latest]
         isempty(staying) || (provider_seconds[] += @elapsed Base.invokelatest(apart_table_add!, table, staying))
@@ -434,10 +435,9 @@ function image_driver_update(writer::ImageWriter, world::UInt, compiler_world::U
         take_group! = (items, from, inspected) ->
             (provider_seconds[] += image_take_group!(table, items, from, inspected, other, compiler_world, mirrored); nothing)
         marks[latest] = image_compile_groups!(take_group!, fresh, roots, pass_world, marks[latest], later, params;
-                                              done = (index - 1) * length(roots), total = total)
+                                              report = index == 1)
         new_functions += count(x -> x isa Core.CodeInstance, fresh)
     end
-    progress_report("prepare", total, total)
     last = Any[]
     compiler_marks = get(marks, false, nothing)
     take_last! = (items, from, inspected) ->

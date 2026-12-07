@@ -1,6 +1,6 @@
 # A build shows what it does
 
-> **Status (2026-12-07): in work. The steps 1 to 3 are done.** The owner asked for it on 2026-12-07 ("yes,
+> **Status (2026-12-07): in work. The steps 1 to 5 are done.** The owner asked for it on 2026-12-07 ("yes,
 > the clock is enough, write the short plan"), approved it on the same day with its proposed
 > decisions ("yes, approved, land and push, don't overtest it, it's just logging"), and started
 > it ("yes, start the progress plan now"). The work is on the branch `build-progress`.
@@ -124,7 +124,8 @@ Of the assistant (proposed; approved with the plan):
   alone. The plan computes no time that is left.
 - **P5. Two forms of the output.** On a terminal the line changes in place. On another output
   (a file, a pipe, CI) each stage prints one line at its start and one at its end, and one
-  line each 30 seconds between them.
+  line each 30 seconds between them. Changed at step 4: the first line of a stage comes
+  after 1 second, and a stage of less than 0.05 s prints no line.
 - **P6. The details leave the console.** The lists of the bundle and the description of the
   binary go to the file `build.log` of the build state. The last line of a build names the
   file.
@@ -189,7 +190,7 @@ Of the assistant (proposed; approved with the plan):
     `CompilerServer: the executable in <folder>: <way>, <seconds> s; <reason>`. The reason
     is in the first line and in the record of the builds. The gate of the project run and
     `bench/build_memory.jl` read the new line.
-  - **The check:** the unit tests, and the gate of the executable build, which makes 18
+  - **The check:** the unit tests, and the gate of the executable build, which makes 20
     builds of the small test project in each way. It passes: each build takes the expected
     way, and each executable gives the output of its sources (8 min 6 s for the job, 5.0
     GiB at its peak). The console of its first build, on an output that is no terminal:
@@ -223,11 +224,43 @@ Of the assistant (proposed; approved with the plan):
       Compile the changes              2.2 s
     Built /var/tmp/.../app in 2.2 s: a file of changes.
     ```
-- [ ] **4. The details in a file** (P6, P7): the lists of the bundle go to `build.log`, and
+- [x] **4. The details in a file** (P6, P7): the lists of the bundle go to `build.log`, and
   the last line of a build names it.
-- [ ] **5. The builder of projectured-julia** (P6): the description of the binary and the
+  - Done 2026-12-07. The file `build.log` of the build state gets each line that stays on
+    the console, with the date of the build, the lists of the bundle, and the log file of
+    each child process. A first build starts the file, and each other build adds to it.
+  - **The line `Details: <file>` ends a build that wrote an image:** the first build and
+    the whole image. A build of a file of changes prints no such line, as the sketch of
+    section 2 shows it with three lines.
+  - **P7:** a warning of the build process prints above the line that moves: the statements
+    that compiled no code, and the results that are not written. A line that Pkg or the
+    linker prints by itself does not go through the progress code, and the line that moves
+    is drawn again after it.
+  - **Three corrections after the first run of the gate.** The count of the compile is the
+    count of the first pass: the second pass takes its marks from the first, and the first
+    one took at least 9 of 10 parts of the stage in the gate. A stage of less than 0.05 s
+    prints no line: the gate showed `Run the workload 0.0 s`. On an output that is no
+    terminal, the first line of a stage comes after 1 second, so a short stage prints one
+    line and not two (P5).
+  - **The check:** the unit tests, 471 of 471 checks. The gate of the executable build
+    passes again: 20 builds, 8 min 6 s for the job, 4.9 GiB at its peak.
+- [x] **5. The builder of projectured-julia** (P6): the description of the binary and the
   explanation of the ways leave the console. The work is in a worktree of projectured-julia,
   and its check is `test_builder`. The omnet IDE gets the change with no work.
+  - Done 2026-12-07, on the branch `build-progress` of projectured-julia (`42338f5cf`).
+  - **The explanation of the ways** is one line now: "this build compiles with
+    CompilerServer.jl; --help says what such a build gives". The help text of the build
+    command of projectured and of the omnet IDE holds the explanation already. The function
+    `describe_compiler_server_build` stays: it is an export.
+  - **The description of the binary** is one line for a build that compiles: it names the
+    written package and `<name> --build-info`, with which the binary prints the description.
+    A call that only writes the package (`compile = false`) prints the description as
+    before. The description does not go to `build.log` (P6 said so): the binary and the
+    written package hold it, and the builder knows it before the compiler server starts
+    the file.
+  - The line "Building <program> with CompilerServer.jl" is gone: the first line of the
+    compiler server says it.
+  - **The check:** `test_builder`, 4 parts, 653 pass, 0 fail, 0 error, 2 broken (marked).
 - [ ] **6. The look** (P8): one first build and one build after an edit of projectured, and
   one build after an edit of the omnet IDE. The record holds the text of each console, the
   longest time with no change of the console, and the times of the stages beside those of

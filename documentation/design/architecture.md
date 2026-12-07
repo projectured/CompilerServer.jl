@@ -1515,6 +1515,19 @@ builds (one line for each build, with its way and its reason). After a whole
 image, the base folder holds the sources of that image, so the next small edit
 gives a file of changes again.
 
+**What the console shows (R36).** The first line names the way of the build,
+the reason of a slower way, and the time of the last build of that way. Then
+each stage has one line with its time, and the line of the stage that runs
+changes each second: a count of its work where the stage has one, else a
+clock, beside the time of the same stage in the last build. A child process
+reports a stage with a line in its log file, and the build process reads the
+new lines of that file on a timer (`src/progress.jl`). So a child writes its
+log as it does with no progress, and a loop reports after a fixed count of its
+work, not after a time. On an output that is no terminal, a stage prints a
+line after 1 second, one each 30 seconds, and one at its end. The file
+`build.log` of the state holds what the console does not show: the lists of
+the bundle and the log file of each process.
+
 **The whole image from the image of before (2026-11-26).** An edit that a file
 of changes can not carry needs the whole image: a new global variable, a new
 module, a statement with a state. A load of the sources infers each function
@@ -2975,6 +2988,7 @@ packages of projectured and no small file):
 | the test project, its edits and its history | `bench/generate.jl`, `bench/edits.jl`, `bench/history.jl`, `bench/description.jl`; section 13 |
 | the measures of how real it is | `bench/shape.jl`, `bench/history_mix.jl`, `bench/reach.jl` |
 | the runs of a history | `bench/history_run.jl` (each change), `bench/land_run.jl` (before a land) |
+| what the console shows while a build works | `src/progress.jl` (the reports of a child process, the stage that runs, the two forms of the output); the details file `build.log` of the build state |
 | the memory of a build | `src/memory.jl` (the memory log of each process of a build, off by default); the measure `bench/build_memory.jl` and its record `bench/record/build-memory-medium.tsv` |
 | the harness and its guard | `bench/run.jl`, `bench/guard.jl`, `bench/reactive.jl` |
 | the merged branch, as built | `contrib/reactive-compiler/doc/architecture.md` on the branch `merged-next` |

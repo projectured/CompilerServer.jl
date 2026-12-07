@@ -28,10 +28,16 @@
 #
 # The folder `<app_dir>.build` holds the state of the builds of an application:
 # the store of the parts, the base folder of the image, the work folders, the
-# prints of the inputs, and the record of the builds (`builds.txt`, one line
-# for each build with its way and its reason).
+# prints of the inputs, the record of the builds (`builds.txt`, one line for
+# each build with its way and its reason), and the details of the builds since
+# the last first build (`build.log`).
+#
+# While a build works, the console shows its stages and one line that changes
+# each second (`src/progress.jl`). What the console does not show goes to the
+# details file: the lists of the bundle, and the log file of each process.
 
 const EXECUTABLE_INPUTS_FILE = "inputs.toml"
+const EXECUTABLE_DETAILS_FILE = "build.log"
 
 # The folders and the files of the builds of the application in `app_dir`.
 function executable_places(app_dir::AbstractString)
@@ -236,10 +242,15 @@ function executable_build(package_dir::AbstractString, app_dir::AbstractString;
             way, reason = :whole, "asked"
         end
     end
-    executable_show_way!(progress, places, name, way, reason)
-    progress_start!(progress)
+    # A first build starts the details file, and each other build adds to it.
+    mkpath(places.state)
+    details = joinpath(places.state, EXECUTABLE_DETAILS_FILE)
+    progress.details = open(details, way === :first ? "w" : "a")
+    progress_details!(progress, string("--- ", Libc.strftime("%Y-%m-%d %H:%M:%S", time())))
     from_image = false
     try
+        executable_show_way!(progress, places, name, way, reason)
+        progress_start!(progress)
         if way === :changes
             way, reason = executable_changes!(places, package_dir, options, steps)
             progress_stage!(progress, "")
@@ -267,16 +278,19 @@ function executable_build(package_dir::AbstractString, app_dir::AbstractString;
             from_image || executable_first_image!(places, package_dir, options, steps)
         end
         progress_stage!(progress, "")
+        seconds = time() - started
+        memory_mark("command: the build is done"; file = options.memory_log)
+        text = executable_way_text(way, from_image)
+        _reactive_record!(places.state, String(way), "seconds" => round(seconds; digits = 2), "reason" => reason,
+                          "form" => text, (name => round(value; digits = 2) for (name, value) in steps)...)
+        progress_message!(progress, string("Built ", executable_place_text(places.app), " in ", progress_time_text(seconds), ": ",
+                                           text, "."))
+        # A build that wrote an image has details that the console did not show.
+        (way === :first || way === :whole) && println(io, "Details: ", executable_place_text(details))
+        return (way = way, reason = reason, seconds = seconds, steps = steps, from_image = from_image)
     finally
         progress_close!(progress)
     end
-    seconds = time() - started
-    memory_mark("command: the build is done"; file = options.memory_log)
-    text = executable_way_text(way, from_image)
-    _reactive_record!(places.state, String(way), "seconds" => round(seconds; digits = 2), "reason" => reason,
-                      "form" => text, (name => round(value; digits = 2) for (name, value) in steps)...)
-    println(io, "Built ", executable_place_text(places.app), " in ", progress_time_text(seconds), ": ", text, ".")
-    return (way = way, reason = reason, seconds = seconds, steps = steps, from_image = from_image)
 end
 
 # The folder `path` for a reader: from the working folder when it is in it.
@@ -328,7 +342,9 @@ function executable_app_folder!(places, package_dir::String, options, steps)
 end
 
 # The work of `executable_app_folder!` with the module `PC` of PackageCompiler:
-# the steps of `PackageCompiler.create_app` before and after its image.
+# the steps of `PackageCompiler.create_app` before and after its image. The
+# lists of the libraries and of the artifacts go to the details file of the
+# build.
 function executable_bundle!(PC::Module, package_dir::String, app_dir::String, options)
     # An error now, and not after the work, when the system has no C compiler.
     PC.get_compiler_cmd()
@@ -337,14 +353,16 @@ function executable_bundle!(PC::Module, package_dir::String, app_dir::String, op
     PC.Pkg.instantiate(ctx; verbose = true, allow_autoprecomp = false)
     PC.try_rm_dir(app_dir; force = true)
     stdlibs = unique(vcat(PC.gather_stdlibs_project(ctx), map(pkg -> pkg.name, PC.stdlibs_in_default_sysimage())))
-    library_info = PC.bundle_julia_libraries(app_dir, stdlibs; quiet = false)
-    artifact_info = PC.bundle_artifacts(ctx, app_dir; include_lazy_artifacts = options.include_lazy_artifacts, quiet = false)
+    library_info = PC.bundle_julia_libraries(app_dir, stdlibs; quiet = true)
+    artifact_info = PC.bundle_artifacts(ctx, app_dir; include_lazy_artifacts = options.include_lazy_artifacts, quiet = true)
     PC.bundle_julia_libexec(ctx, app_dir)
     PC.bundle_julia_executable(app_dir)
     PC.bundle_project(ctx, app_dir)
     PC.bundle_preferences(ctx, app_dir)
     PC.bundle_cert(app_dir)
-    PC.print_bundle_info(library_info, artifact_info)
+    # The lists of the bundle are details of the build, and not for the console.
+    details = options.progress.details
+    details === nothing || PC.print_bundle_info(details, library_info, artifact_info)
     for (name, entry) in options.executables
         PC.create_executable_from_sysimg(joinpath(app_dir, "bin", name), String(PC.DEFAULT_EMBEDDING_WRAPPER),
                                          string(ctx.env.pkg.name, ".", entry))

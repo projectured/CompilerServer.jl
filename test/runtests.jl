@@ -1169,24 +1169,30 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         @test CS.progress_time_text(310.2) == "5 min 10 s"
         @test CS.progress_time_text(59.9; clock = true) == "59 s"
         @test CS.progress_count_text(21000) == "21,000"
-        # An output that is no terminal: a line at the start and at the end of
-        # a stage, and one line each 30 seconds between them.
-        out = IOBuffer()
+        # An output that is no terminal: a line of a stage after one second,
+        # one line each 30 seconds after it, and a line at its end. A stage of
+        # no time leaves no line. The details file gets each line that stays.
+        out, details = IOBuffer(), IOBuffer()
         progress = CS.BuildProgress(out; last = Dict("load" => 27.01))
+        progress.details = details
         CS.progress_stage!(progress, "load", 100.0)
-        CS.progress_take!(progress, (stage = "load", done = 56, total = 124, name = "Alpha"), 101.0)
-        CS.progress_tick!(progress, 110.0)
+        CS.progress_take!(progress, (stage = "load", done = 56, total = 124, name = "Alpha"), 100.5)
+        CS.progress_tick!(progress, 100.6)
+        CS.progress_tick!(progress, 102.0)
         CS.progress_tick!(progress, 131.0)
-        CS.progress_message!(progress, "a warning", 132.0)
+        CS.progress_tick!(progress, 133.0)
+        CS.progress_message!(progress, "a warning", 134.0)
         CS.progress_stage!(progress, "save", 140.0)
-        CS.progress_stage!(progress, "", 145.5)
+        CS.progress_stage!(progress, "link", 140.01)
+        CS.progress_stage!(progress, "", 145.51)
         @test split(String(take!(out)), '\n'; keepempty = false) ==
-              ["  Load the sources ...",
-               "  Load the sources           56 of 124 packages, 31 s (the last time: 27 s): Alpha",
+              ["  Load the sources           56 of 124 packages, 2 s (the last time: 27 s): Alpha",
+               "  Load the sources           56 of 124 packages, 33 s (the last time: 27 s): Alpha",
                "a warning",
                "  Load the sources                  40 s",
-               "  Write the image ...",
-               "  Write the image                  5.5 s"]
+               "  Link the image                   5.5 s"]
+        @test split(String(take!(details)), '\n'; keepempty = false) ==
+              ["a warning", "  Load the sources                  40 s", "  Link the image                   5.5 s"]
         # A terminal: the line of the stage changes in place, a message goes
         # above it, and the end of the stage leaves one line.
         out = IOBuffer()
@@ -1196,13 +1202,16 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         CS.progress_tick!(progress, 102.0)
         CS.progress_tick!(progress, 102.1)
         CS.progress_message!(progress, "a warning", 102.2)
-        CS.progress_stage!(progress, "", 103.0)
+        CS.progress_stage!(progress, "link", 103.0)
+        CS.progress_stage!(progress, "", 103.01)
         @test String(take!(out)) ==
               "\r  Compile the program        0 s\e[K" *
               "\r  Compile the program        6,400 of 21,000 functions, 2 s\e[K" *
               "\ra warning\e[K\n" *
               "\r  Compile the program        6,400 of 21,000 functions, 2 s\e[K" *
-              "\r  Compile the program              3.0 s\e[K\n"
+              "\r  Compile the program              3.0 s\e[K\n" *
+              "\r  Link the image             0 s\e[K" *
+              "\r\e[K"
         # The log of a child process: the build takes each whole line, and a
         # process that ended gave each report.
         log = tempname()
