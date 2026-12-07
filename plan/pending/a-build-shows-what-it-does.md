@@ -1,8 +1,9 @@
 # A build shows what it does
 
-> **Status (2026-12-07): written, not approved.** The owner asked for it on 2026-12-07 ("yes,
-> the clock is enough, write the short plan"). No step started: the start needs the word of
-> the owner.
+> **Status (2026-12-07): approved by the owner, not started.** The owner asked for it on
+> 2026-12-07 ("yes, the clock is enough, write the short plan") and approved it on the same day
+> with its proposed decisions ("yes, approved, land and push, don't overtest it, it's just
+> logging"). No step started: the start needs the word of the owner.
 
 ## 1. The problem
 
@@ -89,8 +90,9 @@ Read on 2026-12-07 in CompilerServer.jl `e990a5a` and projectured-julia `604fee1
   time with no change of the console in a build. Today: about 12 minutes in a first build of
   projectured, by the times of fact 3.
 - **Costs R3 and R4:** a report and a line that is drawn take time and memory. The plan
-  measures the cost (P8, step 6). The trade is right when the cost is in the noise of the
-  measure, because a build that looks dead gets a stop from its user.
+  reads the cost from the record of the builds (P8, step 6). The trade is right when the
+  times of the stages stay as they are, because a build that looks dead gets a stop from its
+  user.
 - **R20 is not traded:** the plan changes no product.
 
 ## 5. Decisions
@@ -100,6 +102,10 @@ Of the owner:
 - **D1 (2026-12-07).** One line moves, and no stage has a large silence.
 - **D2 (2026-12-07).** "yes, the clock is enough" for the stage that writes the image. So this
   plan changes nothing in our Julia.
+- **D3 (2026-12-07).** "don't overtest it, it's just logging". So the tests of this plan stay
+  small: a few unit tests of the code that draws, no new gate case, and no run that only
+  measures the cost. The reading of the assistant: the tests that exist still pass before a
+  land (section 8).
 
 Of the assistant (proposed; approved with the plan):
 
@@ -122,9 +128,9 @@ Of the assistant (proposed; approved with the plan):
   file.
 - **P7. A warning or an error prints on a line of its own,** above the line that moves. The
   text of a failure stays as it is today.
-- **P8. The cost is measured** (R35): a first build and a build after an edit, of the test
-  project `medium` and of projectured, two runs each, against the same builds before the
-  plan.
+- **P8. The cost is read from the record of the builds** (R35, D3): the builds of step 6
+  write the time of each stage, as each build does, and the plan compares them with the
+  record of the same builds of before. No run is made for the cost alone.
 
 ## 6. The steps
 
@@ -132,21 +138,21 @@ Of the assistant (proposed; approved with the plan):
   its measure in section 5 and its trade-off against R3 and R4 in section 4.
 - [ ] **2. The report line and the process that draws** (P2, P3, P5): the code that reads a
   report line, holds the state of the stages, and draws the two forms. `executable_run` reads
-  the child through a pipe. Unit tests with a clock and an output that the test gives.
+  the child through a pipe. A few unit tests: a report line is read, and each of the two
+  forms is drawn into a buffer.
 - [ ] **3. The stages report** (P2, P4): the load by packages, the compile by roots, the
   results process by its list where the code has the count, the process of a file of changes
   by its steps, and the stages of the parent process. The first line with the way, the reason
-  and the last time. A gate case: a build of the test project reports each stage, and its
-  output has no silence longer than the limit of the case.
+  and the last time.
 - [ ] **4. The details in a file** (P6, P7): the lists of the bundle go to `build.log`, and
   the last line of a build names it.
 - [ ] **5. The builder of projectured-julia** (P6): the description of the binary and the
   explanation of the ways leave the console. The work is in a worktree of projectured-julia,
   and its check is `test_builder`. The omnet IDE gets the change with no work.
-- [ ] **6. The measure and the look** (P8): the builds of P8, and one first build and one
-  build after an edit of projectured and of the omnet IDE on a terminal. The record holds the
-  longest time with no change of the console, the times and the memory against those of
-  before the plan, and the text of each console.
+- [ ] **6. The look** (P8): one first build and one build after an edit of projectured, and
+  one build after an edit of the omnet IDE. The record holds the text of each console, the
+  longest time with no change of the console, and the times of the stages beside those of
+  the same builds of before.
 
 ## 7. What this plan does not do
 
@@ -160,7 +166,8 @@ Of the assistant (proposed; approved with the plan):
 - The steps 1 to 4 and 6 are in a worktree of CompilerServer.jl, one commit for each step.
   Step 5 is in a worktree of projectured-julia.
 - Each Julia run is a job of `workspace/bin/bounded-run`.
-- The unit tests and the three gates of the compiler server pass before a land.
+- The unit tests of the compiler server and its gate of the executable build pass before a
+  land. They exist today, and step 2 changes how a build reads each child process.
 - A land and a push need the word of the owner.
 
 ## 9. The answers of the owner
@@ -170,3 +177,7 @@ see a line that moves but there should not be a large silence, e.g. 27 seconds f
 sources, if progress is possible it would be great". To the question "For the stage that
 writes the image, is a clock against the time of the last build enough?": "yes, the clock is
 enough, write the short plan".
+
+2026-12-07, to the question "Do you approve the plan with its proposed decisions, and do I land
+its commit on main of CompilerServer.jl and push it?": "yes, approved, land and push, don't
+overtest it, it's just logging".
