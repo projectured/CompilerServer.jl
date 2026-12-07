@@ -2,17 +2,18 @@
 
 > **Kind:** reference · **For:** developer · **Status:** current · **Stands on:** [architecture.md](architecture.md)
 
-Status on 2026-12-07: the branch `linked-products-1.14` at `62c0006b64`, on the
-upstream tag `v1.14.0-beta2` (`ae67d51790`, 2026-11-30) of the branch
-`release-1.14`: 37 commits, 29 files, 2,394 lines added and 89 removed. The
-branch is local: it is not on `levy/julia`.
+Status on 2026-12-07: the branch `compiler-server-1.14` of `levy/julia` at
+`62c0006b64`, on the upstream tag `v1.14.0-beta2` (`ae67d51790`, 2026-11-30) of
+the branch `release-1.14`: 37 commits, 29 files, 2,394 lines added and 89
+removed. A build of an application with CompilerServer.jl needs a Julia that is
+built from this branch.
 
 Two other branches hold the changes on a master of upstream, in 33 commits:
 `pr-linked-products` of `levy/julia` at `122a8d4d33`, on `2aa7c9fd5b` of
 2026-11-21, and the local branch `linked-products-next` at `a2c916b1fa`, on
 `d1e406a112` of 2026-12-04. The branch `julia-master-of-the-day` of this
 repository follows the second one. The hashes and the line counts of this list
-are those of `linked-products-1.14`.
+are those of `compiler-server-1.14`.
 
 This list holds each change of that branch, by the reason why it exists. Keep it
 current: a commit that adds, changes or removes a change of Julia changes this
