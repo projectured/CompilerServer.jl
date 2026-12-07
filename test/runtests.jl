@@ -1158,6 +1158,76 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         @test CS.image_exit_code(9) == 128 + 9
         @test CS.image_exit_code(11 | 0x80) == 128 + 11
     end
+    @testset "the progress of a build" begin
+        # A report line of a child process, and a line of another kind.
+        @test CS.progress_parse("PR load\t3\t124\tAlpha") == (stage = "load", done = 3, total = 124, name = "Alpha")
+        @test CS.progress_parse("PR save\t0\t0\t") == (stage = "save", done = 0, total = 0, name = "")
+        @test CS.progress_parse("EL load\t27.01") === nothing
+        @test CS.progress_parse("PR load\tmany\t124\tAlpha") === nothing
+        @test CS.progress_time_text(6.67) == "6.7 s"
+        @test CS.progress_time_text(27.01) == "27 s"
+        @test CS.progress_time_text(310.2) == "5 min 10 s"
+        @test CS.progress_time_text(59.9; clock = true) == "59 s"
+        @test CS.progress_count_text(21000) == "21,000"
+        # An output that is no terminal: a line at the start and at the end of
+        # a stage, and one line each 30 seconds between them.
+        out = IOBuffer()
+        progress = CS.BuildProgress(out; last = Dict("load" => 27.01))
+        CS.progress_stage!(progress, "load", 100.0)
+        CS.progress_take!(progress, (stage = "load", done = 56, total = 124, name = "Alpha"), 101.0)
+        CS.progress_tick!(progress, 110.0)
+        CS.progress_tick!(progress, 131.0)
+        CS.progress_message!(progress, "a warning", 132.0)
+        CS.progress_stage!(progress, "save", 140.0)
+        CS.progress_stage!(progress, "", 145.5)
+        @test split(String(take!(out)), '\n'; keepempty = false) ==
+              ["  Load the sources ...",
+               "  Load the sources           56 of 124 packages, 31 s (the last time: 27 s): Alpha",
+               "a warning",
+               "  Load the sources                  40 s",
+               "  Write the image ...",
+               "  Write the image                  5.5 s"]
+        # A terminal: the line of the stage changes in place, a message goes
+        # above it, and the end of the stage leaves one line.
+        out = IOBuffer()
+        progress = CS.BuildProgress(out; terminal = true)
+        CS.progress_stage!(progress, "prepare", 100.0)
+        CS.progress_take!(progress, (stage = "prepare", done = 6400, total = 21000, name = ""), 101.0)
+        CS.progress_tick!(progress, 102.0)
+        CS.progress_tick!(progress, 102.1)
+        CS.progress_message!(progress, "a warning", 102.2)
+        CS.progress_stage!(progress, "", 103.0)
+        @test String(take!(out)) ==
+              "\r  Compile the program        0 s\e[K" *
+              "\r  Compile the program        6,400 of 21,000 functions, 2 s\e[K" *
+              "\ra warning\e[K\n" *
+              "\r  Compile the program        6,400 of 21,000 functions, 2 s\e[K" *
+              "\r  Compile the program              3.0 s\e[K\n"
+        # The log of a child process: the build takes each whole line, and a
+        # process that ended gave each report.
+        log = tempname()
+        progress = CS.BuildProgress(IOBuffer())
+        write(log, "PR load\t1\t2\tAlpha\nPR load\t2")
+        progress.log = log
+        CS.progress_read_log!(progress, 1.0)
+        @test (progress.stage, progress.done, progress.name) == ("load", 1, "Alpha")
+        open(io -> write(io, "\t2\tBeta\nrc: a line of another kind\n"), log, "a")
+        CS.progress_read_log!(progress, 2.0)
+        @test (progress.stage, progress.done, progress.name) == ("load", 2, "Beta")
+        if Sys.isunix()
+            progress = CS.BuildProgress(IOBuffer())
+            @test CS.executable_run(`sh -c "printf 'PR save\\t0\\t0\\t\\n'"`, log, progress) == 0
+            @test progress.stage == "save" && isempty(progress.log)
+        end
+        # The times of the last build of a way, from the record of the builds.
+        state = mktempdir()
+        CS._reactive_record!(state, "first", "seconds" => 738.3, "reason" => "no first build", "load" => 27.01)
+        CS._reactive_record!(state, "changes", "seconds" => 6.8, "changes_process" => 6.67)
+        CS._reactive_record!(state, "first", "seconds" => 700.0, "load" => 25.5)
+        @test CS.progress_last_times(state, "first") == Dict("seconds" => 700.0, "load" => 25.5)
+        @test CS.progress_last_times(state, "changes") == Dict("seconds" => 6.8, "changes_process" => 6.67)
+        @test isempty(CS.progress_last_times(state, "whole"))
+    end
     @testset "a process that writes no image says why" begin
         # The command names the last reason that the process said, and with no
         # reason its exit code.

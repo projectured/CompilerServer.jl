@@ -1,6 +1,6 @@
 # A build shows what it does
 
-> **Status (2026-12-07): in work. Step 1 is done.** The owner asked for it on 2026-12-07 ("yes,
+> **Status (2026-12-07): in work. The steps 1 and 2 are done.** The owner asked for it on 2026-12-07 ("yes,
 > the clock is enough, write the short plan"), approved it on the same day with its proposed
 > decisions ("yes, approved, land and push, don't overtest it, it's just logging"), and started
 > it ("yes, start the progress plan now"). The work is on the branch `build-progress`.
@@ -113,10 +113,12 @@ Of the assistant (proposed; approved with the plan):
   its stages in plain words, and one line that changes each second. No stage is silent."
 - **P2. A child reports during a step** with one more kind of line on its standard output:
   the stage, the count done, the total, and a name. One child prints at most 5 of them each
-  second. The lines go to the log as today.
+  second. The lines go to the log as today. Changed at step 2: a loop reports after a fixed
+  count of its work, and not after a time.
 - **P3. The process of `executable_build` draws.** It reads the output of a child through a
   pipe, copies each line to the log, and holds the last report. A timer draws the line again
-  each second, so the clock moves when no report comes.
+  each second, so the clock moves when no report comes. Changed at step 2: the build process
+  reads the log file of the child, and no pipe.
 - **P4. The clock of a stage stands beside the time of the same stage in the last build of
   the same way,** from the record of the builds. With no such build, the line shows the clock
   alone. The plan computes no time that is left.
@@ -140,10 +142,31 @@ Of the assistant (proposed; approved with the plan):
     record of the builds gives the last time of a stage.
   - The owner set no tier for R36. Section 6 of the requirements holds it as an open question,
     with the proposal of the assistant: tier 2, beside R30.
-- [ ] **2. The report line and the process that draws** (P2, P3, P5): the code that reads a
+- [x] **2. The report line and the process that draws** (P2, P3, P5): the code that reads a
   report line, holds the state of the stages, and draws the two forms. `executable_run` reads
   the child through a pipe. A few unit tests: a report line is read, and each of the two
   forms is drawn into a buffer.
+  - Done 2026-12-07: `src/progress.jl`, and `executable_run` takes the progress of a build.
+  - **P3 changed: the build process reads the log file of the child, and no pipe.** A child
+    writes its output into its log file itself. The build process reads the new lines of
+    that file each 0.2 s, on the timer that draws. The reasons, read in the code:
+    1. A child keeps the standard output that it has today, a file with plain writes. With
+       a pipe, each print of a child becomes a write through the event loop of Julia, in
+       processes that fork and that write an image.
+    2. The log of a child does not pass through the build process. A child whose build
+       process stops ends its work and keeps its log, as today.
+    3. A copy of a child (the trial of an apply, the results of an image) sends its output
+       to a file of its own, so a pipe gets no report from it.
+  - **P2 changed: a loop reports after a fixed count of its work,** and not at most 5 times
+    each second. Two builds of the same sources then write the same lines, and nothing in
+    a child depends on the time (R17).
+  - **A limit:** the timer runs in the build process. While that process computes with no
+    wait, the line does not change. That is the bundle step, 1.5 s for projectured. Each
+    other long stage is a child process, and the build process waits for it.
+  - The unit tests: one test set, "the progress of a build": a report line, the text of a
+    time and of a count, each of the two forms into a buffer, the read of a log, and the
+    times of the last build from the record. The unit tests of the package pass with it:
+    470 of 470 checks, 2 min 3 s.
 - [ ] **3. The stages report** (P2, P4): the load by packages, the compile by roots, the
   results process by its list where the code has the count, the process of a file of changes
   by its steps, and the stages of the parent process. The first line with the way, the reason

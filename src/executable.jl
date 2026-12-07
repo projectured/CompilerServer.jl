@@ -92,10 +92,14 @@ function executable_environment(options)
     return env
 end
 
-# Run `cmd` with its output in the file `log`, and answer its exit code.
-function executable_run(cmd::Cmd, log::String)
+# Run `cmd` with its output in the file `log`, and answer its exit code. With
+# `progress`, the progress of a build, the build takes the reports that the
+# process writes into its log while it runs (`progress_watch`).
+function executable_run(cmd::Cmd, log::String, progress = nothing)
     return open(log, "w") do io
-        executable_exit_code(run(pipeline(ignorestatus(cmd); stdout = io, stderr = io)))
+        progress_watch(progress, log) do
+            executable_exit_code(run(pipeline(ignorestatus(cmd); stdout = io, stderr = io)))
+        end
     end
 end
 

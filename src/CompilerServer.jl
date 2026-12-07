@@ -10,6 +10,7 @@ module CompilerServer
 include("SourceDiff.jl")
 include("walk.jl")
 include("memory.jl")
+include("progress.jl")
 include("runtime.jl")
 include("loader.jl")
 include("child.jl")
