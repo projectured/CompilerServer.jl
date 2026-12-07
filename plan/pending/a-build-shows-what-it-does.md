@@ -1,9 +1,9 @@
 # A build shows what it does
 
-> **Status (2026-12-07): approved by the owner, not started.** The owner asked for it on
-> 2026-12-07 ("yes, the clock is enough, write the short plan") and approved it on the same day
-> with its proposed decisions ("yes, approved, land and push, don't overtest it, it's just
-> logging"). No step started: the start needs the word of the owner.
+> **Status (2026-12-07): in work. Step 1 is done.** The owner asked for it on 2026-12-07 ("yes,
+> the clock is enough, write the short plan"), approved it on the same day with its proposed
+> decisions ("yes, approved, land and push, don't overtest it, it's just logging"), and started
+> it ("yes, start the progress plan now"). The work is on the branch `build-progress`.
 
 ## 1. The problem
 
@@ -134,8 +134,12 @@ Of the assistant (proposed; approved with the plan):
 
 ## 6. The steps
 
-- [ ] **1. The requirement** (P1): R36 in `documentation/requirement/requirements.md`, with
+- [x] **1. The requirement** (P1): R36 in `documentation/requirement/requirements.md`, with
   its measure in section 5 and its trade-off against R3 and R4 in section 4.
+  - Done 2026-12-07. R36 is in group 2.8, after R30. Section 4.1 says that R30 serves R36: the
+    record of the builds gives the last time of a stage.
+  - The owner set no tier for R36. Section 6 of the requirements holds it as an open question,
+    with the proposal of the assistant: tier 2, beside R30.
 - [ ] **2. The report line and the process that draws** (P2, P3, P5): the code that reads a
   report line, holds the state of the stages, and draws the two forms. `executable_run` reads
   the child through a pipe. A few unit tests: a report line is read, and each of the two

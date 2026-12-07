@@ -251,6 +251,16 @@ it made, and why each function compiled again. Today: the record of the
 builds, the memory log of `src/memory.jl` (off by default), and the counts of
 the manifest of a product.
 
+**R36. Progress on the console.** The console shows what a build does: its
+stages in plain words, and one line that changes each second. No stage is
+silent (the owner, 2026-12-07: "the user should be able to follow what the
+build is doing, not as a debug tool but to be able to tell it's progressing
+and have a gut feeling what's happening", and "I would like to see a line that
+moves but there should not be a large silence"). The details of a build are in
+a file of its build state, not on the console. Today a build prints nothing
+while it compiles: the console of a first build of projectured did not change
+for about 12 minutes of its 738.3 s (2026-12-07).
+
 ### 2.9 Where it works
 
 **R31. Large programs.** The requirements hold on large programs, not only on
@@ -351,7 +361,8 @@ where a decision above names it. The first goal comes before the tiers.
 R20 is a rule, so it has no tier. R19 allows, and it asks for nothing. R31
 holds for each requirement. R35 also holds for each requirement (the owner,
 2026-12-06: "Applies to every requirement"): the measure of a decision covers
-each requirement that it serves or costs, and R35 has no tier.
+each requirement that it serves or costs, and R35 has no tier. R36 has no
+tier yet (section 6).
 
 ## 4. How the requirements relate
 
@@ -387,6 +398,9 @@ The sections (§) are those of `documentation/design/architecture.md`.
 - **R25 serves R12.**
 - **R30 serves each plan.** A build that reports its numbers gives the
   measures of section 5.
+- **R30 serves R36.** The record of the builds holds the time of each step of
+  the last build, so the console can show it beside the clock of the same
+  step.
 - **R5 serves R3**, where the work can run in parallel.
 - **R6 to R9 serve R34.** Work that a build does not do costs no processor
   time.
@@ -430,6 +444,7 @@ The sections (§) are those of `documentation/design/architecture.md`.
 | R17, R18 against R3 | Equal bytes need fixed orders and fixed ids; a fast way can need other ones. | R19 is for this case: a fast way need not hold R17 and R18, and the modes of R17 and R18 check it. |
 | R10, R11 against R1 | Some gains of size need changes of Julia. | Changes 7, 8 and 9 made the image of the test project 211.0 MB, against 244.9 MB (`documentation/design/julia-changes.md`). |
 | R30 against R3, R4 | A report costs time and memory. | Not measured. The memory log is off by default. |
+| R36 against R3, R4 | A child process that reports during a step, and a line that is drawn each second, cost time and memory. | Not measured. |
 | R33 against R7, R16 | The measure of code coverage needs code with counters, which no image holds. | Not measured (§11.7). |
 | R35 against R3 and the first goal | A probe costs time before a decision, and the first goal asks for the switch sooner rather than later. A probe on a large program takes longer than one on the test project (R31). | Not measured. |
 
@@ -469,6 +484,7 @@ The sections (§) are those of `documentation/design/architecture.md`.
 | R28 | the server and the store after a process is killed in each step | none |
 | R29 | builds and processes at the same time on one store, each with a correct result | `test/gates/project_run.jl` |
 | R30 | the numbers of R30 that each build reports | the record of the builds |
+| R36 | the longest time with no change of the console in a build | by hand, from the times of the steps in the record of the builds |
 | R31 | the measures of R3, R4 and R20 on projectured and on the omnet IDE | by hand (§11.3) |
 | R32 | the platforms on which the unit tests and the gates pass | Linux x86-64 |
 | R33 | the tools of Julia that work with a product | none |
@@ -478,4 +494,6 @@ The sections (§) are those of `documentation/design/architecture.md`.
 The owner answers them one by one. An answer goes into its requirement, and
 its question leaves this list.
 
-No question is open (2026-12-06).
+1. **The tier of R36.** The owner gave the requirement on 2026-12-07 and set
+   no tier for it. The proposal of the assistant: tier 2, beside R30, because
+   the two are reports of a build.
