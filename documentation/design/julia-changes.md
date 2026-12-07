@@ -2,9 +2,9 @@
 
 > **Kind:** reference · **For:** developer · **Status:** current · **Stands on:** [architecture.md](architecture.md)
 
-Status on 2026-12-06: the branch `linked-products-1.14` at `b646603281`, on the
+Status on 2026-12-07: the branch `linked-products-1.14` at `62c0006b64`, on the
 upstream tag `v1.14.0-beta2` (`ae67d51790`, 2026-11-30) of the branch
-`release-1.14`: 36 commits, 29 files, 2,374 lines added and 85 removed. The
+`release-1.14`: 37 commits, 29 files, 2,394 lines added and 89 removed. The
 branch is local: it is not on `levy/julia`.
 
 Two other branches hold the changes on a master of upstream, in 33 commits:
@@ -29,7 +29,7 @@ The groups:
 5. **Tools**: aids for the work on the other groups; not for upstream.
 
 The lines of a change are the added lines of its commits. A later commit replaces
-some lines of an earlier one, so the sum (2,488) is above the net count. All
+some lines of an earlier one, so the sum (2,508) is above the net count. All
 changes were built and run only on Linux x86-64.
 
 ## 1. The minimum
@@ -51,8 +51,9 @@ changes were built and run only on Linux x86-64.
 | 26 | A record of what running code uses by a decision of the runtime, while a process sets a holder (`jl_set_use_record`): the method instance that the lookup of a call finds (a dynamic call, a macro call, `invoke`, a compiled top-level thunk), the instance whose code runs for a method instance with no compiled code, the binding that the interpreter reads or that `getglobal` and `isdefined` find by name, the module whose names a call lists, and the tuple type of a query of the methods of a function. The fast path of a dynamic call has no new instruction: the set of a holder empties the call-site cache, and the test is on the slow path of the lookup | `src/gf.c`, `src/interpreter.c`, `src/builtins.c`, `src/module.c`, `src/julia_internal.h` | 89 (and 120 of its test) | `e044721545` | It works, but slowly: the trial of an edit evaluates each top-level form that the names of the sources can not leave out. On projectured that is 2,468 of 2,565 forms and 11.0 of the 17.9 s of a small edit; with the record, the trial of an edit of a function that no form uses evaluates 1 form in 0.5 s. Stock Julia has no such record: its dispatch trace marks a method instance one time for the process, and only when the lookup misses each cache. | `use_record` |
 | 27 | The objects that the JIT placed one after the other share one unwind entry of libunwind, a region whose table grows | `src/debuginfo.cpp` | 176 (and 68 of its test) | `de252dc8ca` | Slow: libunwind walks one entry for each object that the JIT linked, for each frame of a stack walk. A throw through 223 frames in a process with 80,000 compiled functions takes 269.86 ms, and 0.37 ms with the change. The change is the fix for the upstream issue #65482. | `backtrace` |
 | 28 | A module has one declaration for the name of a part: the call to a second code instance of a method instance that has the same part goes to the declaration that the module holds for the name | `src/aotcompile.cpp` | 10 (and 64 of its test) | `054687f6c2` | Wrong: the link of the calls gave each call target the name of its part, LLVM added a number to the name of the second declaration, and no object defines that name. The image of the omnet IDE did not load (`undefined symbol: japart_14cb9613835dc6ec.2`): 4,493 of the 110,391 function names of parts of that image stand for more than one code instance, and the code of the writer called two code instances of one name. The install of a part that calls two such code instances did not link. | `compile_apart`: a new method ends a code instance, a part calls the old one and the new one under one name, and a new process installs the part |
+| 29 | The table of the global roots is visible: the list of the table and the hash index of the list are exported variables (`jl_global_roots_list`, `jl_global_roots_keyset`) | `src/julia_internal.h`, `src/staticdata.c` | 7 (and 13 of its test) | `62c0006b64` | It works, but slowly: the check of the written pages can not tell a word of the table from the data of the program, so it accepts no such word. The definition of a method adds each string of its body to the table, and the compile of a top-level statement with a loop adds its values. A build that evaluates a statement again and then defines such a method writes the whole image: on projectured, a new name in an export line of the kernel with a body edit of the platform takes 171.4 s, and 27.4 s with the change. The other two branches do not have the commit. | `compile_apart`: a process reads the two variables, adds a value, and finds the value in the list |
 
-Sum: 1,780 lines.
+Sum: 1,800 lines.
 
 ## 2. Equal bytes
 

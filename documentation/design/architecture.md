@@ -2209,7 +2209,7 @@ design.
   | class | what can differ in the word | the words |
   |---|---|---|
   | no owner | nothing | each word that the walk gives no class |
-  | accepted | each bit | a cache or an edge list of the compiler, and a table that a look reads |
+  | accepted | each bit | a cache or an edge list of the compiler, the table of the global roots of the runtime, and a table that a look reads |
   | header | the four bits of the collector | the header of each object that the walk reached |
   | counter | the low 32 bits | the counter of the generated names of a module of the program; the most arguments of a method for a type name, which the load of a method sets |
   | scan marks | one byte | the byte of a method with the marks of the scan of its source |
@@ -2226,9 +2226,7 @@ design.
   - the value of each global, and each object below it;
   - each table of a module that is not of the program;
   - the line table of a method, and each other field of a method that is
-    not a cache, an edge list or a field that a look reads;
-  - the table of the global roots of the runtime, which no symbol of the
-    library names ("What the replay does not see, and its limits", below).
+    not a cache, an edge list or a field that a look reads.
 
   The walk gives a class to a list only where the runtime owns the list
   alone. A list at a field that can also hold a value of the program (the
@@ -2240,6 +2238,40 @@ design.
   table. The first walk did not enter a table in a table. The measure on
   projectured found it: the check did not accept 4 words of such a table,
   and the build wrote the whole image.
+- **The table of the global roots.** The runtime keeps one object for each
+  value that code holds as a constant (`jl_as_global_root` in
+  `src/staticdata.c`). The definition of a method adds each string of its
+  body, and the compile of a top-level statement with a loop adds each
+  literal value and each quote of the statement. The table is a list and
+  the hash index of the list, two memory objects of the image. Julia exports
+  the two variables that hold them (change 29 of
+  [julia-changes.md](julia-changes.md)), and the walk gives the two memory
+  objects and their data the class "accepted" (`pages_global_roots!`).
+
+  The runtime owns the table alone, and a program reads no word of it. A
+  value of the table that the program uses has a holder of its own: the roots
+  of its method, its type, or the code of a file of changes. The load of a
+  file adds each value of its code to the table of the process that loads
+  it. The writer of an image leaves out a value that only the table holds.
+  So a write into the table changes no result of the program, and a file of
+  changes does not carry it.
+
+  ```julia
+  export leaf2                                   # an export line of the low package gets a name: the loops of the application run again
+  leaf25(x) = x * 4 + sizeof("a text") - 6 + 1   # the application defines it after its loops: the definition adds "a text"
+  # the check:   1 word of the list and 1 word of the index differ, and they are accepted: a file of changes
+  # on a Julia that does not export the two variables:   "an evaluation wrote the word +851a7f8 of the image,
+  #     whose owner a search from the globals did not find, and 1 more words", and the whole image
+  ```
+
+  The check starts before the first statement that runs again, so it sees
+  the definition of a method only after such a statement. The walk reads the
+  table at its start, when the two memory objects are those of the image.
+  The runtime packs a full list in place, or it copies the list to a new
+  memory object, which is outside the image (`jl_idset_put_key` in
+  `src/idset.c`). The process then writes no word of the image for that part
+  of the table. A part that left the image before the walk gets no class: a
+  process that still writes that part in the image gives the whole image.
 - **Two looks more.** They run in each build, with or with no check
   (`changes_select`), and each gives the whole image with its reason.
   - *A method of a module that is not of the program:* a new method of a
@@ -2325,13 +2357,17 @@ design.
   not clear the bits.
 - **The tests.** The unit tests "the owner map of an image" and "the check
   of the written pages" run each class and each case of this list in the
-  test process, with `Base.Order` as the program. The gate `changes` has two
-  cases on the small test project, whose application module has loops of
-  the form of projectured: "an export of a function of the first build" must
-  give a file of changes with the bytes of a whole build, and "an export of
-  a function of the middle package of the first build" must give the whole
-  image with the reason at the global `KEPT_NAMES`, because its loop also
-  stores each name in a list.
+  test process, with `Base.Order` as the program. The gate `changes` has
+  three cases on the small test project, whose application module has loops
+  of the form of projectured: "an export of a function of the first build"
+  must give a file of changes with the bytes of a whole build, and "an
+  export of a function of the middle package of the first build" must give
+  the whole image with the reason at the global `KEPT_NAMES`, because its
+  loop also stores each name in a list. The third case has two edits: the
+  same export of the first case, and "the body of a leaf function of the
+  application with a new text". The build evaluates the loops again and then
+  defines the method, whose string goes into the table of the global roots:
+  the answer must be a file of changes.
 - **The times** (2026-12-05, our Julia `1.14.0-beta2.35`, one Julia thread in
   the process of the changes).
 
@@ -2562,15 +2598,6 @@ showed, as in a load of the sources.
   form of the small test project that had such a loop. It is not closed. The
   loops of projectured do not have this form: each one gives the names of
   the load when it runs again.
-- **The table of the global roots of the runtime** (`jl_as_global_root` in
-  `src/staticdata.c`). The compile of a top-level statement with a loop
-  stores each literal value and each quote of the statement there. The table
-  is a list with a hash index in the image, and no symbol of the library
-  names it, so the owner map gives its words no class. A statement with such
-  a loop that the apply evaluates again gives the whole image. By point 5,
-  each statement candidate of a module that loses a shown name runs again.
-  So a name that leaves a module with an `@eval` loop gives the whole image
-  (the low package of the small test project: 18 words of the table).
 - **The functions that the hide of a name makes invalid.** It is each
   function that reaches the name through a `using`. This is the work that
   the edit needs, and a load of the sources does the same.
@@ -2597,8 +2624,11 @@ its module `Names` show each other the names of the low package and of the
 first part package, and the application shows them again. An export line of
 the part package that loses a name, and one that leaves, must give a file of
 changes, with the names of a session from the edited sources. The same two
-edits in the low package run the replay too; the gate asks for no way there,
-because the two loops of the low package run again.
+edits in the low package run the replay too, and they must give a file of
+changes. By point 5, each statement candidate of a module that loses a shown
+name runs again, so the two loops of the low package run again. The compile
+of the loops writes 18 words of the table of the global roots of the
+runtime, and the check accepts them ("The check as it is built").
 
 **The times of a name that leaves** (2026-12-06, our Julia
 `1.14.0-beta2.35`, one Julia thread in the process of the changes).
