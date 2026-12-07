@@ -1,0 +1,172 @@
+# A build shows what it does
+
+> **Status (2026-12-07): written, not approved.** The owner asked for it on 2026-12-07 ("yes,
+> the clock is enough, write the short plan"). No step started: the start needs the word of
+> the owner.
+
+## 1. The problem
+
+A build by the compiler server prints nothing while it compiles. The first build of
+projectured of 2026-12-07 took 738.3 s. Its console got about 155 lines: the first ones in
+the first seconds, the last ones in the last seconds, and nothing for about 12 minutes
+between them. So a user can not tell a build that works from a build that hangs, and does not know
+how long the wait is.
+
+The owner, 2026-12-07: "the user should be able to follow what the build is doing, not as a
+debug tool but to be able to tell it's progressing and have a gut feeling what's happening."
+And: "I would like to see a line that moves but there should not be a large silence, e.g. 27
+seconds for loading the sources, if progress is possible it would be great".
+
+## 2. The goal
+
+- The console shows the stages of a build in plain words, one line for each stage, with its
+  time when the stage ends.
+- One line moves. It changes each second in each stage. A stage with a count shows the count.
+  A stage with no count shows a clock, beside the time of the same stage in the last build.
+- The first line says which way the build takes, why, and how long that way took the last
+  time.
+- A build puts about 10 lines on the console. The details are in a file.
+- The time and the memory of a build stay as they are.
+
+A first build, as the plan wants it. The times are those of the build of 2026-12-07, and the
+count of the compile is an example:
+
+```
+Building projectured: the first build. The last one took 12 min.
+  Bundle the libraries                  1.5 s
+  Compile the dependencies              7.7 s
+  Load the sources                       27 s
+  Compile the program        6,400 of 21,000 functions, 5 min 10 s    <- this line moves
+  Write the image
+  Prepare the next builds
+  Link and check the start
+Built build/projectured in 12 min 18 s. It starts in 0.57 s.
+Details: build/projectured.build/build.log
+```
+
+A build after an edit:
+
+```
+Building projectured: 2 changed files. The last such build took 7 s.
+  Compile the changes                   6.7 s
+Built build/projectured in 7 s.
+```
+
+## 3. The facts
+
+Read on 2026-12-07 in CompilerServer.jl `e990a5a` and projectured-julia `604fee1fe`.
+
+1. **One function runs each child process of a build.** `executable_run`
+   (`src/executable.jl`) gives the standard output and the standard error of the child to a
+   log file of the build state (`loaded.log`, `process.log`, `results-process.log`).
+2. **A child reports the end of each step, and nothing during a step.** It prints one line
+   `EL <step><tab><seconds>` on its standard output.
+3. **The record of the builds holds the time of each step of each build,** with the way of
+   the build (`builds.txt` of the build state). The first build of projectured of 2026-12-07:
+   the app folder 1.5 s, the package files 7.7 s, the load 27.0 s, the compile 543.9 s, the
+   save 69.3 s, the link 2.7 s, the results process 81.3 s.
+4. **`executable_build` knows its way and the reason before the work starts:** the first
+   build, a file of changes, the whole image, or nothing to do.
+5. **The load is a loop over the tracked packages** (`rc_load_tracked`, `src/loader.jl`). A
+   count of packages is at hand.
+6. **The compile is a loop over the roots of a pass.** The count of the roots is known at the
+   start of the pass (`image_compile_groups!`, `src/image.jl`).
+7. **The save is one call into the image writer of Julia** (`image_write`). It has no step to
+   count without a change of Julia.
+8. **The results process works through a list.** Its log names 2,711 candidates for that
+   build. Not read: if its loop has the count at its start.
+9. **The console of a first build holds two long texts.** The bundle step prints each library
+   and each artifact with its size, about 60 lines. The builder of projectured-julia prints
+   the description of the binary before the build, about 55 lines (`Executable.jl`), and the
+   program holds the same description (`--build-info`).
+10. **The omnet IDE builds with the builder of projectured-julia.** A change of that builder
+    serves the two programs.
+11. **No requirement names what the console shows.** R30 asks for reports in the records.
+
+## 4. The requirements
+
+- **Serves R36,** a new requirement that this plan writes (P1). Its measure is the longest
+  time with no change of the console in a build. Today: about 12 minutes in a first build of
+  projectured, by the times of fact 3.
+- **Costs R3 and R4:** a report and a line that is drawn take time and memory. The plan
+  measures the cost (P8, step 6). The trade is right when the cost is in the noise of the
+  measure, because a build that looks dead gets a stop from its user.
+- **R20 is not traded:** the plan changes no product.
+
+## 5. Decisions
+
+Of the owner:
+
+- **D1 (2026-12-07).** One line moves, and no stage has a large silence.
+- **D2 (2026-12-07).** "yes, the clock is enough" for the stage that writes the image. So this
+  plan changes nothing in our Julia.
+
+Of the assistant (proposed; approved with the plan):
+
+- **P1. The requirement R36:** "Progress on the console. The console shows what a build does:
+  its stages in plain words, and one line that changes each second. No stage is silent."
+- **P2. A child reports during a step** with one more kind of line on its standard output:
+  the stage, the count done, the total, and a name. One child prints at most 5 of them each
+  second. The lines go to the log as today.
+- **P3. The process of `executable_build` draws.** It reads the output of a child through a
+  pipe, copies each line to the log, and holds the last report. A timer draws the line again
+  each second, so the clock moves when no report comes.
+- **P4. The clock of a stage stands beside the time of the same stage in the last build of
+  the same way,** from the record of the builds. With no such build, the line shows the clock
+  alone. The plan computes no time that is left.
+- **P5. Two forms of the output.** On a terminal the line changes in place. On another output
+  (a file, a pipe, CI) each stage prints one line at its start and one at its end, and one
+  line each 30 seconds between them.
+- **P6. The details leave the console.** The lists of the bundle and the description of the
+  binary go to the file `build.log` of the build state. The last line of a build names the
+  file.
+- **P7. A warning or an error prints on a line of its own,** above the line that moves. The
+  text of a failure stays as it is today.
+- **P8. The cost is measured** (R35): a first build and a build after an edit, of the test
+  project `medium` and of projectured, two runs each, against the same builds before the
+  plan.
+
+## 6. The steps
+
+- [ ] **1. The requirement** (P1): R36 in `documentation/requirement/requirements.md`, with
+  its measure in section 5 and its trade-off against R3 and R4 in section 4.
+- [ ] **2. The report line and the process that draws** (P2, P3, P5): the code that reads a
+  report line, holds the state of the stages, and draws the two forms. `executable_run` reads
+  the child through a pipe. Unit tests with a clock and an output that the test gives.
+- [ ] **3. The stages report** (P2, P4): the load by packages, the compile by roots, the
+  results process by its list where the code has the count, the process of a file of changes
+  by its steps, and the stages of the parent process. The first line with the way, the reason
+  and the last time. A gate case: a build of the test project reports each stage, and its
+  output has no silence longer than the limit of the case.
+- [ ] **4. The details in a file** (P6, P7): the lists of the bundle go to `build.log`, and
+  the last line of a build names it.
+- [ ] **5. The builder of projectured-julia** (P6): the description of the binary and the
+  explanation of the ways leave the console. The work is in a worktree of projectured-julia,
+  and its check is `test_builder`. The omnet IDE gets the change with no work.
+- [ ] **6. The measure and the look** (P8): the builds of P8, and one first build and one
+  build after an edit of projectured and of the omnet IDE on a terminal. The record holds the
+  longest time with no change of the console, the times and the memory against those of
+  before the plan, and the text of each console.
+
+## 7. What this plan does not do
+
+- It changes nothing in our Julia. The stage that writes the image shows a clock.
+- It shows no progress for a compile that Julia does by itself: the package list of a start
+  from source or of a test.
+- It does not change what a build compiles, and it does not change the records of R30.
+
+## 8. How the work runs
+
+- The steps 1 to 4 and 6 are in a worktree of CompilerServer.jl, one commit for each step.
+  Step 5 is in a worktree of projectured-julia.
+- Each Julia run is a job of `workspace/bin/bounded-run`.
+- The unit tests and the three gates of the compiler server pass before a land.
+- A land and a push need the word of the owner.
+
+## 9. The answers of the owner
+
+2026-12-07, to "what do you suggest?" and to the sketch of the compact form: "I would like to
+see a line that moves but there should not be a large silence, e.g. 27 seconds for loading the
+sources, if progress is possible it would be great". To the question "For the stage that
+writes the image, is a clock against the time of the last build enough?": "yes, the clock is
+enough, write the short plan".
