@@ -967,6 +967,40 @@ function changes_read_record(base::String)
     return rc_read_record(view(lines, 2:length(lines)))
 end
 
+# Take the reference of the event loop from the handle `handle` (`uv_walk`).
+function changes_release_handle(handle::Ptr{Cvoid}, ::Ptr{Cvoid})
+    ccall(:uv_unref, Cvoid, (Ptr{Cvoid},), handle)
+    return nothing
+end
+
+"""
+    changes_release_start_handles!() -> nothing
+
+Make this process wait for nothing that the start of the packages of its image
+left open. The `__init__` function of a package can start a task that waits for
+all the time of the process: a watch of a file, a timer. Revise watches the
+manifest of the active project so. Julia waits for each open handle of the
+event loop before it writes a file (`jl_write_compiler_output`), and the check
+of the written pages waits in the same way (`pages_finish!`), so such a task
+stops the write of a file of changes for all time.
+
+The tasks that are ready run to their first wait, and then each handle of the
+event loop loses its reference: its task keeps its wait, and no wait of the
+process counts the handle. A handle that an evaluation of the apply opens after
+this call has its reference, so the process waits for it as before.
+"""
+function changes_release_start_handles!()
+    yield()
+    Base.iolock_begin()
+    try
+        ccall(:uv_walk, Cvoid, (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cvoid}), Base.eventloop(),
+              @cfunction(changes_release_handle, Cvoid, (Ptr{Cvoid}, Ptr{Cvoid})), C_NULL)
+    finally
+        Base.iolock_end()
+    end
+    return nothing
+end
+
 """
     changes_build(app::String, base::String, out::String) -> NamedTuple
 
@@ -982,6 +1016,7 @@ into `out`. Answer `status` and the times:
 """
 function changes_build(app::String, base::String, out::String)
     mkpath(out)
+    changes_release_start_handles!()
     changes_begin!(out)
     before = changes_stale()
     state = TOML.parsefile(joinpath(base, "base.toml"))

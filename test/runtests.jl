@@ -2222,6 +2222,41 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         @test_throws ErrorException CS.project_command("env", joinpath(dir, "store"))
     end
 
+    @testset "a file of changes does not wait for a task of the start of a package" begin
+        # The `__init__` function of a package of the image can start a task that waits for all the
+        # time of the process, as Revise does for the manifest of the active project. Julia waits for
+        # each handle with a reference before it writes a file. The process here starts such a task,
+        # sets the options of a write, and exits: it must end, with and without a later handle that
+        # closes by itself. Without the release of the handles of the start it never ends.
+        dir = mktempdir()
+        script = joinpath(dir, "exit.jl")
+        write(script, """
+            using CompilerServer
+            const CS = CompilerServer
+            schedule(Task(() -> wait(Timer(86400))))
+            ARGS[1] == "release" && CS.changes_release_start_handles!()
+            ARGS[2] == "later" && schedule(Task(() -> sleep(0.5)))
+            CS.changes_set_option!(:incremental, 1)
+            CS.changes_set_option!(:outputji, $(repr(joinpath(dir, "unused.ji"))))
+            exit(0)
+            """)
+        env = copy(ENV)
+        env["JULIA_LOAD_PATH"] = join([dirname(dirname(pathof(CompilerServer))), "@stdlib"], ':')
+        # Whether the process ends in `seconds`; a process that does not is ended here.
+        function ends(arguments, seconds)
+            process = run(pipeline(ignorestatus(setenv(`$(Base.julia_cmd()) --startup-file=no --threads=1 $script $arguments`, env));
+                                   stdout = devnull, stderr = devnull); wait = false)
+            ended = timedwait(() -> process_exited(process), seconds) === :ok
+            ended || kill(process, Base.SIGKILL)
+            wait(process)
+            return ended && process.exitcode == 0
+        end
+        @test ends(["release", "alone"], 300.0)
+        @test ends(["release", "later"], 300.0)
+        # The fault that the release corrects: the same process waits for the task of the start.
+        @test !ends(["keep", "alone"], 20.0)
+    end
+
     @testset "the hash of a number in the source of a method" begin
         # The `hash` of a number type of a package is a method of the package, which can call a
         # library that a process of a build did not load. The hash of a source calls no such method.
