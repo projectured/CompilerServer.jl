@@ -372,16 +372,30 @@ end
 
 # The packages of the manifest of the application that are no path packages,
 # as `(name, uuid)` pairs: the build tracks the sources of the path packages,
-# and each other package comes from its package file.
+# and each other package comes from its package file. An extension of such a
+# package is a pair too, when each package that triggers it is in the manifest
+# and is no path package: Julia loads the extension when its triggers are
+# loaded. With no package file, the loaded process evaluates the sources of the
+# extension, and then the precompile workload of the extension runs in the
+# process that writes the image. The workload of the extension `REPLExt` of
+# Pkg leaves a temporary project active, and each later import of that process
+# then finds no dependency.
 function executable_untracked_packages(package_dir::String)
     found = Tuple{String, String}[]
     project = Base.env_project_file(package_dir)
     manifest = project isa String ? Base.project_file_manifest_path(project) : nothing
     manifest !== nothing && isfile(manifest) || return found
-    for (name, entries) in get(TOML.parsefile(manifest), "deps", Dict{String, Any}()), entry in entries
+    packages = get(TOML.parsefile(manifest), "deps", Dict{String, Any}())
+    is_untracked(name) = haskey(packages, name) && !any(entry -> haskey(entry, "path"), packages[name])
+    for (name, entries) in packages, entry in entries
         haskey(entry, "path") && continue
         uuid = get(entry, "uuid", nothing)
-        uuid isa String && push!(found, (name, uuid))
+        uuid isa String || continue
+        push!(found, (name, uuid))
+        for (extension, triggers) in get(entry, "extensions", Dict{String, Any}())
+            all(is_untracked, triggers isa String ? (triggers,) : triggers) || continue
+            push!(found, (String(extension), string(Base.uuid5(Base.UUID(uuid), String(extension)))))
+        end
     end
     return sort!(found)
 end

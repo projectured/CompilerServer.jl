@@ -984,6 +984,39 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             version = "1.2.3"
             """)
         @test CS.executable_untracked_packages(package) == [("Other", "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e")]
+        # An extension of such a package comes from its package file too, when each package that
+        # triggers it is in the manifest and is no path package.
+        extended = mkpath(joinpath(dir, "Extended"))
+        write(joinpath(extended, "Project.toml"), "name = \"Extended\"\nuuid = \"4d5e6f7a-8b9c-4d0e-9f1a-3b4c5d6e7f8a\"\n")
+        write(joinpath(extended, "Manifest.toml"), """
+            julia_version = "1.14.0"
+            manifest_format = "2.0"
+
+            [[deps.Lower]]
+            path = "../Lower"
+            uuid = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+            version = "0.1.0"
+
+            [[deps.Other]]
+            git-tree-sha1 = "0000000000000000000000000000000000000000"
+            uuid = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e"
+            version = "1.2.3"
+            weakdeps = ["Absent", "Lower", "Trigger"]
+
+                [deps.Other.extensions]
+                AbsentExt = "Absent"
+                LowerExt = ["Lower", "Trigger"]
+                TriggerExt = "Trigger"
+
+            [[deps.Trigger]]
+            git-tree-sha1 = "1111111111111111111111111111111111111111"
+            uuid = "3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f"
+            version = "0.3.0"
+            """)
+        other = Base.UUID("2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e")
+        @test CS.executable_untracked_packages(extended) ==
+              [("Other", string(other)), ("Trigger", "3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f"),
+               ("TriggerExt", string(Base.uuid5(other, "TriggerExt")))]
         # A changed manifest, workload or option is a changed input.
         workload = joinpath(dir, "workload.jl")
         write(workload, "1 + 1\n")
