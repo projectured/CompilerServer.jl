@@ -1,13 +1,15 @@
 # A build shows what it does
 
-> **Status (2026-12-07): done, not landed.** The owner asked for it on 2026-12-07 ("yes,
-> the clock is enough, write the short plan"), approved it on the same day with its proposed
-> decisions ("yes, approved, land and push, don't overtest it, it's just logging"), and started
-> it ("yes, start the progress plan now"). Each of the 6 steps is done. The work is on the
-> branch `build-progress` of CompilerServer.jl and on the branch `build-progress` of
-> projectured-julia. The land and the push need the word of the owner. Three decisions of
-> the plan changed in the work, each with its reason at its step: P2 and P3 (step 2), P5
-> (step 4), and the place of the description of the binary in P6 (step 5).
+> **Status (2026-12-08): done, landed and pushed.** The owner asked for it on 2026-12-07
+> ("yes, the clock is enough, write the short plan"), approved it on the same day with its
+> proposed decisions ("yes, approved, land and push, don't overtest it, it's just logging"),
+> and started it ("yes, start the progress plan now"). Each of the 6 steps is done. The owner
+> approved the land and the push on 2026-12-08 ("yes, land and push all three"): `main` of
+> CompilerServer.jl has the commits `ef45c5f` to `40226e3`, and `main` of projectured-julia has
+> the commit `42338f5cf`. A build environment shows the progress after it takes the new commit
+> with `Pkg.update("CompilerServer")`; each output then makes its first build one time more.
+> Four decisions of the plan changed in the work, each with its reason at its step: P2 and P3
+> (step 2), P5 (step 4), and the place of the description of the binary in P6 (step 5).
 
 ## 1. The problem
 
