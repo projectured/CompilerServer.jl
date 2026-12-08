@@ -321,10 +321,11 @@ code for the merged branch, and the owner closed the plan of the switch.
 **The next first goal: a test starts from the image of the compiler server**
 (the owner, 2026-12-07: "yes", the answer to the question "Do you agree that
 the next first goal is "a test starts from the image of the compiler server",
-with the move of the tests to our Julia as its first step?"). A test run of a
-worktree still uses the Julia of the merged branch. The move of the tests to
-our Julia is the plan
-`plan/pending/the-tests-run-on-the-julia-of-the-compiler-server.md` of
+with the move of the tests to our Julia as its first step?"). That first step
+is done: since 2026-12-08 each test run of a worktree of projectured-julia and
+of omnet-julia uses our Julia, and the Julia of the merged branch left the
+machine. Its plan is
+`plan/done/the-tests-run-on-the-julia-of-the-compiler-server.md` of
 projectured-julia (D25 of the plan of the switch). The goal itself has no plan
 yet.
 

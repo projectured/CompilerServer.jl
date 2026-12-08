@@ -126,9 +126,9 @@
 - **Next:** a small file in a plain process of projectured; the code of the tests in the image;
   a measure of the memory that processes share (R16); the measure of code coverage (R33). The
   owner decided that the tests of projectured and of the omnet IDE run on our Julia, and that
-  the merged branch retires from them (D25 of the plan of the switch). The plan of that move
-  is `plan/pending/the-tests-run-on-the-julia-of-the-compiler-server.md` in projectured-julia,
-  approved on 2026-12-07 and not started.
+  the merged branch retires from them (D25 of the plan of the switch). That move is done
+  since 2026-12-08: its plan is
+  `plan/done/the-tests-run-on-the-julia-of-the-compiler-server.md` in projectured-julia.
 - **Long term:** decision 6, rule 3: a process is a copy of the loaded program of its worktree
   (32 to 33 ms on projectured, one thread), or a bundle.
 
