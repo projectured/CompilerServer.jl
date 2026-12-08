@@ -1108,7 +1108,10 @@ end
 
 # Whether the part `y` of a key or a record, read back from a stream, is the
 # part `x`. A method compares by its place; a type by type equality, so a type
-# with a free type variable is never the same; a struct by its fields.
+# with a free type variable is never the same; a struct by its fields; an
+# array by its elements. A value of a bits type that is no value of Base
+# (`ApartHashedValue`) compares by its bits: its `isequal` is a method of its
+# package, which can call a library that a process of a build did not load.
 function apart_same(@nospecialize(x), @nospecialize(y))
     if x isa ApartMethod
         return y isa ApartMethod && x.place == y.place && x.source == y.source
@@ -1121,6 +1124,17 @@ function apart_same(@nospecialize(x), @nospecialize(y))
         for i in 1:nfields(x)
             isdefined(x, i) == isdefined(y, i) || return false
             isdefined(x, i) && !apart_same(getfield(x, i), getfield(y, i)) && return false
+        end
+        return true
+    elseif x isa ApartHashedValue
+        return isequal(x, y)
+    elseif isbits(x)
+        return x === y
+    elseif x isa Array
+        size(x) == size(y) || return false
+        for i in eachindex(x)
+            isassigned(x, i) == isassigned(y, i) || return false
+            isassigned(x, i) && !apart_same(x[i], y[i]) && return false
         end
         return true
     end

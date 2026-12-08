@@ -2234,6 +2234,8 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             end
             Base.hash(::Decimal, ::UInt) = error("the library is not loaded")
             Base.hash(::Fraction, ::UInt) = error("the library is not loaded")
+            Base.isequal(::Decimal, ::Decimal) = error("the library is not loaded")
+            Base.:(==)(::Decimal, ::Decimal) = error("the library is not loaded")
             make_decimal(bits::UInt32) = Core.Intrinsics.bitcast(Decimal, bits)
         end)
         decimal(bits) = Base.invokelatest(Base.invokelatest(getglobal, holder, :make_decimal), bits)
@@ -2254,5 +2256,15 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         source_hash(name) = CS.apart_source_hash(only(methods(Base.invokelatest(getglobal, holder, name))))
         @test source_hash(:first_constant) isa UInt
         @test source_hash(:first_constant) != source_hash(:second_constant)
+        # The comparison of two parts of a record calls no such method either: such a value
+        # compares by its bits, alone, in a struct, in a tuple and in an array.
+        @test CS.apart_same(decimal(0x00000001), decimal(0x00000001))
+        @test !CS.apart_same(decimal(0x00000001), decimal(0x00000002))
+        @test CS.apart_same((1, decimal(0x00000001)), (1, decimal(0x00000001)))
+        @test !CS.apart_same((1, decimal(0x00000001)), (1, decimal(0x00000002)))
+        @test CS.apart_same(Any[decimal(0x00000001), :a], Any[decimal(0x00000001), :a])
+        @test !CS.apart_same(Any[decimal(0x00000001), :a], Any[decimal(0x00000002), :a])
+        @test !CS.apart_same(Any[1, 2], Any[1, 2, 3])
+        @test CS.apart_same(1.5, 1.5) && !CS.apart_same(1, 1.0) && CS.apart_same("a", "a") && CS.apart_same(big(3), big(3))
     end
 end
