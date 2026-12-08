@@ -154,6 +154,14 @@ function apart_source_hash(m::Method)
     end
 end
 
+# The values whose `hash` is code of Base alone. The `hash` of each other
+# number type is a method of its package, and it can call a library that a
+# process of a build did not load, because a process that writes an image runs
+# no `__init__` function. So a number of another type enters by its fields,
+# or by its bytes when its type is primitive.
+const ApartHashedValue = Union{Symbol, String, Char, Bool, Nothing, Int8, Int16, Int32, Int64, Int128, UInt8, UInt16, UInt32,
+                               UInt64, UInt128, Float16, Float32, Float64, BigInt, BigFloat}
+
 # The hash of a node of code into `h`, with no part that depends on the process.
 # The file of a line node (the generator of a generated function holds the line
 # of its method for the code that it makes) enters relative to `root`, the root
@@ -163,7 +171,7 @@ function apart_hash_node(@nospecialize(x), h::UInt, root::Union{String, Nothing}
     if x isa LineNumberNode
         file = x.file isa Symbol ? apart_relative_file(x.file, root) : x.file
         return hash((x.line, file), hash(:LineNumberNode, h))
-    elseif x isa Union{Symbol, String, Char, Bool, Nothing, Number}
+    elseif x isa ApartHashedValue
         return hash(x, hash(apart_type_string(typeof(x)), h))
     elseif x isa Type
         return hash(apart_type_string(x), h)
@@ -186,8 +194,21 @@ function apart_hash_node(@nospecialize(x), h::UInt, root::Union{String, Nothing}
     T = typeof(x)
     h = hash(apart_type_string(T), h)
     (ismutable(x) || isdefined(T, :instance)) && return h
+    x isa Number && isprimitivetype(T) && return apart_hash_bytes(x, h)
     for i in 1:nfields(x)
         h = isdefined(x, i) ? apart_hash_node(getfield(x, i), h, root) : hash(:undef, h)
+    end
+    return h
+end
+
+# The hash of the bytes of the value `x` of a primitive type into `h`.
+function apart_hash_bytes(@nospecialize(x), h::UInt)
+    box = Ref{typeof(x)}(x)
+    GC.@preserve box begin
+        bytes = Ptr{UInt8}(Base.unsafe_convert(Ptr{typeof(x)}, box))
+        for i in 1:sizeof(x)
+            h = hash(unsafe_load(bytes, i), h)
+        end
     end
     return h
 end

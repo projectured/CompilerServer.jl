@@ -2188,4 +2188,38 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         @test_throws CS.CliError CS.parse_cli_run(["store", "--project=env", "--other"])
         @test_throws ErrorException CS.project_command("env", joinpath(dir, "store"))
     end
+
+    @testset "the hash of a number in the source of a method" begin
+        # The `hash` of a number type of a package is a method of the package, which can call a
+        # library that a process of a build did not load. The hash of a source calls no such method.
+        holder = Module(:ForeignNumbers)
+        Core.eval(holder, quote
+            primitive type Decimal <: AbstractFloat 32 end
+            struct Fraction <: Real
+                above::Int
+                below::Int
+            end
+            Base.hash(::Decimal, ::UInt) = error("the library is not loaded")
+            Base.hash(::Fraction, ::UInt) = error("the library is not loaded")
+            make_decimal(bits::UInt32) = Core.Intrinsics.bitcast(Decimal, bits)
+        end)
+        decimal(bits) = Base.invokelatest(Base.invokelatest(getglobal, holder, :make_decimal), bits)
+        fraction(above, below) = Base.invokelatest(Base.invokelatest(getglobal, holder, :Fraction), above, below)
+        h = UInt(7)
+        @test CS.apart_hash_node(decimal(0x00000001), h) == CS.apart_hash_node(decimal(0x00000001), h)
+        @test CS.apart_hash_node(decimal(0x00000001), h) != CS.apart_hash_node(decimal(0x00000002), h)
+        @test CS.apart_hash_node(fraction(1, 2), h) == CS.apart_hash_node(fraction(1, 2), h)
+        @test CS.apart_hash_node(fraction(1, 2), h) != CS.apart_hash_node(fraction(1, 3), h)
+        # A number of Base enters by its `hash`, with its type.
+        @test CS.apart_hash_node(1.5, h) == hash(1.5, hash(CS.apart_type_string(Float64), h))
+        @test CS.apart_hash_node(1, h) != CS.apart_hash_node(1.0, h)
+        @test CS.apart_hash_node(1 // 2, h) != CS.apart_hash_node(1 // 3, h)
+        @test CS.apart_hash_node(big(2)^70, h) != CS.apart_hash_node(big(2)^71, h)
+        # The source of a method that holds such a number has a hash, and the number is a part of it.
+        Core.eval(holder, :(first_constant() = $(decimal(0x00000003))))
+        Core.eval(holder, :(second_constant() = $(decimal(0x00000004))))
+        source_hash(name) = CS.apart_source_hash(only(methods(Base.invokelatest(getglobal, holder, name))))
+        @test source_hash(:first_constant) isa UInt
+        @test source_hash(:first_constant) != source_hash(:second_constant)
+    end
 end
