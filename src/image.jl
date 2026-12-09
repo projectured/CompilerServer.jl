@@ -633,6 +633,14 @@ end
 
 # The end of the script of the image process of PackageCompiler: the image keeps
 # no path and no argument of the process that wrote it.
+#
+# The image keeps no storage of the root task of that process either. Julia
+# saves the storage of the root task into a system image, and the load of the
+# program can leave values in it: a note of a function that ran at the load, or
+# a value that a package keeps once for each task (`OncePerTask`). A raw pointer
+# in a saved value comes back as zero, so the root task of a process of the
+# image would use a value that no call made. A start of the program finds the
+# storage of its task empty.
 function image_forget_process!()
     empty!(Core.ARGS)
     empty!(Base.ARGS)
@@ -641,6 +649,7 @@ function image_forget_process!()
     empty!(Base.TOML_CACHE.d)
     Base.TOML.reinit!(Base.TOML_CACHE.p, "")
     Core.eval(Sys, :(BINDIR = ""; STDLIB = ""))
+    Base.roottask.storage = nothing
     return nothing
 end
 
