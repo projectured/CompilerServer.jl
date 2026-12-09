@@ -549,6 +549,20 @@ function image_restore_sources!(pairs::Vector{Any}, served, pass_world::UInt)
     return length(wanted)
 end
 
+# The list of the writer from the pairs of the two passes: the pairs of the world
+# of the compiler first, then the pairs of the latest world.
+#
+# A method instance can have a code instance in each world, with other code: a
+# function of Base that takes a type of the program finds no method of the
+# program in the world of the compiler, so its code there can throw a
+# `MethodError` where its code of the latest world calls the method. Both have
+# the same name, by their types and their return type. A part calls a function
+# by its name. When no part defines the name, Julia takes for it the code
+# instance of the method instance that the image compiles, and of two of them
+# the last one of the list (`jl_create_native`). The code of the program runs in
+# the latest world, so the code instance of the latest world is the last one.
+image_writer_list(latest::Vector{Any}, compiler::Vector{Any}) = vcat(compiler, latest)
+
 """
     image_prepare!(writer::ImageWriter) -> NamedTuple
 
@@ -572,7 +586,7 @@ function image_prepare!(writer::ImageWriter)
     memory_mark("prepare: the driver is done")
     latest = vcat(answer[true]...)
     compiler = haskey(answer, false) ? vcat(answer[false]...) : Any[]
-    codeinfos = vcat(latest, compiler)
+    codeinfos = image_writer_list(latest, compiler)
     t_list = @elapsed cis = image_method_cache_list(codeinfos)
     t_table = @elapsed table = Base.invokelatest(apart_table_finish!, parts)
     served = Base.IdSet{Any}()
@@ -582,7 +596,7 @@ function image_prepare!(writer::ImageWriter)
     restored = image_restore_sources!(latest, served, world)
     isempty(compiler) || (restored += image_restore_sources!(compiler, served, compiler_world))
     if restored > 0
-        codeinfos = vcat(latest, compiler)
+        codeinfos = image_writer_list(latest, compiler)
         cis = image_method_cache_list(codeinfos)
     end
     writer.pairs = ImagePairs(image_slim_pairs(latest, served, false), image_slim_pairs(compiler, served, false))
