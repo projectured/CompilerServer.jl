@@ -2084,6 +2084,8 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         @test CS.rc_expansion_id(methods, false) == "A1"
         @test CS.rc_expansion_id(methods, true) == "A2"
         @test CS.rc_expansion_id(Expr(:toplevel, methods), true) == "A2"
+        # The hygiene of a real expansion makes the last `nothing` a global reference.
+        @test CS.rc_expansion_id(Expr(:block, methods.args[1:end-1]..., GlobalRef(Main, :nothing)), false) == "A1"
         # A generated function and a method of a callable object are followed as written ones.
         @test CS.rc_expansion_id(macroexpand(Main, :(@generated cs_expansion_h(x) = :x)), true) == "A6"
         @test CS.rc_expansion_id(:((x::CsExpansionT)(y) = y), false) == "A6"

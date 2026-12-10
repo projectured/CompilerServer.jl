@@ -1135,8 +1135,10 @@ rc_has_generated_mark(e) =
 # for an expansion with a form of another kind: a call, a type, a constant, a
 # docstring.
 function rc_expansion_id(expansion, has_old::Bool)
-    # A `nothing` at the end of a block gives the value of the expansion, and it does nothing.
-    forms = filter!(form -> form !== nothing && form !== :nothing, rc_expansion_forms!(Any[], expansion))
+    # A `nothing` at the end of a block gives the value of the expansion, and it does nothing. In a
+    # quoted block it is the symbol `:nothing`, and the hygiene of an expansion makes it a global reference.
+    is_nothing(form) = form === nothing || form === :nothing || form isa GlobalRef && form.name === :nothing
+    forms = filter!(!is_nothing, rc_expansion_forms!(Any[], expansion))
     isempty(forms) && return nothing
     special = false
     for form in forms

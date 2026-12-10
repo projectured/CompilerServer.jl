@@ -1013,8 +1013,13 @@ function pages_start!()
         # waits. So from here to the end of the check, the header of an object
         # of the image changes only when the process stores a pointer into the
         # object, and when the collection at the end of the check takes such
-        # an object out of the set again.
+        # an object out of the set again. Julia counts the start of a process
+        # as a full collection, so the first request for a full collection
+        # gives a quick one, and the objects that the start of the process
+        # wrote still wait after it. The check then asks again.
+        full = Base.gc_num().full_sweep
         GC.gc(true)
+        Base.gc_num().full_sweep == full && GC.gc(true)
     end
     parent = ccall(:getpid, Cint, ())
     pid = ccall(:fork, Cint, ())

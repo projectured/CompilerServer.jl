@@ -1,7 +1,7 @@
 # A declaring macro call takes the fast way
 
-> **Status (2026-12-10):** in progress on the branch `declaring-macro`. Step 1 is done. The owner
-> approved the plan, with no land.
+> **Status (2026-12-10):** in progress on the branch `declaring-macro`. Steps 1 and 2 are done. The
+> owner approved the plan, with no land.
 
 ## 1. The ask
 
@@ -86,11 +86,30 @@ Proposed by the assistant:
    - The evaluation of a call that took an A id uses the stored expansion, not the call. So the
      macro function runs once, inside the check. A second run outside the check could write a word
      that no check sees. This changes P1, which kept the evaluation of the whole form.
-   - A `nothing` at the end of an expansion is the symbol `:nothing` in a quoted block. The
-     classification skips it, as it skips a line number.
+   - A `nothing` at the end of an expansion is the symbol `:nothing` in a quoted block, and the
+     hygiene of a real expansion makes it a global reference (`MacroApp.nothing`). The
+     classification skips each of these forms, as it skips a line number.
    - A callable object method and a method with a `@generated` mark take A6, as a written method
      of that kind.
-2. [ ] The gate `test/gates/declaring_macro.jl` (P5).
+2. [x] The gate `test/gates/declaring_macro.jl` (P5). Done: 6 builds in about 3 minutes. Facts of
+   the work:
+   - A fault of the check of the written pages, which the gate found. Julia counts the start of a
+     process as a full collection, so the first `GC.gc(true)` of a process gives a quick one. The
+     objects that the start of the process wrote then stay in the remembered set of the collector
+     (`Base.Workqueues`, the parser of `Base.TOML_CACHE`, `Base.atexit_hooks`, and 30 more). The
+     collections at the end of the check take them out, their headers differ, and the check
+     refuses the edit. The check of an expansion is often the first collection of the process of
+     the changes, so it met the fault at each build. The fault is on `main` too, for the first check
+     of a process. The correction: `pages_start!` asks again for a full collection when its first
+     request gave none. A probe in a process of the system image of Julia showed the same bits.
+   - A file of changes alone does not show the way of a call: in the gate, the check also accepts
+     the evaluation of a changed call of kind X that replaces methods. So the gate reads the line of
+     the expansions in the log of the process of the changes, and the reason of each whole image.
+     The whole image of step 47 of the series came from a write to a `Method` that the check did not
+     accept; step 4 shows the effect of this plan on that edit.
+   - The gate compares only the last entry of the two lists that the calls fill: a whole image from
+     the image of before applies the sources of now on top of the program of before, so a list
+     keeps its old entries, as in the gate of the task storage.
 3. [ ] The report `other-forms.txt` and the count in `builds.txt` (P4).
 4. [ ] The check on real edits (P6), and the result in section 4.
 
