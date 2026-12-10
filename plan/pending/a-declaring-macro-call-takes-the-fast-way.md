@@ -1,7 +1,7 @@
 # A declaring macro call takes the fast way
 
-> **Status (2026-12-10):** a draft. The owner answered the questions of section 2. No step
-> started.
+> **Status (2026-12-10):** in progress on the branch `declaring-macro`. Step 1 is done. The owner
+> approved the plan, with no land.
 
 ## 1. The ask
 
@@ -77,7 +77,19 @@ Proposed by the assistant:
 
 ## 3. The steps
 
-1. [ ] The classification by expansion in the apply (P1, P2, P3), with its unit tests.
+1. [x] The classification by expansion in the apply (P1, P2, P3), with its unit tests. Done: the
+   section "the macro calls that define methods" of `src/child.jl`, and `pages_start!` in
+   `src/pages.jl`. The unit suite passes, 503 tests. Facts of the work:
+   - One check of the written pages holds the expansions of all changed calls of one apply, so one
+     fork serves them. The pass runs only when the apply has no refusal. A process with no armed
+     check (no owner map) keeps X for each call.
+   - The evaluation of a call that took an A id uses the stored expansion, not the call. So the
+     macro function runs once, inside the check. A second run outside the check could write a word
+     that no check sees. This changes P1, which kept the evaluation of the whole form.
+   - A `nothing` at the end of an expansion is the symbol `:nothing` in a quoted block. The
+     classification skips it, as it skips a line number.
+   - A callable object method and a method with a `@generated` mark take A6, as a written method
+     of that kind.
 2. [ ] The gate `test/gates/declaring_macro.jl` (P5).
 3. [ ] The report `other-forms.txt` and the count in `builds.txt` (P4).
 4. [ ] The check on real edits (P6), and the result in section 4.

@@ -1103,6 +1103,123 @@ function rc_classify(item::RcItem, old::Vector{RcItem}, new_roots, tracked, refu
     return RcChange("X", item, old, "")
 end
 
+# ── the macro calls that define methods ─────────────────────────────────────
+
+# The expansion that the evaluation of an item takes in place of its
+# expression: that of a macro call whose expansion defines methods only. The
+# apply expands such a call one time, inside a check of the written pages, so
+# its macro runs one time, as at a load.
+const RC_EXPANSIONS = IdDict{RcItem, Any}()
+
+# The forms of an expansion in their order: a block gives its forms, and a line
+# number gives none.
+function rc_expansion_forms!(forms::Vector{Any}, e)
+    e isa LineNumberNode && return forms
+    if e isa Expr && e.head in (:block, :toplevel)
+        foreach(argument -> rc_expansion_forms!(forms, argument), e.args)
+        return forms
+    end
+    push!(forms, e)
+    return forms
+end
+
+# Whether an expression holds the mark of a generated function.
+rc_has_generated_mark(e) =
+    e isa Expr && (e.head === :meta && !isempty(e.args) && e.args[1] in (:generated, :generated_only) ||
+                   any(rc_has_generated_mark, e.args))
+
+# The id of the change of a macro call whose expansion is `expansion`, when each
+# form of the expansion is a method definition: A6 when a form is a generated
+# function or a method of a callable object, as for a written method; A1 for a
+# call with no old item, and A2 for one with an old item (`has_old`). `nothing`
+# for an expansion with a form of another kind: a call, a type, a constant, a
+# docstring.
+function rc_expansion_id(expansion, has_old::Bool)
+    # A `nothing` at the end of a block gives the value of the expansion, and it does nothing.
+    forms = filter!(form -> form !== nothing && form !== :nothing, rc_expansion_forms!(Any[], expansion))
+    isempty(forms) && return nothing
+    special = false
+    for form in forms
+        SourceDiff.entry_kind(form) === :method || return nothing
+        callable = form.head in (:function, :(=)) && form.args[1] isa Expr && form.args[1].head === :call &&
+                   form.args[1].args[1] isa Expr && form.args[1].args[1].head === :(::)
+        special |= callable || rc_has_generated_mark(form)
+    end
+    return special ? "A6" : has_old ? "A2" : "A1"
+end
+
+# The expansion of each macro call of `calls`, a module and an expression, inside
+# one check of the written pages: the function of a macro runs when the call
+# expands, and it can write a value of the program, such as a table of names.
+# Answer the expansions, with `nothing` for a call that does not expand, and the
+# reason when each one is `nothing` because the check did not start or did not
+# accept a word that the expansions wrote.
+function rc_expand_in_check(calls::Vector{Tuple{Module, Any}})
+    none = Any[nothing for _ in calls]
+    PAGES_VERDICT[] = nothing
+    check = pages_start!()
+    if check === nothing
+        verdict = PAGES_VERDICT[]
+        PAGES_VERDICT[] = nothing
+        return (expansions = none, reason = verdict === nothing ? "the process has no check of the written pages" : verdict.reason)
+    end
+    expansions = Any[]
+    verdict = try
+        for (mod, e) in calls
+            push!(expansions, try
+                macroexpand(mod, e; recursive = true)
+            catch
+                nothing
+            end)
+        end
+        pages_finish!(check)
+    finally
+        pages_close!(check)
+        PAGES_VERDICT[] = nothing
+    end
+    verdict.accepted || return (expansions = none, reason = verdict.reason)
+    return (expansions = expansions, reason = "")
+end
+
+# The macro calls of the queue whose change is X expand in their modules, and a
+# call whose expansion defines methods only takes the id of a method change. The
+# evaluation then takes that expansion (`RC_EXPANSIONS`). A call that expands to
+# another form, a call in a module that the process does not hold yet, and each
+# call of an apply with no check of the written pages keep X.
+function rc_take_method_expansions!(queue, new_roots)
+    empty!(RC_EXPANSIONS)
+    changes = RcChange[]
+    calls = Tuple{Module, Any}[]
+    for change in queue.changes
+        change.id == "X" || continue
+        e = change.item.entry.expr
+        e isa Expr && e.head === :macrocall || continue
+        mod = rc_module_or_nothing(rc_module_path(new_roots, change.item))
+        mod === nothing && continue
+        push!(changes, change)
+        push!(calls, (mod, e))
+    end
+    isempty(calls) && return nothing
+    found = rc_with_empty_task_storage() do
+        rc_with_fresh_log_ids() do
+            rc_expand_in_check(calls)
+        end
+    end
+    taken = 0
+    for (change, expansion) in zip(changes, found.expansions)
+        expansion === nothing && continue
+        id = rc_expansion_id(expansion, !isempty(change.old_items))
+        id === nothing && continue
+        change.id = id
+        change.note = "the expansion of the macro defines methods only"
+        RC_EXPANSIONS[change.item] = expansion
+        taken += 1
+    end
+    println("rc: expansions: ", length(calls), " macro calls of the kind other, ", taken, " of them define methods only",
+            isempty(found.reason) ? "" : string("; ", found.reason))
+    return nothing
+end
+
 # ── the apply ───────────────────────────────────────────────────────────────
 
 # Whether the process holds an apply that no save wrote: an apply that began to
@@ -1533,8 +1650,10 @@ function rc_statement_group!(queue::RcQueue, refusals::Vector{String}, items::Ve
     return RcStatementGroup(group, old, new)
 end
 
-# Evaluate the expression of the item in `mod`, as the loader of a file does.
-rc_evaluate_item(mod::Module, item::RcItem) = rc_evaluate_at(mod, item, item.entry.expr)
+# Evaluate the expression of the item in `mod`, as the loader of a file does. A
+# macro call whose expansion the apply took (`RC_EXPANSIONS`) evaluates that
+# expansion, so its macro does not run again.
+rc_evaluate_item(mod::Module, item::RcItem) = rc_evaluate_at(mod, item, get(RC_EXPANSIONS, item, item.entry.expr))
 
 # Evaluate `e`, the expression of the item or a part of it, in `mod`, as the
 # loader of a file does: with the file and the first line of the item before
@@ -2189,6 +2308,8 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
     end
     rc_refuse_import_conflicts!(refusals, queue, new_roots, names)
     rc_refuse_stock_removals!(refusals, names)
+    # A macro call whose expansion defines methods only is a method change.
+    isempty(refusals) && rc_take_method_expansions!(queue, new_roots)
     if allowed !== nothing
         isempty(match.renamed) || push!(refusals, "H3 a renamed file: not taken by this apply")
         for change in vcat(removals, queue.changes)
@@ -2287,6 +2408,7 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
         end
     finally
         pages_close!(check)
+        empty!(RC_EXPANSIONS)
         rc_install_filter(nothing)
         read_records = rc_stop_read_record()
     end

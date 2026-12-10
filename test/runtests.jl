@@ -2072,6 +2072,67 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         end
     end
 
+    @testset "a macro call whose expansion defines methods only" begin
+        # The id of an expansion: methods only give the id of a method change.
+        methods = quote
+            function cs_expansion_f(x)
+                x
+            end
+            cs_expansion_g(x) = x + 1
+            nothing
+        end
+        @test CS.rc_expansion_id(methods, false) == "A1"
+        @test CS.rc_expansion_id(methods, true) == "A2"
+        @test CS.rc_expansion_id(Expr(:toplevel, methods), true) == "A2"
+        # A generated function and a method of a callable object are followed as written ones.
+        @test CS.rc_expansion_id(macroexpand(Main, :(@generated cs_expansion_h(x) = :x)), true) == "A6"
+        @test CS.rc_expansion_id(:((x::CsExpansionT)(y) = y), false) == "A6"
+        # Each other form keeps the way of a statement.
+        @test CS.rc_expansion_id(quote cs_expansion_f(x) = x; push!(cs_expansion_table, 1) end, true) === nothing
+        @test CS.rc_expansion_id(quote struct CsExpansionS end; cs_expansion_f(::CsExpansionS) = 1 end, true) === nothing
+        @test CS.rc_expansion_id(quote const cs_expansion_c = 1; cs_expansion_f(x) = x end, true) === nothing
+        @test CS.rc_expansion_id(quote end, true) === nothing
+        @test CS.rc_expansion_id(:(cs_expansion_f(1)), true) === nothing
+        # The expansions run inside a check of the written pages. This process
+        # plays the process of the changes, with `Base.Order` as the program.
+        Core.eval(Main, :(macro cs_expansion_methods(name) esc(:(function $name(x) x end)) end))
+        Core.eval(Main, :(macro cs_expansion_writes(name)
+                              push!(Base.ARGS, "cs-expansion")
+                              esc(:(function $name(x) x end))
+                          end))
+        calls = Tuple{Module, Any}[(Main, :(@cs_expansion_methods cs_expansion_a))]
+        unarmed = CS.rc_expand_in_check(calls)
+        @test unarmed.expansions == [nothing]
+        @test unarmed.reason == "the process has no check of the written pages"
+        if Sys.islinux() && CS.rc_fork_handle() >= 0 && CS.pages_has_bits()
+            dir = mktempdir()
+            image = CS.CHANGES_IMAGE[]
+            CS.CHANGES_IMAGE[] = "expansion-test"
+            try
+                CS.pages_write_owner_map(dir, Base.IdSet{Module}(Module[Base.Order]), "expansion-test")
+                CS.PAGES_ARMED[] = joinpath(dir, CS.PAGES_MAP)
+                found = CS.rc_expand_in_check(calls)
+                @test found.reason == ""
+                @test CS.rc_expansion_id(only(found.expansions), false) == "A1"
+                @test CS.PAGES_VERDICT[] === nothing
+                # A macro that writes a value of the image when it expands: no call takes its expansion.
+                count = length(Base.ARGS)
+                written = CS.rc_expand_in_check(Tuple{Module, Any}[calls[1], (Main, :(@cs_expansion_writes cs_expansion_b))])
+                @test length(Base.ARGS) == count + 1
+                length(Base.ARGS) == count + 1 && pop!(Base.ARGS)
+                @test written.expansions == [nothing, nothing]
+                @test occursin("an evaluation wrote the word", written.reason)
+                # A call that does not expand gives `nothing`, and the others their expansion.
+                failing = CS.rc_expand_in_check(Tuple{Module, Any}[(Main, :(@cs_expansion_none x)), calls[1]])
+                @test failing.expansions[1] === nothing && failing.expansions[2] isa Expr
+            finally
+                CS.PAGES_ARMED[] = nothing
+                CS.PAGES_VERDICT[] = nothing
+                CS.CHANGES_IMAGE[] = image
+            end
+        end
+    end
+
     @testset "the files of changes of an image, by its identity" begin
         dir = mktempdir()
         image = joinpath(dir, "sys.so")

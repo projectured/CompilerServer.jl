@@ -948,13 +948,26 @@ before and clear the soft-dirty bits. `nothing` when no check starts;
 check.
 """
 function pages_begin!(changes, next::Int)
-    file = PAGES_ARMED[]
-    file === nothing && return nothing
+    PAGES_ARMED[] === nothing && return nothing
     # A check that could not start does not start for a later change.
     PAGES_VERDICT[] === nothing || return nothing
     changes[next].id in PAGES_CHECKED_IDS || return nothing
     # Another change that a file does not carry gives the whole image, with or with no check.
     all(change -> changes_carries(change.id) || change.id in PAGES_CHECKED_IDS, changes) || return nothing
+    return pages_start!()
+end
+
+"""
+    pages_start!() -> PagesCheck, or nothing
+
+Start a check of the written pages in a process that is armed (`PAGES_ARMED`):
+make the copy of before and clear the soft-dirty bits. `nothing` when no check
+starts; `PAGES_VERDICT` then holds the reason, or `nothing` in a process that is
+not armed.
+"""
+function pages_start!()
+    file = PAGES_ARMED[]
+    file === nothing && return nothing
     started = time_ns()
     isfile(file) || return pages_skip_check("the base folder has no owner map")
     range = pages_image_range()
@@ -1275,6 +1288,7 @@ end
 # before then start with their machine code.
 function pages_warm()
     precompile(pages_begin!, (Vector{RcChange}, Int))
+    precompile(pages_start!, ())
     precompile(pages_finish!, (PagesCheck,))
     precompile(pages_close!, (PagesCheck,))
     precompile(pages_serve, (Cint, Cint, Vector{UInt}, Vector{UInt}, UInt))
