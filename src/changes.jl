@@ -49,6 +49,9 @@ const CHANGES_RESULTS = "results.txt"
 # The file of the record of the image, in its base folder: what the evaluation
 # of each form used (`rc_record_report!`).
 const CHANGES_RECORD = "record.txt"
+# The file of the forms of kind other of the program of the image, in its base
+# folder (`rc_other_forms`): an edit of each one is evaluated as a statement.
+const CHANGES_OTHER_FORMS = "other-forms.txt"
 
 # The identity of the first image that this process holds: a token that
 # `changes_base!` makes, and that the image saves. A file of changes names the
@@ -863,21 +866,25 @@ folder `out` gets the log.
 
 Before that work, it writes the owner map of the image into `base`
 (`pages_write_owner_map`), which the check of the written pages of each process
-of the changes reads.
+of the changes reads. After it, it writes the list of the forms of kind other
+(`$CHANGES_OTHER_FORMS`, `rc_other_forms`).
 
 Answer `status`, `:written` or `:failed` with a `reason`, the count of the
-`candidates`, of the `results`, and the `seconds` of the evaluations. No result
+`candidates`, of the `results`, the `seconds` of the evaluations, and the count
+of the `other` forms. No result
 is a state that each process of the changes accepts: its trial computes each
 result itself then. With no owner map, an edit that needs the check gives the
 whole image.
 """
 function changes_results(base::String, out::String)
     mkpath(out)
-    failed(reason) = (status = :failed, reason = reason, candidates = 0, results = 0, seconds = 0.0, forms = 0, open = 0)
+    failed(reason) = (status = :failed, reason = reason, candidates = 0, results = 0, seconds = 0.0, forms = 0, open = 0, other = 0)
     file = joinpath(base, CHANGES_RESULTS)
     record_file = joinpath(base, CHANGES_RECORD)
+    other_file = joinpath(base, CHANGES_OTHER_FORMS)
     rm(file; force = true)
     rm(record_file; force = true)
+    rm(other_file; force = true)
     state = TOML.parsefile(joinpath(base, "base.toml"))
     state["image"] == CHANGES_IMAGE[] || return failed("the base folder is not that of the image of this process")
     # The owner map of the image, before the other work of this process: the
@@ -917,8 +924,22 @@ function changes_results(base::String, out::String)
         end
         mv(draft, record_file; force = true)
     end
+    # The forms that an edit evaluates as a statement. The expansions of the
+    # macro calls run in this process, so this is its last work.
+    progress_report("results_process", 0, 0, "list the forms of the kind other")
+    other = try
+        rc_other_forms(String.(state["files"]), rc_root_paths(String.(state["roots"])), String.(state["copies"]))
+    catch e
+        println("rc: other forms: not written: ", first(sprint(showerror, e), 400))
+        nothing
+    end
+    if other !== nothing
+        draft = other_file * ".draft"
+        write(draft, join(string.(other, '\n')))
+        mv(draft, other_file; force = true)
+    end
     return (status = :written, reason = "", candidates = found.candidates, results = length(found.results), seconds = found.seconds,
-            forms = forms, open = open_forms)
+            forms = forms, open = open_forms, other = other === nothing ? 0 : length(other))
 end
 
 """
@@ -932,7 +953,7 @@ function changes_results_main(args::Vector{String})
     started = time()
     r = changes_results(args[1], args[2])
     print("CR ", r.status, " seconds ", round(time() - started; digits = 2), " evaluations ", round(r.seconds; digits = 2),
-          " candidates ", r.candidates, " results ", r.results, " records ", r.forms, " open ", r.open)
+          " candidates ", r.candidates, " results ", r.results, " records ", r.forms, " open ", r.open, " other forms ", r.other)
     isempty(r.reason) || print(" reason: ", r.reason)
     println()
     flush(stdout)

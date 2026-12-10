@@ -1,6 +1,6 @@
 # A declaring macro call takes the fast way
 
-> **Status (2026-12-10):** in progress on the branch `declaring-macro`. Steps 1 and 2 are done. The
+> **Status (2026-12-10):** in progress on the branch `declaring-macro`. Steps 1 to 3 are done. The
 > owner approved the plan, with no land.
 
 ## 1. The ask
@@ -110,7 +110,21 @@ Proposed by the assistant:
    - The gate compares only the last entry of the two lists that the calls fill: a whole image from
      the image of before applies the sources of now on top of the program of before, so a list
      keeps its old entries, as in the gate of the task storage.
-3. [ ] The report `other-forms.txt` and the count in `builds.txt` (P4).
+3. [x] The report `other-forms.txt` and the count in `builds.txt` (P4). Done: `rc_other_forms` in
+   `src/child.jl`, its call at the end of `changes_results`, and the field `other_forms=N` of each
+   build that writes an image. The unit suite passes, 509 tests, and the gate checks the list after
+   each image. Facts of the work:
+   - The file is `<app>.build/base/other-forms.txt`, beside the owner map and the results of the
+     image. A line is `id<TAB>file:line<TAB>head`, for example
+     `X	…/MacroApp/src/calls.jl:3	@with_call`.
+   - The id is the one that the rule of the apply (`rc_classify`) gives to a change of the form: X,
+     D2, C5 (a form of kind other in a root file) or F1 (a module option).
+   - The expansions run in the results process itself, as its last work, and not in its copy. An
+     expansion can write a value of the program, and that process uses the program no more after
+     it. This changes P4, which named the copy.
+   - The list does not check what a macro writes when it expands. So a call of such a macro is not
+     in the list, but an edit of it keeps X (P3). A check for each call needs a copy of the process
+     for each call; the list does not pay for it.
 4. [ ] The check on real edits (P6), and the result in section 4.
 
 Each step is one commit on the branch `declaring-macro`. The land on `main`, and the update of the

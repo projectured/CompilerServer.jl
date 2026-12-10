@@ -21,7 +21,12 @@
 # written pages can accept the evaluation of a call of kind X too. So the line of
 # the expansions in the log of the process of the changes must give the count of
 # the calls that define methods only, and the reason of a whole image must name
-# only the calls that keep X. It needs Linux and the Julia of this package.
+# only the calls that keep X. After each build that writes an image, the list of
+# the forms of kind other (`other-forms.txt`) must name only the call of the
+# macro with a call, and the line of the build in `builds.txt` must count it. The
+# call of the macro that writes a table is not in the list: the list does not
+# check what a macro writes when it expands. It needs Linux and the Julia of this
+# package.
 using CompilerServer
 const CS = CompilerServer
 const work = abspath(ARGS[1])
@@ -127,13 +132,20 @@ function expansions_line()
     found = filter(line -> startswith(line, "rc: expansions: "), readlines(apply_log))
     return isempty(found) ? "no line of the expansions" : only(found)
 end
-# The reason of the last build in `builds.txt`.
-function last_reason()
+# A field of the line of the last build in `builds.txt`.
+function last_field(name)
     fields = split(last(readlines(joinpath(state, "builds.txt"))), '\t')
-    found = findfirst(field -> startswith(field, "reason="), fields)
-    return found === nothing ? "" : chopprefix(fields[found], "reason=")
+    found = findfirst(field -> startswith(field, name * "="), fields)
+    return found === nothing ? "" : chopprefix(fields[found], name * "=")
 end
-function step(what, expected, edit; expansions = nothing, names = String[], keeps = String[])
+# The list of the forms of kind other of the image, each file by its name.
+function other_forms()
+    file = joinpath(state, "base", "other-forms.txt")
+    isfile(file) || return ["no list"]
+    return [join((id, basename(place), head), '\t') for (id, place, head) in split.(readlines(file), '\t')]
+end
+const listed = ["X\tcalls.jl:3\t@with_call"]
+function step(what, expected, edit; expansions = nothing, names = String[], keeps = String[], forms = nothing)
     edit()
     write_calls()
     rm(apply_log; force = true)
@@ -150,7 +162,13 @@ function step(what, expected, edit; expansions = nothing, names = String[], keep
         println("    ", line)
         startswith(line, expansions) || push!(failures, "$what: the line of the expansions is `$line`, and it must start with `$expansions`")
     end
-    reason = last_reason()
+    reason = last_field("reason")
+    if forms !== nothing
+        found = other_forms()
+        found == forms || push!(failures, "$what: the list of the forms of kind other is $found, and it must be $forms")
+        count = last_field("other_forms")
+        count == string(length(forms)) || push!(failures, "$what: the line of the build counts `$count` forms of kind other, and it must count $(length(forms))")
+    end
     for part in names
         occursin(part, reason) || push!(failures, "$what: the reason `$reason` does not name `$part`")
     end
@@ -161,16 +179,16 @@ function step(what, expected, edit; expansions = nothing, names = String[], keep
 end
 
 const methods_only = "rc: expansions: 1 macro calls of the kind other, 1 of them define methods only"
-step("the first build", "first", () -> nothing)
+step("the first build", "first", () -> nothing; forms = listed)
 step("an edit of a call of the macro of methods", "changes", () -> calls["methods"] = "alpha 2"; expansions = methods_only)
 step("an edit of that call to new names", "changes", () -> calls["methods"] = "beta 3"; expansions = methods_only)
 # The file of changes holds the edits since the first image: the call of the macro of methods too.
 step("an edit of a call of the macro with a call", "whole from the image", () -> calls["call"] = "epsilon 2";
      expansions = "rc: expansions: 2 macro calls of the kind other, 1 of them define methods only",
-     names = ["X calls.jl:3 other", "MacroApp.CALLS"], keeps = ["calls.jl:1"])
+     names = ["X calls.jl:3 other", "MacroApp.CALLS"], keeps = ["calls.jl:1"], forms = listed)
 step("an edit of a call of the macro that writes a table", "whole from the image", () -> calls["table"] = "zeta 2";
      expansions = "rc: expansions: 1 macro calls of the kind other, 0 of them define methods only; an evaluation wrote the word",
-     names = ["X calls.jl:4 other", "MacroApp.TABLE"])
+     names = ["X calls.jl:4 other", "MacroApp.TABLE"], forms = listed)
 step("an edit of a call of the macro of methods after a whole image", "changes", () -> calls["methods"] = "beta 4";
      expansions = methods_only)
 

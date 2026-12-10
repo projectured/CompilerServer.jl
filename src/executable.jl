@@ -281,8 +281,11 @@ function executable_build(package_dir::AbstractString, app_dir::AbstractString;
         seconds = time() - started
         memory_mark("command: the build is done"; file = options.memory_log)
         text = executable_way_text(way, from_image)
+        # The count of the forms of kind other of the program of a new image (`changes_results`).
+        other_file = joinpath(places.base, CHANGES_OTHER_FORMS)
+        other = (way === :first || way === :whole) && isfile(other_file) ? ("other_forms" => countlines(other_file),) : ()
         _reactive_record!(places.state, String(way), "seconds" => round(seconds; digits = 2), "reason" => reason,
-                          "form" => text, (name => round(value; digits = 2) for (name, value) in steps)...)
+                          "form" => text, other..., (name => round(value; digits = 2) for (name, value) in steps)...)
         progress_message!(progress, string("Built ", executable_place_text(places.app), " in ", progress_time_text(seconds), ": ",
                                            text, "."))
         # A build that wrote an image has details that the console did not show.

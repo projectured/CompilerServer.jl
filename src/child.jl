@@ -1222,6 +1222,54 @@ function rc_take_method_expansions!(queue, new_roots)
     return nothing
 end
 
+# The head of a form for a reader: the macro of a macro call, the function of a
+# call, or the head of the expression.
+function rc_form_head(e)
+    e isa Expr || return string(typeof(e))
+    e.head in (:macrocall, :call) || return string(e.head)
+    head = e.args[1]
+    # A qualified name, such as `Base.@kwdef`: `string` would quote the macro name.
+    head isa Expr && head.head === :. && length(head.args) == 2 && head.args[2] isa QuoteNode &&
+        return string(head.args[1], ".", head.args[2].value)
+    return string(head)
+end
+
+"""
+    rc_other_forms(files, roots, copies) -> Vector{String}
+
+The forms of kind other of the program of this process, which an edit
+evaluates as a statement: one line for each, with the id that the apply gives
+to a change of the form, its file and line, and its head (`rc_form_head`). A
+macro call whose expansion defines methods only is not in the list. The list
+does not check what a macro writes when it expands, as the apply does: an edit
+of a call of such a macro keeps X. The expansions run in this process, so the
+list is the last work of the process.
+"""
+function rc_other_forms(files::Vector{String}, roots::Vector{Vector{Symbol}}, copies::Vector{String})
+    items, _ = rc_old_items(files, copies, eachindex(files))
+    tracked = Set(files)
+    lines = String[]
+    for item in items
+        item.kind === :other || continue
+        refusals = String[]
+        change = rc_classify(item, RcItem[], roots, tracked, refusals)
+        change === nothing && isempty(refusals) && continue
+        e = item.entry.expr
+        if change !== nothing && e isa Expr && e.head === :macrocall
+            mod = rc_module_or_nothing(rc_module_path(roots, item))
+            expansion = mod === nothing ? nothing : try
+                macroexpand(mod, e; recursive = true)
+            catch
+                nothing
+            end
+            expansion === nothing || rc_expansion_id(expansion, false) === nothing || continue
+        end
+        id = change === nothing ? String(first(split(first(refusals), ' '))) : change.id
+        push!(lines, string(id, '\t', item.path, ':', item.entry.lines.start, '\t', rc_form_head(e)))
+    end
+    return lines
+end
+
 # ── the apply ───────────────────────────────────────────────────────────────
 
 # Whether the process holds an apply that no save wrote: an apply that began to
