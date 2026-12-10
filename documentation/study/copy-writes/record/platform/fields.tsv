@@ -1,0 +1,242 @@
+collected	image: Core.Binding.backedges	59
+collected	image: Core.TypeofVararg.T	5
+collected	image: Core.Symbol+56	5
+collected	image: Core.DataType.name	1
+collected	image: Core.Module+376	1
+collected	image: Core.GotoIfNot.(header)	19
+collected	image: Core.Symbol+9824	6
+collected	image: Core.Symbol+3232	1
+collected	image: Core.Symbol+1312	2
+collected	image: Core.PhiNode.edges	8
+collected	image: (no header found)	26163
+collected	image: Core.Task.finished_at	9
+collected	image: Core.Symbol+2392	3
+collected	image: Core.TypeMapLevel.name1	1
+collected	image: Core.Symbol+2472	1
+collected	image: Core.TypeofVararg.(header)	1
+collected	image: Core.Symbol+1240	1
+collected	image: Core.PiNode.(header)	5
+collected	Core.Array.ref	9256
+collected	image: Core.BindingPartition.next	37
+collected	image: Core.Int32+0	1
+collected	image: Core.Symbol+2824	1
+collected	image: Core.AddrSpace.(header)	3
+collected	Memory{Int64}[elements]	98
+collected	image: Core.CodeInstance.next	54
+collected	image: Core.Module+56	1
+collected	image: Core.Symbol+2088	1
+collected	image: Core.Symbol+656	1
+collected	image: Core.Symbol+2040	8
+collected	image: Core.Symbol+912	4
+collected	image: Core.Int64+0	1
+collected	image: Base.IdDict.ndel	12
+collected	image: Core.ReturnNode.(header)	6
+collected	image: Core.Method.specializations	1979
+collected	image: Core.TypeName.(header)	24
+collected	image: Core.Symbol+3072	1
+collected	image: Core.Symbol+3408	1
+collected	image: Core.Symbol+360	4
+collected	image: Core.Symbol+1280	3
+collected	image: Core.Module+360	3
+collected	image: Core.Symbol+3168	1
+collected	image: Core.Symbol+2056	1
+collected	SimpleVector[elements]	12563
+collected	image: Core.Symbol+24	1
+collected	image: Core.Symbol+296	1
+collected	image: Core.TypeMapEntry.(header)	6
+collected	image: Core.Symbol+384	3
+collected	image: Core.PiNode.val	8
+collected	String[bytes]	236
+collected	Core.CodeInstance.time_infer_self	3
+collected	Core.CodeInstance.specptr	3
+collected	image: Core.Symbol+1984	1
+collected	image: Core.Task.first_enqueued_at	1
+collected	image: Core.Module+328	4
+collected	image: Core.Symbol+312	3
+collected	image: Core.GotoNode.label	1
+collected	image: Base.IdDict.ht	7
+collected	image: Core.TypeEgal.T	3
+collected	image: Core.Symbol+400	1
+collected	image: Core.TypeEq.T	1
+collected	image: Core.Symbol+216	7
+collected	image: Core.Symbol+816	1
+collected	image: Core.Symbol+32	1
+collected	image: Core.Module+176	2
+collected	image: Core.Symbol+184	6
+collected	image: Core.PiNode.typ	3
+collected	Memory{UInt64}[elements]	1163
+collected	image: Core.UInt16.(header)	4
+collected	image: Core.Symbol+1152	1
+collected	image: Core.Symbol+2144	5
+collected	image: Core.Symbol+2440	1
+collected	image: Core.DataType.parameters	1
+collected	image: Core.Symbol+280	4
+collected	image: Core.UInt32+0	7
+collected	image: Core.Symbol+392	2
+collected	image: Core.DataType.types	10
+collected	image: Core.Module+448	1
+collected	image: Core.UnionAll.body	14
+collected	image: Core.Symbol+2880	4
+collected	image: Core.Symbol+424	9
+collected	image: Core.Symbol+1544	6
+collected	image: Core.Symbol+1304	5
+collected	Memory{Any}.header	419
+collected	image: Base.IdDict.(header)	7
+collected	image: Core.MethodInstance.(header)	281
+collected	image: Core.CodeInstance.(header)	54
+collected	image: Core.Symbol+1296	4
+collected	image: Core.MethodCache.(header)	2
+collected	image: Core.Symbol+3376	2
+collected	image: Core.Module+264	6
+collected	image: Core.TypeMapLevel.(header)	12
+collected	image: Core.TypeVar.ub	7
+collected	image: Core.Symbol+9768	1
+collected	image: Core.TypeEgal.(header)	5
+collected	Core.MethodInstance.cache_with_orig	104
+collected	image: Core.Symbol+2304	1
+collected	image: Core.Symbol+16	1
+collected	image: Core.Symbol+1816	1
+collected	image: Core.Array.(header)	5336
+collected	image: Core.CodeInstance.specptr	103
+collected	image: Core.Method.isva	362
+collected	image: Core.Symbol+2464	1
+collected	image: Core.Symbol+2968	8
+collected	image: Core.Symbol+1216	6
+collected	image: Core.Bool+0	1
+collected	image: Core.UnionAll.var	4
+collected	image: Core.DataType.(header)	11
+collected	image: Core.Method.(header)	1348
+collected	image: Core.Symbol+64	6
+collected	image: Core.Union.a	2
+collected	image: Core.Array.ref	18084
+collected	image: Core.Task.running_time_ns	13
+collected	image: Core.Task.queue	2
+collected	image: Core.Method.speckeyset	1010
+collected	image: Core.Task.rngState2	4
+collected	image: Core.Task._state	1
+collected	image: Core.CodeInstance.time_infer_self	103
+collected	image: Core.Symbol+3040	1
+collected	image: Core.TypeVar.name	8
+collected	image: Core.Symbol+952	1
+collected	image: Core.Module+104	1
+collected	image: Core.Task.rngState0	2
+collected	image: Core.Module+280	5
+collected	image: Core.DataType.hash	6
+collected	image: Core.UnionAll.(header)	31
+collected	image: Core.Symbol+264	2
+collected	image: Core.Symbol+344	1
+collected	image: Core.Symbol+304	1
+collected	image: Core.PhiCNode.(header)	7
+collected	image: Core.Symbol+2136	4
+collected	image: Core.MethodInstance.cache_with_orig	106
+collected	image: Core.Symbol+208	1
+collected	image: Core.Symbol+2568	3
+collected	image: Core.Module+248	1
+collected	image: Core.TypeMapLevel.arg1	11
+collected	image: Core.Symbol+2920	2
+collected	image: Core.Module+296	5
+collected	image: Core.Symbol+272	1
+collected	image: Core.Module+312	1
+collected	image: Core.Module.(header)	4
+collected	image: Core.Symbol+408	1
+collected	image: Core.Symbol+152	1
+collected	image: Core.Symbol+1360	1
+collected	image: Core.Symbol+2504	1
+collected	image: Core.GenericMemory.(header)	186
+collected	Memory{Int64}.header	3
+collected	image: Core.Union.b	8
+collected	image: Core.String.(header)	2
+collected	image: Core.Task.invoked	67
+collected	image: Core.Symbol+120	2
+collected	Core.MethodInstance.cache	83
+collected	Core.MethodInstance.backedges	163
+collected	image: Core.Task.scope	5
+collected	image: Memory{Any}[elements]	4433
+collected	image: Core.UpsilonNode.(header)	9
+collected	SimpleVector.length	3
+collected	image: Core.Module+184	1
+collected	image: Core.PhiNode.values	4
+collected	image: Core.Symbol+1664	1
+collected	image: Core.Symbol+2728	1
+collected	image: Core.Symbol+416	1
+collected	Core.TypeMapEntry.next	2
+collected	image: Core.Symbol+1536	1
+collected	Memory{UInt8}[elements]	7323
+collected	image: SimpleVector[elements]	11025
+collected	image: Core.Symbol+2848	1
+collected	Core.Task.invoked	4
+collected	image: Core.Symbol+480	1
+collected	image: Core.TypeMapEntry.next	86
+collected	image: Core.MethodInstance.cache	120
+collected	image: Core.ReturnNode.val	5
+collected	Core.CodeInstance.invoke	3
+collected	image: Core.Symbol+2008	2
+collected	image: Core.QuoteNode.(header)	4
+collected	Core.Method.isva	14
+collected	image: Core.Symbol+2432	1
+collected	image: Core.Binding.partitions	1
+collected	image: Core.Task.donenotify	6
+collected	image: Core.Symbol+128	1
+collected	image: Core.Symbol+2376	1
+collected	image: Core.Symbol+3208	1
+collected	image: Core.PhiNode.(header)	14
+collected	image: Core.Task.storage	5
+collected	image: Core.UpsilonNode.val	1
+collected	image: Core.UInt16+0	4
+collected	image: Core.Bool.(header)	2
+collected	image: Core.MethodInstance.backedges	171
+collected	image: Core.TypeName.linearcache	6
+collected	image: Core.Symbol+168	1
+collected	image: Core.Symbol+336	1
+collected	image: Core.Symbol+2328	4
+collected	image: Core.Symbol+224	5
+collected	image: Core.Symbol+232	2
+collected	Memory{UInt16}[elements]	473
+collected	image: Base.IdDict.count	9
+collected	Core.Method.specializations	14
+collected	image: Core.TypeofVararg.N	1
+collected	image: Core.Symbol+2896	7
+collected	image: Core.Symbol+80	1
+collected	image: Core.TypeVar.lb	7
+collected	image: Core.BindingPartition.min_world	5
+collected	Core.Array.size	8085
+collected	image: Core.Symbol+2224	1
+collected	image: Core.Char+0	7
+collected	image: Core.Module+208	2
+collected	image: Core.TypeName.cache	22
+collected	image: Core.Array.size	17280
+collected	image: Core.AddrSpace+0	1
+collected	image: Core.MethodCache.leafcache	10
+collected	image: Core.CodeInstance.invoke	103
+collected	image: Core.Binding.(header)	60
+collected	Memory{Any}[elements]	63299
+collected	image: Core.Nothing+0	6
+collected	image: Core.SimpleVector.(header)	1263
+collected	image: Core.Symbol+536	1
+collected	image: Core.Symbol+1968	1
+collected	image: Core.Symbol+2632	1
+collected	image: Core.Symbol+624	5
+collected	image: Core.Symbol+2384	1
+collected	image: Core.TypeofBottom.(header)	117
+collected	image: Core.Task.result	12
+collected	image: Core.Task.metrics_enabled	8
+collected	image: Core.TypeEq.(header)	24
+collected	image: Core.Task.rngState1	11
+collected	image: Core.Method.roots	37
+collected	image: Core.Module+144	5
+collected	image: Core.Union.(header)	42
+collected	image: Core.Symbol+2112	3
+collected	image: Core.Symbol+1136	1
+collected	image: Core.Task.rngState3	2
+collected	image: Core.Symbol+824	1
+collected	image: Core.Symbol+2344	1
+collected	image: Core.Binding.flags	90
+collected	Core.CodeInstance.next	2
+collected	image: Core.Module+384	1
+collected	image: Core.Task.last_started_running_at	5
+collected	image: SimpleVector.length	6
+collected	image: Core.TypeName.flags	191
+collected	image: Core.Symbol+1680	1
+collected	image: Core.BindingPartition.(header)	37
+collected	image: Core.Symbol+432	1
+collected	image: Core.SlotNumber.id	4

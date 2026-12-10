@@ -1,0 +1,1168 @@
+plain	image: Core.Binding.backedges	139
+plain	image: Core.Symbol+8680	1
+plain	image: Core.DataType.name	4
+plain	image: Core.Module+376	3
+plain	image: Core.GotoIfNot.(header)	54
+plain	image: Core.Module+272	4
+plain	image: Core.Symbol+9824	1
+plain	Compiler.InferenceResult.cache_world	1
+plain	image: Core.Module+408	1
+plain	image: Core.Symbol+1312	1
+plain	image: Core.PhiNode.edges	26
+plain	image: Core.Symbol+3272	1
+plain	image: (no header found)	37478
+plain	image: Core.Task.finished_at	5
+plain	image: Core.Symbol+2392	1
+plain	image: Core.Module+72	1
+plain	image: Core.TypeMapLevel.name1	3
+plain	Compiler.InferenceResult.overridden_by_const	13
+plain	image: Core.TypeofVararg.(header)	9
+plain	image: Core.Symbol+2928	15
+plain	Core.CodeInfo.parent	32
+plain	image: Core.Symbol+968	1
+plain	Core.CodeInfo.nargs	15
+plain	image: Core.Module+16	3
+plain	Core.Tuple.1	14
+plain	image: Core.Symbol+9680	3
+plain	Core.Array.ref	8150
+plain	image: Core.BindingPartition.next	65
+plain	Core.DataType.parameters	2
+plain	image: Base.RefValue.(header)	2
+plain	image: Core.Int32+0	1
+plain	image: Core.Symbol+8152	1
+plain	Compiler.MethodMatchKey.include_ambiguous	1
+plain	image: Core.Symbol+3248	2
+plain	image: Core.Symbol+5592	1
+plain	Memory{Int64}[elements]	408
+plain	image: Core.Module+432	1
+plain	Compiler.OptimizationState.cfg	22
+plain	image: Core.Symbol+2040	4
+plain	image: Core.Symbol+2064	1
+plain	image: Core.Int64+0	1
+plain	image: Base.IdDict.ndel	12
+plain	image: Core.ReturnNode.(header)	4
+plain	Core.Const.val	25
+plain	image: Core.Symbol+7024	1
+plain	image: Core.Symbol+6728	1
+plain	image: Core.Method.specializations	3449
+plain	Compiler.DebugInfoStream.def	1
+plain	image: Base.Regex.regex	12
+plain	Compiler.MethodMatchInfo.call_results	5
+plain	image: Core.TypeName.(header)	35
+plain	image: Core.Symbol+3368	1
+plain	Compiler.MethodLookupResult.valid_worlds	1
+plain	Compiler.MethodMatchInfo.results	10
+plain	image: Core.Symbol+3408	1
+plain	image: Core.Symbol+8480	1
+plain	image: Core.Symbol+1280	1
+plain	image: Core.Module+360	4
+plain	image: Core.Symbol+3168	1
+plain	image: Core.Symbol+2056	2
+plain	image: Core.Symbol+9256	1
+plain	image: Core.Symbol+1856	1
+plain	SimpleVector[elements]	13994
+plain	Core.QuoteNode.value	2
+plain	image: Core.Symbol+2032	4
+plain	Compiler.OptimizationState.linfo	11
+plain	image: Core.Symbol+24	1
+plain	image: Core.Symbol+7088	1
+plain	image: Base.OncePerThread.xs	2
+plain	image: Core.TypeMapEntry.(header)	9
+plain	Compiler.InferenceResult.ci	19
+plain	image: Core.TypeMapLevel.tname	1
+plain	String[bytes]	145237
+plain	Compiler.InferenceResult.src	18
+plain	Core.CodeInstance.time_infer_self	60
+plain	image: Core.Module+128	1
+plain	image: Core.Symbol+5552	1
+plain	Core.CodeInstance.specptr	60
+plain	image: Base.OncePerThread.ss	2
+plain	image: Core.Symbol+2192	1
+plain	Compiler.OptimizationState.mod	8
+plain	image: Core.Symbol+1208	5
+plain	image: Core.Symbol+4816	1
+plain	image: Core.Symbol+112	3
+plain	image: Core.Symbol+2600	1
+plain	image: Core.Symbol+9664	2
+plain	image: Core.GotoNode.label	5
+plain	image: Base.IdDict.ht	12
+plain	Memory{UInt32}.header	2
+plain	image: Core.Symbol+400	6
+plain	image: Core.Symbol+216	5
+plain	image: Core.Symbol+3296	1
+plain	image: Core.Symbol+8712	1
+plain	image: Core.Module+496	16
+plain	image: Core.Symbol+184	3
+plain	image: Core.Module+176	2
+plain	Core.MethodMatch.spec_types	2
+plain	Core.CodeInfo.debuginfo	32
+plain	image: Core.Symbol+7448	1
+plain	image: Core.Module+368	2
+plain	image: Core.PiNode.typ	7
+plain	image: Core.Symbol+8800	1
+plain	image: Core.Symbol+928	1
+plain	image: Core.Symbol+9792	2
+plain	Memory{UInt64}[elements]	2472
+plain	image: Core.Symbol+9168	1
+plain	image: Core.Symbol+2488	1
+plain	Compiler.InferenceResult.result	21
+plain	image: Core.Symbol+1328	1
+plain	image: Core.Symbol+1152	6
+plain	image: Core.Symbol+3288	1
+plain	image: Core.Symbol+504	1
+plain	image: Core.Symbol+2440	2
+plain	image: Core.Module+400	1
+plain	image: Core.DataType.parameters	3
+plain	image: Core.Symbol+280	2
+plain	image: Core.Symbol+5520	1
+plain	image: Core.Symbol+2704	1
+plain	image: Core.UInt32+0	3
+plain	Base.GenericIOBuffer.reinit	733
+plain	image: Core.Symbol+2560	1
+plain	Core.CodeInfo.propagate_inbounds	18
+plain	image: Core.Symbol+392	2
+plain	image: Core.DataType.types	62
+plain	image: Core.Module+448	3
+plain	image: Core.UnionAll.body	20
+plain	image: Core.Symbol+1896	1
+plain	image: Core.Symbol+2424	1
+plain	image: Core.Module+464	6
+plain	Compiler.OptimizationState.optresult	10
+plain	image: Core.Symbol+2880	3
+plain	image: Core.Symbol+424	1
+plain	Memory{Any}.header	868
+plain	image: Base.IdDict.(header)	12
+plain	image: Core.MethodInstance.(header)	549
+plain	Core.CodeInfo.rettype	30
+plain	image: Core.CodeInstance.(header)	2
+plain	Compiler.OptimizationState.src	11
+plain	image: Core.Symbol+1296	1
+plain	image: Core.MethodCache.(header)	4
+plain	image: Core.Symbol+648	1
+plain	image: Core.Symbol+9712	2
+plain	image: Core.Symbol+2752	1
+plain	image: Core.EnterNode.(header)	9
+plain	image: Core.Symbol+2496	1
+plain	image: Core.Symbol+6608	1
+plain	image: Core.Symbol+3152	1
+plain	image: Core.Symbol+48	1
+plain	image: Core.DataType.instance	1
+plain	image: Core.Module+264	2
+plain	Compiler.MethodMatchInfo.atype	5
+plain	image: Core.Symbol+2952	1
+plain	image: Core.TypeMapLevel.(header)	33
+plain	image: Core.TypeVar.ub	1
+plain	image: Core.Symbol+8176	1
+plain	Core.CodeInfo.code	32
+plain	image: Core.TypeEgal.(header)	36
+plain	Core.MethodInstance.cache_with_orig	56
+plain	image: Core.DataType.super	7
+plain	Memory{Int32}.header	4
+plain	Core.CodeInfo.inlining_cost	1
+plain	image: Core.Module+224	4
+plain	image: Core.Symbol+744	2
+plain	image: Core.Symbol+16	1
+plain	image: Core.Array.(header)	11936
+plain	image: Core.CodeInstance.specptr	201
+plain	image: Core.Method.isva	792
+plain	Core.CodeInfo.slottypes	27
+plain	image: Core.Symbol+5976	1
+plain	image: Core.Symbol+8144	1
+plain	Compiler.DebugInfoStream.linetable	1
+plain	image: Core.Bool+0	1
+plain	image: Core.UnionAll.var	3
+plain	image: Core.Symbol+1528	1
+plain	image: Core.Symbol+3128	1
+plain	Core.MethodMatch.sparams	1
+plain	image: Core.UInt64+0	1
+plain	image: Core.Symbol+9752	2
+plain	image: Core.DataType.(header)	67
+plain	image: Core.Method.(header)	2659
+plain	image: Core.Symbol+4744	6
+plain	image: Core.Symbol+64	2
+plain	image: Core.Symbol+768	1
+plain	image: Core.Union.a	5
+plain	Compiler.OptimizationState.unreachable	11
+plain	Core.DataType.hash	2
+plain	image: Core.Array.ref	35562
+plain	Memory{Symbol}[elements]	1
+plain	image: Core.Symbol+984	1
+plain	image: Core.Task.queue	3
+plain	image: Core.Task.running_time_ns	2
+plain	image: Core.Method.speckeyset	1494
+plain	image: Core.Task.rngState2	15
+plain	Compiler.OptimizationState.sptypes	3
+plain	image: Core.Symbol+248	3
+plain	image: Core.Int16+0	2
+plain	image: Core.Symbol+9072	1
+plain	image: Core.Symbol+3496	1
+plain	image: Core.Task._state	2
+plain	image: Core.Module+80	2
+plain	image: Core.CodeInstance.time_infer_self	201
+plain	Core.CodeInfo.edges	28
+plain	image: Core.TypeVar.name	2
+plain	image: Core.Symbol+3040	1
+plain	Memory{Symbol}.header	1
+plain	Base.GenericIOBuffer.ptr	8
+plain	image: Core.Module+104	1
+plain	image: Core.Symbol+7400	1
+plain	image: Core.Symbol+9736	2
+plain	image: Core.Task.rngState0	3
+plain	image: Core.Symbol+1248	1
+plain	image: Core.DataType.hash	1
+plain	image: Core.Symbol+9096	1
+plain	image: Core.UnionAll.(header)	208
+plain	image: Core.Task.(header)	5
+plain	image: Core.Symbol+264	1
+plain	image: Core.Symbol+3392	1
+plain	image: Core.Symbol+344	2
+plain	image: Core.Symbol+8184	1
+plain	image: Core.PhiCNode.(header)	21
+plain	image: Base.ReentrantLock.(header)	13
+plain	Base.GenericIOBuffer.data	3364
+plain	image: Core.Symbol+2360	1
+plain	image: Core.Symbol+2136	1
+plain	image: Core.MethodInstance.cache_with_orig	183
+plain	Memory{Compiler.CallInfo}[elements]	1
+plain	image: Core.Symbol+9696	2
+plain	image: Core.Symbol+3096	1
+plain	image: Core.Symbol+208	2
+plain	image: Core.Symbol+6528	1
+plain	image: Core.Module+248	2
+plain	Compiler.OptimizationResult.inline_flag	3
+plain	image: Core.TypeMapLevel.arg1	25
+plain	Compiler.MethodMatchInfo.fullmatch	5
+plain	image: Core.Symbol+2920	1
+plain	image: Core.Symbol+7072	1
+plain	Compiler.InferenceResult.exc_result	11
+plain	image: Core.Module+456	3
+plain	image: Core.Module+312	1
+plain	image: Core.Module.(header)	5
+plain	image: Core.Symbol+1016	1
+plain	image: Core.Symbol+1688	1
+plain	image: Core.Module+112	17
+plain	image: Core.Symbol+9056	1
+plain	image: Core.Symbol+3000	6
+plain	Compiler.MethodLookupResult.matches	1
+plain	Core.Argument.n	2
+plain	image: Core.Symbol+1160	1
+plain	Memory{Compiler.CallInfo}.header	2
+plain	Core.DataType.layout	1
+plain	image: Core.Symbol+2504	1
+plain	Core.Int64+0	854
+plain	image: Core.Symbol+1744	7
+plain	image: Core.Symbol+8256	1
+plain	image: Core.GenericMemory.(header)	343
+plain	Core.UInt64+0	5299
+plain	Memory{Int64}.header	21
+plain	image: Core.Union.b	16
+plain	image: Core.TypeVar.(header)	64
+plain	Compiler.MethodMatchKey.sig	1
+plain	image: Core.Symbol+8248	1
+plain	image: Core.String.(header)	24
+plain	image: Core.Symbol+9728	2
+plain	image: Memory{UInt16}[elements]	13
+plain	Core.ReturnNode.val	6
+plain	image: String[bytes]	18
+plain	image: Core.Task.invoked	19
+plain	Core.TypeMapEntry.max_world	4910
+plain	Compiler.MethodMatchInfo.needs_mi_edges	5
+plain	Core.MethodMatch.method	2
+plain	Compiler.DebugInfoStream.codelocs	1
+plain	Core.MethodInstance.backedges	145
+plain	image: Core.Symbol+72	1
+plain	image: Memory{Any}[elements]	4218
+plain	image: Core.UpsilonNode.(header)	24
+plain	SimpleVector.length	1
+plain	image: Core.Symbol+5888	1
+plain	Compiler.OptimizationResult.ir	54
+plain	image: Core.Symbol+6536	1
+plain	Core.CodeInfo.min_world	30
+plain	image: Core.Symbol+3336	1
+plain	image: Core.Symbol+1664	2
+plain	image: Core.Symbol+872	1
+plain	image: Core.Symbol+9872	2
+plain	image: Core.Symbol+6632	1
+plain	image: Core.TypeMapLevel.list	5
+plain	image: Core.EnterNode.scope	1
+plain	image: Core.Symbol+1624	1
+plain	Core.TypeMapEntry.next	2
+plain	Compiler.InferenceResult.valid_worlds	34
+plain	Memory{UInt8}[elements]	14168
+plain	Compiler.InferenceResult.linfo	22
+plain	image: Core.Symbol+552	1
+plain	Memory{UInt32}[elements]	5
+plain	image: SimpleVector[elements]	24617
+plain	image: Core.Symbol+96	1
+plain	image: Base.Dict.age	2
+plain	image: Core.Module+0	1
+plain	image: Core.Symbol+2848	1
+plain	image: Core.Symbol+9048	1
+plain	Core.Task.invoked	26
+plain	Compiler.InferenceResult.argtypes	22
+plain	image: Core.TypeMapEntry.next	174
+plain	image: Core.Module+488	1
+plain	image: Core.MethodInstance.cache	269
+plain	image: Core.Symbol+4784	1
+plain	image: Core.ReturnNode.val	2
+plain	Core.CodeInstance.invoke	60
+plain	image: Core.Symbol+1024	1
+plain	image: Core.Symbol+2008	1
+plain	image: Core.QuoteNode.(header)	1
+plain	Core.Method.isva	34
+plain	image: Core.Binding.partitions	3
+plain	image: Core.Symbol+4808	3
+plain	image: Core.Symbol+2432	1
+plain	image: Core.Symbol+1872	1
+plain	image: Base.Iterators.Stateful.nextvalstate	9
+plain	image: Core.Symbol+1144	15
+plain	image: Core.Symbol+3464	2
+plain	image: Core.Task.donenotify	6
+plain	image: Core.Symbol+128	4
+plain	image: Core.Symbol+5496	1
+plain	image: Core.Symbol+9648	2
+plain	image: Core.PhiNode.(header)	24
+plain	image: Core.Task.storage	6
+plain	Compiler.InferenceResult.tombstone	1
+plain	image: Core.Symbol+9816	2
+plain	image: Core.Symbol+8032	1
+plain	image: Core.UpsilonNode.val	3
+plain	Core.CodeInfo.ssaflags	32
+plain	image: Core.UInt16+0	5
+plain	Core.CodeInfo.purity	18
+plain	image: Core.Bool.(header)	3
+plain	image: Core.Symbol+5704	1
+plain	image: Core.MethodInstance.backedges	325
+plain	image: Core.CodeInstance.debuginfo	2
+plain	image: Core.TypeName.linearcache	2
+plain	image: Core.Symbol+608	1
+plain	image: Core.Symbol+8	1
+plain	image: Core.Symbol+9128	1
+plain	image: Core.Symbol+336	1
+plain	image: Core.Module+320	1
+plain	image: Core.Symbol+7384	1
+plain	Compiler.InferenceResult.ipo_effects	21
+plain	Compiler.MethodMatchInfo.edges	5
+plain	image: Core.Symbol+1576	10
+plain	Base.GenericIOBuffer.size	8
+plain	Compiler.InferenceResult.effects	1
+plain	image: Core.Symbol+2328	1
+plain	Compiler.DebugInfoStream.edges	1
+plain	image: Core.Symbol+728	1
+plain	image: Core.IntrinsicFunction+0	4
+plain	image: Core.Symbol+232	2
+plain	image: Core.Symbol+5744	1
+plain	image: Core.Symbol+6648	1
+plain	Memory{UInt16}[elements]	1021
+plain	image: Core.Symbol+8120	1
+plain	image: Core.Symbol+1640	1
+plain	image: Core.Symbol+9744	2
+plain	Compiler.OptimizationState.inlining	88
+plain	Compiler.OptimizationState.stmt_info	11
+plain	image: Base.IdDict.count	29
+plain	image: Memory{String}[elements]	3
+plain	image: Core.Module+24	2
+plain	Core.Method.specializations	34
+plain	image: Core.TypeofVararg.N	1
+plain	image: Core.Symbol+144	1
+plain	image: Core.Symbol+2896	3
+plain	Memory{UInt64}.header	6
+plain	image: Core.Symbol+3448	2
+plain	image: Base.Iterators.Stateful.(header)	9
+plain	image: Base.OncePerThread.(header)	2
+plain	image: Core.UInt32.(header)	4
+plain	image: Core.TypeVar.lb	4
+plain	image: Core.Symbol+8464	1
+plain	image: Core.BindingPartition.min_world	17
+plain	Core.Array.size	11018
+plain	image: Core.Symbol+352	3
+plain	Memory{UInt8}.header	10919
+plain	image: Core.Char+0	2
+plain	image: Core.Symbol+2536	1
+plain	image: Core.Symbol+1224	1
+plain	image: Core.TypeName.cache	36
+plain	Core.CodeInfo.ssavaluetypes	32
+plain	image: Core.Symbol+1440	1
+plain	image: Core.Symbol+9672	2
+plain	image: Core.Symbol+3312	3
+plain	image: Core.Symbol+776	1
+plain	Compiler.OptimizationState.bb_states	11
+plain	image: Core.Array.size	39819
+plain	image: Core.Symbol+6312	1
+plain	image: Core.Symbol+9624	2
+plain	image: Core.Symbol+888	1
+plain	image: Core.MethodCache.leafcache	20
+plain	image: Core.Symbol+2416	1
+plain	image: Core.CodeInstance.invoke	201
+plain	image: Core.Binding.(header)	142
+plain	Memory{Any}[elements]	108348
+plain	image: Core.Nothing+0	3
+plain	image: Core.SimpleVector.(header)	3015
+plain	image: Core.Symbol+6368	1
+plain	image: Core.Symbol+9640	2
+plain	Compiler.OptimizationState.slottypes	11
+plain	image: Core.Symbol+832	1
+plain	image: Core.Symbol+1968	1
+plain	image: Core.Symbol+2632	1
+plain	image: Core.Symbol+496	6
+plain	image: Core.Symbol+6776	1
+plain	image: Core.Symbol+8360	1
+plain	Core.CodeInfo.slotnames	32
+plain	Core.GotoNode.label	3
+plain	image: Core.Symbol+3136	1
+plain	image: Core.Symbol+1264	1
+plain	image: Core.Symbol+5872	1
+plain	image: Core.Symbol+616	2
+plain	Core.CodeInfo.slotflags	32
+plain	image: Core.Symbol+6688	1
+plain	image: Core.DataType.layout	2
+plain	image: Core.Symbol+2384	1
+plain	Core.DataType.types	2
+plain	image: Core.TypeofBottom.(header)	323
+plain	image: Core.Task.result	31
+plain	image: Base.Dict.count	2
+plain	Memory{Int32}[elements]	120
+plain	image: Core.Symbol+1784	1
+plain	image: Core.Symbol+2720	1
+plain	image: Core.Task.metrics_enabled	1
+plain	image: Core.TypeEq.(header)	91
+plain	image: Core.Task.rngState1	5
+plain	image: Core.Method.roots	34
+plain	Core.Expr.args	32
+plain	image: Core.Symbol+9856	2
+plain	image: Core.Union.(header)	124
+plain	(no concrete type of the parent)	490
+plain	image: Core.Symbol+1136	1
+plain	image: Core.Symbol+9808	2
+plain	image: Core.Binding.flags	220
+plain	image: Core.Module+384	3
+plain	image: Core.Task.last_started_running_at	1
+plain	Core.CodeInfo.max_world	19
+plain	image: SimpleVector.length	6
+plain	image: Core.TypeName.flags	446
+plain	Core.Expr.head	36
+plain	image: Core.BindingPartition.(header)	65
+plain	image: Core.Symbol+1128	3
+plain	image: Core.Symbol+432	6
+plain	image: Core.Symbol+2904	1
+plain	image: Memory{UInt8}[elements]	34
+collected	image: Core.Binding.backedges	139
+collected	image: Core.Symbol+8680	1
+collected	image: Core.DataType.name	4
+collected	image: Core.Module+376	3
+collected	image: Core.GotoIfNot.(header)	54
+collected	image: Core.Module+272	4
+collected	image: Core.Symbol+9824	1
+collected	image: Core.Module+408	1
+collected	image: Core.Symbol+1312	1
+collected	image: Core.PhiNode.edges	26
+collected	image: Core.Symbol+3272	1
+collected	image: (no header found)	35940
+collected	image: Core.Task.finished_at	5
+collected	image: Core.Symbol+2392	1
+collected	image: Core.Module+72	1
+collected	image: Core.TypeMapLevel.name1	3
+collected	image: Core.TypeofVararg.(header)	9
+collected	image: Core.Symbol+2928	15
+collected	image: Core.Symbol+968	1
+collected	image: Core.Module+16	3
+collected	image: Core.Symbol+9680	3
+collected	Core.Array.ref	7396
+collected	image: Core.BindingPartition.next	65
+collected	image: Base.RefValue.(header)	2
+collected	image: Core.Int32+0	1
+collected	image: Core.Symbol+8152	1
+collected	image: Core.Symbol+3248	2
+collected	image: Core.Symbol+5592	1
+collected	Memory{Int64}[elements]	233
+collected	image: Core.Module+432	1
+collected	image: Core.Symbol+2040	4
+collected	image: Core.Symbol+2064	1
+collected	image: Core.Int64+0	1
+collected	image: Base.IdDict.ndel	32
+collected	image: Core.ReturnNode.(header)	4
+collected	image: Core.Symbol+7024	1
+collected	image: Core.Symbol+6728	1
+collected	image: Core.Method.specializations	3445
+collected	image: Base.Regex.regex	11
+collected	image: Core.TypeName.(header)	35
+collected	image: Core.Symbol+3368	1
+collected	image: Core.Symbol+3408	1
+collected	image: Core.Symbol+8480	1
+collected	image: Core.Symbol+1280	1
+collected	image: Core.Module+360	4
+collected	image: Core.Symbol+3168	1
+collected	image: Core.Symbol+2056	2
+collected	image: Core.Symbol+9256	1
+collected	image: Core.Symbol+1856	1
+collected	SimpleVector[elements]	14035
+collected	image: Core.Symbol+2032	4
+collected	image: Core.Symbol+24	1
+collected	image: Core.Symbol+7088	1
+collected	image: Core.Module+240	1
+collected	image: Base.OncePerThread.xs	2
+collected	image: Core.TypeMapEntry.(header)	9
+collected	image: Core.TypeMapLevel.tname	1
+collected	String[bytes]	2865
+collected	image: Core.Module+128	1
+collected	Core.CodeInstance.time_infer_self	59
+collected	image: Core.Symbol+5552	1
+collected	Core.CodeInstance.specptr	59
+collected	image: Base.OncePerThread.ss	2
+collected	image: Core.Symbol+2192	1
+collected	image: Core.Symbol+1208	5
+collected	image: Core.Symbol+4816	1
+collected	image: Core.Symbol+112	3
+collected	image: Core.Symbol+2600	1
+collected	image: Core.Symbol+9664	2
+collected	image: Core.GotoNode.label	5
+collected	image: Base.IdDict.ht	22
+collected	image: Core.Symbol+400	6
+collected	image: Core.Symbol+216	5
+collected	image: Core.Symbol+3296	1
+collected	image: Core.Symbol+8712	1
+collected	image: Core.Module+496	16
+collected	image: Core.Symbol+184	3
+collected	image: Core.Module+176	2
+collected	image: Core.Symbol+7448	1
+collected	image: Core.Module+368	2
+collected	image: Core.PiNode.typ	7
+collected	image: Core.Symbol+8800	1
+collected	image: Core.Symbol+928	1
+collected	image: Core.Symbol+9792	2
+collected	Memory{UInt64}[elements]	2114
+collected	image: Core.Symbol+9168	1
+collected	image: Core.Symbol+2488	1
+collected	image: Core.Symbol+1328	1
+collected	image: Core.Symbol+3288	1
+collected	image: Core.Symbol+1152	6
+collected	image: Core.Symbol+504	1
+collected	image: Core.Symbol+2440	2
+collected	image: Core.DataType.parameters	3
+collected	image: Core.Symbol+280	2
+collected	image: Core.Symbol+5520	1
+collected	image: Core.Symbol+2704	1
+collected	image: Core.UInt32+0	3
+collected	image: Core.Symbol+2560	1
+collected	image: Core.Symbol+392	2
+collected	image: Core.DataType.types	62
+collected	image: Core.Module+448	3
+collected	image: Core.UnionAll.body	20
+collected	image: Core.Symbol+1896	1
+collected	image: Core.Symbol+2424	1
+collected	image: Core.Module+464	6
+collected	image: Core.Symbol+2880	3
+collected	image: Core.Symbol+424	1
+collected	Memory{Any}.header	559
+collected	image: Base.IdDict.(header)	23
+collected	image: Core.MethodInstance.(header)	549
+collected	image: Core.CodeInstance.(header)	2
+collected	image: Core.Symbol+1296	1
+collected	image: Core.MethodCache.(header)	5
+collected	image: Core.Symbol+648	1
+collected	image: Core.Symbol+9712	2
+collected	image: Core.Symbol+2752	1
+collected	image: Core.EnterNode.(header)	9
+collected	image: Core.Symbol+2496	1
+collected	image: Core.Symbol+6608	1
+collected	image: Core.Symbol+3152	1
+collected	image: Core.Symbol+48	1
+collected	image: Core.DataType.instance	1
+collected	image: Core.Module+264	2
+collected	image: Core.Symbol+2952	1
+collected	image: Core.TypeMapLevel.(header)	34
+collected	image: Core.TypeVar.ub	1
+collected	image: Core.Symbol+8176	1
+collected	image: Core.TypeEgal.(header)	36
+collected	Core.MethodInstance.cache_with_orig	55
+collected	image: Core.DataType.super	7
+collected	Memory{Int32}.header	2
+collected	image: Core.Module+224	4
+collected	image: Core.Symbol+744	2
+collected	image: Core.Symbol+16	1
+collected	image: Core.Array.(header)	11943
+collected	image: Core.CodeInstance.specptr	198
+collected	image: Core.Method.isva	790
+collected	image: Core.Symbol+5976	1
+collected	image: Core.Symbol+8144	1
+collected	image: Core.Bool+0	1
+collected	image: Core.UnionAll.var	3
+collected	image: Core.Symbol+1528	1
+collected	image: Core.Symbol+3128	1
+collected	image: Core.UInt64+0	1
+collected	image: Core.Symbol+9752	2
+collected	image: Core.DataType.(header)	67
+collected	image: Core.Method.(header)	2627
+collected	image: Core.Symbol+4744	6
+collected	image: Core.Symbol+64	2
+collected	image: Core.Symbol+768	1
+collected	image: Core.Union.a	5
+collected	image: Core.Array.ref	35554
+collected	image: Core.Task.running_time_ns	2
+collected	image: Core.Symbol+984	1
+collected	image: Core.Task.queue	3
+collected	image: Core.Method.speckeyset	1493
+collected	image: Core.Task.rngState2	15
+collected	image: Core.Symbol+248	3
+collected	image: Core.Int16+0	2
+collected	image: Core.Symbol+9072	1
+collected	image: Core.Symbol+3496	1
+collected	image: Core.Task._state	2
+collected	image: Core.Module+80	2
+collected	image: Core.CodeInstance.time_infer_self	198
+collected	image: Core.Symbol+3040	1
+collected	image: Core.TypeVar.name	2
+collected	image: Core.Module+104	1
+collected	image: Core.Symbol+7400	1
+collected	image: Core.Symbol+9736	2
+collected	image: Core.Task.rngState0	3
+collected	image: Core.Symbol+1248	1
+collected	image: Core.DataType.hash	1
+collected	image: Core.Symbol+9096	1
+collected	image: Core.UnionAll.(header)	208
+collected	image: Core.Task.(header)	5
+collected	image: Core.Symbol+264	1
+collected	image: Core.Symbol+3392	1
+collected	image: Core.Symbol+344	2
+collected	image: Core.Symbol+8184	1
+collected	image: Core.PhiCNode.(header)	21
+collected	image: Base.ReentrantLock.(header)	11
+collected	image: Core.Symbol+2360	1
+collected	image: Core.Symbol+2136	1
+collected	image: Core.MethodInstance.cache_with_orig	180
+collected	image: Core.Symbol+9696	2
+collected	image: Core.Symbol+3096	1
+collected	image: Core.Symbol+208	2
+collected	image: Core.Symbol+6528	1
+collected	image: Core.Module+248	2
+collected	image: Core.TypeMapLevel.arg1	25
+collected	image: Core.Symbol+2920	1
+collected	image: Core.Symbol+7072	1
+collected	image: Core.Module+456	3
+collected	image: Core.Module+312	1
+collected	image: Core.Module.(header)	5
+collected	image: Core.Symbol+1016	1
+collected	image: Core.Symbol+1688	1
+collected	image: Core.Module+112	17
+collected	image: Core.Symbol+9056	1
+collected	image: Core.Symbol+3000	6
+collected	image: Core.Symbol+1160	1
+collected	image: Core.Symbol+2504	1
+collected	image: Core.Symbol+8256	1
+collected	image: Core.Symbol+1744	7
+collected	image: Core.GenericMemory.(header)	344
+collected	Memory{Int64}.header	12
+collected	image: Core.Union.b	16
+collected	image: Core.TypeVar.(header)	64
+collected	image: Core.Symbol+8248	1
+collected	image: Core.String.(header)	24
+collected	image: Core.Symbol+9728	2
+collected	image: String[bytes]	16
+collected	image: Core.Task.invoked	19
+collected	Core.TypeMapEntry.max_world	4912
+collected	Core.MethodInstance.backedges	145
+collected	image: Core.Symbol+72	1
+collected	image: Memory{Any}[elements]	4242
+collected	image: Core.UpsilonNode.(header)	24
+collected	SimpleVector.length	1
+collected	image: Core.Symbol+5888	1
+collected	image: Core.Symbol+6536	1
+collected	image: Core.Symbol+3336	1
+collected	image: Core.Symbol+1664	2
+collected	image: Core.Symbol+872	1
+collected	image: Core.Symbol+9872	2
+collected	image: Core.Symbol+6632	1
+collected	image: Core.TypeMapLevel.list	5
+collected	image: Core.EnterNode.scope	1
+collected	image: Core.Symbol+1624	1
+collected	Core.TypeMapEntry.next	2
+collected	image: Core.Symbol+552	1
+collected	Memory{UInt8}[elements]	8929
+collected	image: Core.Symbol+96	1
+collected	image: SimpleVector[elements]	24739
+collected	image: Base.Dict.age	2
+collected	image: Core.Module+0	1
+collected	image: Core.Symbol+2848	1
+collected	image: Core.Symbol+9048	1
+collected	Core.Task.invoked	26
+collected	image: Core.TypeMapEntry.next	174
+collected	image: Core.Module+488	1
+collected	image: Core.MethodInstance.cache	269
+collected	image: Core.Symbol+4784	1
+collected	image: Core.ReturnNode.val	2
+collected	Core.CodeInstance.invoke	59
+collected	image: Core.Symbol+1024	1
+collected	image: Core.Symbol+2008	1
+collected	image: Core.QuoteNode.(header)	1
+collected	Core.Method.isva	34
+collected	image: Core.Binding.partitions	3
+collected	image: Core.Symbol+4808	3
+collected	image: Core.Symbol+2432	1
+collected	image: Core.Symbol+1872	1
+collected	image: Base.Iterators.Stateful.nextvalstate	9
+collected	image: Core.Symbol+1144	15
+collected	image: Core.Symbol+3464	2
+collected	image: Core.Task.donenotify	6
+collected	image: Core.Symbol+128	4
+collected	image: Core.Symbol+5496	1
+collected	image: Core.Symbol+9648	2
+collected	image: Core.PhiNode.(header)	24
+collected	image: Core.Task.storage	6
+collected	image: Core.Symbol+9816	2
+collected	image: Core.Symbol+8032	1
+collected	image: Core.UpsilonNode.val	3
+collected	image: Core.UInt16+0	5
+collected	image: Core.Bool.(header)	3
+collected	image: Core.Symbol+5704	1
+collected	image: Core.MethodInstance.backedges	325
+collected	image: Core.CodeInstance.debuginfo	2
+collected	image: Core.TypeName.linearcache	2
+collected	image: Core.Symbol+608	1
+collected	image: Core.Symbol+8	1
+collected	image: Core.Symbol+9128	1
+collected	image: Core.Symbol+336	1
+collected	image: Core.Module+320	1
+collected	image: Core.Symbol+7384	1
+collected	image: Core.Symbol+1576	10
+collected	image: Core.Symbol+2328	1
+collected	image: Core.Symbol+5744	1
+collected	image: Core.Symbol+6648	1
+collected	image: Core.Symbol+8120	1
+collected	image: Core.Symbol+728	1
+collected	image: Core.IntrinsicFunction+0	4
+collected	image: Core.Symbol+232	2
+collected	Memory{UInt16}[elements]	1046
+collected	image: Core.Symbol+1640	1
+collected	image: Core.Symbol+9744	2
+collected	image: Base.IdDict.count	29
+collected	image: Memory{String}[elements]	3
+collected	image: Core.Module+24	2
+collected	Core.Method.specializations	34
+collected	image: Core.TypeofVararg.N	1
+collected	image: Core.Symbol+144	1
+collected	image: Core.Symbol+2896	3
+collected	image: Core.Symbol+3448	2
+collected	image: Base.Iterators.Stateful.(header)	9
+collected	image: Base.OncePerThread.(header)	2
+collected	image: Core.UInt32.(header)	4
+collected	image: Core.TypeVar.lb	4
+collected	image: Core.Symbol+8464	1
+collected	image: Core.BindingPartition.min_world	17
+collected	Core.Array.size	10693
+collected	image: Core.Symbol+352	3
+collected	image: Core.Char+0	2
+collected	image: Core.Symbol+2536	1
+collected	image: Core.Symbol+1224	1
+collected	image: Core.TypeName.cache	36
+collected	image: Core.Symbol+1440	1
+collected	image: Core.Symbol+9672	2
+collected	image: Core.Symbol+3312	3
+collected	image: Core.Symbol+776	1
+collected	image: Core.Array.size	39836
+collected	image: Core.Symbol+6312	1
+collected	image: Core.Symbol+9624	2
+collected	image: Core.Symbol+888	1
+collected	image: Core.MethodCache.leafcache	21
+collected	image: Core.Symbol+2416	1
+collected	image: Core.CodeInstance.invoke	198
+collected	image: Core.Binding.(header)	142
+collected	Memory{Any}[elements]	105678
+collected	image: Core.Nothing+0	3
+collected	image: Core.SimpleVector.(header)	2984
+collected	image: Core.Symbol+6368	1
+collected	image: Core.Symbol+9640	2
+collected	image: Core.Symbol+832	1
+collected	image: Core.Symbol+1968	1
+collected	image: Core.Symbol+2632	1
+collected	image: Core.Symbol+496	6
+collected	image: Core.Symbol+6776	1
+collected	image: Core.Symbol+8360	1
+collected	image: Core.Symbol+3136	1
+collected	image: Core.Symbol+1264	1
+collected	image: Core.Symbol+5872	1
+collected	image: Core.Symbol+616	2
+collected	image: Core.Symbol+6688	1
+collected	image: Core.DataType.layout	2
+collected	image: Core.Symbol+2384	1
+collected	image: Core.TypeofBottom.(header)	323
+collected	image: Core.Task.result	31
+collected	image: Base.Dict.count	2
+collected	Memory{Int32}[elements]	1
+collected	image: Core.Symbol+1784	1
+collected	image: Core.Symbol+2720	1
+collected	image: Core.Task.metrics_enabled	1
+collected	image: Core.TypeEq.(header)	91
+collected	image: Core.Task.rngState1	5
+collected	image: Core.Method.roots	34
+collected	image: Core.Symbol+9856	2
+collected	image: Core.Union.(header)	124
+collected	(no concrete type of the parent)	324
+collected	image: Core.Symbol+1136	1
+collected	image: Core.Symbol+9808	2
+collected	image: Core.Binding.flags	220
+collected	image: Core.Module+384	3
+collected	image: SimpleVector.length	5
+collected	image: Core.TypeName.flags	443
+collected	image: Core.BindingPartition.(header)	65
+collected	image: Core.Symbol+1128	3
+collected	image: Core.Symbol+432	6
+collected	image: Core.Symbol+2904	1
+collected_no_full	image: Core.Binding.backedges	139
+collected_no_full	image: Core.Symbol+8680	1
+collected_no_full	image: Core.DataType.name	4
+collected_no_full	image: Core.Module+376	3
+collected_no_full	image: Core.GotoIfNot.(header)	54
+collected_no_full	image: Core.Module+272	4
+collected_no_full	image: Core.Symbol+9824	1
+collected_no_full	image: Core.Module+408	1
+collected_no_full	image: Core.Symbol+1312	1
+collected_no_full	image: Core.PhiNode.edges	26
+collected_no_full	image: Core.Symbol+3272	1
+collected_no_full	image: (no header found)	35951
+collected_no_full	image: Core.Task.finished_at	5
+collected_no_full	image: Core.Symbol+2392	1
+collected_no_full	image: Core.Module+72	1
+collected_no_full	image: Core.TypeMapLevel.name1	3
+collected_no_full	image: Core.TypeofVararg.(header)	9
+collected_no_full	image: Core.Symbol+2928	15
+collected_no_full	image: Core.Symbol+968	1
+collected_no_full	image: Core.Module+16	3
+collected_no_full	image: Core.Symbol+9680	3
+collected_no_full	Core.Array.ref	7390
+collected_no_full	image: Core.BindingPartition.next	65
+collected_no_full	image: Base.RefValue.(header)	2
+collected_no_full	image: Core.Int32+0	1
+collected_no_full	image: Core.Symbol+8152	1
+collected_no_full	image: Core.Symbol+3248	2
+collected_no_full	image: Core.Symbol+5592	1
+collected_no_full	Memory{Int64}[elements]	13
+collected_no_full	image: Core.Module+432	1
+collected_no_full	image: Core.Symbol+2040	4
+collected_no_full	image: Core.Symbol+2064	1
+collected_no_full	image: Core.Int64+0	1
+collected_no_full	image: Base.IdDict.ndel	32
+collected_no_full	image: Core.ReturnNode.(header)	4
+collected_no_full	image: Core.Symbol+7024	1
+collected_no_full	image: Core.Symbol+6728	1
+collected_no_full	image: Core.Method.specializations	3449
+collected_no_full	image: Base.Regex.regex	12
+collected_no_full	image: Core.TypeName.(header)	35
+collected_no_full	image: Core.Symbol+3368	1
+collected_no_full	image: Core.Symbol+3408	1
+collected_no_full	image: Core.Symbol+8480	1
+collected_no_full	image: Core.Symbol+1280	1
+collected_no_full	image: Core.Module+360	4
+collected_no_full	image: Core.Symbol+3168	1
+collected_no_full	image: Core.Symbol+2056	2
+collected_no_full	image: Core.Symbol+9256	1
+collected_no_full	image: Core.Symbol+1856	1
+collected_no_full	SimpleVector[elements]	14914
+collected_no_full	image: Core.Symbol+2032	4
+collected_no_full	image: Core.Module+304	1
+collected_no_full	image: Core.Symbol+24	1
+collected_no_full	image: Core.Symbol+7088	1
+collected_no_full	image: Base.OncePerThread.xs	2
+collected_no_full	image: Core.TypeMapEntry.(header)	9
+collected_no_full	image: Core.TypeMapLevel.tname	1
+collected_no_full	String[bytes]	18
+collected_no_full	image: Core.Module+128	1
+collected_no_full	Core.CodeInstance.time_infer_self	60
+collected_no_full	image: Core.Symbol+5552	1
+collected_no_full	Core.CodeInstance.specptr	60
+collected_no_full	image: Base.OncePerThread.ss	2
+collected_no_full	image: Core.Symbol+2192	1
+collected_no_full	image: Core.Symbol+1208	5
+collected_no_full	image: Core.Symbol+4816	1
+collected_no_full	image: Core.Symbol+112	3
+collected_no_full	image: Core.Symbol+2600	1
+collected_no_full	image: Core.Symbol+9664	2
+collected_no_full	image: Core.GotoNode.label	5
+collected_no_full	image: Base.IdDict.ht	22
+collected_no_full	image: Core.Symbol+400	6
+collected_no_full	image: Core.Symbol+216	5
+collected_no_full	image: Core.Symbol+3296	1
+collected_no_full	image: Core.Symbol+8712	1
+collected_no_full	image: Core.Module+496	16
+collected_no_full	image: Core.Symbol+184	3
+collected_no_full	image: Core.Module+176	2
+collected_no_full	image: Core.Symbol+7448	1
+collected_no_full	image: Core.Module+368	2
+collected_no_full	image: Core.PiNode.typ	7
+collected_no_full	image: Core.Symbol+8800	1
+collected_no_full	image: Core.Symbol+928	1
+collected_no_full	image: Core.Symbol+9792	2
+collected_no_full	Memory{UInt64}[elements]	1902
+collected_no_full	image: Core.Symbol+9168	1
+collected_no_full	image: Core.Symbol+2488	1
+collected_no_full	image: Core.Symbol+1328	1
+collected_no_full	image: Core.Symbol+3288	1
+collected_no_full	image: Core.Symbol+1152	6
+collected_no_full	image: Core.Symbol+504	1
+collected_no_full	image: Core.Symbol+2440	2
+collected_no_full	image: Core.DataType.parameters	3
+collected_no_full	image: Core.Symbol+280	2
+collected_no_full	image: Core.Symbol+5520	1
+collected_no_full	image: Core.Symbol+2704	1
+collected_no_full	image: Core.UInt32+0	3
+collected_no_full	image: Core.Symbol+2560	1
+collected_no_full	image: Core.Symbol+392	2
+collected_no_full	image: Core.DataType.types	62
+collected_no_full	image: Core.Module+448	3
+collected_no_full	image: Core.UnionAll.body	20
+collected_no_full	image: Core.Symbol+1896	1
+collected_no_full	image: Core.Symbol+2424	1
+collected_no_full	image: Core.Module+464	6
+collected_no_full	image: Core.Symbol+2880	3
+collected_no_full	image: Core.Symbol+424	1
+collected_no_full	Memory{Any}.header	44
+collected_no_full	image: Base.IdDict.(header)	21
+collected_no_full	image: Core.MethodInstance.(header)	549
+collected_no_full	image: Core.CodeInstance.(header)	2
+collected_no_full	image: Core.Symbol+1296	1
+collected_no_full	image: Core.MethodCache.(header)	4
+collected_no_full	image: Core.Symbol+648	1
+collected_no_full	image: Core.Symbol+9712	2
+collected_no_full	image: Core.Symbol+2752	1
+collected_no_full	image: Core.EnterNode.(header)	9
+collected_no_full	image: Core.Symbol+2496	1
+collected_no_full	image: Core.Symbol+6608	1
+collected_no_full	image: Core.Symbol+3152	1
+collected_no_full	image: Core.Symbol+48	1
+collected_no_full	image: Core.DataType.instance	1
+collected_no_full	image: Core.Module+264	2
+collected_no_full	image: Core.Symbol+2952	1
+collected_no_full	image: Core.TypeMapLevel.(header)	34
+collected_no_full	image: Core.TypeVar.ub	1
+collected_no_full	image: Core.Symbol+8176	1
+collected_no_full	image: Core.TypeEgal.(header)	36
+collected_no_full	Core.MethodInstance.cache_with_orig	56
+collected_no_full	image: Core.DataType.super	7
+collected_no_full	image: Core.Module+224	4
+collected_no_full	image: Core.Symbol+744	2
+collected_no_full	image: Core.Symbol+16	1
+collected_no_full	image: Core.Array.(header)	12284
+collected_no_full	image: Core.CodeInstance.specptr	201
+collected_no_full	image: Core.Method.isva	792
+collected_no_full	image: Core.Symbol+5976	1
+collected_no_full	image: Core.Symbol+8144	1
+collected_no_full	image: Core.Bool+0	1
+collected_no_full	image: Core.UnionAll.var	3
+collected_no_full	image: Core.Symbol+1528	1
+collected_no_full	image: Core.Symbol+3128	1
+collected_no_full	image: Core.UInt64+0	1
+collected_no_full	image: Core.Symbol+9752	2
+collected_no_full	image: Core.DataType.(header)	67
+collected_no_full	image: Core.Method.(header)	2716
+collected_no_full	image: Core.Symbol+4744	6
+collected_no_full	image: Core.Symbol+64	2
+collected_no_full	image: Core.Symbol+768	1
+collected_no_full	image: Core.Union.a	5
+collected_no_full	image: Core.Array.ref	35564
+collected_no_full	image: Core.Task.running_time_ns	2
+collected_no_full	image: Core.Symbol+984	1
+collected_no_full	image: Core.Task.queue	3
+collected_no_full	image: Core.Method.speckeyset	1494
+collected_no_full	image: Core.Task.rngState2	15
+collected_no_full	image: Core.Symbol+248	3
+collected_no_full	image: Core.Int16+0	2
+collected_no_full	image: Core.Symbol+9072	1
+collected_no_full	image: Core.Symbol+3496	1
+collected_no_full	image: Core.Task._state	2
+collected_no_full	image: Core.Module+80	2
+collected_no_full	image: Core.CodeInstance.time_infer_self	201
+collected_no_full	image: Core.Symbol+3040	1
+collected_no_full	image: Core.TypeVar.name	2
+collected_no_full	image: Core.Module+104	1
+collected_no_full	image: Core.Symbol+7400	1
+collected_no_full	image: Core.Symbol+9736	2
+collected_no_full	image: Core.Task.rngState0	3
+collected_no_full	image: Core.Symbol+1248	1
+collected_no_full	image: Core.DataType.hash	1
+collected_no_full	image: Core.Symbol+9096	1
+collected_no_full	image: Core.UnionAll.(header)	208
+collected_no_full	image: Core.Task.(header)	5
+collected_no_full	image: Core.Symbol+264	1
+collected_no_full	image: Core.Symbol+3392	1
+collected_no_full	image: Core.Symbol+344	2
+collected_no_full	image: Core.Symbol+8184	1
+collected_no_full	image: Core.PhiCNode.(header)	21
+collected_no_full	image: Base.ReentrantLock.(header)	11
+collected_no_full	image: Core.Symbol+2360	1
+collected_no_full	image: Core.Symbol+2136	1
+collected_no_full	image: Core.MethodInstance.cache_with_orig	183
+collected_no_full	image: Core.Symbol+9696	2
+collected_no_full	image: Core.Symbol+3096	1
+collected_no_full	image: Core.Symbol+208	2
+collected_no_full	image: Core.Symbol+6528	1
+collected_no_full	image: Core.Module+248	2
+collected_no_full	image: Core.TypeMapLevel.arg1	25
+collected_no_full	image: Core.Symbol+2920	1
+collected_no_full	image: Core.Symbol+7072	1
+collected_no_full	image: Core.Module+456	3
+collected_no_full	image: Core.Module+312	1
+collected_no_full	image: Core.Module.(header)	5
+collected_no_full	image: Core.Symbol+1016	1
+collected_no_full	image: Core.Symbol+1688	1
+collected_no_full	image: Core.Module+112	17
+collected_no_full	image: Core.Symbol+9056	1
+collected_no_full	image: Core.Symbol+3000	6
+collected_no_full	image: Core.Symbol+1160	1
+collected_no_full	image: Core.Symbol+2504	1
+collected_no_full	image: Core.Symbol+8256	1
+collected_no_full	image: Core.Symbol+1744	7
+collected_no_full	image: Core.GenericMemory.(header)	361
+collected_no_full	image: Core.Union.b	16
+collected_no_full	image: Core.TypeVar.(header)	64
+collected_no_full	image: Core.Symbol+8248	1
+collected_no_full	image: Core.String.(header)	24
+collected_no_full	image: Core.Symbol+9728	2
+collected_no_full	image: String[bytes]	17
+collected_no_full	image: Core.Task.invoked	19
+collected_no_full	Core.TypeMapEntry.max_world	4912
+collected_no_full	Core.MethodInstance.backedges	145
+collected_no_full	image: Core.Symbol+72	1
+collected_no_full	image: Memory{Any}[elements]	4247
+collected_no_full	image: Core.UpsilonNode.(header)	24
+collected_no_full	SimpleVector.length	1
+collected_no_full	image: Core.Symbol+5888	1
+collected_no_full	image: Core.Symbol+6536	1
+collected_no_full	image: Core.Symbol+3336	1
+collected_no_full	image: Core.Symbol+1664	2
+collected_no_full	image: Core.Symbol+872	1
+collected_no_full	image: Core.Symbol+9872	2
+collected_no_full	image: Core.Symbol+6632	1
+collected_no_full	image: Core.TypeMapLevel.list	5
+collected_no_full	image: Core.EnterNode.scope	1
+collected_no_full	image: Core.Symbol+1624	1
+collected_no_full	Core.TypeMapEntry.next	2
+collected_no_full	image: Core.Symbol+552	1
+collected_no_full	Memory{UInt8}[elements]	8896
+collected_no_full	image: Core.Symbol+96	1
+collected_no_full	image: SimpleVector[elements]	24741
+collected_no_full	image: Base.Dict.age	2
+collected_no_full	image: Core.Module+0	1
+collected_no_full	image: Core.Symbol+2848	1
+collected_no_full	image: Core.Symbol+9048	1
+collected_no_full	Core.Task.invoked	26
+collected_no_full	image: Core.TypeMapEntry.next	174
+collected_no_full	image: Core.Module+488	1
+collected_no_full	image: Core.MethodInstance.cache	269
+collected_no_full	image: Core.Symbol+4784	1
+collected_no_full	image: Core.ReturnNode.val	2
+collected_no_full	Core.CodeInstance.invoke	60
+collected_no_full	image: Core.Symbol+1024	1
+collected_no_full	image: Core.Symbol+2008	1
+collected_no_full	image: Core.QuoteNode.(header)	1
+collected_no_full	Core.Method.isva	34
+collected_no_full	image: Core.Binding.partitions	3
+collected_no_full	image: Core.Symbol+4808	3
+collected_no_full	image: Core.Symbol+2432	1
+collected_no_full	image: Core.Symbol+1872	1
+collected_no_full	image: Base.Iterators.Stateful.nextvalstate	9
+collected_no_full	image: Core.Symbol+1144	15
+collected_no_full	image: Core.Symbol+3464	2
+collected_no_full	image: Core.Task.donenotify	6
+collected_no_full	image: Core.Symbol+128	4
+collected_no_full	image: Core.Symbol+5496	1
+collected_no_full	image: Core.Symbol+9648	2
+collected_no_full	image: Core.PhiNode.(header)	24
+collected_no_full	image: Core.Task.storage	6
+collected_no_full	image: Core.Symbol+9816	2
+collected_no_full	image: Core.Symbol+8032	1
+collected_no_full	image: Core.UpsilonNode.val	3
+collected_no_full	image: Core.UInt16+0	5
+collected_no_full	image: Core.Bool.(header)	3
+collected_no_full	image: Core.Symbol+5704	1
+collected_no_full	image: Core.MethodInstance.backedges	325
+collected_no_full	image: Core.CodeInstance.debuginfo	2
+collected_no_full	image: Core.TypeName.linearcache	2
+collected_no_full	image: Core.Symbol+608	1
+collected_no_full	image: Core.Symbol+8	1
+collected_no_full	image: Core.Symbol+9128	1
+collected_no_full	image: Core.Symbol+336	1
+collected_no_full	image: Core.Module+320	1
+collected_no_full	image: Core.Symbol+7384	1
+collected_no_full	image: Core.Symbol+1576	10
+collected_no_full	image: Core.Symbol+2328	1
+collected_no_full	image: Core.Symbol+5744	1
+collected_no_full	image: Core.Symbol+6648	1
+collected_no_full	image: Core.Symbol+8120	1
+collected_no_full	image: Core.Symbol+728	1
+collected_no_full	image: Core.IntrinsicFunction+0	4
+collected_no_full	image: Core.Symbol+232	2
+collected_no_full	Memory{UInt16}[elements]	1234
+collected_no_full	image: Core.Symbol+1640	1
+collected_no_full	image: Core.Symbol+9744	2
+collected_no_full	image: Base.IdDict.count	29
+collected_no_full	image: Memory{String}[elements]	3
+collected_no_full	image: Core.Module+24	2
+collected_no_full	Core.Method.specializations	34
+collected_no_full	image: Core.TypeofVararg.N	1
+collected_no_full	image: Core.Symbol+144	1
+collected_no_full	image: Core.Symbol+2896	3
+collected_no_full	image: Core.Symbol+3448	2
+collected_no_full	image: Base.Iterators.Stateful.(header)	9
+collected_no_full	image: Base.OncePerThread.(header)	2
+collected_no_full	image: Core.UInt32.(header)	4
+collected_no_full	image: Core.TypeVar.lb	4
+collected_no_full	image: Core.Symbol+8464	1
+collected_no_full	image: Core.BindingPartition.min_world	17
+collected_no_full	Core.Array.size	10692
+collected_no_full	image: Core.Symbol+352	3
+collected_no_full	image: Core.Char+0	2
+collected_no_full	image: Core.Symbol+2536	1
+collected_no_full	image: Core.Symbol+1224	1
+collected_no_full	image: Core.TypeName.cache	36
+collected_no_full	image: Core.Symbol+1440	1
+collected_no_full	image: Core.Symbol+9672	2
+collected_no_full	image: Core.Symbol+3312	3
+collected_no_full	image: Core.Symbol+776	1
+collected_no_full	image: Core.Array.size	39845
+collected_no_full	image: Core.Symbol+6312	1
+collected_no_full	image: Core.Symbol+9624	2
+collected_no_full	image: Core.Symbol+888	1
+collected_no_full	image: Core.MethodCache.leafcache	21
+collected_no_full	image: Core.Symbol+2416	1
+collected_no_full	image: Core.CodeInstance.invoke	201
+collected_no_full	image: Core.Binding.(header)	142
+collected_no_full	Memory{Any}[elements]	78320
+collected_no_full	image: Core.Nothing+0	3
+collected_no_full	image: Core.SimpleVector.(header)	3237
+collected_no_full	image: Core.Symbol+6368	1
+collected_no_full	image: Core.Symbol+9640	2
+collected_no_full	image: Core.Symbol+832	1
+collected_no_full	image: Core.Symbol+1968	1
+collected_no_full	image: Core.Symbol+2632	1
+collected_no_full	image: Core.Symbol+496	6
+collected_no_full	image: Core.Symbol+6776	1
+collected_no_full	image: Core.Symbol+8360	1
+collected_no_full	image: Core.Symbol+3136	1
+collected_no_full	image: Core.Symbol+1264	1
+collected_no_full	image: Core.Symbol+5872	1
+collected_no_full	image: Core.Symbol+616	2
+collected_no_full	image: Core.Symbol+6688	1
+collected_no_full	image: Core.DataType.layout	2
+collected_no_full	image: Core.Symbol+2384	1
+collected_no_full	image: Core.TypeofBottom.(header)	323
+collected_no_full	image: Core.Task.result	31
+collected_no_full	image: Base.Dict.count	2
+collected_no_full	Memory{Int32}[elements]	1
+collected_no_full	image: Core.Symbol+1784	1
+collected_no_full	image: Core.Symbol+2720	1
+collected_no_full	image: Core.Task.metrics_enabled	1
+collected_no_full	image: Core.TypeEq.(header)	91
+collected_no_full	image: Core.Task.rngState1	5
+collected_no_full	image: Core.Method.roots	34
+collected_no_full	image: Core.Symbol+9856	2
+collected_no_full	image: Core.Union.(header)	124
+collected_no_full	(no concrete type of the parent)	245
+collected_no_full	image: Core.Symbol+1136	1
+collected_no_full	image: Core.Symbol+9808	2
+collected_no_full	image: Core.Binding.flags	220
+collected_no_full	image: Core.Module+384	3
+collected_no_full	image: SimpleVector.length	5
+collected_no_full	image: Core.TypeName.flags	446
+collected_no_full	image: Core.BindingPartition.(header)	65
+collected_no_full	image: Core.Symbol+1128	3
+collected_no_full	image: Core.Symbol+432	6
+collected_no_full	image: Core.Symbol+2904	1

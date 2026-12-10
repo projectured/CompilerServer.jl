@@ -43,6 +43,7 @@ In the order of the chain.
 | [shared-compile.md](design/shared-compile.md) | decision | How can the processes of a machine share one compile: one store, a process for each source tree, and one code process? An analysis in discussion, nothing decided. |
 | [probe/README.md](study/probe/README.md) | study | Which scripts measured the check of the written pages and the start of a process (sections 11.6 and 11.7 of the architecture)? |
 | [probes/changes/README.md](study/probes/changes/README.md) | study | How did the probe of a file of changes beside the image of the first build work? |
+| [copy-writes/README.md](study/copy-writes/README.md) | study | What does a copy of a process by `fork` write while it runs a test part, by kind, and which of these writes can be avoided? |
 
 ## The header
 

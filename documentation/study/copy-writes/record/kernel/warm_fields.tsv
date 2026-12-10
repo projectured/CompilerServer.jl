@@ -1,0 +1,563 @@
+warm_plain	String[bytes]	288281
+warm_plain	Memory{Symbol}[elements]	179140
+warm_plain	Memory{Any}[elements]	19403
+warm_plain	Core.Array.ref	17993
+warm_plain	Memory{UInt8}[elements]	17695
+warm_plain	Base.Syntax.context	12713
+warm_plain	Base.Syntax.source	12650
+warm_plain	Base.Syntax.head	11676
+warm_plain	Base.Syntax.children	9925
+warm_plain	Core.Array.size	9230
+warm_plain	Base.Syntax.value	7459
+warm_plain	Base.Syntax.jl_source	6454
+warm_plain	Memory{Int64}[elements]	6276
+warm_plain	Core.Tuple.1	6243
+warm_plain	Memory{Base.Syntax}[elements]	6194
+warm_plain	Compiler.IncrementalCompact.ir	4615
+warm_plain	Memory{Pair{Symbol, Type}}[elements]	3944
+warm_plain	Base.GenericIOBuffer.data	2701
+warm_plain	Core.Const.val	2655
+warm_plain	Base.Syntax.syntax_flags	2363
+warm_plain	Memory{String}[elements]	2196
+warm_plain	Memory{DirEntry}[elements]	2168
+warm_plain	Compiler.IncrementalCompact.new_new_nodes	1512
+warm_plain	Compiler.IncrementalCompact.pending_nodes	1512
+warm_plain	Memory{UInt8}.header	1439
+warm_plain	image: (no header found)	1373
+warm_plain	Compiler.IncrementalCompact.result	1260
+warm_plain	Memory{Any}.header	1187
+warm_plain	Compiler.IncrementalCompact.cfg_transform	1093
+warm_plain	Memory{Int32}[elements]	1005
+warm_plain	Core.Tuple.2	956
+warm_plain	Core.Pair.second	764
+warm_plain	Base.Docs.Binding.var	727
+warm_plain	Core.Int64+0	614
+warm_plain	Memory{Base.StackTraces.StackFrame}[elements]	539
+warm_plain	Core.Pair.first	461
+warm_plain	Base.Docs.Binding.mod	416
+warm_plain	Compiler.LazyGenericDomtree.ir	378
+warm_plain	Compiler.MethodMatches.info	357
+warm_plain	Memory{Base.Syntax}.header	329
+warm_plain	Base.Syntax.mod	327
+warm_plain	Memory{Int64}.header	326
+warm_plain	Memory{UInt64}[elements]	308
+warm_plain	Base.JuliaLowering.ClosureConversionCtx.lambda_bindings	307
+warm_plain	Memory{Symbol}.header	299
+warm_plain	Base.StackTraces.StackFrame.debuginfo	278
+warm_plain	Memory{Tuple{Int64, Int64, Bool}}[elements]	274
+warm_plain	Base.GenericIOBuffer.reinit	269
+warm_plain	Base.StackTraces.StackFrame.line	265
+warm_plain	Memory{Compiler.BasicBlock}[elements]	260
+warm_plain	Base.StackTraces.StackFrame.func	257
+warm_plain	Base.StackTraces.StackFrame.linfo	257
+warm_plain	Base.StackTraces.StackFrame.pointer	256
+warm_plain	Compiler.IncrementalCompact.used_ssas	252
+warm_plain	Compiler.IncrementalCompact.ssa_rename	252
+warm_plain	Compiler.IncrementalCompact.pending_perm	252
+warm_plain	Compiler.IncrementalCompact.late_fixup	252
+warm_plain	Compiler.IncrementalCompact.perm	252
+warm_plain	Compiler.IncrementalCompact.new_new_used_ssas	252
+warm_plain	Base.StackTraces.StackFrame.pc	249
+warm_plain	Compiler.InliningTodo.ir	246
+warm_plain	Compiler.IncrementalCompact.result_idx	244
+warm_plain	Compiler.LazyAugmentedDomtree.ir	237
+warm_plain	Compiler.IncrementalCompact.idx	235
+warm_plain	SimpleVector[elements]	233
+warm_plain	Base.StackTraces.StackFrame.file	221
+warm_plain	Memory{Compiler.VarState}[elements]	221
+warm_plain	Base.JuliaLowering.ClosureConversionCtx.bindings	215
+warm_plain	Base.JuliaLowering.ClosureConversionCtx.top_bindings	215
+warm_plain	Base.JuliaLowering.ClosureConversionCtx.mod	215
+warm_plain	Base.JuliaLowering.ClosureConversionCtx.closure_bindings	215
+warm_plain	Base.JuliaLowering.ClosureConversionCtx.toplevel_stmts	215
+warm_plain	Base.JuliaLowering.ClosureConversionCtx.sp_typevars	215
+warm_plain	Base.JuliaLowering.ClosureConversionCtx.closure_infos	215
+warm_plain	Base.JuliaLowering.ClosureConversionCtx.closure_structs	215
+warm_plain	Core.TypeEgal.T	210
+warm_plain	Core.Expr.head	205
+warm_plain	Compiler.IncrementalCompact.active_result_bb	203
+warm_plain	Core.CodeInfo.ssaflags	184
+warm_plain	Core.CodeInfo.debuginfo	184
+warm_plain	Core.CodeInfo.parent	184
+warm_plain	Core.CodeInfo.ssavaluetypes	184
+warm_plain	Core.CodeInfo.code	184
+warm_plain	Core.CodeInfo.slotnames	184
+warm_plain	Core.CodeInfo.slotflags	184
+warm_plain	Core.CodeInfo.edges	182
+warm_plain	Base.Syntax.meta	180
+warm_plain	Base.AnnotatedIOBuffer.io	179
+warm_plain	Base.AnnotatedIOBuffer.annotations	177
+warm_plain	Core.CodeInfo.rettype	176
+warm_plain	Compiler.IncrementalCompact.active_bb	174
+warm_plain	Base.JuliaLowering.ClosureConversionCtx.capture_rewriting	161
+warm_plain	Core.CodeInfo.min_world	159
+warm_plain	Compiler.InliningState.interp	159
+warm_plain	Memory{Compiler.CallInfo}[elements]	156
+warm_plain	Core.CodeInfo.nargs	152
+warm_plain	Core.CodeInfo.purity	148
+warm_plain	Compiler.OptimizationState.inlining	143
+warm_plain	Compiler.OptimizationResult.ir	143
+warm_plain	Base.JuliaLowering.ClosureConversionCtx.toplevel	142
+warm_plain	Core.DataType.parameters	141
+warm_plain	Core.DataType.name	128
+warm_plain	Core.DataType.hash	125
+warm_plain	Memory{Base.JuliaLowering.BindingInfo}[elements]	119
+warm_plain	Base.StackTraces.StackFrame.from_c	116
+warm_plain	Compiler.IncrementalCompact.renamed_new_nodes	116
+warm_plain	Memory{UInt32}[elements]	108
+warm_plain	Core.DataType.types	102
+warm_plain	Memory{Compiler.MethodMatchTarget}[elements]	97
+warm_plain	Core.DataType.super	95
+warm_plain	Core.CodeInfo.slottypes	95
+warm_plain	Core.CodeInfo.max_world	95
+warm_plain	Core.QuoteNode.value	83
+warm_plain	image: Core.Array.size	78
+warm_plain	Base.IOContext.dict	76
+warm_plain	Core.CodeInfo.propagate_inbounds	74
+warm_plain	Core.ReturnNode.val	68
+warm_plain	Memory{Module}[elements]	67
+warm_plain	Core.GotoNode.label	54
+warm_plain	Base.RefValue.x	54
+warm_plain	Core.TypeMapEntry.max_world	54
+warm_plain	Compiler.MethodMatches.applicable	52
+warm_plain	Compiler.MethodMatches.valid_worlds	50
+warm_plain	ProjecturedKernel.ToolModule.#_register_module_resources!##4#_register_module_resources!##5.set	49
+warm_plain	Compiler.InferenceState.ssavalue_uses	48
+warm_plain	Compiler.InferenceState.cfg	48
+warm_plain	Base.JuliaLowering.BindingInfo.id	46
+warm_plain	Base.IOContext.io	46
+warm_plain	Compiler.InferenceState.valid_worlds	42
+warm_plain	Compiler.NativeInterpreter.inf_cache	38
+warm_plain	Compiler.NativeInterpreter.method_table	38
+warm_plain	ProjecturedKernel.EditorModule._FrameStages.part_seconds	37
+warm_plain	SimpleVector.length	37
+warm_plain	image: Memory{UInt8}[elements]	36
+warm_plain	Compiler.PostOptAnalysisState.ir	36
+warm_plain	Compiler.LazyCFGReachability.ir	34
+warm_plain	Compiler.InferenceResult.valid_worlds	34
+warm_plain	Compiler.InferenceState.ipo_effects	32
+warm_plain	image: Memory{UInt16}[elements]	31
+warm_plain	Base.JuliaLowering.BindingInfo.name	31
+warm_plain	Compiler.MethodMatchInfo.results	31
+warm_plain	Compiler.NativeInterpreter.opt_params	31
+warm_plain	ProjecturedKernel.ToolModule.#_register_module_resources!##4#_register_module_resources!##5.cn	30
+warm_plain	Compiler.OptimizationState.cfg	28
+warm_plain	Base.JuliaLowering.BindingInfo.is_const	28
+warm_plain	ProjecturedKernel.ToolModule.#_register_module_resources!##4#_register_module_resources!##5.mn	26
+warm_plain	Base.JuliaLowering.BindingInfo.kind	26
+warm_plain	Core.LineNumberNode.file	26
+warm_plain	Compiler.IncrementalCompact.new_nodes_idx	25
+warm_plain	Core.TypeMapEntry.func	24
+warm_plain	Compiler.InferenceState.stmt_info	24
+warm_plain	Compiler.InferenceState.interp	24
+warm_plain	Compiler.InferenceState.linfo	24
+warm_plain	Compiler.InferenceState.unreachable	24
+warm_plain	Compiler.InferenceState.time_self_ns	24
+warm_plain	Compiler.InferenceState.cycle_backedges	24
+warm_plain	Compiler.InferenceState.limitations	24
+warm_plain	Compiler.InferenceState.bb_states	24
+warm_plain	Compiler.InferenceState.ssavaluetypes	24
+warm_plain	Compiler.InferenceState.tasks	24
+warm_plain	Compiler.InferenceState.time_start	24
+warm_plain	Compiler.InferenceState.bb_saw_latestworld	24
+warm_plain	Compiler.InferenceState.src	24
+warm_plain	Compiler.InferenceState.frameid	24
+warm_plain	Compiler.InferenceState.ssaflags	24
+warm_plain	Compiler.InferenceState.parentid	24
+warm_plain	Compiler.InferenceState.ip	24
+warm_plain	Compiler.InferenceState.cycleid	24
+warm_plain	Compiler.InferenceState.pclimitations	24
+warm_plain	Compiler.InferenceState.slottypes	24
+warm_plain	Compiler.InferenceState.bestguess	24
+warm_plain	Compiler.InferenceState.callstack	24
+warm_plain	Compiler.InferenceState.result	24
+warm_plain	Compiler.InferenceState.edges	24
+warm_plain	Compiler.InferenceState.currpc	23
+warm_plain	Compiler.InliningTodo.spec_info	23
+warm_plain	Compiler.CurrentState.result	22
+warm_plain	Compiler.InferenceResult.ipo_effects	22
+warm_plain	Memory{Int32}.header	21
+warm_plain	Compiler.InferenceResult.cache_world	20
+warm_plain	Compiler.InferenceResult.result	20
+warm_plain	Compiler.InferenceState.mod	20
+warm_plain	Compiler.InferenceResult.linfo	20
+warm_plain	Compiler.InferenceResult.ci	20
+warm_plain	Compiler.InferenceResult.argtypes	20
+warm_plain	Compiler.InliningState.opt_cache	20
+warm_plain	Compiler.InliningState.edges	20
+warm_plain	Compiler.InferenceResult.src	19
+warm_plain	Core.Expr.args	19
+warm_plain	Compiler.NativeInterpreter.codegen	19
+warm_plain	Compiler.NativeInterpreter.world	19
+warm_plain	image: Core.Array.ref	18
+warm_plain	Compiler.InferenceState.time_caches	18
+warm_plain	Memory{Pair{Int64, Any}}[elements]	18
+warm_plain	Base.Dict.keys	17
+warm_plain	Base.Dict.slots	17
+warm_plain	Base.Dict.vals	17
+warm_plain	Compiler.IRInterpretationState.ir	17
+warm_plain	Compiler.InferenceState.spec_info	17
+warm_plain	Base.JuliaLowering.BindingInfo.lambda_id	17
+warm_plain	Core.Task.invoked	16
+warm_plain	Memory{SubString{String}}[elements]	16
+warm_plain	Memory{Base.ScopeLayer}[elements]	16
+warm_plain	Compiler.MethodMatchInfo.call_results	16
+warm_plain	Compiler.MethodMatchInfo.atype	16
+warm_plain	Compiler.MethodMatchInfo.needs_mi_edges	16
+warm_plain	Compiler.MethodMatchInfo.edges	16
+warm_plain	Compiler.InferenceState.exc_bestguess	15
+warm_plain	Base.Dict.age	15
+warm_plain	Base.SubString.ncodeunits	15
+warm_plain	Base.SubString.string	15
+warm_plain	Compiler.MethodMatchInfo.fullmatch	15
+warm_plain	Compiler.OptimizationState.stmt_info	14
+warm_plain	Compiler.OptimizationState.src	14
+warm_plain	Compiler.OptimizationState.bb_states	14
+warm_plain	Compiler.OptimizationState.slottypes	14
+warm_plain	Compiler.OptimizationState.linfo	14
+warm_plain	Compiler.OptimizationState.unreachable	14
+warm_plain	Core.LineNumberNode.line	14
+warm_plain	image: Core.Module+408	14
+warm_plain	Core.TypeMapEntry.min_world	14
+warm_plain	Core.TypeMapEntry.sig	14
+warm_plain	Compiler.CurrentState.currstate	13
+warm_plain	Compiler.CurrentState.slot_aliases	13
+warm_plain	Compiler.OptimizationState.mod	13
+warm_plain	Base.Dict.count	13
+warm_plain	Base.JuliaLowering.BindingInfo.is_called	13
+warm_plain	Compiler.InliningTodo.di	13
+warm_plain	Compiler.InliningTodo.mi	13
+warm_plain	Compiler.InferenceState.restrict_abstract_call_sites	12
+warm_plain	Memory{UInt32}.header	12
+warm_plain	Compiler.InferenceState.time_paused	12
+warm_plain	Compiler.InferenceResult.overridden_by_const	12
+warm_plain	Core.MethodInstance.cache_with_orig	11
+warm_plain	Compiler.InliningTodo.effects	11
+warm_plain	Core.GotoIfNot.dest	11
+warm_plain	Compiler.InliningTodo.linear_inline_eligible	11
+warm_plain	Core.GotoIfNot.cond	11
+warm_plain	image: SimpleVector[elements]	10
+warm_plain	Core.UInt64+0	10
+warm_plain	Compiler.OptimizationState.optresult	10
+warm_plain	Core.UnionAll.body	10
+warm_plain	Base.JuliaLowering.BindingInfo.mod	10
+warm_plain	Base.JuliaLowering.LinearIRContext.lambda_bindings	10
+warm_plain	Compiler.InferenceResult.exc_result	10
+warm_plain	image: Base.IdDict.(header)	9
+warm_plain	image: Base.IdDict.ht	9
+warm_plain	image: Base.IdDict.ndel	9
+warm_plain	ProjecturedKernel.EditorModule._FrameStages.started_collection_ns	9
+warm_plain	ProjecturedKernel.EditorModule._FrameStages.started_compile_ns	9
+warm_plain	ProjecturedKernel.EditorModule._FrameStages.started_bytes	9
+warm_plain	Base.PipeEndpoint.handle	9
+warm_plain	Memory{Pair{Any, Any}}[elements]	9
+warm_plain	Compiler.LazyGenericDomtree.domtree	9
+warm_plain	Compiler.CurrentState.bbend	8
+warm_plain	Compiler.CallMeta.effects	8
+warm_plain	image: Core.Array.(header)	7
+warm_plain	Memory{ProjecturedKernel.ToolModule.ApiEntry}[elements]	7
+warm_plain	Compiler.#handle1#abstract_call_gf_by_type##1.match	7
+warm_plain	Compiler.CurrentState.bbstart	7
+warm_plain	image: Core.TypeName.flags	6
+warm_plain	ProjecturedKernel.EditorModule._FrameStages.seconds	6
+warm_plain	Core.UnionAll.var	6
+warm_plain	Base.Dict.maxprobe	6
+warm_plain	image: String[bytes]	6
+warm_plain	image: Core.Method.(header)	6
+warm_plain	Memory{UInt16}[elements]	6
+warm_plain	Compiler.NativeInterpreter.inf_params	6
+warm_plain	Compiler.InferenceState.sptypes	6
+warm_plain	Core.TypeMapEntry.isleafsig	6
+warm_plain	Core.MethodMatch.spec_types	6
+warm_plain	Memory{Compiler.CallInfo}.header	6
+warm_plain	Core.MethodMatch.method	6
+warm_plain	Core.TypeMapEntry.simplesig	6
+warm_plain	Memory{Tuple{Int64, Int64}}[elements]	6
+warm_plain	Compiler.InferenceResult.analysis_results	6
+warm_plain	Core.Union.a	5
+warm_plain	Core.DataType.layout	5
+warm_plain	image: Core.Method.specializations	5
+warm_plain	Compiler.CallMeta.rt	5
+warm_plain	Base.JuliaLowering.LinearIRContext.finally_handlers	5
+warm_plain	Base.JuliaLowering.LinearIRContext.mod	5
+warm_plain	Base.JuliaLowering.LinearIRContext.code	5
+warm_plain	Base.JuliaLowering.LinearIRContext.rettype_ssa	5
+warm_plain	Base.JuliaLowering.LinearIRContext.bindings	5
+warm_plain	Base.JuliaLowering.LinearIRContext.meta	5
+warm_plain	Base.JuliaLowering.LinearIRContext.next_label_id	5
+warm_plain	Base.JuliaLowering.LinearIRContext.break_label_stack	5
+warm_plain	Base.JuliaLowering.LinearIRContext.break_targets	5
+warm_plain	Memory{Base.JuliaLowering.Slot}[elements]	5
+warm_plain	Base.JuliaLowering.LinearIRContext.argmap	5
+warm_plain	Base.JuliaLowering.LinearIRContext.symbolic_jump_targets	5
+warm_plain	Base.JuliaLowering.LinearIRContext.symbolic_block_labels	5
+warm_plain	Base.JuliaLowering.LinearIRContext.catch_token_stack	5
+warm_plain	Base.JuliaLowering.LinearIRContext.symbolic_jump_origins	5
+warm_plain	Base.JuliaLowering.LinearIRContext.handler_token_stack	5
+warm_plain	Core.PiNode.val	5
+warm_plain	Core.PiNode.typ	5
+warm_plain	Compiler.OptimizationResult.inline_flag	4
+warm_plain	Core.DataType.instance	4
+warm_plain	Base.JuliaLowering.LinearIRContext.is_toplevel_thunk	4
+warm_plain	Memory{Base.JuliaLowering.ScopeInfo}[elements]	4
+warm_plain	Memory{UnitRange{Int64}}[elements]	4
+warm_plain	Memory{Union{Base.HashArrayMappedTries.HAMT{Bas}[elements]	4
+warm_plain	Compiler.CurrentState.currsaw_latestworld	4
+warm_plain	Memory{Compiler.SlotInfo}[elements]	4
+warm_plain	Compiler.#handle1#abstract_call_gf_by_type##1.arginfo	4
+warm_plain	Memory{String}.header	3
+warm_plain	Memory{Nothing}[elements]	3
+warm_plain	Compiler.RTEffects.rt	3
+warm_plain	Base.Compiler.EscapeAnalysis.EscapeChange.xinfo	3
+warm_plain	Compiler.OptimizationState.sptypes	3
+warm_plain	Base.JuliaLowering.BindingInfo.node_id	3
+warm_plain	ProjecturedKernel.EditorModule._FrameStages.work	2
+warm_plain	ProjecturedKernel.EditorModule._FrameStages.stage	2
+warm_plain	Core.Union.b	2
+warm_plain	Compiler.IRInterpretationState.valid_worlds	2
+warm_plain	image: Base.IdDict.count	2
+warm_plain	Base.SubArray.parent	2
+warm_plain	image: Base.Dict.age	2
+warm_plain	Memory{Tuple{String, String}}[elements]	2
+warm_plain	image: Base.Dict.count	2
+warm_plain	Memory{NamedTuple{(:exception, :backtrace)}}[elements]	2
+warm_plain	Base.BitSet.offset	2
+warm_plain	Compiler.MethodLookupResult.valid_worlds	2
+warm_plain	Compiler.PostOptAnalysisState.result	2
+warm_plain	Compiler.#handle1#abstract_call_gf_by_type##1.mresult	2
+warm_plain	Compiler.#handle1#abstract_call_gf_by_type##1.state	2
+warm_plain	Compiler.PostOptAnalysisState.tpdum	2
+warm_plain	Memory{Bool}[elements]	2
+warm_plain	image: Core.Method.speckeyset	2
+warm_plain	Compiler.PostOptAnalysisState.lazyagdomtree	2
+warm_plain	Compiler.PostOptAnalysisState.lazypostdomtree	2
+warm_plain	Compiler.LocalInferenceResult.result	2
+warm_plain	Compiler.#93#94.later	2
+warm_plain	Compiler.MethodLookupResult.matches	2
+warm_plain	Compiler.InferenceState.handler_info	2
+warm_plain	Memory{Compiler.InliningCase}[elements]	2
+warm_plain	Memory{Bool}.header	2
+warm_plain	Compiler.LocalInferenceResult.proof	2
+warm_plain	Compiler.PostOptAnalysisState.ea_analysis_pending	2
+warm_plain	Compiler.#handle1#abstract_call_gf_by_type##1.edges	2
+warm_plain	Compiler.#handle1#abstract_call_gf_by_type##1.needs_mi_edges	2
+warm_plain	Compiler.PostOptAnalysisState.inconsistent	2
+warm_plain	Compiler.CallMeta.refinements	2
+warm_plain	Core.Tuple.3	2
+warm_plain	Compiler.#handle1#abstract_call_gf_by_type##1.call_results	2
+warm_plain	Compiler.#93#94.result	2
+warm_plain	Compiler.CallInferenceState.all_effects	2
+warm_plain	Compiler.#handle1#abstract_call_gf_by_type##1.argtypes	2
+warm_plain	Core.CodeInstance.specptr	1
+warm_plain	Core.CodeInstance.time_infer_self	1
+warm_plain	Core.CodeInstance.invoke	1
+warm_plain	image: Core.MethodCache.leafcache	1
+warm_plain	image: Core.Int32.(header)	1
+warm_plain	image: Core.MethodCache.(header)	1
+warm_plain	Base.BitArray.len	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.document	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.backend	1
+warm_plain	Compiler.IRInterpretationState.argtypes_refined	1
+warm_plain	Compiler.IRInterpretationState.ssa_refined	1
+warm_plain	Compiler.IRInterpretationState.frameid	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.clock	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.held_faults	1
+warm_plain	Compiler.IRInterpretationState.tpdum	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.tools	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.marked_barriers	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.inbox	1
+warm_plain	Compiler.IRInterpretationState.tasks	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.unapplied_operations	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.timers	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.iomap	1
+warm_plain	Compiler.IRInterpretationState.lazyreachability	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.owner_posts	1
+warm_plain	Compiler.IRInterpretationState.edges	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.noted_barriers	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.frame_measurements	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.faults	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.devices	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.session_documents	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.stop_steps	1
+warm_plain	Compiler.IRInterpretationState.interp	1
+warm_plain	Compiler.IRInterpretationState.mi	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.wake_pending	1
+warm_plain	Compiler.IRInterpretationState.curridx	1
+warm_plain	ProjecturedKernel.EditorModule.Editor.feeds	1
+warm_plain	Compiler.IRInterpretationState.callstack	1
+warm_plain	Compiler.IRInterpretationState.parentid	1
+warm_plain	image: Base.ReentrantLock.(header)	1
+warm_plain	ProjecturedKernel.ToolModule.#_register_module_resources!##2#_register_module_resources!##3.set	1
+warm_plain	Core.WeakRef.value	1
+warm_plain	Base.WeakDictFinalizer.dirty	1
+warm_plain	Base.JuliaLowering.VariableAnalysisContext.lifted	1
+warm_plain	Base.JuliaLowering.ScopeResolutionContext.thisfunction_var	1
+warm_plain	Base.JuliaLowering.ScopeResolutionContext.world	1
+warm_plain	ProjecturedKernelTest.PartRecord.live_bytes	1
+warm_plain	Base.JuliaLowering.ScopeResolutionContext.scope_stack	1
+warm_plain	ProjecturedKernelTest.PartRecord.peak_bytes	1
+warm_plain	Base.JuliaLowering.VariableAnalysisContext.closure_bindings	1
+warm_plain	Memory{Tuple{Int32, Int32}}[elements]	1
+warm_plain	Base.JuliaLowering.VariableAnalysisContext.bindings	1
+warm_plain	Base.JuliaLowering.VariableAnalysisContext.types_in_analysis	1
+warm_plain	Core.BindingPartition.min_world	1
+warm_plain	Core.BindingPartition.next	1
+warm_plain	Core.CodeInfo.inlining_cost	1
+warm_plain	Base.JuliaLowering.VariableAnalysisContext.closure_key_stack	1
+warm_plain	Base.JuliaLowering.VariableAnalysisContext.scopes	1
+warm_plain	ProjecturedKernelTest.PartRecord.seconds	1
+warm_plain	Base.JuliaLowering.VariableAnalysisContext.sp_typevars	1
+warm_plain	Core.BindingPartition.kind	1
+warm_plain	Base.GenericIOBuffer.ptr	1
+warm_plain	Core.BindingPartition.restriction	1
+warm_plain	Base.JuliaLowering.ScopeResolutionContext.layer	1
+warm_plain	Base.JuliaLowering.ScopeResolutionContext.bindings	1
+warm_plain	ProjecturedKernelTest.PartRecord.allocated_bytes	1
+warm_plain	image: Core.GenericMemory.(header)	1
+warm_plain	ProjecturedKernelTest.PartRecord.compile_seconds	1
+warm_plain	Base.SubArray.indices	1
+warm_plain	Base.JuliaLowering.ScopeResolutionContext.globals	1
+warm_plain	Base.JuliaLowering.VariableAnalysisContext.layer	1
+warm_plain	Base.JuliaLowering.ScopeResolutionContext.layer_ids	1
+warm_plain	Base.JuliaLowering.ScopeResolutionContext.enable_soft_scopes	1
+warm_plain	Core.BindingPartition.max_world	1
+warm_plain	Base.JuliaLowering.ScopeResolutionContext.scopes	1
+warm_plain	Base.SubString.offset	1
+warm_plain	Base.GenericIOBuffer.size	1
+warm_plain	image: Memory{String}[elements]	1
+warm_plain	Base.JuliaLowering.ScopeResolutionContext.tv_deps	1
+warm_plain	ProjecturedKernelTest.PartRecord.gc_seconds	1
+warm_plain	Base.JuliaLowering.VariableAnalysisContext.lambda_bindings	1
+warm_plain	Base.JuliaLowering.VariableAnalysisContext.tv_deps	1
+warm_plain	Base.JuliaLowering.ScopeResolutionContext.sp_typevars	1
+warm_plain	Base.JuliaLowering.VariableAnalysisContext.method_def_stack	1
+warm_plain	Base.Dict.idxfloor	1
+warm_plain	image: Core.Module+416	1
+warm_plain	Base.JuliaLowering.ScopeInfo.locals_capt	1
+warm_plain	Compiler.BitSetBoundedMinPrioritySet.min_exact	1
+warm_plain	Compiler.BitSetBoundedMinPrioritySet.min	1
+warm_plain	Compiler.CallInferenceState.exctype	1
+warm_plain	Base.Compiler.EscapeAnalysis.EscapeChange.xidx	1
+warm_plain	Base.JuliaLowering.ScopeInfo.id	1
+warm_plain	Compiler.WorldRange.min_world	1
+warm_plain	Compiler.CallInferenceState.func	1
+warm_plain	Compiler.Conditional.ssadef	1
+warm_plain	Compiler.Conditional.thentype	1
+warm_plain	Compiler.PostOptAnalysisState.all_retpaths_consistent	1
+warm_plain	Compiler.CallMeta.info	1
+warm_plain	Compiler.CallInferenceState.conditionals	1
+warm_plain	Compiler.DebugInfoStream.linetable	1
+warm_plain	Base.JuliaLowering.ScopeInfo.vars	1
+warm_plain	Core.MethodMatch.sparams	1
+warm_plain	Memory{Union{Nothing, Core.CodeInstance}}[elements]	1
+warm_plain	Memory{Union{Nothing, Compiler.InferredCallResu}[elements]	1
+warm_plain	Compiler.DebugInfoStream.codelocs	1
+warm_plain	Compiler.Conditional.slot	1
+warm_plain	Compiler.CallMeta.exct	1
+warm_plain	Compiler.Conditional.elsetype	1
+warm_plain	Core.TypeMapEntry.next	1
+warm_plain	Base.JuliaLowering.ScopeInfo.assignments	1
+warm_plain	Compiler.CallInferenceState.matches	1
+warm_plain	Base.JuliaLowering.ScopeInfo.is_permeable	1
+warm_plain	image: Core.Symbol+472	1
+warm_plain	Base.JuliaLowering.ScopeInfo.node_id	1
+warm_plain	Compiler.DebugInfoStream.edges	1
+warm_plain	Base.JuliaLowering.ScopeInfo.parent_id	1
+warm_plain	image: Core.TypeVar.lb	1
+warm_plain	Compiler.MethodCallResult.needs_mi_edge	1
+warm_plain	Compiler.MethodCallResult.effects	1
+warm_plain	Base.JuliaLowering.ScopeInfo.lambda_id	1
+warm_plain	Compiler.BitSetBoundedMinPrioritySet.max	1
+warm_plain	Compiler.#handle1#abstract_call_gf_by_type##1.si	1
+warm_plain	Compiler.BitSetBoundedMinPrioritySet.elems	1
+warm_plain	Compiler.Conditional.isdefined	1
+warm_plain	Compiler.MethodCallResult.edgecycle	1
+warm_plain	Compiler.MethodCallResult.edge	1
+warm_plain	image: Core.Module+384	1
+warm_collected	Memory{Any}[elements]	3037
+warm_collected	Core.Array.size	2445
+warm_collected	Core.Array.ref	2052
+warm_collected	Core.TypeMapEntry.max_world	148
+warm_collected	image: Core.Array.size	83
+warm_collected	Memory{UInt8}[elements]	79
+warm_collected	image: (no header found)	55
+warm_collected	image: Memory{Any}[elements]	47
+warm_collected	SimpleVector[elements]	35
+warm_collected	image: Base.IdDict.ndel	30
+warm_collected	image: SimpleVector[elements]	24
+warm_collected	image: Base.IdDict.(header)	23
+warm_collected	image: Base.IdDict.ht	23
+warm_collected	image: Core.Array.ref	20
+warm_collected	image: Core.GenericMemory.(header)	18
+warm_collected	Core.Task.invoked	16
+warm_collected	Core.MethodInstance.cache_with_orig	11
+warm_collected	Core.TypeMapEntry.func	10
+warm_collected	image: Core.Array.(header)	7
+warm_collected	image: Core.Method.(header)	7
+warm_collected	image: Core.SimpleVector.(header)	7
+warm_collected	image: Core.TypeName.flags	6
+warm_collected	image: Core.Method.specializations	6
+warm_collected	Memory{UInt16}[elements]	6
+warm_collected	image: Core.MethodCache.leafcache	3
+warm_collected	image: Core.MethodCache.(header)	3
+warm_collected	image: String[bytes]	3
+warm_collected	image: Memory{String}[elements]	3
+warm_collected	image: Base.Iterators.Stateful.(header)	2
+warm_collected	image: Base.ReentrantLock.(header)	2
+warm_collected	image: Base.Iterators.Stateful.nextvalstate	2
+warm_collected	image: Base.IdDict.count	2
+warm_collected	image: Base.Dict.age	2
+warm_collected	Memory{Tuple{String, String}}[elements]	2
+warm_collected	image: Base.Dict.count	2
+warm_collected	image: Base.RefValue.(header)	2
+warm_collected	Core.CodeInstance.specptr	1
+warm_collected	Core.CodeInstance.time_infer_self	1
+warm_collected	Core.CodeInstance.invoke	1
+warm_collected	image: Core.Int32.(header)	1
+warm_collected	image: Core.TypeMapLevel.(header)	1
+warm_collected	image: Core.Module+152	1
+warm_collected	image: Core.Method.speckeyset	1
+warm_collected	image: Core.TypeMapLevel.arg1	1
+warm_collected_no_full	Memory{Any}[elements]	3046
+warm_collected_no_full	Core.Array.size	2445
+warm_collected_no_full	Core.Array.ref	2052
+warm_collected_no_full	Core.TypeMapEntry.max_world	148
+warm_collected_no_full	image: Core.Array.size	83
+warm_collected_no_full	Memory{UInt8}[elements]	76
+warm_collected_no_full	image: (no header found)	49
+warm_collected_no_full	image: Memory{Any}[elements]	48
+warm_collected_no_full	SimpleVector[elements]	35
+warm_collected_no_full	image: Base.IdDict.ndel	30
+warm_collected_no_full	image: SimpleVector[elements]	23
+warm_collected_no_full	image: Core.Array.ref	20
+warm_collected_no_full	image: Core.GenericMemory.(header)	18
+warm_collected_no_full	image: Base.IdDict.ht	18
+warm_collected_no_full	image: Base.IdDict.(header)	18
+warm_collected_no_full	Core.Task.invoked	16
+warm_collected_no_full	Core.MethodInstance.cache_with_orig	11
+warm_collected_no_full	Core.TypeMapEntry.func	10
+warm_collected_no_full	image: Core.Method.(header)	8
+warm_collected_no_full	image: Core.Array.(header)	7
+warm_collected_no_full	image: Core.SimpleVector.(header)	7
+warm_collected_no_full	image: Core.TypeName.flags	6
+warm_collected_no_full	image: Core.Method.specializations	6
+warm_collected_no_full	image: String[bytes]	6
+warm_collected_no_full	Memory{UInt16}[elements]	6
+warm_collected_no_full	image: Core.MethodCache.leafcache	3
+warm_collected_no_full	image: Core.MethodCache.(header)	3
+warm_collected_no_full	image: Memory{String}[elements]	3
+warm_collected_no_full	image: Base.Iterators.Stateful.(header)	2
+warm_collected_no_full	image: Base.ReentrantLock.(header)	2
+warm_collected_no_full	image: Base.Iterators.Stateful.nextvalstate	2
+warm_collected_no_full	image: Base.IdDict.count	2
+warm_collected_no_full	image: Base.Dict.age	2
+warm_collected_no_full	Memory{Tuple{String, String}}[elements]	2
+warm_collected_no_full	image: Base.Dict.count	2
+warm_collected_no_full	image: Base.RefValue.(header)	2
+warm_collected_no_full	image: Core.Method.speckeyset	2
+warm_collected_no_full	Core.CodeInstance.specptr	1
+warm_collected_no_full	Core.CodeInstance.time_infer_self	1
+warm_collected_no_full	Core.CodeInstance.invoke	1
+warm_collected_no_full	image: Core.Int32.(header)	1
+warm_collected_no_full	image: Core.TypeMapLevel.(header)	1
+warm_collected_no_full	image: Core.TypeMapLevel.arg1	1
