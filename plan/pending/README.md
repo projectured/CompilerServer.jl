@@ -7,6 +7,10 @@
   discussion: `documentation/design/shared-compile.md`.
 - `the-probes-show-whether-the-shared-compile-holds.md`: the probes that try the claims of the
   design of the shared compile, and measure what the requirements want, before it is decided.
+- The rule of the sources of projectured and of omnet, "the top level only declares", has its
+  plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
+  projectured-julia and in omnet-julia. The overview holds the part of this package in its
+  sections 3.13 and 3.14.
 - The plan of the progress on the console is done (2026-12-07):
   `plan/done/a-build-shows-what-it-does.md`. The console shows the stages of a build and one
   line that moves, so that no stage is silent.

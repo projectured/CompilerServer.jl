@@ -7,7 +7,9 @@
 > a test starts from the image of the compiler server (section 4). An overview:
 > for each mechanism of the package, the requirements that it serves, what exists, what comes
 > next, and where it goes in the long term. It has no steps of work: each item of section 4
-> gets a plan of its own when its turn comes.
+> gets a plan of its own when its turn comes. On 2026-12-10 the assistant added the sections
+> 3.13 and 3.14, after the owner asked for the design of sources whose top level only
+> declares; their "Next" lines are proposals.
 
 ## 1. The frame
 
@@ -23,6 +25,11 @@
   projectured-julia: twelve decisions of the owner of 2026-12-01 ("the system"). It has no plan
   yet. Each mechanism below names the decision that it grows into, and section 5 names where the
   package of today differs from it.
+- **The sources of projectured and of omnet get a rule** (the owner asked for its design on
+  2026-12-10): the top level of a source file only declares, and the program has no global
+  state. The plans are `plan/pending/the-top-level-of-the-sources-only-declares.md` in
+  projectured-julia and in omnet-julia. Sections 3.13 and 3.14 say what the rule and the given
+  base mean for this package.
 - The sections (§) are those of `documentation/design/architecture.md`, unless a line names another document.
 
 ## 2. The parts of the system
@@ -208,6 +215,75 @@
   with slower ways where the fork and the soft-dirty bits are missing (R32); code coverage,
   debuggers and profilers with parts (R33); values between machines after R17 (R24).
 
+### 3.13 Sources whose top level only declares
+
+- **Serves:** R3 and R6 for the sources of projectured and of omnet; R4 and R5 through the
+  trial that such an edit does not need; R35.
+- **The idea.** A top-level form that declares changes one known thing: a method, a type, a
+  constant. A form that runs code can change each object of the program, so the package
+  evaluates it again after an edit that reaches it, and then checks what it wrote, or writes
+  the whole image (§11.6). The plans of the sources remove these forms: no loop that exports
+  names, no call that fills a table at a load, no `__init__` function that fills a table. A
+  table that parts fill becomes a function with a method for each part (the owner,
+  2026-12-10: "way 2, a method for each part"), which is the declared table of rule 3 of
+  decision 3.
+- **The package stays general.** It carries each edit of each Julia source, as R20 and R21 ask.
+  The slower ways stay: the check of the written pages, the replay of the shown names, and the
+  whole image from the image of before. The rule is a property of the sources of the owner. It
+  makes the fast way the one that their edits take.
+- **Today** (counted on 2026-12-10 by the parser of Julia, with the kinds of
+  `SourceDiff.entry_kind`): projectured has 26,557 top-level forms, and 578 are of a form that
+  the apply classes as "other"; omnet has 13,568, and 305. Of these, 96 loops of projectured
+  and 7 loops and 33 calls of omnet pass names from one module to another: they are the
+  export edits of §11.6, which 36 % of 400 commits of projectured make. A build of projectured
+  takes 26.3 s for an exported name that comes, 19.3 to 19.4 s for one that leaves, and 90.0 to
+  113.7 s for the whole image (3.4).
+- **Next** (proposed by the assistant):
+  - a measure before and after the plans of the sources: the way and the time that each edit
+    of a history of real commits takes, from `builds.txt` (R35). The goal of the measure: after
+    the plans, no edit of the sources of the owner takes a way slower than the small file;
+  - the build names each top-level form that the apply classes as "other", with its file and
+    its line, so that the guard of the sources and the package can not differ in silence (R30);
+  - open: the test project has the shape of the real code of today, with a loop that exports
+    names (§13.4). Whether it gets a second shape that follows the rule is not decided.
+- **What the rule does not change:** the names of closures (3.2), an edit of a type or of a
+  macro, which reaches each user of it, and the time of the small file on a large program
+  (7.8 to 9.1 s on projectured).
+- **Long term:** decision 3. Rule 2 (a form that changes an object also reads it) stays the
+  base for each Julia source. With the plans of the sources, the code of the owner uses only
+  rule 3, so no chain of such forms runs again after an edit.
+
+### 3.14 The given base: the outside packages
+
+- **Serves:** R3 for a first build, R6, R7, R8, R12.
+- **The decision** is decision 9 of the long-term design: the system tracks each package whose
+  source is in a worktree, and each other package, the standard libraries and Julia are the
+  given base. The owner, 2026-12-10: "we can assume the base image contains all external
+  dependencies which are not developed as part of projectured or omnet. We don't have to
+  support following the changes in these packages and can simply rely on the base image."
+- **Today:** the package has no base of the outside packages. The base image of
+  `documentation/design/architecture.md` is the system image of Julia: `Base` and the standard
+  libraries. A first build loads and compiles each package of the manifest into one image, and
+  the store gives the parts that an earlier build made. The apply follows only the files of
+  the tracked packages.
+- **Measured** (2026-12-10, by a walk of the method tables in a process that starts from the
+  image of the omnet IDE of 2026-12-09; 164 loaded packages, 39 of them of projectured or of
+  omnet): the image holds 188,941 compiled functions. 66,538 (35.2 %) are methods of the
+  packages of the owner. 29,802 (15.8 %) are methods of an outside package with a type of the
+  owner in their argument types. 92,601 (49.0 %) are methods of an outside package with no type
+  of the owner: 73,859 of them are of `Base`, `Core` and `Compiler`, and about 18,700 are of
+  the other outside packages. A first build of that IDE compiles about 110,000 functions.
+- **Next** (proposed by the assistant): a base image for one manifest, which a first build of
+  each worktree starts from. A measure comes first (R35): the time and the memory that a first
+  build spends on the about 18,700 functions of the outside packages, and the time that the
+  check of the records spends on them.
+- **The limit:** rule 3 of decision 9. An outside method that is compiled for a type of the
+  owner follows the edits of the owner. So the 29,802 functions of that group stay outside
+  the base.
+- **Long term:** decision 9, rule 2: one name stands for the whole base, the build of Julia and
+  the list of the package versions. A change of that list makes a new base, and it takes the
+  slow way.
+
 ## 4. The order
 
 1. **The first goal: the switch.** Done on 2026-12-07: each step of the plan in
@@ -232,8 +308,13 @@ server. It is the item "the code of the tests in the image" of 3.5, and it comes
 tiers, as the switch did. Its first step is the move of the tests to our Julia (D25 of the plan
 of the switch), which has its plan in projectured-julia. The goal itself has no plan yet.
 
-One more piece of work waits beside this order, and the owner did not place it:
+Three pieces of work wait beside this order, and the owner did not place them:
 
+- **The rule of the sources** (3.13). Its plans are in projectured-julia and in omnet-julia.
+  The assistant proposes its measure before the trial and the floor of the whole image of
+  tier 1: when the sources of the owner follow the rule, their edits do not take those two
+  ways.
+- **The given base** (3.14), with its measure first.
 - **The probes of the shared compile** (`the-probes-show-whether-the-shared-compile-holds.md`).
   The owner set their start after the switch. Their round 1 needs no change of Julia. The
   assistant proposed them after the goal of the tests, and the memory of the first build after
