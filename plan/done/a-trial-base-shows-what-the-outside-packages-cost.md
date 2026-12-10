@@ -1,6 +1,6 @@
 # A trial base shows what the outside packages cost
 
-> **Status (2026-12-10):** in progress on the branch `base-trial`. The owner chose the way of the
+> **Status (2026-12-10):** done on the branch `base-trial`. The owner chose the way of the
 > measure (D1). All steps are done on the branch; a land on `main` needs the word of the owner.
 
 ## 1. The ask
