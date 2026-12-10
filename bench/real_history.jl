@@ -9,6 +9,7 @@
 #   julia bench/real_history.jl WORK_FOLDER PROJECTURED OMNET PROJECTURED_BASE OMNET_BASE [options]
 #
 #   --count N               the count of projectured commits (50)
+#   --app-manifest FILE     the manifest of the app folder of the IDE before step 0
 #   --julia-worktree PATH   the command `julia-worktree` (the one on PATH)
 #   --list                  print the steps and build nothing
 #
@@ -21,6 +22,11 @@
 # worktree finds the projectured worktree as its sibling, and with no JULIA_LOAD_PATH, as a build
 # of the owner. The omnet worktree must hold the ignored manifest of
 # `environment/build-compiler-server`: it names the compiler server of the builds.
+#
+# The build tool keeps the manifest of its app folder from build to build. With no manifest, the
+# resolve takes the newest versions of the outside packages, and the sandbox has no network to
+# fetch them. `--app-manifest` gives the versions: the manifest of the app folder of a main
+# checkout. Both series of a comparison take the same manifest.
 #
 # WORK_FOLDER is made new. It holds `rows.tsv` (one row for each step), `summary.tsv` (one row
 # for each way), and the log of each build. The words of a row:
@@ -182,6 +188,7 @@ function main(arguments)
     count = 50
     julia_worktree = Sys.which("julia-worktree")
     list_only = false
+    app_manifest = nothing
     i = 1
     while i <= length(arguments)
         argument = arguments[i]
@@ -189,6 +196,8 @@ function main(arguments)
             count = parse(Int, arguments[i + 1]); i += 2
         elseif argument == "--julia-worktree"
             julia_worktree = arguments[i + 1]; i += 2
+        elseif argument == "--app-manifest"
+            app_manifest = abspath(arguments[i + 1]); i += 2
         elseif argument == "--list"
             list_only = true; i += 1
         else
@@ -210,6 +219,12 @@ function main(arguments)
         error("the omnet worktree has no manifest of environment/build-compiler-server")
     ispath(work) && error("the work folder exists: $work")
     mkpath(work)
+    if app_manifest !== nothing
+        app = joinpath(omnet, "build", "app", "omnet_ide")
+        mkpath(app)
+        cp(app_manifest, joinpath(app, "Manifest.toml"); force = true)
+        cp(app_manifest, joinpath(work, "app-manifest.toml"))
+    end
     rows = Dict{String, Any}[]
     open(joinpath(work, "rows.tsv"), "w") do io
         write_row(io, ROW_WORDS)
