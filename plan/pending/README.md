@@ -7,6 +7,12 @@
   discussion: `documentation/design/shared-compile.md`.
 - `the-probes-show-whether-the-shared-compile-holds.md`: the probes that try the claims of the
   design of the shared compile, and measure what the requirements want, before it is decided.
+- `a-change-only-adds-and-each-process-shares-what-did-not-change.md`: approved by the owner
+  (2026-12-10), and no step after its measure started. The plan of the cycle of an agent on the idea "immutable code" of the owner: a
+  test is a copy of the process of its worktree, that process is a copy of the process of
+  `main`, an edit adds definitions, a function compiles one time for the machine, and a change
+  runs only the tests that it reaches. It holds the discussion, the measure of what a copy
+  writes (`documentation/study/copy-writes/`) and a small change of the collector of Julia.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its
