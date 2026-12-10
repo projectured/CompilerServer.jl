@@ -2089,6 +2089,7 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         # The head of a form in the list of the forms of kind other.
         @test CS.rc_form_head(:(@cs_expansion_methods a b)) == "@cs_expansion_methods"
         @test CS.rc_form_head(:(Base.@kwdef struct CsS end)) == "Base.@kwdef"
+        @test CS.rc_form_head(Expr(:macrocall, GlobalRef(Core, Symbol("@doc")), nothing, "a text", :cs_name)) == "Core.@doc"
         @test CS.rc_form_head(:(push!(cs_list, 1))) == "push!"
         @test CS.rc_form_head(:(for name in names; end)) == "for"
         @test CS.rc_form_head(:cs_name) == "Symbol"

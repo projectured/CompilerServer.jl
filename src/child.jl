@@ -1228,9 +1228,11 @@ function rc_form_head(e)
     e isa Expr || return string(typeof(e))
     e.head in (:macrocall, :call) || return string(e.head)
     head = e.args[1]
-    # A qualified name, such as `Base.@kwdef`: `string` would quote the macro name.
+    # A qualified name, such as `Base.@kwdef`, and the global reference that the parser gives to
+    # the macro of a docstring: `string` would quote the macro name.
     head isa Expr && head.head === :. && length(head.args) == 2 && head.args[2] isa QuoteNode &&
         return string(head.args[1], ".", head.args[2].value)
+    head isa GlobalRef && return string(head.mod, ".", head.name)
     return string(head)
 end
 

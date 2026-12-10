@@ -1,7 +1,9 @@
 # A declaring macro call takes the fast way
 
-> **Status (2026-12-10):** in progress on the branch `declaring-macro`. Steps 1 to 3 are done. The
-> owner approved the plan, with no land.
+> **Status (2026-12-10):** done on the branch `declaring-macro`, not landed. The owner approved the
+> plan, with no land. The land on `main`, and the update of the build environments of
+> projectured-julia and omnet-julia after it, wait for the word of the owner. Before the land: the
+> unit suite passes (510 tests), and the gates `declaring_macro.jl` and `changes.jl` pass.
 
 ## 1. The ask
 
@@ -125,7 +127,14 @@ Proposed by the assistant:
    - The list does not check what a macro writes when it expands. So a call of such a macro is not
      in the list, but an edit of it keeps X (P3). A check for each call needs a copy of the process
      for each call; the list does not pay for it.
-4. [ ] The check on real edits (P6), and the result in section 4.
+4. [x] The check on real edits (P6), and the result in section 4. Done. Facts of the work:
+   - `bench/real_history.jl` got two options. `--steps A:B` builds only the steps A to B of the
+     list, from the state after step A-1. `--compiler-server PATH` names CompilerServer.jl by a
+     path in the project of `environment/build-compiler-server` of the omnet worktree after each
+     checkout: that project names it by its URL, and its resolve then needs the network, which
+     the sandbox does not have.
+   - The list of the forms of kind other gave the head `Core.var"@doc"` for the global reference
+     that the parser gives to the macro of a docstring. `rc_form_head` joins it as `Core.@doc`.
 
 Each step is one commit on the branch `declaring-macro`. The land on `main`, and the update of the
 build environments of projectured-julia and omnet-julia after it, need the word of the owner; the
@@ -133,7 +142,38 @@ session of the sources hears of an update before it.
 
 ## 4. The results
 
-None yet.
+### The check on real edits (2026-12-10, 14:56 to 15:10)
+
+The setting: `bench/real_history.jl --steps 46:48`, with the bases `a66e1f5ac` and `ae090fafb`
+and the manifest of the app folder of the series of before, so the build tool is that of the
+series of before. CompilerServer.jl is the branch at `db9e7fa`. One job of `bounded-run` with 8
+cores. The start state is the state after step 45 (projectured `2503bd377`, omnet `6d933f027`),
+which a first build made.
+
+| step | commit | the series of before (CompilerServer.jl `2ba48aa`) | with the branch |
+|---|---|---|---|
+| 46 | `07aed7861` | a file of changes, 41.6 s | a file of changes, 67.6 s |
+| 47 | `2167cf629` | the whole image, 187.7 s | a file of changes, 47.5 s |
+| 48 | `d6c516285` | the whole image, 115.9 s | a file of changes, 51.8 s |
+
+- The time is the time of the line of `builds.txt`: the build command of CompilerServer.jl. The
+  start build took 657.2 s. I did not measure the load of the machine during the run, so the
+  times of one step are not compared closely. The image of the series of before at step 46 was
+  older, and its file of changes held more edits.
+- **Steps 47 and 48 take a file of changes.** Steps 47 and 48 took 303.6 s before and 99.3 s
+  with the branch. The log of the process of the changes of step 47 says "9 macro calls of the
+  kind other, 9 of them define methods only": the 9 calls of `@projection_template` in
+  `MathToSyntax.jl`. Step 48 says 11 of 11, with the 2 calls in `FsmToSyntax.jl`. The check of
+  the expansions accepted each word: 50 words in 467.8 ms (step 47), 52 words in 360.9 ms
+  (step 48).
+- **The list of the forms of kind other** of the start build has 207 forms, and its line of
+  `builds.txt` counts `other_forms=207`. By id: 110 X, 87 C5, 10 D2. By head: 64 `for`, 62
+  `@gestures`, 31 `@compile_ahead`, 11 `@domain`, 7 `@command`, 7 `@doc`, 5 `String`, 5 `@unit`,
+  4 `register_palette!`, 4 `Core.eval`, 2 `@enum`, and 5 others. It names no call of a macro of
+  the first row of the table of section 1. The expectation of P6 ("names the 44 calls") was not
+  exact: the list also holds the calls with constants and methods, which P2 leaves as X, the
+  forms in a root file, which take C5 whatever their expansion (31 of them are the call of
+  `@compile_ahead` in the root file of each package), and the forms that are no macro call.
 
 ## Not in this plan
 
