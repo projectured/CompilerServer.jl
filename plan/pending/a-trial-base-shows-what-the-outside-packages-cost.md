@@ -1,7 +1,7 @@
 # A trial base shows what the outside packages cost
 
 > **Status (2026-12-10):** in progress on the branch `base-trial`. The owner chose the way of the
-> measure (D1). Steps 1 and 2 are done.
+> measure (D1). All steps are done on the branch; a land on `main` needs the word of the owner.
 
 ## 1. The ask
 
@@ -59,34 +59,80 @@ Proposed by the assistant:
    each function is compiled; the first build of the IDE of 2026-12-09 had a store with the parts
    of earlier builds, and its compile took 246.4 s. The check build uses the app folder
    `build/app/omnet_ide`, as the build of the IDE does; its manifest is the manifest of P2.
-2. [x] The list of the functions (P2, P5). Done 2026-12-10: `bench/base_trial.jl list`, 23 s.
-   Of the functions with machine code in the image of step 1: 90,280 go to the list (a method of
-   an outside package, for outside types only), 69,709 have a method of a package of the owner,
-   and 30,657 have a method of an outside package with a type of the owner in their argument
-   types. The list by the package of the method: `Base` 63,853, `Core` 6,768, `Unitful` 3,850,
-   `Compiler` 3,258, `FixedPointNumbers` 1,324, `PrettyTables` 1,320, `CompilerServer` 1,087,
-   `DataFrames` 894, `SimpleDirectMediaLayer` 619, and less for each other package.
-   `bench/base_trial.jl project` writes the trial project: 120 outside packages.
+2. [x] The list of the functions (P2, P5). Done 2026-12-10: `bench/base_trial.jl list`, 43 s.
+   Of the functions with machine code in the image of step 1: 78,558 go to the list (a method of
+   an outside package, for outside types only), 69,787 have a method of a package of the owner,
+   42,133 have a method of an outside package with a type of the owner in their argument types,
+   and 376 (0.5 %) are left out because their statement does not read back. The list by the
+   package of the method: `Base` 54,533, `Core` 4,487, `Unitful` 3,737, `Compiler` 3,258,
+   `FixedPointNumbers` 1,324, `PrettyTables` 1,320, `CompilerServer` 1,087, `DataFrames` 894,
+   `SimpleDirectMediaLayer` 619, and less for each other package. `bench/base_trial.jl project`
+   writes the trial project: 120 outside packages.
    Facts:
    - The manifest of the IDE names 7 libraries by a path (`JpegTurbo_jll`, `Libtiff_jll`,
      `SDL2_gfx_jll`, `SDL2_mixer_jll`, `alsa_plugins_jll`, `libpng_jll`, `libwebp_jll`): the
      stand-ins of the folder `stand_in` and others. An outside package needs each of them, so they
      are outside packages. The rule of P2 says so: a path package that a package of no path needs
      is not of the owner.
-   - The methods of `Main` (549 before the rule) are the methods of the walk itself and of the
-     application. The trial project has none of them, so they are not in the list.
+   - The methods of `Main` are the methods of the walk itself and of the application. The trial
+     project has none of them, so they are not in the list.
+   - In our Julia, `Type{X}` and `Core.TypeEgal{X}` are kinds of their own, not data types. The
+     walk looks inside them for a type of the owner; about 12,000 functions have one only there.
+   - A statement has the form `precompile(<signature>, which(<signature of the method>))`. It
+     compiles the exact specialization, also for an abstract signature, for which
+     `precompile(Tuple{...})` gives `false` (about 2,500 functions).
+   - `precompile(Tuple{...} where T)`, a signature with a type variable at the top, stops our
+     Julia with a segmentation fault in `egal_normalize_hint_types` (`src/gf.c`), which reads the
+     `UnionAll` as a tuple type. The upstream `master` of 2026-12-04 has the same code. Probe:
+     `julia -e 'precompile(Tuple{typeof(sum), Vector{T}} where T<:Integer)'`. The method form
+     does not reach that function.
+   - The walk reads each statement back in a module that names the outside packages, as the
+     module of the statements of a build does, and it keeps a statement only when it gives the
+     same specialization. `repr` names the types of `Base.Compiler` as `Compiler.X`, and the walk
+     writes `Base.Compiler.X`. `Unitful` prints its dimensions in a form that does not parse
+     (`𝐋^2 𝐌 𝐓^-2`), so the walk prints a value of a type parameter as a call of its constructor
+     when `repr` does not read back. The 376 statements that still do not read back are in
+     `unread.jl`: operators such as `*%`, and types with a type variable and a value of `Unitful`.
    - The list also holds the functions that the walk compiles for itself. Most of them are in the
      system image of Julia, so a build gives them no part.
    - The project writes each relative path of the manifest as an absolute path, so the stand-ins
      load from the folder of the trial project.
-3. [ ] The first build of the trial base (P3, P4, P5).
-4. [ ] The results in section 4.
+3. [x] The first build of the trial base (P3, P4, P5). Done 2026-12-10, 16:57 to 17:00, the
+   branch `base-trial`, one job with 8 cores, an empty store, a load average of 5 to 7 on 32
+   processors. The time of its line of `builds.txt`: 199.0 s; the load of the packages 1.8 s,
+   the statements 6.6 s, the compile of the program 164.7 s (92,913 functions), the write of the
+   image 17.3 s, the results process 2.6 s. The peak memory of the job: 7.0 GiB. Each of the
+   78,558 statements compiled. The image: 486 MiB, against 1.1 GiB for the image of step 1.
+   A second sample, 17:01 to 17:05, ran while tests of another session raised the load average to
+   27: 263.0 s, the compile 228.6 s, 6.5 GiB. The tests of other sessions run outside
+   `bounded-run` and can use the cores of the job, so the first sample is the result.
+4. [x] The results in section 4.
 
 Each step is one commit on the branch `base-trial`. A land on `main` needs the word of the owner.
 
 ## 4. The results
 
-None yet.
+| | the first build of the IDE (step 1) | the first build of the trial base (step 3) |
+| --- | --- | --- |
+| the time of the build | 653.2 s | 199.0 s |
+| the compile of the program | 509.2 s, 110,031 functions | 164.7 s, 92,913 functions |
+| the write of the image | 51.9 s | 17.3 s |
+| the peak memory of the job | 14.0 GiB | 7.0 GiB |
+| the image | 1.1 GiB | 486 MiB |
+
+What the numbers show:
+
+- The base of the outside packages is about a third of the work of a first build of the IDE: 199
+  s of 653 s, and 164.7 s of the 509.2 s of the compile.
+- By the count of functions, the outside part is large (92,913 against 110,031 in the counts of
+  the compile), but each of its functions takes less time to compile than a function of the
+  owner. The counts of the two builds are not counts of one set: the count of the trial includes
+  functions that the IDE build does not compile again.
+- The peak memory of the trial base is half that of the IDE build.
+
+An estimate of the assistant, not a measure: a first build of the IDE that starts from such a base
+takes about 450 s in place of 653 s, if the times add. A build that starts from a base is not in
+this plan, so it is not measured.
 
 ## Not in this plan
 

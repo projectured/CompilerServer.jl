@@ -17,8 +17,14 @@
 # method tables, and it puts a function in the list when it has machine code in the image, its
 # method is not of a package of the owner, and no type of a package of the owner is in its
 # argument types. The list also holds the functions of `Base` for outside types: a build gives no
-# part to a function of the system image of Julia. It writes `OUT/statements.jl` (one
-# `precompile` statement for each function) and `OUT/counts.txt` (the count of each group).
+# part to a function of the system image of Julia. It writes `OUT/statements.jl` and
+# `OUT/counts.txt` (the count of each group), and `OUT/unread.jl`, the statements that do not read
+# back. A statement names the method and the signature,
+# `precompile(<signature>, which(<signature of the method>))`, so it compiles the same
+# specialization for an abstract signature too. The list keeps a statement only when it reads back
+# to that specialization in a module that names the outside packages, as the module of the
+# statements of a build does. A statement that `repr` prints and that does not read back is
+# printed again with no `show` method of a package (`print_plain`).
 #
 # `project` writes the project of the outside packages into the folder OUT: `Project.toml`, whose
 # dependencies are the outside packages, and `Manifest.toml`, the manifest MANIFEST without the
@@ -61,6 +67,9 @@ function names_owner_type(T, owners::Set{Symbol}, seen::IdDict{Any, Nothing} = I
         return names_owner_type(T.lb, owners, seen) || names_owner_type(T.ub, owners, seen)
     elseif T isa Core.TypeofVararg
         return isdefined(T, :T) && names_owner_type(T.T, owners, seen)
+    elseif T isa Core.TypeEq || T isa Core.TypeEgal
+        # `Type{X}` and `Core.TypeEgal{X}` are kinds of their own, not data types.
+        return names_owner_type(Base.type_parameter(T), owners, seen)
     elseif T isa DataType
         package_of(T.name.module) in owners && return true
         return any(parameter -> names_owner_type(parameter, owners, seen), T.parameters)
@@ -86,12 +95,95 @@ function has_machine_code(mi::Core.MethodInstance)
     end
 end
 
+# A module that names each loaded outside package, as the module of the statements of a build
+# names each loaded package.
+function outside_area(owners::Set{Symbol})
+    area = Module(:Statements)
+    named = union(owners, (:Core, :Base, :Main))
+    for (pkg, mod) in collect(Base.loaded_modules)
+        name = Symbol(pkg.name)
+        name in named && continue
+        push!(named, name)
+        Core.eval(area, :(const $name = $mod))
+    end
+    return area
+end
+
+# Print the type or the value `x` of a type parameter with no `show` method of a package: a value
+# that is not a symbol, a tuple or a number of `Base` prints as a call of its constructor, such as
+# `Unitful.Dimension{:Length}(2//1)`. A type with a type variable prints as `repr` prints it.
+function print_plain(io::IO, @nospecialize(x))
+    if x isa Union{Symbol, Bool, Char, Nothing, String} || (x isa Number && parentmodule(typeof(x)) in (Base, Core))
+        print(io, repr(x))
+    elseif x isa Tuple
+        print(io, "(")
+        for (i, value) in enumerate(x)
+            i > 1 && print(io, ", ")
+            print_plain(io, value)
+        end
+        print(io, length(x) == 1 ? ",)" : ")")
+    elseif x === Union{}
+        print(io, "Union{}")
+    elseif x isa Union
+        print_parameters(io, "Union", Base.uniontypes(x))
+    elseif x isa Core.TypeEq
+        print_parameters(io, "Type", (Base.type_parameter(x),))
+    elseif x isa Core.TypeEgal
+        print_parameters(io, "Core.TypeEgal", (Base.type_parameter(x),))
+    elseif x isa Core.TypeofVararg
+        print_parameters(io, "Vararg", isdefined(x, :N) ? (x.T, x.N) : isdefined(x, :T) ? (x.T,) : ())
+    elseif x isa DataType
+        isempty(x.parameters) && return print(io, repr(x))
+        print_parameters(io, sprint(Base.show_type_name, x.name), x.parameters)
+    elseif x isa Type || x isa TypeVar
+        print(io, repr(x))
+    else
+        print_plain(io, typeof(x))
+        print_parameters(io, "", ntuple(i -> getfield(x, i), nfields(x)); open = "(", close = ")")
+    end
+    return nothing
+end
+
+function print_parameters(io::IO, head::String, parameters; open = "{", close = "}")
+    print(io, head, open)
+    for (i, parameter) in enumerate(parameters)
+        i > 1 && print(io, ", ")
+        print_plain(io, parameter)
+    end
+    print(io, close)
+    return nothing
+end
+
+# The statement that compiles the specialization `mi` of the method `m`, with the types printed
+# by `print`. The system image binds the module `Compiler` as `Base.Compiler`, and the printers
+# name its types `Compiler.X`.
+function make_statement(m::Method, mi::Core.MethodInstance, print::Function = repr)
+    statement = string("precompile(", print(mi.specTypes), ", which(", print(m.sig), "))")
+    return replace(statement, r"(?<![\w.])Compiler\." => "Base.Compiler.")
+end
+
+# Whether the statement reads back to the specialization `mi` in the module `area`.
+function reads_back(statement::String, mi::Core.MethodInstance, area::Module)
+    try
+        expr = Meta.parse(statement)
+        argt = Core.eval(area, expr.args[2])
+        method = Core.eval(area, expr.args[3])
+        atype, sparams = Base.typeintersect_env(argt, method.sig)
+        return Base.Compiler.specialize_method(method, atype, sparams) === mi
+    catch
+        return false
+    end
+end
+
 function write_list(manifest_file::String, out::String)
     owners = push!(owner_names(TOML.parsefile(manifest_file)), :Main)
+    area = outside_area(owners)
     mkpath(out)
     counts = Dict{String, Int}()
     by_package = Dict{Symbol, Int}()
+    unread = Dict{Symbol, Int}()
     statements = String[]
+    unread_statements = String[]
     count!(group) = (counts[group] = get(counts, group, 0) + 1)
     methods = Method[]
     Base.visit(m -> push!(methods, m), Core.methodtable)
@@ -104,15 +196,24 @@ function write_list(manifest_file::String, out::String)
             elseif names_owner_type(mi.specTypes, owners)
                 count!("a method of an outside package, for a type of the owner")
             else
-                count!("a method of an outside package, for outside types only")
                 package = package_of(m.module)
-                by_package[package] = get(by_package, package, 0) + 1
-                push!(statements, string("precompile(", repr(mi.specTypes), ")"))
+                statement = make_statement(m, mi)
+                reads_back(statement, mi, area) || (statement = make_statement(m, mi, x -> sprint(print_plain, x)))
+                if reads_back(statement, mi, area)
+                    count!("a method of an outside package, for outside types only")
+                    by_package[package] = get(by_package, package, 0) + 1
+                    push!(statements, statement)
+                else
+                    count!("a method of an outside package, for outside types only, whose statement does not read back")
+                    unread[package] = get(unread, package, 0) + 1
+                    push!(unread_statements, statement)
+                end
             end
         end
     end
     sort!(statements)
     write(joinpath(out, "statements.jl"), join(string.(statements, '\n')))
+    write(joinpath(out, "unread.jl"), join(string.(sort!(unread_statements), '\n')))
     open(joinpath(out, "counts.txt"), "w") do io
         println(io, "the packages of the owner: ", join(sort!(String.(collect(owners))), ", "))
         println(io, "the functions with machine code, by group:")
@@ -121,6 +222,10 @@ function write_list(manifest_file::String, out::String)
         end
         println(io, "the functions of the list, by the package of the method:")
         for (package, count) in sort!(collect(by_package); by = last, rev = true)
+            println(io, "  ", count, "\t", package)
+        end
+        println(io, "the functions whose statement does not read back, by the package of the method:")
+        for (package, count) in sort!(collect(unread); by = last, rev = true)
             println(io, "  ", count, "\t", package)
         end
     end
