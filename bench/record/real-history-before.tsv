@@ -1,0 +1,56 @@
+step	repository	commit	time	way	seconds	wall	peak	exit	reason
+0	start	c82bd586e		first	714.81	725.7	9105	0	no first build
+1	projectured	54f8f8e2b	2026-12-03 08:31:37	changes	48.67	54.6	4911	0	
+2	projectured	f2957cebb	2026-12-03 13:59:52	changes	47.33	49.7	4920	0	
+3	projectured	adf86b04f	2026-12-03 23:13:46	changes	68.04	70.6	6329	0	
+4	projectured	ec1aece12	2026-12-03 23:42:56	whole	404.35	406.9	6869	0	a change that a file of changes does not carry: H2 ReferenceModule.jl:1 ReferenceModule, D2 KernelModule.jl:15 other, D2 ProjecturedKernel.jl:56 other
+5	projectured	312ed036a	2026-12-04 00:48:10	whole	436.62	439.9	17112	0	a change that a file of changes does not carry: D2 KernelModule.jl:15 other, D2 ProjecturedKernel.jl:56 other; the system does not name the pages that a process writes
+6	projectured	7fa67104b	2026-12-04 03:24:31	changes	26.03	32.1	3238	0	
+7	omnet	5878ae4fc	2026-12-04 10:28:46	changes	25.82	27.8	3349	0	
+8	projectured	f0d9e1b81	2026-12-04 10:43:36	changes	26.48	28.8	3352	0	
+9	projectured	0e99e502e	2026-12-04 11:00:38	changes	28.89	31.2	3516	0	
+10	projectured	21696cc2f	2026-12-04 19:33:20	whole	229.16	236.6	5705	0	a change that a file of changes does not carry: D2 ProjecturedPrecompile.jl:13 other, D2 PlatformModule.jl:16 other, D2 ProjecturedPlatform.jl:91 other; an evaluation wrote the word +185a00 of the image, whose owner a search from the globals did not find, and 6 more words
+11	projectured	7b7bdd133	2026-12-04 19:33:20	nothing	3.95	7.6	976	0	
+12	projectured	4ea5b1ec4	2026-12-04 20:47:07	nothing	2.53	5.5	977	0	
+13	projectured	0f30e14d6	2026-12-06 10:52:06	nothing	1.89	4.0	975	0	
+14	projectured	e3ee49ed9	2026-12-06 10:56:57	nothing	2.03	6.8	975	0	
+15	projectured	4209028e1	2026-12-06 11:11:27	whole	183.9	186.8	5748	0	a change that a file of changes does not carry: H2 AgentModule.jl:1 AgentModule, D2 KernelModule.jl:15 other, D2 ProjecturedKernel.jl:56 other
+16	projectured	946a3c3fc	2026-12-06 11:18:58	nothing	3.55	6.9	980	0	
+17	projectured	76dd7c413	2026-12-07 09:07:48	changes	25.89	29.3	3113	0	
+18	projectured	beb8d0c96	2026-12-07 09:07:48	whole	173.17	178.9	5892	0	a change that a file of changes does not carry: H2 ReferenceModule.jl:1 ReferenceModule, D2 KernelModule.jl:15 other, D2 ProjecturedKernel.jl:56 other
+19	projectured	48e85a7aa	2026-12-07 09:07:48	changes	14.94	17.1	3005	0	
+20	projectured	705c6c84d	2026-12-07 09:07:48	whole	308.13	310.3	14761	0	a change that a file of changes does not carry: D2 KernelModule.jl:15 other, D2 ProjecturedKernel.jl:56 other; an evaluation wrote the word +2679748 of the image, the object of the type Base.RefValue{Union{Nothing, Base.LoadingCache}} at the global Base.LOADING_CACHE, and 714 more words
+21	projectured	5fb737e68	2026-12-07 09:07:48	changes	57.29	59.4	14069	0	
+22	projectured	670e13ebf	2026-12-07 09:07:48	changes	64.62	66.8	14293	0	
+23	projectured	af25ef066	2026-12-07 09:07:48	changes	65.98	72.1	14376	0	
+24	projectured	be7deb4c8	2026-12-07 09:07:48	changes	67.44	69.5	14447	0	
+25	projectured	c79278195	2026-12-07 09:07:48	changes	62.6	64.6	14438	0	
+26	projectured	bf4df088c	2026-12-07 09:07:48	changes	62.95	65.1	14386	0	
+27	projectured	5993c7b1f	2026-12-07 09:07:48	changes	63.59	65.8	14497	0	
+28	projectured	dd2a10d2f	2026-12-07 09:07:48	changes	96.45	98.9	14470	0	
+29	projectured	c4bd737bc	2026-12-07 09:07:48	changes	95.68	98.2	14537	0	
+30	projectured	ef7a4c6a9	2026-12-07 09:07:48	changes	70.02	72.2	14499	0	
+31	projectured	2cc2d2045	2026-12-07 09:07:48	changes	80.87	87.7	14579	0	
+32	projectured	e8a1ef124	2026-12-07 09:16:11	changes	92.61	95.8	14571	0	
+33	projectured	7b7c4b670	2026-12-07 09:19:41	changes	75.25	77.6	14719	0	
+34	projectured	8080f10b0	2026-12-07 13:12:49	changes	73.45	75.8	14716	0	
+35	projectured	55db24253	2026-12-07 13:12:49	changes	71.77	74.0	14651	0	
+36	projectured	0e8a1abf3	2026-12-07 13:12:49	changes	71.7	73.9	14643	0	
+37	projectured	e693530cc	2026-12-07 13:12:49	whole	301.87	307.7	14938	0	a change that a file of changes does not carry: D2 ProjecturedPrecompile.jl:13 other; an evaluation wrote the word +37550 of the image, whose owner a search from the globals did not find, and 13 more words
+38	omnet	eafae2a50	2026-12-07 13:40:36	nothing	2.03	7.4	1002	0	
+39	omnet	e7007024f	2026-12-07 13:40:36	nothing	1.96	3.7	1001	0	
+40	projectured	fcacd541e	2026-12-07 16:41:17	nothing	1.96	3.7	1001	0	
+41	omnet	6d933f027	2026-12-07 16:41:25	nothing	1.95	3.6	1001	0	
+42	projectured	6b744aaf1	2026-12-07 17:57:32	nothing	1.96	3.7	1002	0	
+43	projectured	42338f5cf	2026-12-07 21:28:09	nothing	1.93	3.6	1002	0	
+44	projectured	d1c56fb09	2026-12-08 11:04:33	nothing	1.91	3.6	1002	0	
+45	projectured	2503bd377	2026-12-08 11:47:38	nothing	1.99	3.8	1000	0	
+46	projectured	07aed7861	2026-12-08 16:47:56	changes	41.63	43.4	6528	0	
+47	projectured	2167cf629	2026-12-08 16:47:56	whole	187.72	189.4	7058	0	a change that a file of changes does not carry: X MathToSyntax.jl:410 other, X MathToSyntax.jl:424 other, X MathToSyntax.jl:436 other, X MathToSyntax.jl:453 other, X MathToSyntax.jl:467 other, X MathToSyntax.jl:496 other, X MathToSyntax.jl:515 other, X MathToSyntax.jl:530 other, X MathToSyntax.jl:559 other; an evaluation wrote the word +14140a10 of the image, the object of the type Method at the global CompilerServer.RC_DEFINER.ht[485], and 8 more words
+48	projectured	d6c516285	2026-12-08 16:47:56	whole	115.94	117.7	6521	0	a change that a file of changes does not carry: X FsmToSyntax.jl:104 other, X FsmToSyntax.jl:215 other; an evaluation wrote the word +1a67d380 of the image, the object of the type Method at the global CompilerServer.RC_DEFINER.ht[37521], and 1 more words
+49	projectured	bfe82c2bd	2026-12-08 16:47:56	changes	22.92	24.6	3573	0	
+50	projectured	232787267	2026-12-08 23:43:39	changes	22.88	24.6	3589	0	
+51	projectured	30ca781ba	2026-12-08 23:43:39	changes	51.39	53.1	11127	0	
+52	projectured	3e5a01fc0	2026-12-08 23:43:39	changes	48.24	50.0	11138	0	
+53	projectured	b044b7370	2026-12-09 14:12:24	changes	48.32	50.0	11151	0	
+54	projectured	ab71fd51f	2026-12-09 21:26:47	changes	48.92	50.6	11192	0	

@@ -1,7 +1,7 @@
 # The way of each real edit is measured
 
 > **Status (2026-12-10):** the owner approved the measure and its frame (section 2). Step 1 is
-> done; step 2 is in work.
+> done, step 2 is done, and step 3 waits for the land of the plans of the sources.
 
 ## 1. The ask
 
@@ -65,15 +65,50 @@ Proposed by the assistant:
    `a66e1f5ac` and `ae090fafb` has 54 steps after the start state: 50 projectured commits from
    2026-12-03 08:31 to 2026-12-09 21:26 (UTC), and 4 omnet commits (`5878ae4fc`, `eafae2a50`,
    `e7007024f`, `6d933f027`). The start state is projectured `c82bd586e` and omnet `a874f01b3`.
-2. [ ] The series of before: a run of the driver; the rows in `bench/record/`; the summary in
-   section 4.
+2. [x] The series of before: a run of the driver; the rows in `bench/record/`; the summary in
+   section 4. Done 2026-12-10. The rows are `bench/record/real-history-before.tsv`, with no
+   subject of a commit, because the omnet repository is private. The manifest of the app folder
+   that both series take is `bench/record/real-history-app-manifest.toml`: the one of the main
+   checkout of omnet-julia of 2026-12-10.
 3. [ ] The series of after, when the plans of the sources are landed: the first 50 commits after
-   the last land, with the same build tool and the same compiler server; the comparison in
-   section 4.
+   the last land, with the same build tool, the same compiler server and the same manifest of the
+   app folder; the comparison in section 4.
 
 ## 4. The results
 
-None yet.
+### The series of before (2026-12-10, 11:04 to 12:28)
+
+The setting: one run, one job of `bounded-run` with 8 cores, the omnet IDE, CompilerServer.jl
+`2ba48aa`. Other jobs ran on the machine: the load average of one minute was 1.4 to 33.0, median
+5.5, from 11:34 to 12:28 (steps 7 to 54), and up to about 23 before (steps 0 to 7).
+
+| way | builds | time of a build | sum | largest process |
+|---|---|---|---|---|
+| the first build (step 0) | 1 | 714.8 s | 714.8 s | 8.9 GiB |
+| a file of changes | 32 | 14.9 to 96.4 s, median 59.9 s | 1,768.7 s | 2.9 to 14.4 GiB |
+| the whole image, from the image of before | 9 | 115.9 to 436.6 s, median 229.2 s | 2,340.9 s | 5.6 to 16.7 GiB |
+| nothing changed | 13 | 1.9 to 4.0 s | 29.6 s | 1.0 GiB |
+
+- "Time of a build" is the time of the line of `builds.txt`: the build command of
+  CompilerServer.jl. The wall time of `bin/build_omnet_ide` is 2 to 7 s more for each build.
+  "Largest process" is the largest resident size of one process of the build (`/usr/bin/time`).
+- **9 of the 54 edits (17 %) took the whole image, and they took 57 % of the build time of the
+  54 edits** (2,340.9 of 4,139.2 s). No build failed.
+- **The cause of each whole image** (the reason in `builds.txt`):
+  - 7 builds (steps 4, 5, 10, 15, 18, 20, 37): a loop at the top level that exports the names of
+    one module from another runs again (id D2, a statement that evaluates code). The loops are
+    `KernelModule.jl:15` and `ProjecturedKernel.jl:56` in 5 builds, and
+    `ProjecturedPrecompile.jl:13`, `PlatformModule.jl:16` and `ProjecturedPlatform.jl:91` in the
+    other 2. Step 4 of the plans of the sources removes such loops.
+  - 2 builds (steps 47, 48): the macro call `@projection_template` at the top level of
+    `MathToSyntax.jl` (9 calls) and `FsmToSyntax.jl` (2 calls). The build classes such a call
+    as "other" (id X).
+- The 13 commits with nothing changed change only the build tool, which stays the one of the
+  base commits, the recorded calls, or test packages.
+- A file of changes carries each change since the last whole image. On the IDE it took 14.9 to
+  96.4 s, against 7.8 to 9.1 s on projectured (section 3.4 of the overview). In steps 21 to 36,
+  after the whole image of step 20, it took 57.3 to 96.4 s, and its largest process was 13.7 to
+  14.4 GiB.
 
 ## Not in this plan
 
