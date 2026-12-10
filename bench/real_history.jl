@@ -12,6 +12,7 @@
 #   --app-manifest FILE     the manifest of the app folder of the IDE before step 0
 #   --julia-worktree PATH   the command `julia-worktree` (the one on PATH)
 #   --steps A:B             build only the steps A to B of the list, from the state after step A-1
+#   --compiler-server PATH  the builds take CompilerServer.jl from the folder PATH (see below)
 #   --list                  print the steps and build nothing
 #
 # The steps: the last N commits up to PROJECTURED_BASE that change a file under `source/` or
@@ -22,7 +23,10 @@
 # Each build runs in the sandbox of `julia-worktree run OMNET --with PROJECTURED`, so the omnet
 # worktree finds the projectured worktree as its sibling, and with no JULIA_LOAD_PATH, as a build
 # of the owner. The omnet worktree must hold the ignored manifest of
-# `environment/build-compiler-server`: it names the compiler server of the builds.
+# `environment/build-compiler-server`: it names the compiler server of the builds. With
+# `--compiler-server PATH`, the project of that environment names CompilerServer.jl by the path
+# PATH after each checkout, in place of its URL, so that its resolve needs no network; the
+# manifest must then name the same path.
 #
 # The build tool keeps the manifest of its app folder from build to build. With no manifest, the
 # resolve takes the newest versions of the outside packages, and the sandbox has no network to
@@ -114,6 +118,17 @@ end
 
 has_path(folder, commit, path) = success(`git -C $folder cat-file -e $commit:$path`)
 
+# The project of the build environment of the omnet worktree names CompilerServer.jl by `path`.
+function use_compiler_server!(omnet, path)
+    file = joinpath(omnet, "environment", "build-compiler-server", "Project.toml")
+    lines = readlines(file)
+    found = findall(line -> startswith(line, "CompilerServer = {"), lines)
+    length(found) == 1 || error("the project $file names no source of CompilerServer")
+    lines[only(found)] = string("CompilerServer = {path = \"", path, "\"}")
+    write(file, join(lines, '\n') * '\n')
+    return nothing
+end
+
 # The worktree holds the commit, and the files of the build tool of the base commit.
 function checkout_step!(folder, repository, commit, base)
     run(`git -C $folder checkout -q -f --detach $commit`)
@@ -191,6 +206,7 @@ function main(arguments)
     list_only = false
     app_manifest = nothing
     selected = nothing
+    compiler_server = nothing
     i = 1
     while i <= length(arguments)
         argument = arguments[i]
@@ -200,6 +216,8 @@ function main(arguments)
             julia_worktree = arguments[i + 1]; i += 2
         elseif argument == "--app-manifest"
             app_manifest = abspath(arguments[i + 1]); i += 2
+        elseif argument == "--compiler-server"
+            compiler_server = abspath(arguments[i + 1]); i += 2
         elseif argument == "--steps"
             bounds = parse.(Int, split(arguments[i + 1], ':'))
             selected = bounds[1]:bounds[2]; i += 2
@@ -247,10 +265,12 @@ function main(arguments)
             if step.repository == "start"
                 checkout_step!(projectured, "projectured", projectured_start, projectured_base)
                 checkout_step!(omnet, "omnet", omnet_start, omnet_base)
+                compiler_server === nothing || use_compiler_server!(omnet, compiler_server)
             elseif step.repository == "projectured"
                 checkout_step!(projectured, "projectured", step.commit, projectured_base)
             else
                 checkout_step!(omnet, "omnet", step.commit, omnet_base)
+                compiler_server === nothing || use_compiler_server!(omnet, compiler_server)
             end
             result = run_build(work, number, projectured, omnet, julia_worktree)
             fields = result.fields
