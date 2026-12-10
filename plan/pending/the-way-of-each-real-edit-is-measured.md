@@ -102,7 +102,12 @@ The setting: one run, one job of `bounded-run` with 8 cores, the omnet IDE, Comp
     other 2. Step 4 of the plans of the sources removes such loops.
   - 2 builds (steps 47, 48): the macro call `@projection_template` at the top level of
     `MathToSyntax.jl` (9 calls) and `FsmToSyntax.jl` (2 calls). The build classes such a call
-    as "other" (id X).
+    as "other" (id X). The plans of the sources count this macro as one whose call declares
+    (their rule D1: its expansion defines methods and runs no code of the program at the load),
+    and no step of them changes these calls. So this cause stays after the plans, unless the
+    build learns what such a macro declares. The guard of the sources lists these macros:
+    `TOP_LEVEL_DECLARING_MACROS` in `test/kernel/layering/CheckTopLevel.jl` of projectured
+    (19 macros and `@enum`), `OMNET_DECLARING_MACROS` in `test/toplevel.jl` of omnet.
 - The 13 commits with nothing changed change only the build tool, which stays the one of the
   base commits, the recorded calls, or test packages.
 - A file of changes carries each change since the last whole image. On the IDE it took 14.9 to
