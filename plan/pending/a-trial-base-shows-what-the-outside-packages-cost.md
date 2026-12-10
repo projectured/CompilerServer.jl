@@ -1,7 +1,7 @@
 # A trial base shows what the outside packages cost
 
 > **Status (2026-12-10):** in progress on the branch `base-trial`. The owner chose the way of the
-> measure (D1). Step 1 is done.
+> measure (D1). Steps 1 and 2 are done.
 
 ## 1. The ask
 
@@ -36,8 +36,9 @@ Proposed by the assistant:
   package of the owner is in its argument types, and its method is not of a package of the
   owner. So the list also holds the functions of `Base` for outside types that the system image
   of Julia does not hold; the build gives no part to a function of the system image. A package
-  of the owner is a package that the manifest of the IDE names by a path. The list is a file of
-  precompile statements.
+  of the owner is a package that the manifest of the IDE names by a path and that no package of
+  no path needs, directly or through others. The module `Main` counts as a package of the owner.
+  The list is a file of precompile statements.
 - **P3. The trial base.** A project whose dependencies are the outside packages of the IDE, with
   their versions from the manifest of the IDE. `julia -m CompilerServer run <store>
   --project=<project> --statements=<list>` makes its first build. Its stages from `builds.txt`,
@@ -58,7 +59,26 @@ Proposed by the assistant:
    each function is compiled; the first build of the IDE of 2026-12-09 had a store with the parts
    of earlier builds, and its compile took 246.4 s. The check build uses the app folder
    `build/app/omnet_ide`, as the build of the IDE does; its manifest is the manifest of P2.
-2. [ ] The list of the functions (P2, P5).
+2. [x] The list of the functions (P2, P5). Done 2026-12-10: `bench/base_trial.jl list`, 23 s.
+   Of the functions with machine code in the image of step 1: 90,280 go to the list (a method of
+   an outside package, for outside types only), 69,709 have a method of a package of the owner,
+   and 30,657 have a method of an outside package with a type of the owner in their argument
+   types. The list by the package of the method: `Base` 63,853, `Core` 6,768, `Unitful` 3,850,
+   `Compiler` 3,258, `FixedPointNumbers` 1,324, `PrettyTables` 1,320, `CompilerServer` 1,087,
+   `DataFrames` 894, `SimpleDirectMediaLayer` 619, and less for each other package.
+   `bench/base_trial.jl project` writes the trial project: 120 outside packages.
+   Facts:
+   - The manifest of the IDE names 7 libraries by a path (`JpegTurbo_jll`, `Libtiff_jll`,
+     `SDL2_gfx_jll`, `SDL2_mixer_jll`, `alsa_plugins_jll`, `libpng_jll`, `libwebp_jll`): the
+     stand-ins of the folder `stand_in` and others. An outside package needs each of them, so they
+     are outside packages. The rule of P2 says so: a path package that a package of no path needs
+     is not of the owner.
+   - The methods of `Main` (549 before the rule) are the methods of the walk itself and of the
+     application. The trial project has none of them, so they are not in the list.
+   - The list also holds the functions that the walk compiles for itself. Most of them are in the
+     system image of Julia, so a build gives them no part.
+   - The project writes each relative path of the manifest as an absolute path, so the stand-ins
+     load from the folder of the trial project.
 3. [ ] The first build of the trial base (P3, P4, P5).
 4. [ ] The results in section 4.
 
