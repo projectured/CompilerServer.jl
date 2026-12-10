@@ -1,7 +1,7 @@
 # A trial base shows what the outside packages cost
 
 > **Status (2026-12-10):** in progress on the branch `base-trial`. The owner chose the way of the
-> measure (D1). No step is done.
+> measure (D1). Step 1 is done.
 
 ## 1. The ask
 
@@ -49,7 +49,15 @@ Proposed by the assistant:
 
 ## 3. The steps
 
-1. [ ] The reference build of the IDE in the check folder (P1).
+1. [x] The reference build of the IDE in the check folder (P1). Done 2026-12-10, 16:27 to 16:38,
+   CompilerServer.jl `45d0847`, the main checkouts of projectured-julia and omnet-julia, one job
+   with 8 cores, a load average of about 2 to 3. The time of its line of `builds.txt`: 653.2 s;
+   the load of the packages 29.9 s, the compile of the program 509.2 s (110,031 functions), the
+   write of the image 51.9 s, the results process 52.4 s. The peak memory of the job: 14.0 GiB.
+   Facts: the store of the check folder starts empty, as the store of a new worktree does, so
+   each function is compiled; the first build of the IDE of 2026-12-09 had a store with the parts
+   of earlier builds, and its compile took 246.4 s. The check build uses the app folder
+   `build/app/omnet_ide`, as the build of the IDE does; its manifest is the manifest of P2.
 2. [ ] The list of the functions (P2, P5).
 3. [ ] The first build of the trial base (P3, P4, P5).
 4. [ ] The results in section 4.
