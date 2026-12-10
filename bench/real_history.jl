@@ -11,6 +11,7 @@
 #   --count N               the count of projectured commits (50)
 #   --app-manifest FILE     the manifest of the app folder of the IDE before step 0
 #   --julia-worktree PATH   the command `julia-worktree` (the one on PATH)
+#   --steps A:B             build only the steps A to B of the list, from the state after step A-1
 #   --list                  print the steps and build nothing
 #
 # The steps: the last N commits up to PROJECTURED_BASE that change a file under `source/` or
@@ -31,7 +32,7 @@
 # WORK_FOLDER is made new. It holds `rows.tsv` (one row for each step), `summary.tsv` (one row
 # for each way), and the log of each build. The words of a row:
 #   step        the number of the step; 0 for the state before the history
-#   repository  projectured or omnet; start for step 0
+#   repository  projectured or omnet; start for the start state (step 0, or A-1 with --steps)
 #   commit      the commit of the step
 #   time        the committer date of the commit, in UTC
 #   way         the way of the line of `builds.txt` (first, whole, changes, nothing), or
@@ -189,6 +190,7 @@ function main(arguments)
     julia_worktree = Sys.which("julia-worktree")
     list_only = false
     app_manifest = nothing
+    selected = nothing
     i = 1
     while i <= length(arguments)
         argument = arguments[i]
@@ -198,6 +200,9 @@ function main(arguments)
             julia_worktree = arguments[i + 1]; i += 2
         elseif argument == "--app-manifest"
             app_manifest = abspath(arguments[i + 1]); i += 2
+        elseif argument == "--steps"
+            bounds = parse.(Int, split(arguments[i + 1], ':'))
+            selected = bounds[1]:bounds[2]; i += 2
         elseif argument == "--list"
             list_only = true; i += 1
         else
@@ -214,6 +219,15 @@ function main(arguments)
                 Dates.format(unix2datetime(step.time), "yyyy-mm-dd HH:MM"), " ", first(step.subject, 80))
     end
     list_only && return
+
+    # The steps to build, and the start state: with --steps, each repository at its commit of the
+    # last step before them, or at its start. A row keeps the number of its step in the list.
+    selected === nothing && (selected = 1:length(history.steps))
+    projectured_start, omnet_start = history.projectured_start, history.omnet_start
+    for step in history.steps[1:first(selected) - 1]
+        step.repository == "projectured" ? (projectured_start = step.commit) : (omnet_start = step.commit)
+    end
+    first(selected) > 1 && println("the start state: projectured ", projectured_start[1:9], ", omnet ", omnet_start[1:9])
     julia_worktree === nothing && error("no julia-worktree on PATH: name it with --julia-worktree")
     isfile(joinpath(omnet, "environment", "build-compiler-server", "Manifest.toml")) ||
         error("the omnet worktree has no manifest of environment/build-compiler-server")
@@ -228,12 +242,11 @@ function main(arguments)
     rows = Dict{String, Any}[]
     open(joinpath(work, "rows.tsv"), "w") do io
         write_row(io, ROW_WORDS)
-        starts = [Step("start", history.projectured_start, 0, "the state before the history")]
-        for (number, step) in enumerate(vcat(starts, history.steps))
-            number -= 1
+        starts = [Step("start", projectured_start, 0, "the state before the history")]
+        for (number, step) in zip(vcat(first(selected) - 1, collect(selected)), vcat(starts, history.steps[selected]))
             if step.repository == "start"
-                checkout_step!(projectured, "projectured", history.projectured_start, projectured_base)
-                checkout_step!(omnet, "omnet", history.omnet_start, omnet_base)
+                checkout_step!(projectured, "projectured", projectured_start, projectured_base)
+                checkout_step!(omnet, "omnet", omnet_start, omnet_base)
             elseif step.repository == "projectured"
                 checkout_step!(projectured, "projectured", step.commit, projectured_base)
             else
