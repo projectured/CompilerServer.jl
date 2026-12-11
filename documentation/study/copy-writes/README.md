@@ -383,6 +383,27 @@ edit, E freezes its new objects (74 MB or 152 MB, in 34 to 79 ms), and its copie
 of 36.5 to 45.3 MB. With a frozen parent, the largest part of a copy is the `malloc` pages of
 the parent. A copy also runs faster, because its collections do not trace the frozen heap.
 
+The run P2 does the same for the platform: 300 fast parts, without `test_pane_reader` and
+`test_external_agent_turn`, the way `all_traced`, with the two edits. The traces of the 300 parts
+took 2.8 hours and gave 57,824 calls; A compiled them in 28 minutes and then had 4.21 GB of its
+own. The freeze of 1.60 GB took 2.3 s. Each part passes in each setting (20,482 checks). In the
+same parent A:
+
+| | collected | frozen |
+|---|---|---|
+| a copy alone: median / mean / largest | 53.9 / 250 / 1,861 MB | 27.8 / 133 / 1,088 MB |
+| the sum over the 300 copies | 75.1 GB | 39.9 GB |
+| the pool pages of the parent: mean | 176 MB | 24 MB |
+| the `malloc` pages of the parent: median / mean | 17.6 / 58.5 MB | 13.5 / 42.7 MB |
+| one quick / one full collection in a copy | 361 / 1,525 MB | 18 / 14 MB |
+| the time of the copies: sum | 190 s | 166 s |
+
+After the edit of line 912, E compiled again in 0.06 s; after the edit of line 315, in 24
+minutes, and E then had 4.31 GB of its own. E froze 295 MB or 1.02 GB, and its copies have a
+median of 27.9 and 28.6 MB and a mean of 124 and 127 MB. So the freeze halves the platform
+copies too, and the `malloc` pages of the parent are then the largest part of the median copy.
+The run did not try `--hold` on the platform.
+
 ### What the copies write in the heap of malloc
 
 The run M1 repeats the way `all_traced` of F1, with no edit. For each word that a copy changed
@@ -512,5 +533,5 @@ that makes its workers by `fork`. The probe Julia has them as one call too,
 | `copy_writes.jl` | the probe |
 | `report.py` | the tables of a run |
 | `record/kernel/`, `record/platform/` | the rows of the measure of 2026-12-10: `rows.tsv` and `fields.tsv` for the copies that compile, `warm_rows.tsv` and `warm_fields.tsv` for the copies with code in the parent |
-| `record/kernel-each/`, `record/kernel-all/`, `record/kernel-all-frozen/`, `record/platform-each/` | the rows of the runs K1, K2, F1 and P1 of 2026-12-11, packed by `report.py --pack` |
+| `record/kernel-each/`, `record/kernel-all/`, `record/kernel-all-frozen/`, `record/platform-each/`, `record/platform-all-frozen/` | the rows of the runs K1, K2, F1, P1 and P2 of 2026-12-11, packed by `report.py --pack` |
 | `record/kernel-malloc/`, `record/kernel-malloc-trim/`, `record/kernel-malloc-hold/` | the rows of the runs M1, M2 and M3 of 2026-12-11; `report.py record/kernel-malloc --malloc` gives the tables |

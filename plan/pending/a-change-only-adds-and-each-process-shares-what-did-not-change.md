@@ -483,9 +483,15 @@ and of 8 GB for the platform. The probe ends with the answer to question 1 of se
   | alone: median / mean / largest | 12.8 / 42.1 / 163 MB | 44.2 / 71.0 / 211 MB |
   | compile in the copy: mean | 0.00 s | 0.10 s |
 
-- [ ] P2: the platform, all fast parts, the way `all_traced`, with `--frozen` and the two edits,
-  on the probe Julia of 1b.
-- [ ] The report, the record, and the study document.
+- [x] P2: the platform, all fast parts, the way `all_traced`, with `--frozen` and the two edits,
+  on the probe Julia of 1b (4 h 35 min, peak 9.2 GB). 300 parts; each passes in each setting
+  (20,482 checks). The traces took 2.8 h (57,824 calls), the compile in A 28 min; A then had
+  4.21 GB of its own. In the same parent A, collected -> frozen: a copy alone, median 53.9 ->
+  27.8 MB, mean 250 -> 133 MB; the sum over 300 copies 75.1 -> 39.9 GB; one full collection in a
+  copy 1,525 -> 14 MB. After the edits, E compiled again in 0.06 s (line 912) or 24 min (line
+  315); the copies of E have a median of 27.9 and 28.6 MB.
+- [x] The report, the record, and the study document: `report.py`, the folders of `record/`,
+  and the sections of 2026-12-11 in the study document.
 
 **1b. A probe: the change of Julia** (section 6), on a local branch of our Julia. It measures
 the parts of step 0 again with a parent that is frozen, and one quick and one full collection
