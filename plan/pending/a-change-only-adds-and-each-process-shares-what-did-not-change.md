@@ -446,7 +446,17 @@ and of 8 GB for the platform. The probe ends with the answer to question 1 of se
   in 176 s, and it grows by 787 MB of its own. After the list, one full collection in a copy
   writes 393 MB alone. After the traced calls of the 2 parts (248 calls, 6.8 s), it writes
   125 MB alone.
-- [ ] K1: the kernel, 30 parts, the ways `each_ran` and `each_traced`.
+- [x] K1: the kernel, 30 parts, the ways `each_ran` and `each_traced` (7 min, peak 1.7 GB). Each
+  part passes in each setting (1,604 checks). With a middle process for each part:
+
+  | the setting `collected` | ran | traced |
+  |---|---|---|
+  | alone: median / mean / largest | 0.9 / 20.5 / 169.3 MB | 12.1 / 30.9 / 144.8 MB |
+  | time of a part: mean | 0.12 s | 0.15 s |
+  | compile in the copy: mean | 0.01 s | 0.02 s |
+
+  In the way `traced`, the median copy writes about 10 MB more, mostly in the `malloc` pages of
+  the parent. The largest copies run many full collections (up to 22 in one part).
 - [ ] K2: the kernel, all fast parts, the ways `all_list` and `all_traced`, with the two edits of
   `ReactiveCell.jl` (lines 315 and 912).
 - [ ] P1 and P2: the same for the platform.
@@ -468,8 +478,16 @@ change as it is built.
   of the freeze hold: 309,260 checks of frozen objects that get new and old objects, frozen
   containers that grow, a task that runs after the freeze with new objects on its stack, weak
   references, `objectid`, and a second freeze.
-- [ ] Test files of Julia in a process that freezes before each file, against the same files
-  with no freeze.
+- [x] Test files of Julia in one process that freezes before each file, against the same files
+  with no freeze: `core`, `worlds`, `dict`, `arrayops`, `strings/basic`, `reflection`, `misc`,
+  `channels`, `gc` and `precompile`. Both runs give 8,885,647 passes, 20 broken and the same 1
+  error: `core` loads a package `Baz` that `precompile` expects to be new. The process with the
+  freezes held 2,532 MB frozen at its end (peak 4.7 GB against 3.3 GB). The debug runtime with
+  the release system image gives 3 failures in `misc` and `channels`, the same with and with no
+  freeze: a warning that only a debug system image prints, and a new child process.
+- [x] The static analysis of `gc-stock.c` passes (`clang-sa`, `clang-sagc`, `clang-safety`,
+  `clang-tidy`) after `jl_gc_freeze` got `JL_CANSAFEPOINT`, as the other functions that collect.
+  The change is commit `81d2aa02fb` on the local branch `gc-freeze`, not pushed.
 - [x] The probe has the option `--frozen`: A freezes its heap and measures each part again, and
   each E freezes after its compile. A short check on 2 kernel parts, in the same parent A:
 
@@ -483,7 +501,6 @@ change as it is built.
   The freeze took 81 ms for 141 MB.
 - [ ] F1: the kernel, all fast parts, the ways `all_list` and `all_traced`, with `--frozen` and
   the two edits.
-- [ ] The static analysis of the change, and its commit on the branch `gc-freeze`.
 
 **1c. The test session runs each part in a copy.** The work is in projectured-julia, in a
 worktree, on a branch.

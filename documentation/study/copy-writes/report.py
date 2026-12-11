@@ -1,22 +1,26 @@
 # The tables of a run of copy_writes.jl.
 #
-#     python3 report.py OUT [--parts] [--fields] [--pack]
+#     python3 report.py OUT [--parts] [--fields] [--pack] [--settings S1,S2,...]
 #
-# OUT holds `rows.tsv` and `fields.tsv` of the run, and for the runs from a warm parent either
-# the files `warm-N.tsv` that the probe writes, or `warm_rows.tsv` and `warm_fields.tsv`.
-# `--pack` writes these two files from the files `warm-N.tsv`: one row for each setting and
-# part, and one row for each setting and field. Each table gives the median, the mean and the
-# largest value over the parts, for each setting. `--parts` adds one line for each part, and
-# `--fields` adds the words that changed inside an object of the parent.
+# OUT holds `rows.tsv` and `fields.tsv` of the run with copies that compile, and for the runs
+# from a parent that holds the code either the files that the probe writes (`warm-N.tsv`,
+# `traced-N.tsv`, `all-WAY.tsv`, `edit-WAY-K.tsv`), or `warm_rows.tsv` and `warm_fields.tsv`.
+# The setting of a row of `edit-WAY-K.tsv` starts with `editK_WAY`. `--pack` writes the two
+# files from the others: one row for each setting and part, and one row for each setting and
+# field. Each table gives the median, the mean and the largest value over the parts, for each
+# setting; `--settings` names the settings of the tables. `--parts` adds one line for each part,
+# and `--fields` adds the words that changed inside an object of the parent.
 import collections
 import csv
 import glob
 import os
+import re
 import statistics
 import sys
 
 out = sys.argv[1]
 SPECIAL = ("(nothing)", "(one quick collection)", "(one full collection)")
+PARENTS = ("(parent)", "(middle process)")
 KINDS = ["pool", "malloc", "anon", "image", "jit", "stack", "library"]
 
 
@@ -26,12 +30,16 @@ def read_wide(path):
                 for row in csv.DictReader(file, delimiter="\t")]
 
 
-rows = read_wide(out + "/rows.tsv")
+rows = read_wide(out + "/rows.tsv") if os.path.exists(out + "/rows.tsv") else []
 warm = {}
 warm_fields = collections.defaultdict(collections.Counter)
-for path in sorted(glob.glob(out + "/warm-*.tsv")):
+written = [out + "/" + pattern for pattern in ("warm-*.tsv", "traced-*.tsv", "all-*.tsv", "edit-*.tsv")]
+for path in sorted(sum((glob.glob(pattern) for pattern in written), [])):
+    edit = re.fullmatch(r"edit-(\w+)-(\d+)\.tsv", os.path.basename(path))
     for line in open(path):
         setting, part, key, value = line.rstrip("\n").split("\t")
+        if edit:
+            setting = f"edit{edit.group(2)}_{edit.group(1)}" + setting[len("edit"):]
         if key.startswith("field:"):
             warm_fields[setting][key[6:]] += int(value)
         else:
@@ -56,12 +64,17 @@ if "--pack" in sys.argv:
 rows.extend(warm.values())
 
 settings = ["plain", "collected", "collected_no_full", "warm_plain", "warm_collected", "warm_collected_no_full"]
-settings = [setting for setting in settings if any(row["setting"] == setting for row in rows)]
+for row in rows:
+    if row["part"] not in PARENTS and row["setting"] != "trace" and row["setting"] not in settings:
+        settings.append(row["setting"])
+if "--settings" in sys.argv:
+    settings = sys.argv[sys.argv.index("--settings") + 1].split(",")
+settings = [setting for setting in settings if any(row["setting"] == setting and row["part"] not in SPECIAL for row in rows)]
 megabytes = lambda pages: pages * 4 / 1024
 
 
 def parts_of(setting):
-    return [row for row in rows if row["setting"] == setting and row["part"] not in SPECIAL]
+    return [row for row in rows if row["setting"] == setting and row["part"] not in SPECIAL + PARENTS]
 
 
 def table(title, value, form="{:9.1f}"):
@@ -112,6 +125,19 @@ for setting in settings:
     print(f"  {'':24} pool pages of the parent: equal {megabytes(total(setting, 'pages_equal_pool')):.0f}  {classes}")
 
 print()
+print("the parents (memory of their own, kB, before and after they got the code):")
+for row in rows:
+    if row["part"] in PARENTS:
+        facts = [f"{key} {row[key]}" for key in ("calls", "calls_resolved", "trace_ms", "prepare_ms", "prepare_compile_ms",
+                                                   "edit_ms", "frozen_bytes", "frozen_total_bytes", "freeze_ms") if key in row]
+        print(f"  {row['setting']:34} {row['part']:18} {row.get('before_Private_Dirty_kb', 0):9} -> {row.get('after_Private_Dirty_kb', 0):9}"
+              f"  live {row.get('after_live_bytes', 0) >> 20} MB  " + ", ".join(facts))
+traces = [row for row in rows if row["setting"] == "trace"]
+if traces:
+    print(f"  the traces: {len(traces)} parts, {sum(row.get('calls', 0) for row in traces)} calls (with repeats),"
+          f" {sum(row.get('trace_ms', 0) for row in traces) / 1000:.1f} s")
+
+print()
 print("the parts that run no test:")
 for row in rows:
     if row["part"] in SPECIAL:
@@ -135,7 +161,7 @@ if "--parts" in sys.argv:
 
 if "--fields" in sys.argv:
     cold_fields = collections.defaultdict(collections.Counter)
-    for line in open(out + "/fields.tsv"):
+    for line in (open(out + "/fields.tsv") if os.path.exists(out + "/fields.tsv") else []):
         setting, key, value = line.rstrip("\n").split("\t")
         cold_fields[setting][key] += int(value)
     for name, found in (("collected", cold_fields["collected"]), ("warm_collected", warm_fields["warm_collected"])):
