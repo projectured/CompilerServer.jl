@@ -2,7 +2,8 @@
 #
 #     julia --startup-file=no --threads=1 --gcthreads=1,0 copy_writes.jl OUT toy
 #     julia --startup-file=no --threads=1 --gcthreads=1,0 --project=ENV copy_writes.jl OUT suite PACKAGE SUITE
-#           [--limit N] [--only REGEX] [--skip REGEX] [--cold SETTING] [--warm]
+#           [--limit N] [--only REGEX] [--skip REGEX] [--cold SETTING|none] [--warm]
+#           [--ways WAY,...] [--edit Module.Path@file:line]... [--frozen]
 #
 # The parent process P loads the program. For each part and each setting, P makes two copies
 # of itself, one after the other:
@@ -20,13 +21,30 @@
 # holds the compiled code and the state of the part. Then M does the measure above with copies
 # of itself.
 #
+# `--ways` names the ways in which a parent gets the compiled code before its copies:
+#
+#   each_ran     a middle process for each part runs the part one time (the same as `--warm`);
+#   each_traced  a middle process for each part compiles the calls that a copy of it compiled
+#                while the copy ran the part with a trace; no part runs in the middle process;
+#   all_traced   one parent A, a copy of P, compiles the traced calls of all parts;
+#   all_list     one parent A compiles the recorded lists of the test package.
+#
+# A compiles each call as the compile ahead package of projectured-julia compiles a recorded
+# call. Then A measures a copy of itself for each part. Each `--edit` gives one more process E,
+# a copy of A: E evaluates again the definition that starts at `file:line` in the module
+# `Module.Path`, compiles the calls again, and measures a copy of itself for each part. `--cold
+# none` measures no copy that compiles. `--frozen` needs a Julia with `jl_gc_freeze`: A then also
+# freezes its heap and measures a copy of itself for each part again, and each E freezes its heap
+# after its compile.
+#
 # The mode `toy` needs no project: it measures five small actions in a process with about
 # 200 MB of small objects. The mode `suite` measures the fast parts of a test suite that
 # gives `list_parts`, `run_part` and `TestPart`, as the test packages of projectured-julia do.
 #
 # Outputs in OUT: `rows.tsv` (one row for each setting and part), `fields.tsv` (the words that
 # changed inside an object of the parent, by type and field), `summary.txt`, and with `--warm`
-# one file `warm-N.tsv` for each part. `report.py` makes the tables from them.
+# one file `warm-N.tsv` for each part. The ways write `traced-N.tsv` for each part, `all-WAY.tsv`
+# for the parent A, and `edit-WAY-K.tsv` for each edit. `report.py` makes the tables from them.
 
 const PAGE = UInt(4096)
 const GC_PAGE = UInt(1) << 14
@@ -635,68 +653,355 @@ function warm!(@nospecialize(runner), buffer::Ptr{Int64})
     return nothing
 end
 
-# The middle process: it runs the part one time, so that it holds the compiled code and the
-# state of the part. Then it measures a copy of itself that runs the part again.
-function measure_from_warm_parent(path::String, name::String, @nospecialize(runner), handle::Cint, buffer::Ptr{Int64}, limit::Int)
+# Wait until the process `pid` ends, at most `seconds`; then stop it. Answers its status.
+function wait_for!(pid::Cint, seconds::Real)
+    status = Ref{Cint}(0)
+    waited = 0.0
+    while ccall(:waitpid, Cint, (Cint, Ptr{Cint}, Cint), pid, status, 1) == 0
+        Libc.systemsleep(0.05)
+        waited += 0.05
+        if waited > seconds
+            ccall(:kill, Cint, (Cint, Cint), pid, 9)
+            ccall(:waitpid, Cint, (Cint, Ptr{Cint}, Cint), pid, status, 0)
+            return Cint(-9)
+        end
+    end
+    return status[]
+end
+
+# Run `body()` in a copy of this process, and wait for it at most `seconds`.
+function in_middle_process(body::Function, handle::Cint, seconds::Real, what::String)
+    parent = ccall(:getpid, Cint, ())
+    flush(stdout)
+    pid = ccall(:fork, Cint, ())
+    if pid == 0
+        code = Cint(0)
+        try
+            copy_start!(handle, parent)
+            SELF_MEMORY[] = Cint(-1)
+            body()
+        catch failure
+            println("  ", what, " failed: ", sprint(showerror, failure, catch_backtrace()))
+            code = Cint(1)
+        end
+        flush(stdout)
+        ccall(:_exit, Cvoid, (Cint,), code)
+    end
+    pid > 0 || error("the process can not make a copy of itself")
+    status = wait_for!(pid, seconds)
+    status == 0 || println("  ", what, " ended with the status ", status)
+    return status
+end
+
+function write_counts(io::IO, label::String, name::String, counts::Dict{String, Int}, fields::Dict{String, Int})
+    for (key, value) in counts
+        println(io, label, '\t', name, '\t', key, '\t', value)
+    end
+    for (key, value) in fields
+        println(io, label, '\t', name, '\t', "field:", key, '\t', value)
+    end
+    flush(io)
+    return nothing
+end
+
+function print_alone(label::String, name::String, counts::Dict{String, Int})
+    alone = sum(value for (key, value) in counts if startswith(key, "pages_copied_") || startswith(key, "pages_new_"); init = 0)
+    println(rpad(label, 30), rpad(first(name, 40), 42), "ended ", counts["ended"], "  alone ", lpad(alone * 4, 8), " kB")
+    flush(stdout)
+    return nothing
+end
+
+# ---------------------------------------------------------------- a parent that holds the code
+
+# The test package of the run.
+const PACKAGE = Ref{Module}(Main)
+const TRACE_FIELD = findfirst(==(:trace_compile), fieldnames(Base.JLOptions))
+
+find_loaded(name::Symbol) = first(m for m in values(Base.loaded_modules) if nameof(m) === name)
+
+# The memory of this process from the system, in kB, by the names of `/proc/self/smaps_rollup`.
+function self_memory()
+    found = Dict{String, Int}()
+    for line in eachline("/proc/self/smaps_rollup")
+        words = split(line)
+        (length(words) == 3 && words[3] == "kB") || continue
+        found[String(rstrip(words[1], ':'))] = parse(Int, words[2])
+    end
+    return found
+end
+
+# In a copy only: from now on, the runtime writes each call that it compiles to `path`, as
+# `--trace-compile=path` does.
+function start_trace!(path::String)
+    text = Ptr{UInt8}(Libc.malloc(sizeof(path) + 1))
+    unsafe_copyto!(text, pointer(path), sizeof(path))
+    unsafe_store!(text + sizeof(path), 0x00)
+    unsafe_store!(Ptr{Ptr{UInt8}}(Ptr{UInt8}(cglobal(:jl_options)) + fieldoffset(Base.JLOptions, TRACE_FIELD)), text)
+    return nothing
+end
+
+# Run the part in a copy of this process with a trace of the compile, and answer the calls that
+# the copy compiled, in the form of a recorded list of the compile ahead package.
+function trace_part(@nospecialize(runner), path::String, handle::Cint, limit::Int)
+    isfile(path) && rm(path)
+    parent = ccall(:getpid, Cint, ())
+    flush(stdout)
+    pid = ccall(:fork, Cint, ())
+    if pid == 0
+        copy_start!(handle, parent)
+        start_trace!(path)
+        ccall(:jl_gc_enable, Cint, (Cint,), 1)
+        try
+            Base.invokelatest(runner)
+        catch
+        end
+        ccall(:_exit, Cvoid, (Cint,), 0)
+    end
+    pid > 0 || error("the process can not make a copy of itself")
+    wait_for!(pid, limit)
+    isfile(path) || return String[]
+    calls = find_loaded(:ProjecturedPrecompile).collect_traced_calls(path)
+    rm(path)
+    return calls
+end
+
+# The calls of the recorded lists of the test package (`precompile/*.txt` in its folder).
+function list_calls(package::Module)
+    tool = find_loaded(:ProjecturedPrecompile)
+    lists = joinpath(pkgdir(package), "precompile")
+    calls = String[]
+    isdir(lists) || return calls
+    for file in sort!(readdir(lists; join = true))
+        endswith(file, ".txt") && append!(calls, tool.read_recorded_calls(file))
+    end
+    return calls
+end
+
+# Compile each call in this process, as the compile ahead package compiles a recorded call.
+# Answers the count of the calls that resolve, the seconds, and the seconds of compile.
+function compile_calls!(calls::Vector{String}, package::Module)
+    GC.enable(true)
+    tool = find_loaded(:ProjecturedPrecompile).PrecompileModule
+    modules = Dict{Symbol, Module}(nameof(loaded) => loaded for loaded in values(Base.loaded_modules))
+    modules[nameof(package)] = package
+    Base.cumulative_compile_timing(true)
+    compile_before = Base.cumulative_compile_time_ns()[1]
+    started = time_ns()
+    resolved = 0
+    for call in calls
+        tool._compile_recorded_call(package, modules, call) && (resolved += 1)
+    end
+    seconds = (time_ns() - started) / 1e9
+    compile_seconds = (Base.cumulative_compile_time_ns()[1] - compile_before) / 1e9
+    return resolved, seconds, compile_seconds
+end
+
+function add_memory!(counts::Dict{String, Int}, prefix::String)
+    memory = self_memory()
+    for key in ("Rss", "Pss", "Private_Dirty", "Shared_Dirty", "Anonymous", "Swap")
+        counts[prefix * key * "_kb"] = get(memory, key, 0)
+    end
+    counts[prefix * "live_bytes"] = Int(Base.gc_live_bytes())
+    return counts
+end
+
+# The middle process M of one part: it gets the code of the part, then it measures copies of
+# itself that run the part. The way `ran`: M runs the part one time, so M also holds the state
+# of the part. The way `traced`: a copy of M runs the part with a trace, and M compiles the calls
+# of the trace; no part runs in M.
+function measure_from_prepared_parent(path::String, name::String, @nospecialize(runner), handle::Cint,
+                                      buffer::Ptr{Int64}, limit::Int, way::String)
     GC.enable(true)
     SELF_MEMORY[] = Cint(-1)
+    extra = Dict{String, Int}()
     started = time_ns()
-    first_result = try
-        Base.invokelatest(runner)::NTuple{6, Int64}
-    catch
-        (Int64(-1), Int64(0), Int64(0), Int64(0), Int64(0), Int64(0))
+    if way == "ran"
+        first_result = try
+            Base.invokelatest(runner)::NTuple{6, Int64}
+        catch
+            (Int64(-1), Int64(0), Int64(0), Int64(0), Int64(0), Int64(0))
+        end
+        extra["first_pass"], extra["first_fail"], extra["first_error"] = first_result[1], first_result[2], first_result[3]
+        extra["first_compile_ms"], extra["first_allocated_bytes"] = first_result[5], first_result[6]
+        extra["first_time_ns"] = Int(time_ns() - started)
+    else
+        traced_seconds = @elapsed calls = trace_part(runner, path * ".trace", handle, limit)
+        resolved, seconds, compile_seconds = compile_calls!(calls, PACKAGE[])
+        extra["calls"], extra["calls_resolved"] = length(calls), resolved
+        extra["trace_ms"] = round(Int, traced_seconds * 1000)
+        extra["prepare_compile_ms"] = round(Int, compile_seconds * 1000)
+        extra["prepare_ms"] = round(Int, seconds * 1000)
     end
-    first_ns = Int(time_ns() - started)
+    label = way == "ran" ? "warm_" : "traced_"
     open(path, "w") do io
         for (setting, collected, no_full) in SETTINGS
             collected && (collect_parent!(); settle_parent!())
+            add_memory!(extra, "middle_")
             counts, fields = measure(runner, no_full, handle, buffer, limit)
             GC.enable(true)
-            counts["first_pass"], counts["first_fail"], counts["first_error"] = first_result[1], first_result[2], first_result[3]
-            counts["first_compile_ms"], counts["first_allocated_bytes"], counts["first_time_ns"] = first_result[5], first_result[6], first_ns
-            for (key, value) in counts
-                println(io, "warm_", setting, '\t', name, '\t', key, '\t', value)
-            end
-            for (key, value) in fields
-                println(io, "warm_", setting, '\t', name, '\t', "field:", key, '\t', value)
-            end
-            flush(io)
-            alone = sum(value for (key, value) in counts if startswith(key, "pages_copied_") || startswith(key, "pages_new_"); init = 0)
-            println(rpad("warm_" * setting, 24), rpad(first(name, 40), 42), "ended ", counts["ended"], "  alone ", lpad(alone * 4, 8), " kB")
-            flush(stdout)
+            merge!(counts, extra)
+            write_counts(io, label * setting, name, counts, fields)
+            print_alone(label * setting, name, counts)
         end
     end
     return nothing
 end
 
-function run_warm(out::String, names::Vector{String}, runners::Vector{Any}, handle::Cint, buffer::Ptr{Int64}, limit::Int)
+function run_prepared_each(out::String, names::Vector{String}, runners::Vector{Any}, handle::Cint,
+                           buffer::Ptr{Int64}, limit::Int, way::String)
     for (index, (name, runner)) in enumerate(zip(names, runners))
         startswith(name, "(") && continue
-        path = joinpath(out, string("warm-", index, ".tsv"))
-        parent = ccall(:getpid, Cint, ())
-        flush(stdout)
-        pid = ccall(:fork, Cint, ())
-        if pid == 0
-            code = Cint(0)
-            try
-                copy_start!(handle, parent)
-                measure_from_warm_parent(path, name, runner, handle, buffer, limit)
-            catch failure
-                println("  the warm run of ", name, " failed: ", sprint(showerror, failure))
-                code = Cint(1)
+        path = joinpath(out, string(way == "ran" ? "warm-" : "traced-", index, ".tsv"))
+        in_middle_process(handle, 4 * limit + 600, string("the middle process of ", name)) do
+            measure_from_prepared_parent(path, name, runner, handle, buffer, limit, way)
+        end
+    end
+    return nothing
+end
+
+# The module that `path` names from a loaded module, as `ProjecturedKernel.CellModule`.
+function find_module(path::AbstractString)
+    names = Symbol.(split(path, '.'))
+    found = find_loaded(names[1])
+    for name in names[2:end]
+        found = getglobal(found, name)
+    end
+    return found::Module
+end
+
+# Evaluate again the definition that starts at a line of a file, in its module: an edit of one
+# method that gives the same text. `spec` is `Module.Path@file:line`, the file from the folder of
+# the run.
+function apply_edit!(spec::String)
+    module_path, place = split(spec, '@'; limit = 2)
+    file, line = rsplit(place, ':'; limit = 2)
+    text = read(file, String)
+    at = 1
+    for _ in 1:(parse(Int, line) - 1)
+        at = findnext('\n', text, at) + 1
+    end
+    definition, _ = Meta.parse(text, at; greedy = true)
+    Core.eval(find_module(module_path), definition)
+    return nothing
+end
+
+# A copy of the prepared parent A takes one edit: it evaluates the definition, compiles the calls
+# again (only what the edit ended compiles), collects, and measures copies of itself.
+function measure_after_edit(path::String, spec::String, calls::Vector{String}, names::Vector{String},
+                            runners::Vector{Any}, handle::Cint, buffer::Ptr{Int64}, limit::Int)
+    GC.enable(true)
+    facts = add_memory!(Dict{String, Int}(), "before_")
+    edit_seconds = @elapsed Base.invokelatest(apply_edit!, spec)
+    resolved, seconds, compile_seconds = compile_calls!(calls, PACKAGE[])
+    collect_parent!()
+    add_memory!(facts, "after_")
+    facts["edit_ms"] = round(Int, edit_seconds * 1000)
+    facts["calls"], facts["calls_resolved"] = length(calls), resolved
+    facts["prepare_ms"], facts["prepare_compile_ms"] = round(Int, seconds * 1000), round(Int, compile_seconds * 1000)
+    if FROZEN[]
+        frozen = freeze_parent!()
+        facts["frozen_bytes"], facts["freeze_ms"] = frozen["frozen_bytes"], frozen["freeze_ms"]
+    end
+    label, no_full = FROZEN[] ? ("edit_frozen", false) : ("edit_collected_no_full", true)
+    open(path, "w") do io
+        write_counts(io, "edit", "(middle process)", facts, Dict{String, Int}())
+        println(rpad("edit", 30), spec, ": compile ", round(compile_seconds; digits = 1), " s, the middle process has alone ",
+                facts["after_Private_Dirty_kb"], " kB")
+        for (name, runner) in zip(names, runners)
+            settle_parent!()
+            counts, fields = measure(runner, no_full, handle, buffer, limit)
+            write_counts(io, label, name, counts, fields)
+            print_alone(label, name, counts)
+        end
+    end
+    return nothing
+end
+
+# With `--frozen`, the parent of the ways `all_*` and each edit process freeze their heap with
+# `jl_gc_freeze`, a function of a changed Julia: the collector then frees no object that was live
+# at the freeze, and writes none of them. The copies keep the automatic full collection.
+const FROZEN = Ref(false)
+
+function freeze_parent!()
+    GC.enable(true)
+    facts = add_memory!(Dict{String, Int}(), "before_")
+    seconds = @elapsed bytes = ccall(:jl_gc_freeze, Csize_t, ())
+    GC.enable(false)
+    add_memory!(facts, "after_")
+    facts["frozen_bytes"] = Int(bytes)
+    facts["frozen_total_bytes"] = Int(ccall(:jl_gc_frozen_bytes, Csize_t, ()))
+    facts["freeze_ms"] = round(Int, seconds * 1000)
+    return facts
+end
+
+function has_freeze()
+    try
+        cglobal(:jl_gc_freeze)
+        return true
+    catch
+        return false
+    end
+end
+
+# The parent A for all parts, a copy of the loaded program: it gets the code of each part by
+# the way `traced` or `list`, then it measures a copy of itself for each part, then it measures
+# each edit in a copy of itself.
+function prepare_all_and_measure(out::String, names::Vector{String}, runners::Vector{Any}, handle::Cint,
+                                 buffer::Ptr{Int64}, limit::Int, way::String, edits::Vector{String})
+    GC.enable(true)
+    facts = add_memory!(Dict{String, Int}(), "before_")
+    open(joinpath(out, string("all-", way, ".tsv")), "w") do io
+        traced_seconds = 0.0
+        calls = if way == "traced"
+            seen = Set{String}()
+            for (name, runner) in zip(names, runners)
+                startswith(name, "(") && continue
+                seconds = @elapsed found = trace_part(runner, joinpath(out, "all.trace"), handle, limit)
+                traced_seconds += seconds
+                union!(seen, found)
+                write_counts(io, "trace", name, Dict("calls" => length(found), "trace_ms" => round(Int, seconds * 1000)), Dict{String, Int}())
+                println(rpad("trace", 30), rpad(first(name, 40), 42), lpad(length(found), 7), " calls  ", round(seconds; digits = 1), " s")
+                flush(stdout)
             end
-            flush(stdout)
-            ccall(:_exit, Cvoid, (Cint,), code)
+            sort!(collect(seen))
+        else
+            list_calls(PACKAGE[])
         end
-        pid > 0 || error("the process can not make a copy of itself")
-        status = Ref{Cint}(0)
-        waited = 0.0
-        while ccall(:waitpid, Cint, (Cint, Ptr{Cint}, Cint), pid, status, 1) == 0
-            Libc.systemsleep(0.05)
-            waited += 0.05
-            waited > 600 && ccall(:kill, Cint, (Cint, Cint), pid, 9)
+        resolved, seconds, compile_seconds = compile_calls!(calls, PACKAGE[])
+        collect_parent!()
+        add_memory!(facts, "after_")
+        facts["calls"], facts["calls_resolved"] = length(calls), resolved
+        facts["trace_ms"] = round(Int, traced_seconds * 1000)
+        facts["prepare_ms"], facts["prepare_compile_ms"] = round(Int, seconds * 1000), round(Int, compile_seconds * 1000)
+        write_counts(io, string("all_", way), "(parent)", facts, Dict{String, Int}())
+        println(rpad(string("all_", way), 30), length(calls), " calls, ", resolved, " resolve; compile ",
+                round(compile_seconds; digits = 1), " s; the parent grew from ", facts["before_Private_Dirty_kb"], " to ",
+                facts["after_Private_Dirty_kb"], " kB of its own")
+        flush(stdout)
+        settings = [(setting, no_full) for (setting, _, no_full) in SETTINGS[2:3]]
+        FROZEN[] && push!(settings, ("frozen", false))
+        for (setting, no_full) in settings
+            if setting == "frozen"
+                frozen = freeze_parent!()
+                write_counts(io, string("all_", way, "_freeze"), "(parent)", frozen, Dict{String, Int}())
+                println(rpad(string("all_", way, "_freeze"), 30), "froze ", frozen["frozen_bytes"] >> 20, " MB in ",
+                        frozen["freeze_ms"], " ms; the parent has ", frozen["after_Private_Dirty_kb"], " kB of its own")
+                flush(stdout)
+            end
+            for (name, runner) in zip(names, runners)
+                settle_parent!()
+                counts, fields = measure(runner, no_full, handle, buffer, limit)
+                label = string("all_", way, "_", setting)
+                write_counts(io, label, name, counts, fields)
+                print_alone(label, name, counts)
+            end
         end
-        status[] == 0 || println("  the middle process of ", name, " ended with the status ", status[])
+        for (index, spec) in enumerate(edits)
+            in_middle_process(handle, length(names) * limit + 3600, string("the edit ", spec)) do
+                measure_after_edit(joinpath(out, string("edit-", way, "-", index, ".tsv")), spec, calls, names, runners,
+                                   handle, buffer, limit)
+            end
+        end
     end
     return nothing
 end
@@ -731,13 +1036,29 @@ function median_of(values::Vector{Int})
     return sorted[(length(sorted) + 1) ÷ 2]
 end
 
-function run_all(out::String, names::Vector{String}, runners::Vector{Any}, null_runner, limit::Int, warm::Bool = false, cold = nothing)
+function run_all(out::String, names::Vector{String}, runners::Vector{Any}, null_runner, limit::Int, warm::Bool = false, cold = nothing;
+                 ways::Vector{String} = String[], edits::Vector{String} = String[])
     cold_settings = filter(setting -> cold === nothing || setting[1] == cold, collect(SETTINGS))
     handle = jit_handle()
     println("the handle of the JIT: ", handle, "; threads: ", Threads.nthreads(), "; buffer tag: ", repr(BUFFER_TAG))
     buffer = Ptr{Int64}(Libc.malloc(64 * 8))
     warm!(null_runner, buffer)
     measure(null_runner, false, handle, buffer, limit)
+    isempty(cold_settings) || run_cold(out, names, runners, null_runner, limit, handle, buffer, cold_settings)
+    GC.enable(true)
+    (warm || "each_ran" in ways) && run_prepared_each(out, names, runners, handle, buffer, limit, "ran")
+    "each_traced" in ways && run_prepared_each(out, names, runners, handle, buffer, limit, "traced")
+    for way in ("list", "traced")
+        string("all_", way) in ways || continue
+        in_middle_process(handle, 6 * 3600, string("the parent for all parts, ", way)) do
+            prepare_all_and_measure(out, names, runners, handle, buffer, limit, way, edits)
+        end
+    end
+    return nothing
+end
+
+function run_cold(out::String, names::Vector{String}, runners::Vector{Any}, null_runner, limit::Int, handle::Cint,
+                  buffer::Ptr{Int64}, cold_settings)
     rows = Tuple{String, String, Dict{String, Int}}[]
     all_fields = Dict{String, Dict{String, Int}}()
     start = Base.gc_num()
@@ -794,7 +1115,6 @@ function run_all(out::String, names::Vector{String}, runners::Vector{Any}, null_
             end
         end
     end
-    warm && run_warm(out, names, runners, handle, buffer, limit)
     return nothing
 end
 
@@ -845,23 +1165,31 @@ function main(arguments::Vector{String})
     skip = nothing
     warm = "--warm" in arguments
     warm && (arguments = filter(!=("--warm"), arguments))
+    FROZEN[] = "--frozen" in arguments
+    FROZEN[] && (arguments = filter(!=("--frozen"), arguments))
+    FROZEN[] && !has_freeze() && error("--frozen needs a Julia with `jl_gc_freeze`")
     cold = nothing
+    ways = String[]
+    edits = String[]
     i = 5
     while i <= length(arguments)
         arguments[i] == "--cold" && (cold = arguments[i + 1])
         arguments[i] == "--limit" && (limit = parse(Int, arguments[i + 1]))
         arguments[i] == "--only" && (only = Regex(arguments[i + 1]))
         arguments[i] == "--skip" && (skip = Regex(arguments[i + 1]))
+        arguments[i] == "--ways" && append!(ways, split(arguments[i + 1], ','))
+        arguments[i] == "--edit" && push!(edits, arguments[i + 1])
         i += 2
     end
     seconds = @elapsed Core.eval(Main, Expr(:using, Expr(:., Symbol(package))))
     println("the load of ", package, " took ", round(seconds; digits = 1), " s")
-    Base.invokelatest(run_suite_parts, out, package, suite_name, limit, only, skip, warm, cold)
+    Base.invokelatest(run_suite_parts, out, package, suite_name, limit, only, skip, warm, cold, ways, edits)
     return nothing
 end
 
-function run_suite_parts(out, package, suite_name, limit, only, skip, warm, cold)
+function run_suite_parts(out, package, suite_name, limit, only, skip, warm, cold, ways, edits)
     tests = getglobal(Main, Symbol(package))
+    PACKAGE[] = tests
     suite = getglobal(tests, Symbol(suite_name))
     listed = tests.list_parts(suite; level = :fast)
     only === nothing || filter!(entry -> occursin(only, entry.part.name), listed)
@@ -884,7 +1212,7 @@ function run_suite_parts(out, package, suite_name, limit, only, skip, warm, cold
     full_part = tests.TestPart(() -> GC.gc(true); name = "full")
     pushfirst!(names, "(one quick collection)", "(one full collection)")
     pushfirst!(runners, () -> run_one(quick_part, "probe"), () -> run_one(full_part, "probe"))
-    run_all(out, names, runners, null_runner, 900, warm, cold)
+    run_all(out, names, runners, null_runner, 900, warm, cold; ways, edits)
     return nothing
 end
 

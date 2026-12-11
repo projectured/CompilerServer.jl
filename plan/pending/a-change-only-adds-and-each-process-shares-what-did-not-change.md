@@ -1,7 +1,12 @@
 # A change only adds, and each process shares what did not change
 
-> **Status (2026-12-10): approved. Step 0, a measure, is done. No other step started, and each
-> step starts on the word of the owner.** The owner approved the plan on 2026-12-10: "I approve
+> **Status (2026-12-11): approved. Step 0, a measure, is done. The probes 1a and 1b run, on the
+> word of the owner. No other step started, and each step starts on the word of the owner.** On
+> 2026-12-11 the owner answered "Yes" to the question "Do you want me to start probe 1a now, and
+> at the same time build the Julia of probe 1b in a new folder of its own?". The work is on the
+> branch `copy-parent` of this repository, in the worktree `CompilerServer.jl-copy-parent`, and
+> on the local branch `gc-freeze` of our Julia, in the folder `julia-gc-freeze`. The owner
+> approved the plan on 2026-12-10: "I approve
 > the plan, commit and push but don't start yet". The owner asked for the plan on
 > 2026-12-10: "Yes, let's make a plan for this whole thing, write up everything we have. A small
 > modification in Julia is fine too." And then: "The plan should be about the whole sessions
@@ -427,9 +432,58 @@ with no network.
 The cost on the machine, as an estimate: one core for some hours, a job of 4 GB for the kernel
 and of 8 GB for the platform. The probe ends with the answer to question 1 of section 10.
 
+**1a, the work so far (2026-12-11).** Started on the word of the owner.
+
+- [x] The probe `copy_writes.jl` has the option `--ways` with four ways: `each_ran` and
+  `each_traced` (a middle process for each part), `all_traced` and `all_list` (one parent A for
+  all parts). It has `--edit Module.Path@file:line` for the copy of a copy: a process E, a copy
+  of A, evaluates the definition again and compiles the calls again.
+- [x] A copy traces its compile with `jl_options.trace_compile`, set at run time. The parent
+  compiles each traced call as the compile ahead package does
+  (`ProjecturedPrecompile.PrecompileModule._compile_recorded_call`).
+- [x] A short check on 2 kernel parts passes for each way. First facts, from the same check:
+  the list of the kernel test package has 5,175 calls; 4,935 resolve, the parent compiles them
+  in 176 s, and it grows by 787 MB of its own. After the list, one full collection in a copy
+  writes 393 MB alone. After the traced calls of the 2 parts (248 calls, 6.8 s), it writes
+  125 MB alone.
+- [ ] K1: the kernel, 30 parts, the ways `each_ran` and `each_traced`.
+- [ ] K2: the kernel, all fast parts, the ways `all_list` and `all_traced`, with the two edits of
+  `ReactiveCell.jl` (lines 315 and 912).
+- [ ] P1 and P2: the same for the platform.
+- [ ] The report, the record, and the study document.
+
 **1b. A probe: the change of Julia** (section 6), on a local branch of our Julia. It measures
 the parts of step 0 again with a parent that is frozen, and one quick and one full collection
 in a copy. It ends with the choice of the owner: the change enters our Julia, or it does not.
+
+**1b, the work so far (2026-12-11).** Started on the word of the owner. Section 6.5 has the
+change as it is built.
+
+- [x] `jl_gc_freeze` and `jl_gc_frozen_bytes` in `src/gc-stock.c` of the folder
+  `julia-gc-freeze`, branch `gc-freeze`, on the commit of `compiler-server-1.14`: 142 lines.
+- [x] The probe Julia: the runtime of the branch, and the other files of `usr` copied from
+  `julia-compiler-server-1.14`, which stays as it is. The package images of the depot of the
+  worktree load in it.
+- [x] A stress test passes with the release runtime and with the debug runtime, so the asserts
+  of the freeze hold: 309,260 checks of frozen objects that get new and old objects, frozen
+  containers that grow, a task that runs after the freeze with new objects on its stack, weak
+  references, `objectid`, and a second freeze.
+- [ ] Test files of Julia in a process that freezes before each file, against the same files
+  with no freeze.
+- [x] The probe has the option `--frozen`: A freezes its heap and measures each part again, and
+  each E freezes after its compile. A short check on 2 kernel parts, in the same parent A:
+
+  | What a copy does | collected | frozen |
+  |---|---|---|
+  | one quick collection | 42.6 MB alone | 7.4 MB alone |
+  | one full collection | 150.3 MB alone | 7.7 MB alone |
+  | `test_kernel_layering` | 146.0 MB alone | 70.9 MB alone |
+  | `test_inversion` | 8.6 MB alone | 8.2 MB alone |
+
+  The freeze took 81 ms for 141 MB.
+- [ ] F1: the kernel, all fast parts, the ways `all_list` and `all_traced`, with `--frozen` and
+  the two edits.
+- [ ] The static analysis of the change, and its commit on the branch `gc-freeze`.
 
 **1c. The test session runs each part in a copy.** The work is in projectured-julia, in a
 worktree, on a branch.
@@ -518,8 +572,10 @@ tested commit reach.
 **Today.** Before a land, the suite of each changed package runs.
 
 **It stands on** the plan `a-change-runs-only-the-tests-that-it-reaches.md` of
-projectured-julia, which waits for the approval of the owner. The work of this step is that
-plan. When step 3 exists, the selection can read what a part read at the grain of a slot.
+projectured-julia. The owner approved that plan on 2026-12-01 ("implement the plan in
+worktree"). Its steps 1 to 6 are coded on the branch `tests-from-tested-commit`, which is not
+landed; its last commit is of 2026-12-01. The work of this step is that plan. When step 3
+exists, the selection can read what a part read at the grain of a slot.
 
 The step needs none of the steps 1 to 4.
 
@@ -582,6 +638,35 @@ collection, a test can call `GC.gc()`, and a long part frees its own garbage.
   measure. Then `documentation/design/julia-changes.md` gets its row, with its form for
   upstream (R22), and each user of our Julia gets the new build.
 - The change adds a function. A process that does not call it runs as before.
+
+### 6.5 The change as it is built (2026-12-11)
+
+The code differs from 6.2 in four points. The reasons are facts of the source:
+
+1. **A frozen object gets the bits 7, not 15:** `GC_OLD_MARKED | GC_PERM_NOT_REMSET`, with no
+   `GC_PERM`. `objectid` reads the word before the header of an object with `GC_PERM`
+   (`src/builtins.c`), and a pool object has no such word. With the bits 7, the mark sees the
+   object as marked and never traces it, and the write barrier remembers it at the first store
+   of an object that is not permanent, as for an object of an image. The only other difference:
+   a frozen object as a child is old, not permanent, so a store of it into another frozen object
+   remembers that object one time.
+2. **A task gets the bits 3 and goes to the `image_remset`.** The stack of a task changes with no
+   write barrier, so the mark must trace each task at each collection. The collection after a
+   full sweep traces the `image_remset`, and that trace puts the task in the remset, as for any
+   task.
+3. **The freeze occurs in the full sweep of a collection whose mark traced the whole heap**
+   (`prev_sweep_full`). A mark after a quick sweep sees each old object as live, so a freeze
+   there keeps garbage. `jl_gc_freeze` calls `jl_gc_collect(JL_GC_FULL)`; after a quick
+   collection, its second collection freezes.
+4. **The pages and the large objects leave the lists, and nothing marks them.** The freeze finds
+   the free cells of a page from the free list of the page, gives each other cell the bits, and
+   takes the page off the list of its thread or off the partial list of its size class. The large
+   objects go from the young lists to a list of their own. The buffers from `malloc` stay on
+   their list: their owners are marked, so the sweep keeps them.
+
+The cost of a freeze stays as 6.2 says: an object that dies after the freeze stays. Also, the
+finalizer of a frozen object never runs, a weak reference to a frozen object is never cleared,
+and the free cells of a frozen page are never used again.
 
 ## 7. What the assistant proposes
 
