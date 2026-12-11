@@ -455,7 +455,8 @@ its own memory went from 842 to 809 MB. In the same parent A, alone, in MB:
 The links and the free chunks of the parent leave the copies. The new data of a copy moves to new
 pages, where it takes less room. The rest of the heap of `malloc` is the C and C++ data in use
 (a median of 1.7 MB of pages). The rest of a copy is mostly the pool: new objects in the free
-cells of the pool pages that the parent got after its freeze (a mean of 7.4 MB).
+cells of pool pages of the parent (a mean of 7.4 MB), probably pages that the parent got after
+its freeze, because the freeze takes the pages that it freezes out of the lists of the allocator.
 
 ## What can be avoided
 

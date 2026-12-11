@@ -571,7 +571,8 @@ change as it is built.
   135 ms; the parent did not grow (842 -> 809 MB of its own). Alone, frozen -> frozen and held:
   median 11.7 -> 4.6 MB, mean 38.9 -> 22.5 MB, sum over 89 copies 3.46 -> 2.00 GB; the time of
   the copies stays (17.2 -> 17.6 s). The rest: C and C++ data in use (median 1.7 MB) and new
-  objects in free cells of pool pages that the parent got after its freeze (mean 7.4 MB).
+  objects in free cells of pool pages of the parent (mean 7.4 MB), probably pages that the
+  parent got after its freeze.
 
 **1c. The test session runs each part in a copy.** The work is in projectured-julia, in a
 worktree, on a branch.
