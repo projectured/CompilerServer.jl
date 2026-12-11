@@ -1,0 +1,31 @@
+digraph information_flow_change {
+  rankdir=TB;
+  graph [fontname="Helvetica", fontsize=12, bgcolor="white", nodesep=0.4, ranksep=0.4, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.12,0.07", shape=box, style="rounded,filled", fillcolor="#dbe9ff"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  change [label="the change: the definition of f has new content\n(the difference of two versions)", penwidth=2, color="#1f4fbf"];
+
+  decl   [shape=diamond, style=filled, fillcolor="#fff3c4", label="the signature of f\ndiffers?"];
+  stop_c [fillcolor="#eeeeee", color="#999999", label="stop: each declaration is equal,\nso each match question keeps its answer"];
+  code   [label="D, E, F of f: computed again,\none time for all the programs that hold this f"];
+  sum    [shape=diamond, style=filled, fillcolor="#fff3c4", label="the summary of f\ndiffers?"];
+  stop_e [fillcolor="#eeeeee", color="#999999", label="stop: the callers that do not inline f\nkeep their E and F"];
+  inl    [label="F of each caller that inlines f:\ncomputed again"];
+
+  uses   [fillcolor="#d9f2cf", label="the use lists of the last runs:\nwhich parts read f?"];
+  keep   [fillcolor="#eeeeee", color="#999999", label="each other part:\nits stored result is valid, no run"];
+  run    [fillcolor="#d9f2cf", label="run those parts:\na new result and a new use list for each"];
+
+  change -> decl;
+  decl -> stop_c [label="no"];
+  change -> code;
+  code -> sum;
+  sum -> stop_e [label="no"];
+  code -> inl;
+  change -> uses;
+  uses -> keep;
+  uses -> run;
+  code -> run [style=dashed, label="the program\nthat the parts run"];
+  inl -> run [style=dashed];
+}

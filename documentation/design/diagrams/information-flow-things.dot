@@ -1,0 +1,48 @@
+digraph information_flow_things {
+  rankdir=TB;
+  graph [fontname="Helvetica", fontsize=12, bgcolor="white", nodesep=0.45, ranksep=0.45, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.12,0.07", shape=box, style="rounded,filled", fillcolor="#dbe9ff"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  subgraph cluster_source {
+    label="the source: the person or the AI changes it";
+    style="rounded,filled"; fillcolor="#eef4ff"; color="#1f4fbf";
+    A [label="A  source text\none file"];
+    B [label="B  definition\none top-level form: a method, a struct, a constant,\nan import or export line, a test part"];
+  }
+
+  subgraph cluster_program {
+    label="the program: each value is computed from the values above it";
+    style="rounded,filled"; fillcolor="#f2f2f2"; color="#666666";
+    node [fillcolor="#e6e6e6"];
+    C [label="C  declarations\nthe methods of one function, the layout of one type,\nthe value of one constant, one macro, the names of one module"];
+    D [label="D  lowered code\none method"];
+    E [label="E  inferred code\none instance: a method and argument types\nsummary: return type, effects"];
+    F [label="F  optimized code\none instance, with its references by name"];
+    G [label="G  program that can run\nthe F of the instances that a run needs"];
+  }
+
+  subgraph cluster_test {
+    label="the tests";
+    style="rounded,filled"; fillcolor="#eefbe9"; color="#2f7d1f";
+    node [fillcolor="#d9f2cf"];
+    H [label="H  test part\nits definition and its data files"];
+    I [label="I  result\none part on one program"];
+    J [label="J  use list\neach thing that the run read"];
+  }
+
+  A -> B [label="parse"];
+  B -> A [label="print", style=dashed];
+  B -> C [label="declare"];
+  B -> D [label="expand the macros,\nlower"];
+  C -> D [label="the macros,\nthe meaning of each name", style=dashed];
+  D -> E [label="infer"];
+  C -> E [label="which methods match,\nlayouts, constants", style=dashed];
+  E -> E [label="the summary\nof each callee"];
+  E -> F [label="optimize,\ngenerate"];
+  F -> G [label="bind the names\nto places"];
+  B -> H;
+  H -> I [label="run"];
+  G -> I [label="run"];
+  I -> J [label="the same run", style=dashed, dir=none];
+}

@@ -1,0 +1,15 @@
+digraph information_flow_callee {
+  rankdir=LR;
+  graph [fontname="Helvetica", fontsize=12, bgcolor="white", nodesep=0.35, ranksep=0.9, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.12,0.07", shape=box, style="rounded,filled", fillcolor="#dbe9ff"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  caller  [label="the code of a caller\n(E and F of one instance)"];
+  match   [fillcolor="#e6e6e6", label="C  the methods of the function\nthat match the argument types of the call"];
+  summary [fillcolor="#e6e6e6", label="E  the summary of the callee:\nreturn type, effects"];
+  body    [fillcolor="#e6e6e6", label="E  the body of the callee"];
+
+  caller -> match   [label="1  which methods match this call?\nalways"];
+  caller -> summary [label="2  what does the callee return?\nalways"];
+  caller -> body    [label="3  what does the callee do?\nonly when the caller inlines it,\nor computes it at compile time", style=dashed];
+}
