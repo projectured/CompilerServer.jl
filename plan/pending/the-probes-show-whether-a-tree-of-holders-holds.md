@@ -1,10 +1,10 @@
 # The probes show whether a tree of holders holds
 
-> **Status (2026-12-11): a draft of the assistant. The owner gave the design and confirmed how
-> the assistant reads it. Probe H0 is done. No other probe started, and each probe starts on the
-> word of the owner.** The owner asked for the measures on 2026-12-11: "Of course we need to
-> probe things and do measurements for the important characteristics. Time, memory, sharing,
-> etc."
+> **Status (2026-12-11): approved by the owner ("Yes"). The probes H0 and H1 are done. H2 and H3
+> run next, with no change of Julia. Then the owner judges, and H4 and H5 each start on the word
+> of the owner.** The owner gave the design and confirmed how the assistant reads it. The owner
+> asked for the measures on 2026-12-11: "Of course we need to probe things and do measurements
+> for the important characteristics. Time, memory, sharing, etc."
 
 ## 1. The frame
 
@@ -60,6 +60,8 @@ The conditions that the assistant named, and that the probes try or leave to the
 
 ## 3. What is measured already
 
+A memory number of this plan counts 1,024 kB for 1 MB.
+
 | What | Number | Measure |
 | --- | --- | --- |
 | the start of a copy of a process | 6 to 33 ms | copy-writes, 2026-12-10 |
@@ -67,8 +69,8 @@ The conditions that the assistant named, and that the probes try or leave to the
 | the same with a frozen parent for all parts | median 10.8 MB, mean 38.6 MB | run F1, 2026-12-11 |
 | one full collection in a copy: pages of the parent that it writes | 321 MB, and 12 MB with a frozen parent | run F1 |
 | the freeze of a heap of 404 MB | 424 ms | run A1, 2026-12-11 |
-| the apply of one kernel edit alone, in a copy | 17 and 39 ms; 20.6 and 58.5 MB alone | run A1 |
-| the compile of the ended code in the same process | 15.5 and 94.1 s; 1.25 and 1.62 GB alone | run A1 |
+| the apply of one kernel edit alone, in a copy | 17 and 39 ms; 20.1 and 57.1 MB alone | run A1 |
+| the compile of the ended code in the same process | 15.5 and 94.1 s; 1.19 and 1.54 GB alone | run A1 |
 | the load of a file of changes for one edit, test project of `bench/` | restore 0.6 to 1.5 ms, check 0.5 to 0.9 ms | probe of 2026-11-23 |
 
 ## 4. The claims
@@ -95,11 +97,11 @@ processes each have alone.
 ### H0 What the apply of an edit writes — done (2026-12-11)
 
 The run A1 of the copy-writes study. The apply of one kernel edit alone takes 17 or 39 ms and
-writes 20.6 or 58.5 MB. 19.6 MB of each is the end of each of the 48,451 entries of the leaf
-cache of the dispatch. The compile of the ended code in the same process adds 1.2 to 1.6 GB.
+writes 20.1 or 57.1 MB. 19.6 MB of each is the end of each of the 48,451 entries of the leaf
+cache of the dispatch. The compile of the ended code in the same process adds 1.2 to 1.5 GB.
 So the compile is a child, and a load must not pay the leaf cache.
 
-### H1 A holder loads what a child wrote (T1, T2, T5, T6)
+### H1 A holder loads what a child wrote (T1, T2, T5, T6) — done (2026-12-11)
 
 No change of Julia. The kernel of projectured-julia, the two edits of A1.
 
@@ -121,6 +123,49 @@ The measures:
 The risk: the file of changes is built for a program that comes from the image of a loaded
 process. A holder that loaded package files the stock way can be outside what it supports. Then
 the probe reports what blocks, and the owner decides the next step.
+
+**The result (run H1, 10 kernel parts).** The risk did not come: the functions of
+`src/changes.jl` work in a copy of a process that loaded its packages the stock way, and the
+exit of a copy writes the file. The script is `copy_writes.jl` with `--load`, on the branch
+`copy-parent`, and the rows are in `record/kernel-load/` of the copy-writes study.
+
+| | `Base.show` of a cell | `Base.getindex` of a cell, a low method |
+| --- | --- | --- |
+| the compiler child: the apply | 7 ms | 17 ms |
+| specializations that it compiles again | 5, in 13.9 s | 1,898, in 89.5 s |
+| the child, from its start to its end | 28.1 s | 125.9 s |
+| the child has alone before its exit | 1.14 GB | 1.36 GB |
+| the file: code instances, size | 55, 1.3 MB | 4,882, 15.1 MB |
+| the link, in a new process | 0.08 s | 0.10 s |
+| the load in the holder | 11.3 ms | 44.7 ms |
+| compile in the holder | 0 ms | 0 ms |
+| the holder has alone after the load | 32.4 MB | 71.7 MB |
+| the holder has alone after its freeze | 41.6 MB | 79.7 MB |
+| a part of the holder, alone: median / mean | 28.3 / 39.4 MB | 27.7 / 39.9 MB |
+| the 10 parts of the holder: time | 1,516 ms | 1,553 ms |
+
+For compare: a part of the parent with no edit has 27.4 / 41.0 MB alone, and the 10 parts take
+1,481 ms. Each part passes in each parent.
+
+- **T1 holds.** A holder gets the version by a load, with no evaluation and no compile in it.
+- **T2 holds for the time, and not yet for the memory.** The load takes 11 to 45 ms. It
+  writes 32 to 72 MB, more than the apply alone (20 and 38 MB in this parent).
+- **T5 holds.** A part of the holder compiles what a part of the parent compiles, and has the
+  same memory alone.
+- **T6 holds for the memory.** The child has 1.1 to 1.4 GB alone, and it gives them back at
+  its exit. Its time, 28 to 126 s, is the compile: it compiles the ended code two times, one
+  time when it compiles again and one time when its exit writes the machine code.
+
+Facts of the run:
+
+- The holder has its code from an image. An environment before `environment/worktree` on the
+  load path gives the kernel test package the preference `precompile_calls = "recorded"`. Then
+  the parent compiles nothing (0.5 s for the list), and it has 251 MB of its own, against
+  1.70 GB for a parent that compiled the list by itself.
+- The package CompilerServer comes from `environment/build-compiler-server` of
+  projectured-julia, on the load path.
+- A new Julia process does the link. The holder starts it with `system`.
+- 5 code instances of each file do not pass the check of the load. The run did not examine them.
 
 ### H2 A chain of loads, and two holders with one parent (T3, T4)
 
@@ -155,7 +200,7 @@ The measures: the time to start the threads; 1,000 forks that each run a workloa
 A change of Julia on a local branch: the insert of a method does not store into each entry of
 the leaf cache. The run A1 again, and H1 again.
 
-The measures: what the apply and the load write, against 20.6 and 58.5 MB; the time and the
+The measures: what the apply and the load write, against 20.1 and 57.1 MB; the time and the
 memory of a part after the load, against H1.
 
 ### H6 The whole tree (T9)

@@ -42,9 +42,14 @@ measure, and the text names that measure.
 - **Types need no change.** A type cache holds no world number.
 - **The first probe gave the number that was not known.** It applied one edit
   to the kernel of projectured-julia with the stock runtime. The apply writes
-  21 MB for a method with few callers, in 17 ms. It writes 59 MB for a low
+  20 MB for a method with few callers, in 17 ms. It writes 57 MB for a low
   method, in 39 ms. A compile of the ended code in the same process adds 1.2 to
   1.6 GB. So the process of a version must not compile.
+- **The probe H1 showed that a holder can get a version by a load.** A compiler
+  child wrote a file of changes, and a holder loaded it in 11 to 45 ms, with no
+  evaluation and no compile. The holder then had 32 to 72 MB alone, and its
+  test parts had the memory and the time of the parts of its parent. The plan
+  of the probes has the numbers.
 - **The owner proposed a tree of holders,** where a holder only loads from the
   store and forks, and the compiler is a child that writes the store. It
   removes two of the hard parts, and the first probe supports it. A section
@@ -244,7 +249,7 @@ fork (`rc_in_fork`, `src/replay.jl:1806`).
   time grows with the list, so a long branch needs a new base at some time.
 - The stock apply ends all callers of a changed method, and each entry of the
   leaf cache of the dispatch. Each write of a last world makes a page private.
-  The first probe measured 21 and 59 MB for one edit of the kernel.
+  The first probe measured 20 and 57 MB for one edit of the kernel.
 - The collector of a child must not write the pages of its parent. The Julia
   branch `gc-freeze` has a change for this (142 lines, not landed).
 
@@ -255,7 +260,7 @@ fork (`rc_in_fork`, `src/replay.jl:1806`).
 | Change of Julia for the version | each compare of a world, in C and in the compiler | the state of five kinds of object, the table, the images | none |
 | Start of a test part | a fork | a fork | a fork: 6 to 33 ms (1) |
 | A change | an insert by the server | an insert into a new table | a stock apply: 0.4 to 9 ms for one edit (2) |
-| Memory of a version | the new objects | the new objects and the new part of the tables | the pages that the apply wrote: 21 to 59 MB for one edit (4) |
+| Memory of a version | the new objects | the new objects and the new part of the tables | the pages that the apply wrote: 20 to 57 MB for one edit (4) |
 | A version with no process | set a number | set a pointer | apply the list of changes: 1 to 2.5 ms for one edit (3) |
 | A live switch in an application | the stock apply | blocked, see below | the stock apply |
 
@@ -389,7 +394,7 @@ of the design above: the fork that makes a version does not stay.
 
 **What it needs.**
 
-1. A load that is fast and writes little. The stock insert wrote 21 to 59 MB
+1. A load that is fast and writes little. The stock insert wrote 20 to 57 MB
    for one edit in the first probe.
 2. A piece that is ready after a map. Sharing goes only down the tree: two
    holders that load the same piece share its file pages, and not what the load
@@ -417,8 +422,10 @@ pieces need a form that can move.
 The probe is the script of the copy-writes study, with one more measure. Its
 rows are in `record/kernel-apply/` of that study.
 
+A memory number of this study counts 1,024 kB for 1 MB.
+
 1. A process A holds the kernel tests of projectured-julia, with one thread. It
-   compiled the recorded list of calls, and it has 1.78 GB of its own.
+   compiled the recorded list of calls, and it has 1.70 GB of its own.
 2. For each of two edits, a copy of A evaluates one method definition again,
    with the same text. It compiles nothing. This is the stock apply.
 3. For each edit, another copy of A applies the edit, and then it compiles the
@@ -427,16 +434,16 @@ rows are in `record/kernel-apply/` of that study.
 | | `Base.show` of a cell | `Base.getindex` of a cell, a low method |
 | --- | --- | --- |
 | the time of the apply | 17 ms | 39 ms |
-| the copy has alone after the apply | 20.6 MB | 58.5 MB |
+| the copy has alone after the apply | 20.1 MB | 57.1 MB |
 | entries of the leaf cache that end | 48,451 | 48,451 |
 | code instances that end | 10 | 4,448 |
 | the compile again in the same process | 15.5 s | 94.1 s |
-| that process has alone after the compile | 1.25 GB | 1.62 GB |
+| that process has alone after the compile | 1.19 GB | 1.54 GB |
 
 What the result says:
 
-- **The apply is cheap in time and not small in memory.** A version costs 21 to
-  59 MB for one edit, when its process only applies.
+- **The apply is cheap in time and not small in memory.** A version costs 20 to
+  57 MB for one edit, when its process only applies.
 - **One store pattern is 19.6 MB of each apply.** The insert of a method ends
   each entry of the leaf cache of the dispatch and makes the cache empty
   (`invalidate_leafcache`, `gf.c:3151`). For the edit with 10 ended code
