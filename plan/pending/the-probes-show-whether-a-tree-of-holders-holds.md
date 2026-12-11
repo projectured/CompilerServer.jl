@@ -1,8 +1,8 @@
 # The probes show whether a tree of holders holds
 
-> **Status (2026-12-11): approved by the owner ("Yes"). The probes H0 and H1 are done. H2 and H3
-> run next, with no change of Julia. Then the owner judges, and H4 and H5 each start on the word
-> of the owner.** The owner gave the design and confirmed how the assistant reads it. The owner
+> **Status (2026-12-11): approved by the owner ("Yes"). The probes H0, H1, H2 and H3 are done:
+> the probes with no change of Julia. The owner judges their results next. H4 and H5 each start
+> on the word of the owner, and H6 runs last.** The owner gave the design and confirmed how the assistant reads it. The owner
 > asked for the measures on 2026-12-11: "Of course we need to probe things and do measurements
 > for the important characteristics. Time, memory, sharing, etc."
 
@@ -167,7 +167,7 @@ Facts of the run:
 - A new Julia process does the link. The holder starts it with `system`.
 - 5 code instances of each file do not pass the check of the load. The run did not examine them.
 
-### H2 A chain of loads, and two holders with one parent (T3, T4)
+### H2 A chain of loads, and two holders with one parent (T3, T4) — done (2026-12-11)
 
 No change of Julia. It stands on H1.
 
@@ -178,7 +178,65 @@ The measures: the same as H1 for C. For B and D: the pages of equal content that
 by kind. That is the price of no sharing between two holders with one parent, and it says how
 much a piece that is ready after a map can gain.
 
-### H3 A fork that belongs to the process that asked (T8)
+**The result (run H2, 10 kernel parts).** The script is `copy_writes.jl` with `--load --chain
+--pairs`, on the branch `copy-parent`, and the rows are in `record/kernel-chain/` of the
+copy-writes study.
+
+The chain: B is the holder of `Base.show`. Its compiler child writes the file of
+`Base.getindex`, and C, a fork of B, loads it.
+
+| `Base.getindex` of a cell | C, on the holder B | a holder on A, in the same run |
+| --- | --- | --- |
+| the compiler child: the apply | 11 ms | 17 ms |
+| specializations that it compiles again | 1,898, in 88.0 s | 1,898, in 88.2 s |
+| the child, from its start to its end | 124.0 s | 123.8 s |
+| the child has alone before its exit | 1.31 GB | 1.21 GB |
+| the file: code instances, size | 4,882, 15.1 MB | 4,882, 15.1 MB |
+| the load in the holder | 35.4 ms | 44.7 ms |
+| code instances of the file that are valid after the load | 4,669 of 4,674 | 4,669 of 4,674 |
+| compile in the holder | 0 ms | 0 ms |
+| the holder has alone after the load | 48.8 MB | 71.1 MB |
+| the holder has alone after its freeze | 56.5 MB | 79.2 MB |
+| entries of the leaf cache that the load ends | 32 | 8,210 |
+| a part of the holder, alone: median / mean | 28.3 / 40.0 MB | 28.2 / 39.5 MB |
+| the 10 parts of the holder: time | 1,585 ms | 1,513 ms |
+
+Two holders with one parent: two copies of A each load one file at the same time. The pages
+that each of the two has alone at the same address:
+
+| the two files | equal content | other content | only one has the page alone |
+| --- | --- | --- | --- |
+| `Base.show` and `Base.show` | 29.7 MB | 0.3 MB | 0.0 MB |
+| `Base.getindex` and `Base.getindex` | 58.4 MB | 9.7 MB | 0.0 MB |
+| `Base.show` and `Base.getindex` | 22.1 MB | 7.6 MB | 0.3 MB and 38.2 MB |
+
+The equal content by kind, for the two different files: 19.4 MB of the pool, 1.4 MB of the
+`malloc` heap, 0.8 MB of the images, 0.4 MB of other memory.
+
+- **T3 holds.** A load on a holder that loaded before works: no evaluation, no compile, each
+  part passes. The compiler child of a holder costs what the compiler child of A costs.
+- **T4 holds for what the parent holds, and not for the loads.** Two holders with one parent
+  share the parent, which has about 735 MB resident here. Each has its load alone, 32 to 71 MB.
+  Two holders that load the same file write equal pages for 86 to 99 %. So two holders that need
+  the same file must be forks of one holder that loaded it. The tree gives that.
+- **The leaf cache is paid one time in a chain.** The first load makes the leaf cache empty.
+  The second load then writes 22 MB less than the same load on A. Two holders with different
+  files each pay these 22 MB, with equal content. A root holder with an empty leaf cache can
+  remove them with no change of Julia. No probe tried that. It makes H5 smaller.
+
+Facts of the run:
+
+- A holder must put the module of each file that it loads into the list of the loaded modules,
+  as the stock loader does for a package. Then the file of its compiler child names that module
+  as a requirement. The writer of Julia refuses an object of an image that the file does not
+  require. The probe does this step (`register_changes_module!`). The run did not try the chain
+  with no such step. `changes_load` of this package does not do it today.
+- The time of the 10 parts is 2 to 7 % more in a holder that loaded than in A: 1,513 to
+  1,585 ms against 1,480 ms. The run did not examine the cause.
+- In the 9.7 MB of the pages with other content, 41,338 words differ. The run did not examine
+  these words.
+
+### H3 A fork that belongs to the process that asked (T8) — done (2026-12-11)
 
 No change of Julia. A small client sends its terminal, its environment, its arguments and the
 job of `bounded-run` that it runs in to a holder. The holder makes a fork, and the fork takes
@@ -186,6 +244,55 @@ them and runs a test part.
 
 The measures: the time from the request to the first output of the part; the exit code at the
 client; a part that passes the memory limit of the job stops, and the holder stays.
+
+**The result.** The probe is in `documentation/study/one-server/client-fork/`: a holder
+(`holder.jl`), a client (`client.c`) and a measure (`measure.py`), with the rows and a document.
+The holder is a Julia process with one thread that holds the kernel tests, in a job of
+`bounded-run`. Each client runs in another job.
+
+Each time starts at the start of the client and is the median of 20 clients. The first output is
+the first byte on the terminal of the client. The end is the time when no process holds that
+terminal.
+
+| the request | first output | end |
+| --- | --- | --- |
+| a fork that only exits | | 3.5 ms |
+| the fork prints what it got | 2.0 ms | 3.7 ms |
+| the part `test_reference_builder`, 61 checks | 31.1 ms | 37.0 ms |
+| the part `test_search_query`, 61 checks, 0.2 s of its own | 107.0 ms | 235.1 ms |
+| the part `test_kernel_layering`, 13 checks, 0.5 s of its own | 524.2 ms | 538.3 ms |
+
+These times are of a holder that has the code for the output of a fork. With the plain holder,
+a fork compiles that code: the first output of `test_reference_builder` comes after 137.9 ms,
+and its end after 149.7 ms.
+
+- **T8 holds.** In 40 of 40 runs the fork had the terminal of the client as its three standard
+  files, its folder, its arguments, its environment, its control group, its cores and its score
+  for the out-of-memory killer.
+- **The exit code arrives at the client**: 0, 7 and 41 in the check.
+- **The memory limit of the client holds for the fork, and not for the holder.** A client in a
+  job with a cap of 1 GB asked for a fork that takes 3 GB. The kernel stopped the fork at 1 GB.
+  The job of the client records one out-of-memory kill and the exit code 137. The holder stayed
+  at 313 MB in its job, and it served the next request.
+- **The mechanism takes 3.5 ms.** The `fork` call in the holder takes 1.3 to 7.5 ms.
+
+What a fork needs, as the probe found:
+
+- Its own file for the compiler. The compiler of Julia writes machine code through an open file
+  of the memory of its process. A fork has the file of the holder, so a fork that compiles writes
+  into the holder. The first check stopped with a segmentation fault for this reason. The probe
+  opens the memory of the fork in the place of that file. A Julia that supports a fork must do
+  this step itself. It belongs to H4.
+- Standard streams with no event loop, or an event loop of its own. The probe gives the fork
+  streams of the type `IOStream`.
+- The code for its output. The stream type of a fork must be the stream type of the run that
+  recorded the calls. If not, each fork compiles about 100 ms for a part.
+
+Not examined: a signal of the terminal, which goes to the client and not to the fork; the time
+bound of `bounded-run`; many clients at one time; the input from the terminal, its size and its
+colors; a part that uses a timer or a file of the event loop; the limits of `ulimit`; the
+sandbox of `julia-worktree run`, which a fork has from the holder and not from the client; and
+who can ask at the socket.
 
 ### H4 Threads in a leaf (T7)
 

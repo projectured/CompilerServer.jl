@@ -46,6 +46,7 @@ In the order of the chain.
 | [probes/changes/README.md](study/probes/changes/README.md) | study | How did the probe of a file of changes beside the image of the first build work? |
 | [copy-writes/README.md](study/copy-writes/README.md) | study | What does a copy of a process by `fork` write while it runs a test part, by kind, and which of these writes can be avoided? |
 | [one-server/README.md](study/one-server/README.md) | study | Where does the runtime of Julia keep the version of a program, and what must change so that one server holds many versions and makes a run process for each? A study of the source, with a probe that it proposes. |
+| [one-server/client-fork/README.md](study/one-server/client-fork/README.md) | study | Can a fork of a holder run as if the process that asked had started it, with its terminal, its folder, its arguments, its environment and its memory limit, and what does that cost? |
 
 ## The header
 

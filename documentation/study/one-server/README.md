@@ -44,12 +44,20 @@ measure, and the text names that measure.
   to the kernel of projectured-julia with the stock runtime. The apply writes
   20 MB for a method with few callers, in 17 ms. It writes 57 MB for a low
   method, in 39 ms. A compile of the ended code in the same process adds 1.2 to
-  1.6 GB. So the process of a version must not compile.
+  1.5 GB. So the process of a version must not compile.
 - **The probe H1 showed that a holder can get a version by a load.** A compiler
   child wrote a file of changes, and a holder loaded it in 11 to 45 ms, with no
   evaluation and no compile. The holder then had 32 to 72 MB alone, and its
   test parts had the memory and the time of the parts of its parent. The plan
   of the probes has the numbers.
+- **The probe H2 showed that a holder can load on a holder.** A holder that
+  loaded one file made a compiler child, and a copy of that holder loaded the
+  file of the child in 35 ms. Two holders with one parent share what the parent
+  holds, and nothing of their loads.
+- **The probe H3 showed that a fork can belong to the process that asked.** The
+  fork got the terminal, the folder, the arguments, the environment and the
+  memory limit of a small client, with no change of Julia. The mechanism takes
+  3.5 ms. A section below has the results of H2 and H3.
 - **The owner proposed a tree of holders,** where a holder only loads from the
   store and forks, and the compiler is a child that writes the store. It
   removes two of the hard parts, and the first probe supports it. A section
@@ -410,8 +418,10 @@ of the design above: the fork that makes a version does not stay.
    terminal, its environment, its arguments and its limits from the holder. A
    small launcher must pass them.
 
-**Not proven.** A load on a holder that loaded before. The file of changes of
-this package works for one file on a first image.
+**Proven by the probe H2.** A load on a holder that loaded before. The holder
+must put the module of each file that it loads into the list of the loaded
+modules, as the stock loader does for a package. The file of changes of this
+package did not do that, because it was made for one file on a first image.
 
 **With no answer yet.** A piece holds addresses. After a restart of the root
 holder, the base image and the store must get the same addresses again, or the
@@ -459,12 +469,71 @@ Not measured: two versions at the same time, and a test part in a copy of a
 process that applied an edit and did not compile. Such a part compiles the ended
 code that it needs, until the store gives it.
 
+## The probes H2 and H3
+
+The plan of the probes has the full tables. The rows of H2 are in
+`record/kernel-chain/` of the copy-writes study, on the branch `copy-parent`.
+The probe H3 is in the folder `client-fork` of this study.
+
+**H2, the chain.** A is the parent with no edit. B is a copy of A that loaded
+the file of the first edit. A compiler child of B wrote the file of the second
+edit, and C, a copy of B, loaded it.
+
+| the load of the second edit, a low method | in C, on B | in a holder on A |
+| --- | --- | --- |
+| the load | 35.4 ms | 44.7 ms |
+| code instances of the file that are valid after it | 4,669 of 4,674 | 4,669 of 4,674 |
+| compile in the holder | 0 ms | 0 ms |
+| the holder has alone after the load | 48.8 MB | 71.1 MB |
+| entries of the leaf cache that the load ends | 32 | 8,210 |
+| a part of the holder, alone: median | 28.3 MB | 28.2 MB |
+
+- The second load writes 22 MB less. The first load made the leaf cache
+  empty, so one load in a chain pays for the leaf cache, and no load below it.
+- The compiler child of B costs the same as the compiler child of A: 124 s,
+  and 1.2 to 1.3 GB alone.
+
+**H2, two holders with one parent.** Two copies of A each load one file. The
+table gives the pages that each of the two has alone at the same address.
+
+| the two files | equal content | other content | only one has the page alone |
+| --- | --- | --- | --- |
+| the first edit, two times | 29.7 MB | 0.3 MB | 0.0 MB |
+| the second edit, two times | 58.4 MB | 9.7 MB | 0.0 MB |
+| the first edit and the second edit | 22.1 MB | 7.6 MB | 0.3 MB and 38.2 MB |
+
+- A load writes the same pages in each holder: 86 to 99 % of the pages are
+  equal. So two holders that need the same file must be the copies of one
+  holder that loaded it. The tree gives that with no change of Julia.
+- Two holders with different files each pay 22 MB that are equal. 19.4 MB of
+  that is the leaf cache. A parent whose leaf cache is empty removes it.
+
+**H3, a fork for a client.** A small client sends its three standard files and
+its facts to a holder over a socket. The fork of the holder takes them, and
+moves into the control group of the client.
+
+| | |
+| --- | --- |
+| a fork that only exits: from the start of the client to its end | 3.5 ms |
+| a test part with 61 checks: to its first output, to its end | 31 ms, 37 ms |
+| the same part, when the fork compiles the code of its output | 138 ms, 150 ms |
+| a fork that takes 3 GB for a client with a cap of 1 GB | the kernel stops it at 1 GB, and the client exits with 137 |
+| the holder after that | 313 MB as before, and it serves the next request |
+
+- A fork must open its own memory in the place of the file through which the
+  compiler of Julia writes machine code. With no such step, the fork writes
+  into the holder.
+- A fork must have standard streams with no event loop, or an event loop of its
+  own. The recorded calls must hold the code for that stream type.
+
 ## The probes that this study proposes next
 
 - A fork of a process with one thread, with new threads in the child. It needs
   a change of Julia on a branch.
 - An apply that does not store into each entry of the leaf cache. It needs a
-  change of Julia on a branch.
+  change of Julia on a branch. The probe H2 shows a way with no change of
+  Julia: a root holder whose leaf cache is empty before its first fork. No
+  probe tried that way.
 
 ## Not examined
 

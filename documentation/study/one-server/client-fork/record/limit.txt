@@ -1,0 +1,15 @@
+[bounded-run 21:53:21] start: /var/tmp/copy-parent-probe/client /var/tmp/copy-parent-probe/H3/holder.sock allocate 3000 | folder /var/tmp/copy-parent-probe/H3, cap 1.0G, cores 10, bound 3m00s
+allocated 256 MB
+allocated 512 MB
+allocated 768 MB
+[bounded-run 21:53:21] end: exit, exit code 137, 0s, peak 1.0G
+{
+ "exit_code": 137,
+ "reason": "exit",
+ "ended": 1797022401.6091645,
+ "elapsed": 0.24571967124938965,
+ "peak_memory": 1073741824,
+ "cpu_seconds": 0.258499,
+ "oom_kills": 1,
+ "leftover_processes": 0
+}
