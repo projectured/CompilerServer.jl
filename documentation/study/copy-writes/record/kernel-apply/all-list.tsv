@@ -1,0 +1,2227 @@
+all_list	(parent)	prepare_ms	183501
+all_list	(parent)	before_Swap_kb	0
+all_list	(parent)	after_Rss_kb	1994364
+all_list	(parent)	before_heap_Size_kb	42132
+all_list	(parent)	after_Anonymous_kb	1873592
+all_list	(parent)	calls	5175
+all_list	(parent)	trace_ms	0
+all_list	(parent)	before_Pss_kb	196766
+all_list	(parent)	after_live_bytes	125022456
+all_list	(parent)	after_Pss_kb	1889278
+all_list	(parent)	before_Anonymous_kb	345536
+all_list	(parent)	after_Private_Dirty_kb	1780316
+all_list	(parent)	after_heap_Size_kb	1272344
+all_list	(parent)	after_heap_Rss_kb	1270136
+all_list	(parent)	before_Shared_Dirty_kb	345412
+all_list	(parent)	before_Rss_kb	394576
+all_list	(parent)	calls_resolved	4935
+all_list	(parent)	prepare_compile_ms	182719
+all_list	(parent)	after_Swap_kb	0
+all_list	(parent)	after_heap_Private_Dirty_kb	1265912
+all_list	(parent)	before_heap_Rss_kb	40616
+all_list	(parent)	before_Private_Dirty_kb	124
+all_list	(parent)	before_live_bytes	83970400
+all_list	(parent)	after_Shared_Dirty_kb	93280
+all_list	(parent)	before_heap_Private_Dirty_kb	32
+all_list_collected	(one quick collection)	rollup_kb_Swap	0
+all_list_collected	(one quick collection)	pages_malloc_kind_array	6
+all_list_collected	(one quick collection)	pages_data_stack	12
+all_list_collected	(one quick collection)	pages_data_pool	65
+all_list_collected	(one quick collection)	parent_malloc_free_kb	1119429
+all_list_collected	(one quick collection)	rollup_kb_Rss	1972772
+all_list_collected	(one quick collection)	pages_bits_only_malloc	10
+all_list_collected	(one quick collection)	pages_malloc_kind_free_links	1267
+all_list_collected	(one quick collection)	rollup_kb_Shared_Clean	99124
+all_list_collected	(one quick collection)	rollup_kb_Pss	723827
+all_list_collected	(one quick collection)	pages_malloc_kind_free_body	675
+all_list_collected	(one quick collection)	rollup_kb_AnonHugePages	8192
+all_list_collected	(one quick collection)	words_pool_free_cells	8784
+all_list_collected	(one quick collection)	pages_copied_anon	74
+all_list_collected	(one quick collection)	malloc_heap_kb	1272344
+all_list_collected	(one quick collection)	malloc_heap_walked_kb	1272344
+all_list_collected	(one quick collection)	pages_copied_library	6
+all_list_collected	(one quick collection)	pages_copied_pool	24951
+all_list_collected	(one quick collection)	allocated_bytes	86080
+all_list_collected	(one quick collection)	pages_data_malloc	2563
+all_list_collected	(one quick collection)	pool_2m_ranges_copied_whole	0
+all_list_collected	(one quick collection)	collections	1
+all_list_collected	(one quick collection)	rollup_kb_Shared_Dirty	1760900
+all_list_collected	(one quick collection)	broken	0
+all_list_collected	(one quick collection)	pages_malloc_kind_big	2
+all_list_collected	(one quick collection)	rollup_kb_Private_Dirty	112700
+all_list_collected	(one quick collection)	pages_data_anon	43
+all_list_collected	(one quick collection)	malloc_system_bytes	0
+all_list_collected	(one quick collection)	words_malloc_kind_size	632
+all_list_collected	(one quick collection)	ended	1
+all_list_collected	(one quick collection)	pages_data_library	5
+all_list_collected	(one quick collection)	malloc_heap_arrays	850
+all_list_collected	(one quick collection)	words_malloc_kind_big	2
+all_list_collected	(one quick collection)	pass	0
+all_list_collected	(one quick collection)	words_data_jit	50
+all_list_collected	(one quick collection)	parent_malloc_heap_kb	1273444
+all_list_collected	(one quick collection)	words_pool_new_in_free_cell	734
+all_list_collected	(one quick collection)	pages_bits_only_library	1
+all_list_collected	(one quick collection)	error	0
+all_list_collected	(one quick collection)	parent_malloc_fast_chunks	0
+all_list_collected	(one quick collection)	words_malloc_kind_other	9674
+all_list_collected	(one quick collection)	pages_pool_class_free_space	52
+all_list_collected	(one quick collection)	words_pool_old_object	15
+all_list_collected	(one quick collection)	pages_copied_image	13
+all_list_collected	(one quick collection)	pages_equal_anon	30
+all_list_collected	(one quick collection)	words_data_library	55
+all_list_collected	(one quick collection)	full_collections	0
+all_list_collected	(one quick collection)	words_bits_anon	9
+all_list_collected	(one quick collection)	pages_copied_stack	12
+all_list_collected	(one quick collection)	pages_equal_pool	24882
+all_list_collected	(one quick collection)	pages_copied_malloc	3118
+all_list_collected	(one quick collection)	malloc_used_bytes	14944
+all_list_collected	(one quick collection)	pages_bits_only_pool	4
+all_list_collected	(one quick collection)	pages_pool_class_old_field	10
+all_list_collected	(one quick collection)	jit_bytes	2938
+all_list_collected	(one quick collection)	words_data_malloc	47023
+all_list_collected	(one quick collection)	pages_data_jit	1
+all_list_collected	(one quick collection)	words_bits_library	2
+all_list_collected	(one quick collection)	malloc_arrays_checked	850
+all_list_collected	(one quick collection)	pages_equal_image	7
+all_list_collected	(one quick collection)	pages_copied_jit	1
+all_list_collected	(one quick collection)	pages_data_image	2
+all_list_collected	(one quick collection)	compile_ms	3
+all_list_collected	(one quick collection)	pages_malloc_kind_other	617
+all_list_collected	(one quick collection)	words_bits_image	6
+all_list_collected	(one quick collection)	words_malloc_kind_array	7
+all_list_collected	(one quick collection)	words_pool_header_bits	14
+all_list_collected	(one quick collection)	words_malloc_kind_free_links	4503
+all_list_collected	(one quick collection)	rollup_kb_Private_Clean	48
+all_list_collected	(one quick collection)	words_data_stack	5084
+all_list_collected	(one quick collection)	pages_malloc_kind_size	6
+all_list_collected	(one quick collection)	fail	0
+all_list_collected	(one quick collection)	malloc_heap_regions	10
+all_list_collected	(one quick collection)	words_image_header	1
+all_list_collected	(one quick collection)	words_bits_jit	0
+all_list_collected	(one quick collection)	malloc_heap_chunks	206252
+all_list_collected	(one quick collection)	words_pool_object_freed	6
+all_list_collected	(one quick collection)	words_data_image	3
+all_list_collected	(one quick collection)	malloc_heap_free_chunks	41079
+all_list_collected	(one quick collection)	pages_pool_class_header	7
+all_list_collected	(one quick collection)	pages_equal_malloc	545
+all_list_collected	(one quick collection)	words_malloc_kind_free_body	35712
+all_list_collected	(one quick collection)	words_data_anon	577
+all_list_collected	(one quick collection)	time_ns	58361500
+all_list_collected	(one quick collection)	parent_malloc_free_chunks	41084
+all_list_collected	(one quick collection)	words_bits_stack	109
+all_list_collected	(one quick collection)	words_bits_malloc	3507
+all_list_collected	(one quick collection)	pages_bits_only_image	4
+all_list_collected	(one quick collection)	pages_bits_only_anon	1
+all_list_collected	(one quick collection)	live_bytes	6176
+all_list_collected	(one quick collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	86
+all_list_collected	(one quick collection)	field:malloc other: >1 MB	64
+all_list_collected	(one quick collection)	field:malloc big object: SimpleVector[elements]	1
+all_list_collected	(one quick collection)	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+all_list_collected	(one quick collection)	field:Memory{Any}[elements]	5
+all_list_collected	(one quick collection)	field:malloc: the size words of a chunk	632
+all_list_collected	(one quick collection)	field:Core.Array.ref	2
+all_list_collected	(one quick collection)	field:malloc other: <=4 KB	5755
+all_list_collected	(one quick collection)	field:malloc other: <=1 MB	200
+all_list_collected	(one quick collection)	field:malloc big object: Core.SimpleVector.(header)	1
+all_list_collected	(one quick collection)	field:Core.Array.size	4
+all_list_collected	(one quick collection)	field:image: Core.Array.ref	2
+all_list_collected	(one quick collection)	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	8
+all_list_collected	(one quick collection)	field:malloc: free chunk, its links	4503
+all_list_collected	(one quick collection)	field:malloc other: <=256 B	1861
+all_list_collected	(one quick collection)	field:malloc array: Memory{UInt16}[elements] <=1 MB	2
+all_list_collected	(one quick collection)	field:Core.Method.isva	2
+all_list_collected	(one quick collection)	field:malloc other: first word into libc.so.6, <=4 KB	2
+all_list_collected	(one quick collection)	field:malloc: free chunk, the rest	35712
+all_list_collected	(one quick collection)	field:image: Core.Array.(header)	1
+all_list_collected	(one quick collection)	field:malloc other: first word into libc.so.6, <=1 MB	5
+all_list_collected	(one quick collection)	field:malloc array: Memory{Any}[elements] <=4 KB	1
+all_list_collected	(one quick collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	5
+all_list_collected	(one quick collection)	field:image: Base.IdDict.ndel	1
+all_list_collected	(one quick collection)	field:malloc array: Memory{Any}[elements] <=1 MB	3
+all_list_collected	(one quick collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	188
+all_list_collected	(one quick collection)	field:image: Core.Array.size	5
+all_list_collected	(one quick collection)	field:malloc array: Memory{Any}[elements] <=64 KB	1
+all_list_collected	(one quick collection)	field:Core.Method.specializations	2
+all_list_collected	(one quick collection)	field:malloc other: <=64 KB	1499
+all_list_collected	(one full collection)	rollup_kb_Swap	0
+all_list_collected	(one full collection)	pages_malloc_kind_array	6
+all_list_collected	(one full collection)	pages_data_stack	12
+all_list_collected	(one full collection)	pages_data_pool	73
+all_list_collected	(one full collection)	parent_malloc_free_kb	1119425
+all_list_collected	(one full collection)	rollup_kb_Rss	1972900
+all_list_collected	(one full collection)	pages_bits_only_malloc	8
+all_list_collected	(one full collection)	pages_malloc_kind_free_links	1366
+all_list_collected	(one full collection)	rollup_kb_Shared_Clean	99252
+all_list_collected	(one full collection)	rollup_kb_Pss	926951
+all_list_collected	(one full collection)	pages_malloc_kind_free_body	676
+all_list_collected	(one full collection)	rollup_kb_AnonHugePages	8192
+all_list_collected	(one full collection)	words_pool_free_cells	9376
+all_list_collected	(one full collection)	pages_copied_anon	201
+all_list_collected	(one full collection)	malloc_heap_kb	1272344
+all_list_collected	(one full collection)	malloc_heap_walked_kb	1272344
+all_list_collected	(one full collection)	pages_copied_library	6
+all_list_collected	(one full collection)	pages_copied_pool	100516
+all_list_collected	(one full collection)	allocated_bytes	86416
+all_list_collected	(one full collection)	pages_data_malloc	3916
+all_list_collected	(one full collection)	pool_2m_ranges_copied_whole	148
+all_list_collected	(one full collection)	collections	1
+all_list_collected	(one full collection)	rollup_kb_Shared_Dirty	1453480
+all_list_collected	(one full collection)	broken	0
+all_list_collected	(one full collection)	pages_malloc_kind_big	1077
+all_list_collected	(one full collection)	rollup_kb_Private_Dirty	420120
+all_list_collected	(one full collection)	pages_data_anon	185
+all_list_collected	(one full collection)	malloc_system_bytes	0
+all_list_collected	(one full collection)	words_malloc_kind_size	622
+all_list_collected	(one full collection)	ended	1
+all_list_collected	(one full collection)	pages_data_library	5
+all_list_collected	(one full collection)	malloc_heap_arrays	852
+all_list_collected	(one full collection)	words_malloc_kind_big	2407
+all_list_collected	(one full collection)	pass	0
+all_list_collected	(one full collection)	words_data_jit	50
+all_list_collected	(one full collection)	parent_malloc_heap_kb	1273444
+all_list_collected	(one full collection)	words_pool_new_in_free_cell	638
+all_list_collected	(one full collection)	pages_bits_only_library	1
+all_list_collected	(one full collection)	error	0
+all_list_collected	(one full collection)	parent_malloc_fast_chunks	0
+all_list_collected	(one full collection)	words_malloc_kind_other	10425
+all_list_collected	(one full collection)	pages_pool_class_free_space	61
+all_list_collected	(one full collection)	words_pool_old_object	14
+all_list_collected	(one full collection)	pages_copied_image	13
+all_list_collected	(one full collection)	pages_equal_anon	15
+all_list_collected	(one full collection)	words_data_library	60
+all_list_collected	(one full collection)	full_collections	1
+all_list_collected	(one full collection)	words_bits_anon	10
+all_list_collected	(one full collection)	pages_copied_stack	12
+all_list_collected	(one full collection)	pages_equal_pool	100443
+all_list_collected	(one full collection)	pages_copied_malloc	4281
+all_list_collected	(one full collection)	malloc_used_bytes	14880
+all_list_collected	(one full collection)	pages_pool_class_old_field	9
+all_list_collected	(one full collection)	jit_bytes	2936
+all_list_collected	(one full collection)	words_data_malloc	50035
+all_list_collected	(one full collection)	pages_data_jit	1
+all_list_collected	(one full collection)	words_bits_library	2
+all_list_collected	(one full collection)	malloc_arrays_checked	852
+all_list_collected	(one full collection)	pages_equal_image	7
+all_list_collected	(one full collection)	pages_copied_jit	1
+all_list_collected	(one full collection)	pages_data_image	2
+all_list_collected	(one full collection)	compile_ms	3
+all_list_collected	(one full collection)	pages_malloc_kind_other	793
+all_list_collected	(one full collection)	words_bits_image	6
+all_list_collected	(one full collection)	words_malloc_kind_array	7
+all_list_collected	(one full collection)	words_pool_header_bits	5
+all_list_collected	(one full collection)	words_malloc_kind_free_links	4715
+all_list_collected	(one full collection)	words_pool_cell_used_again	28
+all_list_collected	(one full collection)	rollup_kb_Private_Clean	48
+all_list_collected	(one full collection)	words_data_stack	5095
+all_list_collected	(one full collection)	pages_malloc_kind_size	6
+all_list_collected	(one full collection)	fail	0
+all_list_collected	(one full collection)	malloc_heap_regions	10
+all_list_collected	(one full collection)	words_image_header	1
+all_list_collected	(one full collection)	words_bits_jit	0
+all_list_collected	(one full collection)	malloc_heap_chunks	206254
+all_list_collected	(one full collection)	words_pool_object_freed	7
+all_list_collected	(one full collection)	words_data_image	4
+all_list_collected	(one full collection)	malloc_heap_free_chunks	41079
+all_list_collected	(one full collection)	pages_pool_class_header	3
+all_list_collected	(one full collection)	pages_equal_malloc	357
+all_list_collected	(one full collection)	words_malloc_kind_free_body	35378
+all_list_collected	(one full collection)	words_data_anon	63795
+all_list_collected	(one full collection)	time_ns	334729323
+all_list_collected	(one full collection)	parent_malloc_free_chunks	41084
+all_list_collected	(one full collection)	words_bits_stack	111
+all_list_collected	(one full collection)	words_bits_malloc	3519
+all_list_collected	(one full collection)	pages_bits_only_image	4
+all_list_collected	(one full collection)	pages_bits_only_anon	1
+all_list_collected	(one full collection)	live_bytes	5152
+all_list_collected	(one full collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	86
+all_list_collected	(one full collection)	field:malloc other: >1 MB	64
+all_list_collected	(one full collection)	field:malloc big object: SimpleVector[elements]	1
+all_list_collected	(one full collection)	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+all_list_collected	(one full collection)	field:Memory{Any}[elements]	4
+all_list_collected	(one full collection)	field:malloc: the size words of a chunk	622
+all_list_collected	(one full collection)	field:Core.Array.ref	2
+all_list_collected	(one full collection)	field:malloc other: <=4 KB	5760
+all_list_collected	(one full collection)	field:malloc other: <=1 MB	932
+all_list_collected	(one full collection)	field:Core.Array.size	4
+all_list_collected	(one full collection)	field:image: Core.Array.ref	2
+all_list_collected	(one full collection)	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	8
+all_list_collected	(one full collection)	field:malloc: free chunk, its links	4715
+all_list_collected	(one full collection)	field:malloc other: <=256 B	1870
+all_list_collected	(one full collection)	field:malloc array: Memory{UInt16}[elements] <=1 MB	2
+all_list_collected	(one full collection)	field:Core.Method.isva	2
+all_list_collected	(one full collection)	field:image: Base.IdDict.(header)	1
+all_list_collected	(one full collection)	field:malloc other: first word into libc.so.6, <=4 KB	2
+all_list_collected	(one full collection)	field:malloc: free chunk, the rest	35378
+all_list_collected	(one full collection)	field:malloc other: first word into libc.so.6, <=1 MB	5
+all_list_collected	(one full collection)	field:malloc array: Memory{Any}[elements] <=4 KB	1
+all_list_collected	(one full collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	5
+all_list_collected	(one full collection)	field:image: Base.IdDict.ht	1
+all_list_collected	(one full collection)	field:image: Base.IdDict.ndel	1
+all_list_collected	(one full collection)	field:malloc array: Memory{Any}[elements] <=1 MB	3
+all_list_collected	(one full collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	188
+all_list_collected	(one full collection)	field:image: Core.Array.size	5
+all_list_collected	(one full collection)	field:malloc array: Memory{Any}[elements] <=64 KB	1
+all_list_collected	(one full collection)	field:malloc big object: (its links)	2406
+all_list_collected	(one full collection)	field:Core.Method.specializations	2
+all_list_collected	(one full collection)	field:malloc other: <=64 KB	1504
+all_list_collected	test_fault_record	rollup_kb_Swap	0
+all_list_collected	test_fault_record	pages_malloc_kind_array	27
+all_list_collected	test_fault_record	pages_data_stack	18
+all_list_collected	test_fault_record	pages_data_pool	1191
+all_list_collected	test_fault_record	parent_malloc_free_kb	1119421
+all_list_collected	test_fault_record	rollup_kb_Rss	1991160
+all_list_collected	test_fault_record	pages_bits_only_malloc	19
+all_list_collected	test_fault_record	pages_malloc_kind_free_links	1542
+all_list_collected	test_fault_record	rollup_kb_Shared_Clean	108520
+all_list_collected	test_fault_record	rollup_kb_Pss	715871
+all_list_collected	test_fault_record	pages_malloc_kind_free_body	10902
+all_list_collected	test_fault_record	rollup_kb_AnonHugePages	8192
+all_list_collected	test_fault_record	words_pool_free_cells	53
+all_list_collected	test_fault_record	pages_copied_anon	118
+all_list_collected	test_fault_record	malloc_heap_kb	1272344
+all_list_collected	test_fault_record	malloc_heap_walked_kb	1272344
+all_list_collected	test_fault_record	pages_copied_library	8
+all_list_collected	test_fault_record	pages_copied_pool	1212
+all_list_collected	test_fault_record	allocated_bytes	4542744
+all_list_collected	test_fault_record	pages_data_malloc	13441
+all_list_collected	test_fault_record	pool_2m_ranges_copied_whole	0
+all_list_collected	test_fault_record	collections	0
+all_list_collected	test_fault_record	rollup_kb_Shared_Dirty	1812556
+all_list_collected	test_fault_record	broken	0
+all_list_collected	test_fault_record	pages_new_jit	1
+all_list_collected	test_fault_record	pages_malloc_kind_big	28
+all_list_collected	test_fault_record	rollup_kb_Private_Dirty	61052
+all_list_collected	test_fault_record	pages_data_anon	109
+all_list_collected	test_fault_record	malloc_system_bytes	0
+all_list_collected	test_fault_record	words_malloc_kind_size	16695
+all_list_collected	test_fault_record	ended	1
+all_list_collected	test_fault_record	pages_data_library	8
+all_list_collected	test_fault_record	malloc_heap_arrays	854
+all_list_collected	test_fault_record	words_malloc_kind_big	40
+all_list_collected	test_fault_record	pass	13
+all_list_collected	test_fault_record	words_data_jit	203
+all_list_collected	test_fault_record	parent_malloc_heap_kb	1273444
+all_list_collected	test_fault_record	words_pool_new_in_free_cell	237608
+all_list_collected	test_fault_record	error	0
+all_list_collected	test_fault_record	parent_malloc_fast_chunks	0
+all_list_collected	test_fault_record	words_malloc_kind_other	25120
+all_list_collected	test_fault_record	pages_pool_class_free_space	1150
+all_list_collected	test_fault_record	words_pool_old_object	60
+all_list_collected	test_fault_record	pages_copied_image	94
+all_list_collected	test_fault_record	pages_new_anon	1
+all_list_collected	test_fault_record	pages_equal_anon	8
+all_list_collected	test_fault_record	words_data_library	180
+all_list_collected	test_fault_record	full_collections	0
+all_list_collected	test_fault_record	words_bits_anon	74
+all_list_collected	test_fault_record	pages_copied_stack	18
+all_list_collected	test_fault_record	pages_equal_pool	5
+all_list_collected	test_fault_record	pages_copied_malloc	13808
+all_list_collected	test_fault_record	malloc_used_bytes	27303760
+all_list_collected	test_fault_record	pages_pool_class_old_field	41
+all_list_collected	test_fault_record	pages_bits_only_pool	16
+all_list_collected	test_fault_record	jit_bytes	5814
+all_list_collected	test_fault_record	words_data_malloc	3088254
+all_list_collected	test_fault_record	pages_data_jit	3
+all_list_collected	test_fault_record	words_bits_library	3
+all_list_collected	test_fault_record	malloc_arrays_checked	854
+all_list_collected	test_fault_record	pages_equal_image	31
+all_list_collected	test_fault_record	pages_copied_jit	3
+all_list_collected	test_fault_record	pages_data_image	46
+all_list_collected	test_fault_record	compile_ms	15
+all_list_collected	test_fault_record	pages_malloc_kind_other	862
+all_list_collected	test_fault_record	words_bits_image	27
+all_list_collected	test_fault_record	words_malloc_kind_array	66
+all_list_collected	test_fault_record	words_pool_header_bits	46
+all_list_collected	test_fault_record	words_malloc_kind_free_links	28995
+all_list_collected	test_fault_record	rollup_kb_Private_Clean	9032
+all_list_collected	test_fault_record	words_data_stack	8091
+all_list_collected	test_fault_record	pages_malloc_kind_size	99
+all_list_collected	test_fault_record	fail	0
+all_list_collected	test_fault_record	malloc_heap_regions	10
+all_list_collected	test_fault_record	words_image_header	11
+all_list_collected	test_fault_record	words_bits_jit	0
+all_list_collected	test_fault_record	malloc_heap_chunks	206256
+all_list_collected	test_fault_record	words_data_image	71
+all_list_collected	test_fault_record	malloc_heap_free_chunks	41079
+all_list_collected	test_fault_record	pages_pool_class_header	16
+all_list_collected	test_fault_record	pages_equal_malloc	348
+all_list_collected	test_fault_record	words_malloc_kind_free_body	3036694
+all_list_collected	test_fault_record	words_data_anon	1836
+all_list_collected	test_fault_record	time_ns	98237069
+all_list_collected	test_fault_record	parent_malloc_free_chunks	41084
+all_list_collected	test_fault_record	words_bits_stack	140
+all_list_collected	test_fault_record	words_bits_malloc	19356
+all_list_collected	test_fault_record	pages_bits_only_image	17
+all_list_collected	test_fault_record	pages_bits_only_anon	1
+all_list_collected	test_fault_record	live_bytes	4645704
+all_list_collected	test_fault_record	field:malloc other: >1 MB	421
+all_list_collected	test_fault_record	field:image: Core.UnionAll.(header)	2
+all_list_collected	test_fault_record	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+all_list_collected	test_fault_record	field:malloc other: <=1 MB	2240
+all_list_collected	test_fault_record	field:image: Core.Int32.(header)	1
+all_list_collected	test_fault_record	field:image: Base.ReentrantLock.(header)	1
+all_list_collected	test_fault_record	field:malloc: free chunk, its links	28995
+all_list_collected	test_fault_record	field:malloc array: Memory{UInt16}[elements] <=1 MB	19
+all_list_collected	test_fault_record	field:malloc other: first word into libc.so.6, <=4 KB	6
+all_list_collected	test_fault_record	field:image: (no header found)	34
+all_list_collected	test_fault_record	field:malloc array: Memory{Any}[elements] <=64 KB	13
+all_list_collected	test_fault_record	field:image: Base.IdDict.count	1
+all_list_collected	test_fault_record	field:Core.Method.specializations	1
+all_list_collected	test_fault_record	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	86
+all_list_collected	test_fault_record	field:malloc array: Memory{UInt16}[elements] <=4 KB	9
+all_list_collected	test_fault_record	field:malloc big object: SimpleVector[elements]	33
+all_list_collected	test_fault_record	field:Core.Array.ref	2
+all_list_collected	test_fault_record	field:image: Base.Iterators.Stateful.(header)	1
+all_list_collected	test_fault_record	field:Core.Array.size	4
+all_list_collected	test_fault_record	field:image: Core.GenericMemory.(header)	2
+all_list_collected	test_fault_record	field:malloc other: first word into libc.so.6, <=64 KB	621
+all_list_collected	test_fault_record	field:malloc array: Memory{Any}[elements] <=4 KB	1
+all_list_collected	test_fault_record	field:image: Base.IdDict.ndel	1
+all_list_collected	test_fault_record	field:malloc other: first word into sys.so, <=1 MB	4
+all_list_collected	test_fault_record	field:image: Core.Array.size	32
+all_list_collected	test_fault_record	field:image: Base.Regex.regex	1
+all_list_collected	test_fault_record	field:image: Memory{Any}[elements]	6
+all_list_collected	test_fault_record	field:Memory{Any}[elements]	35
+all_list_collected	test_fault_record	field:malloc: the size words of a chunk	16695
+all_list_collected	test_fault_record	field:image: Core.SimpleVector.(header)	2
+all_list_collected	test_fault_record	field:malloc big object: Core.SimpleVector.(header)	7
+all_list_collected	test_fault_record	field:Core.MethodInstance.cache_with_orig	2
+all_list_collected	test_fault_record	field:SimpleVector[elements]	9
+all_list_collected	test_fault_record	field:malloc other: <=256 B	3130
+all_list_collected	test_fault_record	field:Core.TypeMapEntry.func	1
+all_list_collected	test_fault_record	field:image: Core.Array.(header)	2
+all_list_collected	test_fault_record	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	6
+all_list_collected	test_fault_record	field:malloc array: Memory{Any}[elements] <=1 MB	23
+all_list_collected	test_fault_record	field:Memory{UInt8}[elements]	5
+all_list_collected	test_fault_record	field:image: SimpleVector[elements]	4
+all_list_collected	test_fault_record	field:malloc array: Memory{UInt16}[elements] <=64 KB	1
+all_list_collected	test_fault_record	field:malloc other: <=4 KB	13845
+all_list_collected	test_fault_record	field:image: Core.Array.ref	4
+all_list_collected	test_fault_record	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	7
+all_list_collected	test_fault_record	field:Core.Method.isva	1
+all_list_collected	test_fault_record	field:malloc: free chunk, the rest	3036694
+all_list_collected	test_fault_record	field:image: Base.Iterators.Stateful.nextvalstate	1
+all_list_collected	test_fault_record	field:malloc other: first word into libc.so.6, <=1 MB	176
+all_list_collected	test_fault_record	field:image: Core.TypeName.flags	3
+all_list_collected	test_fault_record	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	222
+all_list_collected	test_fault_record	field:malloc other: <=64 KB	4355
+all_list_collected	test_fault_store	rollup_kb_Swap	0
+all_list_collected	test_fault_store	pages_malloc_kind_array	11
+all_list_collected	test_fault_store	pages_data_stack	19
+all_list_collected	test_fault_store	pages_data_pool	299
+all_list_collected	test_fault_store	parent_malloc_free_kb	1119253
+all_list_collected	test_fault_store	rollup_kb_Rss	2051952
+all_list_collected	test_fault_store	pages_bits_only_malloc	12
+all_list_collected	test_fault_store	pages_malloc_kind_free_links	872
+all_list_collected	test_fault_store	rollup_kb_Shared_Clean	101672
+all_list_collected	test_fault_store	rollup_kb_Pss	682334
+all_list_collected	test_fault_store	pages_malloc_kind_free_body	548
+all_list_collected	test_fault_store	rollup_kb_AnonHugePages	4096
+all_list_collected	test_fault_store	words_pool_free_cells	54
+all_list_collected	test_fault_store	pages_copied_anon	69
+all_list_collected	test_fault_store	malloc_heap_kb	1272344
+all_list_collected	test_fault_store	malloc_heap_walked_kb	1272344
+all_list_collected	test_fault_store	pages_copied_library	7
+all_list_collected	test_fault_store	pages_copied_pool	307
+all_list_collected	test_fault_store	allocated_bytes	718704
+all_list_collected	test_fault_store	pages_data_malloc	2039
+all_list_collected	test_fault_store	pool_2m_ranges_copied_whole	0
+all_list_collected	test_fault_store	collections	0
+all_list_collected	test_fault_store	rollup_kb_Shared_Dirty	1939052
+all_list_collected	test_fault_store	broken	0
+all_list_collected	test_fault_store	pages_malloc_kind_big	10
+all_list_collected	test_fault_store	rollup_kb_Private_Dirty	11152
+all_list_collected	test_fault_store	pages_data_anon	58
+all_list_collected	test_fault_store	malloc_system_bytes	0
+all_list_collected	test_fault_store	words_malloc_kind_size	533
+all_list_collected	test_fault_store	ended	1
+all_list_collected	test_fault_store	pages_data_library	7
+all_list_collected	test_fault_store	malloc_heap_arrays	858
+all_list_collected	test_fault_store	words_malloc_kind_big	11
+all_list_collected	test_fault_store	pass	67
+all_list_collected	test_fault_store	words_data_jit	206
+all_list_collected	test_fault_store	parent_malloc_heap_kb	1273444
+all_list_collected	test_fault_store	words_pool_new_in_free_cell	75762
+all_list_collected	test_fault_store	error	0
+all_list_collected	test_fault_store	parent_malloc_fast_chunks	0
+all_list_collected	test_fault_store	words_malloc_kind_other	9260
+all_list_collected	test_fault_store	pages_pool_class_free_space	278
+all_list_collected	test_fault_store	pages_soft_dirty_not_alone	1019
+all_list_collected	test_fault_store	words_pool_old_object	25
+all_list_collected	test_fault_store	pages_copied_image	24
+all_list_collected	test_fault_store	pages_new_anon	1
+all_list_collected	test_fault_store	pages_equal_anon	9
+all_list_collected	test_fault_store	words_data_library	56
+all_list_collected	test_fault_store	full_collections	0
+all_list_collected	test_fault_store	words_bits_anon	56
+all_list_collected	test_fault_store	pages_copied_stack	19
+all_list_collected	test_fault_store	pages_equal_pool	5
+all_list_collected	test_fault_store	pages_copied_malloc	2358
+all_list_collected	test_fault_store	malloc_used_bytes	117472
+all_list_collected	test_fault_store	pages_bits_only_pool	3
+all_list_collected	test_fault_store	pages_pool_class_old_field	21
+all_list_collected	test_fault_store	jit_bytes	1378
+all_list_collected	test_fault_store	words_data_malloc	40799
+all_list_collected	test_fault_store	pages_data_jit	3
+all_list_collected	test_fault_store	words_bits_library	1
+all_list_collected	test_fault_store	malloc_arrays_checked	858
+all_list_collected	test_fault_store	pages_equal_image	9
+all_list_collected	test_fault_store	pages_copied_jit	3
+all_list_collected	test_fault_store	pages_data_image	13
+all_list_collected	test_fault_store	compile_ms	0
+all_list_collected	test_fault_store	pages_malloc_kind_other	601
+all_list_collected	test_fault_store	words_bits_image	3
+all_list_collected	test_fault_store	words_malloc_kind_array	18
+all_list_collected	test_fault_store	words_pool_header_bits	13
+all_list_collected	test_fault_store	words_malloc_kind_free_links	3257
+all_list_collected	test_fault_store	rollup_kb_Private_Clean	76
+all_list_collected	test_fault_store	words_data_stack	8551
+all_list_collected	test_fault_store	pages_malloc_kind_size	9
+all_list_collected	test_fault_store	fail	0
+all_list_collected	test_fault_store	malloc_heap_regions	10
+all_list_collected	test_fault_store	words_image_header	2
+all_list_collected	test_fault_store	words_bits_jit	0
+all_list_collected	test_fault_store	malloc_heap_chunks	206261
+all_list_collected	test_fault_store	words_data_image	21
+all_list_collected	test_fault_store	malloc_heap_free_chunks	41079
+all_list_collected	test_fault_store	pages_pool_class_header	3
+all_list_collected	test_fault_store	pages_equal_malloc	307
+all_list_collected	test_fault_store	words_malloc_kind_free_body	31090
+all_list_collected	test_fault_store	words_data_anon	688
+all_list_collected	test_fault_store	time_ns	31153777
+all_list_collected	test_fault_store	parent_malloc_free_chunks	41084
+all_list_collected	test_fault_store	words_bits_stack	149
+all_list_collected	test_fault_store	words_bits_malloc	3370
+all_list_collected	test_fault_store	pages_bits_only_image	2
+all_list_collected	test_fault_store	pages_bits_only_anon	2
+all_list_collected	test_fault_store	live_bytes	825072
+all_list_collected	test_fault_store	field:image: Memory{Any}[elements]	1
+all_list_collected	test_fault_store	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	84
+all_list_collected	test_fault_store	field:malloc other: >1 MB	39
+all_list_collected	test_fault_store	field:malloc big object: SimpleVector[elements]	9
+all_list_collected	test_fault_store	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+all_list_collected	test_fault_store	field:malloc array: Memory{UInt16}[elements] <=64 KB	1
+all_list_collected	test_fault_store	field:malloc: the size words of a chunk	533
+all_list_collected	test_fault_store	field:Memory{Any}[elements]	7
+all_list_collected	test_fault_store	field:Core.Array.ref	2
+all_list_collected	test_fault_store	field:malloc other: <=4 KB	4939
+all_list_collected	test_fault_store	field:malloc other: <=1 MB	285
+all_list_collected	test_fault_store	field:malloc big object: Core.SimpleVector.(header)	2
+all_list_collected	test_fault_store	field:Core.Array.size	6
+all_list_collected	test_fault_store	field:Core.MethodInstance.cache_with_orig	3
+all_list_collected	test_fault_store	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	7
+all_list_collected	test_fault_store	field:malloc: free chunk, its links	3257
+all_list_collected	test_fault_store	field:SimpleVector[elements]	1
+all_list_collected	test_fault_store	field:malloc other: <=256 B	1669
+all_list_collected	test_fault_store	field:image: Core.GenericMemory.(header)	1
+all_list_collected	test_fault_store	field:malloc array: Memory{UInt16}[elements] <=1 MB	7
+all_list_collected	test_fault_store	field:Core.TypeMapEntry.func	3
+all_list_collected	test_fault_store	field:Core.Method.isva	1
+all_list_collected	test_fault_store	field:malloc other: first word into libc.so.6, <=4 KB	2
+all_list_collected	test_fault_store	field:malloc: free chunk, the rest	31090
+all_list_collected	test_fault_store	field:Core.TypeMapLevel.list	1
+all_list_collected	test_fault_store	field:image: Base.IdDict.(header)	1
+all_list_collected	test_fault_store	field:malloc other: first word into libc.so.6, <=1 MB	2
+all_list_collected	test_fault_store	field:image: (no header found)	15
+all_list_collected	test_fault_store	field:image: Base.IdDict.ht	1
+all_list_collected	test_fault_store	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	5
+all_list_collected	test_fault_store	field:image: Base.IdDict.ndel	1
+all_list_collected	test_fault_store	field:malloc array: Memory{Any}[elements] <=1 MB	10
+all_list_collected	test_fault_store	field:malloc other: first word into sys.so, <=1 MB	2
+all_list_collected	test_fault_store	field:image: Core.TypeName.flags	2
+all_list_collected	test_fault_store	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	180
+all_list_collected	test_fault_store	field:image: Core.Array.size	2
+all_list_collected	test_fault_store	field:Core.Method.specializations	1
+all_list_collected	test_fault_store	field:malloc other: <=64 KB	2045
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Swap	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_malloc_kind_array	10
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_data_stack	8
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_data_pool	5058
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	parent_malloc_free_kb	1119241
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Rss	2008256
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_malloc_kind_free_links	3
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Shared_Clean	58060
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Pss	676923
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_malloc_kind_free_body	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_AnonHugePages	4096
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_copied_anon	31
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_heap_kb	1272344
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_heap_walked_kb	1272344
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_copied_library	4
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_copied_pool	5062
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	allocated_bytes	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_data_malloc	39
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pool_2m_ranges_copied_whole	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	collections	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Shared_Dirty	1929596
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	broken	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Private_Dirty	20600
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_data_anon	19
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_system_bytes	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_malloc_kind_size	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	ended	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_data_library	2
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_heap_arrays	860
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pass	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_pool_new_in_free_cell	14756
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	parent_malloc_heap_kb	1273444
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	error	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	parent_malloc_fast_chunks	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_malloc_kind_other	101
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_pool_class_free_space	43
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_soft_dirty_not_alone	1022
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_pool_old_object	48487
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_copied_image	6
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_equal_anon	11
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_data_library	4
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	full_collections	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_bits_anon	3
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_copied_stack	8
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_equal_pool	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_copied_malloc	39
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_used_bytes	-176
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_pool_class_old_field	5015
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_bits_only_pool	3
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	jit_bytes	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_data_malloc	147
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_bits_library	2
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_arrays_checked	860
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_equal_image	5
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_data_image	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	compile_ms	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_malloc_kind_other	25
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_bits_image	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_malloc_kind_array	14
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_pool_header_bits	4
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_malloc_kind_free_links	7
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Private_Clean	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_data_stack	3670
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	fail	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_heap_regions	10
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_heap_chunks	206272
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_data_image	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_heap_free_chunks	41065
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_pool_class_header	3
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_malloc_kind_free_body	25
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_data_anon	66
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	time_ns	17661927
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	parent_malloc_free_chunks	41070
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_bits_stack	14
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_bits_malloc	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_bits_only_anon	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	live_bytes	129024
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_equal_library	2
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:image: Core.MethodCache.leafcache	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:Memory{Any}[elements]	15
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc array: Memory{UInt16}[elements] <=64 KB	4
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc: the size words of a chunk	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc other: <=4 KB	18
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc other: <=1 MB	27
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc: free chunk, its links	7
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:Core.CodeInstance.max_world	10
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc other: <=256 B	28
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc array: Memory{UInt16}[elements] <=1 MB	2
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc: free chunk, the rest	25
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc array: Memory{Any}[elements] <=4 KB	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc array: Memory{Any}[elements] <=1 MB	7
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:Core.TypeMapEntry.max_world	48451
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:Core.MethodInstance.backedges	11
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc other: <=64 KB	28
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Swap	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_malloc_kind_array	8
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_stack	12
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_pool	11347
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	parent_malloc_free_kb	1119237
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Rss	2045320
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_bits_only_malloc	19
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_malloc_kind_free_links	948
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Shared_Clean	95100
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Pss	716235
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_malloc_kind_free_body	725
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_AnonHugePages	2048
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_anon	381
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_heap_kb	1272344
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_heap_walked_kb	1272344
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_library	6
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_pool	11350
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	allocated_bytes	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_malloc	2408
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pool_2m_ranges_copied_whole	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	collections	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Shared_Dirty	1891756
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	broken	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_malloc_kind_big	2
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Private_Dirty	58444
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_anon	25
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_system_bytes	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_malloc_kind_size	604
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	ended	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_library	4
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_heap_arrays	862
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_malloc_kind_big	2
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pass	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_data_jit	69
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	parent_malloc_heap_kb	1273444
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_pool_new_in_free_cell	16343
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_bits_only_library	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	error	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	parent_malloc_fast_chunks	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_malloc_kind_other	10868
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_pool_class_free_space	39
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_soft_dirty_not_alone	1335
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_pool_old_object	66807
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_image	91
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_equal_anon	353
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_data_library	66
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	full_collections	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_bits_anon	6
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_stack	12
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_equal_pool	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_malloc	2770
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_used_bytes	15216
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_pool_class_old_field	11308
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_bits_only_pool	2
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	jit_bytes	2308
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_data_malloc	53127
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_jit	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_bits_library	2
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_arrays_checked	862
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_equal_image	85
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_jit	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_image	4
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	compile_ms	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_malloc_kind_other	734
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_bits_image	2
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_malloc_kind_array	591
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_pool_header_bits	2
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_malloc_kind_free_links	3934
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Private_Clean	20
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_data_stack	5156
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_malloc_kind_size	10
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	fail	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_heap_regions	10
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_image_header	2
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_bits_jit	0
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_heap_chunks	206274
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_data_image	5
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_heap_free_chunks	41065
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_pool_class_header	2
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_equal_malloc	343
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_malloc_kind_free_body	40184
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_data_anon	358
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	time_ns	39345569
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	parent_malloc_free_chunks	41070
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_bits_stack	87
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_bits_malloc	3056
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_bits_only_image	2
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_bits_only_anon	3
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	live_bytes	145584
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_equal_library	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:image: Memory{Any}[elements]	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:image: Core.MethodCache.leafcache	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	64
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: >1 MB	163
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc big object: SimpleVector[elements]	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:Memory{Any}[elements]	10163
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc: the size words of a chunk	604
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: <=4 KB	5361
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: <=1 MB	460
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc big object: Core.SimpleVector.(header)	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	7
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc: free chunk, its links	3934
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:Core.CodeInstance.max_world	4448
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: <=256 B	2152
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:image: Core.GenericMemory.(header)	2
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc array: Memory{UInt16}[elements] <=1 MB	4
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libc.so.6, <=4 KB	2
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc: free chunk, the rest	40184
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libc.so.6, <=64 KB	150
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libc.so.6, <=1 MB	43
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:image: (no header found)	3
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc array: Memory{Any}[elements] <=4 KB	582
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	4
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc array: Memory{Any}[elements] <=1 MB	5
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into sys.so, <=1 MB	1
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:Core.TypeMapEntry.max_world	48451
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	163
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:Core.MethodInstance.backedges	3745
+apply_list_collected	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: <=64 KB	2297
+all_list_collected_no_full	(one quick collection)	rollup_kb_Swap	0
+all_list_collected_no_full	(one quick collection)	pages_malloc_kind_array	6
+all_list_collected_no_full	(one quick collection)	pages_data_stack	12
+all_list_collected_no_full	(one quick collection)	pages_data_pool	70
+all_list_collected_no_full	(one quick collection)	parent_malloc_free_kb	1119233
+all_list_collected_no_full	(one quick collection)	rollup_kb_Rss	2049392
+all_list_collected_no_full	(one quick collection)	pages_bits_only_malloc	11
+all_list_collected_no_full	(one quick collection)	pages_malloc_kind_free_links	1319
+all_list_collected_no_full	(one quick collection)	rollup_kb_Shared_Clean	99124
+all_list_collected_no_full	(one quick collection)	rollup_kb_Pss	749598
+all_list_collected_no_full	(one quick collection)	pages_malloc_kind_free_body	672
+all_list_collected_no_full	(one quick collection)	rollup_kb_AnonHugePages	8192
+all_list_collected_no_full	(one quick collection)	words_pool_free_cells	8885
+all_list_collected_no_full	(one quick collection)	pages_copied_anon	73
+all_list_collected_no_full	(one quick collection)	malloc_heap_kb	1272344
+all_list_collected_no_full	(one quick collection)	malloc_heap_walked_kb	1272344
+all_list_collected_no_full	(one quick collection)	pages_copied_library	6
+all_list_collected_no_full	(one quick collection)	pages_copied_pool	24974
+all_list_collected_no_full	(one quick collection)	allocated_bytes	86368
+all_list_collected_no_full	(one quick collection)	pages_data_malloc	2612
+all_list_collected_no_full	(one quick collection)	pool_2m_ranges_copied_whole	0
+all_list_collected_no_full	(one quick collection)	collections	1
+all_list_collected_no_full	(one quick collection)	rollup_kb_Shared_Dirty	1837100
+all_list_collected_no_full	(one quick collection)	broken	0
+all_list_collected_no_full	(one quick collection)	pages_malloc_kind_big	1
+all_list_collected_no_full	(one quick collection)	rollup_kb_Private_Dirty	113100
+all_list_collected_no_full	(one quick collection)	pages_data_anon	43
+all_list_collected_no_full	(one quick collection)	malloc_system_bytes	0
+all_list_collected_no_full	(one quick collection)	words_malloc_kind_size	566
+all_list_collected_no_full	(one quick collection)	ended	1
+all_list_collected_no_full	(one quick collection)	pages_data_library	3
+all_list_collected_no_full	(one quick collection)	malloc_heap_arrays	864
+all_list_collected_no_full	(one quick collection)	words_malloc_kind_big	2
+all_list_collected_no_full	(one quick collection)	pass	0
+all_list_collected_no_full	(one quick collection)	words_data_jit	50
+all_list_collected_no_full	(one quick collection)	parent_malloc_heap_kb	1273444
+all_list_collected_no_full	(one quick collection)	words_pool_new_in_free_cell	739
+all_list_collected_no_full	(one quick collection)	pages_bits_only_library	3
+all_list_collected_no_full	(one quick collection)	error	0
+all_list_collected_no_full	(one quick collection)	parent_malloc_fast_chunks	0
+all_list_collected_no_full	(one quick collection)	words_malloc_kind_other	9286
+all_list_collected_no_full	(one quick collection)	pages_pool_class_free_space	57
+all_list_collected_no_full	(one quick collection)	words_pool_old_object	15
+all_list_collected_no_full	(one quick collection)	pages_copied_image	13
+all_list_collected_no_full	(one quick collection)	pages_equal_anon	30
+all_list_collected_no_full	(one quick collection)	words_data_library	55
+all_list_collected_no_full	(one quick collection)	full_collections	0
+all_list_collected_no_full	(one quick collection)	words_bits_anon	8
+all_list_collected_no_full	(one quick collection)	pages_copied_stack	12
+all_list_collected_no_full	(one quick collection)	pages_equal_pool	24900
+all_list_collected_no_full	(one quick collection)	pages_copied_malloc	3196
+all_list_collected_no_full	(one quick collection)	malloc_used_bytes	10320
+all_list_collected_no_full	(one quick collection)	pages_bits_only_pool	4
+all_list_collected_no_full	(one quick collection)	pages_pool_class_old_field	10
+all_list_collected_no_full	(one quick collection)	jit_bytes	2938
+all_list_collected_no_full	(one quick collection)	words_data_malloc	52446
+all_list_collected_no_full	(one quick collection)	pages_data_jit	1
+all_list_collected_no_full	(one quick collection)	words_bits_library	4
+all_list_collected_no_full	(one quick collection)	malloc_arrays_checked	864
+all_list_collected_no_full	(one quick collection)	pages_equal_image	7
+all_list_collected_no_full	(one quick collection)	pages_copied_jit	1
+all_list_collected_no_full	(one quick collection)	pages_data_image	2
+all_list_collected_no_full	(one quick collection)	compile_ms	3
+all_list_collected_no_full	(one quick collection)	pages_malloc_kind_other	617
+all_list_collected_no_full	(one quick collection)	words_bits_image	7
+all_list_collected_no_full	(one quick collection)	words_malloc_kind_array	7
+all_list_collected_no_full	(one quick collection)	words_pool_header_bits	14
+all_list_collected_no_full	(one quick collection)	words_malloc_kind_free_links	4642
+all_list_collected_no_full	(one quick collection)	rollup_kb_Private_Clean	68
+all_list_collected_no_full	(one quick collection)	words_data_stack	4540
+all_list_collected_no_full	(one quick collection)	pages_malloc_kind_size	8
+all_list_collected_no_full	(one quick collection)	fail	0
+all_list_collected_no_full	(one quick collection)	malloc_heap_regions	10
+all_list_collected_no_full	(one quick collection)	words_image_header	2
+all_list_collected_no_full	(one quick collection)	words_bits_jit	0
+all_list_collected_no_full	(one quick collection)	malloc_heap_chunks	206276
+all_list_collected_no_full	(one quick collection)	words_pool_object_freed	6
+all_list_collected_no_full	(one quick collection)	words_data_image	4
+all_list_collected_no_full	(one quick collection)	malloc_heap_free_chunks	41065
+all_list_collected_no_full	(one quick collection)	pages_pool_class_header	7
+all_list_collected_no_full	(one quick collection)	pages_equal_malloc	573
+all_list_collected_no_full	(one quick collection)	words_malloc_kind_free_body	39228
+all_list_collected_no_full	(one quick collection)	words_data_anon	560
+all_list_collected_no_full	(one quick collection)	time_ns	56294400
+all_list_collected_no_full	(one quick collection)	parent_malloc_free_chunks	41070
+all_list_collected_no_full	(one quick collection)	words_bits_stack	89
+all_list_collected_no_full	(one quick collection)	words_bits_malloc	1285
+all_list_collected_no_full	(one quick collection)	pages_bits_only_image	4
+all_list_collected_no_full	(one quick collection)	live_bytes	6464
+all_list_collected_no_full	(one quick collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	73
+all_list_collected_no_full	(one quick collection)	field:malloc other: >1 MB	66
+all_list_collected_no_full	(one quick collection)	field:malloc big object: SimpleVector[elements]	1
+all_list_collected_no_full	(one quick collection)	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+all_list_collected_no_full	(one quick collection)	field:Memory{Any}[elements]	5
+all_list_collected_no_full	(one quick collection)	field:malloc: the size words of a chunk	566
+all_list_collected_no_full	(one quick collection)	field:Core.Array.ref	2
+all_list_collected_no_full	(one quick collection)	field:malloc other: <=4 KB	5299
+all_list_collected_no_full	(one quick collection)	field:malloc other: <=1 MB	207
+all_list_collected_no_full	(one quick collection)	field:malloc big object: Core.SimpleVector.(header)	1
+all_list_collected_no_full	(one quick collection)	field:Core.Array.size	4
+all_list_collected_no_full	(one quick collection)	field:image: Core.Array.ref	2
+all_list_collected_no_full	(one quick collection)	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	8
+all_list_collected_no_full	(one quick collection)	field:malloc: free chunk, its links	4642
+all_list_collected_no_full	(one quick collection)	field:malloc other: <=256 B	1966
+all_list_collected_no_full	(one quick collection)	field:malloc array: Memory{UInt16}[elements] <=1 MB	2
+all_list_collected_no_full	(one quick collection)	field:Core.Method.isva	2
+all_list_collected_no_full	(one quick collection)	field:image: Base.IdDict.(header)	1
+all_list_collected_no_full	(one quick collection)	field:malloc other: first word into libc.so.6, <=4 KB	2
+all_list_collected_no_full	(one quick collection)	field:malloc: free chunk, the rest	39228
+all_list_collected_no_full	(one quick collection)	field:image: Core.Array.(header)	1
+all_list_collected_no_full	(one quick collection)	field:malloc other: first word into libc.so.6, <=1 MB	5
+all_list_collected_no_full	(one quick collection)	field:malloc array: Memory{Any}[elements] <=4 KB	1
+all_list_collected_no_full	(one quick collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	5
+all_list_collected_no_full	(one quick collection)	field:image: Base.IdDict.ht	1
+all_list_collected_no_full	(one quick collection)	field:image: Base.IdDict.ndel	1
+all_list_collected_no_full	(one quick collection)	field:malloc array: Memory{Any}[elements] <=1 MB	3
+all_list_collected_no_full	(one quick collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	165
+all_list_collected_no_full	(one quick collection)	field:image: Core.Array.size	5
+all_list_collected_no_full	(one quick collection)	field:malloc array: Memory{Any}[elements] <=64 KB	1
+all_list_collected_no_full	(one quick collection)	field:Core.Method.specializations	2
+all_list_collected_no_full	(one quick collection)	field:malloc other: <=64 KB	1489
+all_list_collected_no_full	(one full collection)	rollup_kb_Swap	0
+all_list_collected_no_full	(one full collection)	pages_malloc_kind_array	11
+all_list_collected_no_full	(one full collection)	pages_data_stack	12
+all_list_collected_no_full	(one full collection)	pages_data_pool	256
+all_list_collected_no_full	(one full collection)	parent_malloc_free_kb	1119229
+all_list_collected_no_full	(one full collection)	rollup_kb_Rss	1054080
+all_list_collected_no_full	(one full collection)	pages_bits_only_malloc	10
+all_list_collected_no_full	(one full collection)	pages_malloc_kind_free_links	1323
+all_list_collected_no_full	(one full collection)	rollup_kb_Shared_Clean	99252
+all_list_collected_no_full	(one full collection)	rollup_kb_Pss	619497
+all_list_collected_no_full	(one full collection)	pages_malloc_kind_free_body	604
+all_list_collected_no_full	(one full collection)	rollup_kb_AnonHugePages	8192
+all_list_collected_no_full	(one full collection)	words_pool_free_cells	9529
+all_list_collected_no_full	(one full collection)	pages_copied_anon	200
+all_list_collected_no_full	(one full collection)	malloc_heap_kb	1272344
+all_list_collected_no_full	(one full collection)	malloc_heap_walked_kb	1272344
+all_list_collected_no_full	(one full collection)	pages_copied_library	6
+all_list_collected_no_full	(one full collection)	pages_copied_pool	100580
+all_list_collected_no_full	(one full collection)	allocated_bytes	86128
+all_list_collected_no_full	(one full collection)	pages_data_malloc	3813
+all_list_collected_no_full	(one full collection)	pool_2m_ranges_copied_whole	148
+all_list_collected_no_full	(one full collection)	collections	1
+all_list_collected_no_full	(one full collection)	rollup_kb_Shared_Dirty	534700
+all_list_collected_no_full	(one full collection)	broken	0
+all_list_collected_no_full	(one full collection)	pages_malloc_kind_big	1077
+all_list_collected_no_full	(one full collection)	rollup_kb_Private_Dirty	420060
+all_list_collected_no_full	(one full collection)	pages_data_anon	185
+all_list_collected_no_full	(one full collection)	malloc_system_bytes	-1253376
+all_list_collected_no_full	(one full collection)	words_malloc_kind_size	602
+all_list_collected_no_full	(one full collection)	ended	1
+all_list_collected_no_full	(one full collection)	pages_data_library	4
+all_list_collected_no_full	(one full collection)	malloc_heap_arrays	866
+all_list_collected_no_full	(one full collection)	words_malloc_kind_big	2407
+all_list_collected_no_full	(one full collection)	pass	0
+all_list_collected_no_full	(one full collection)	words_data_jit	50
+all_list_collected_no_full	(one full collection)	parent_malloc_heap_kb	1273444
+all_list_collected_no_full	(one full collection)	words_pool_new_in_free_cell	614
+all_list_collected_no_full	(one full collection)	pages_bits_only_library	2
+all_list_collected_no_full	(one full collection)	error	0
+all_list_collected_no_full	(one full collection)	parent_malloc_fast_chunks	0
+all_list_collected_no_full	(one full collection)	words_malloc_kind_other	10335
+all_list_collected_no_full	(one full collection)	pages_pool_class_free_space	244
+all_list_collected_no_full	(one full collection)	words_pool_old_object	14
+all_list_collected_no_full	(one full collection)	pages_copied_image	13
+all_list_collected_no_full	(one full collection)	pages_equal_anon	14
+all_list_collected_no_full	(one full collection)	words_data_library	60
+all_list_collected_no_full	(one full collection)	full_collections	1
+all_list_collected_no_full	(one full collection)	words_bits_anon	20
+all_list_collected_no_full	(one full collection)	pages_copied_stack	12
+all_list_collected_no_full	(one full collection)	pages_equal_pool	100324
+all_list_collected_no_full	(one full collection)	pages_copied_malloc	4203
+all_list_collected_no_full	(one full collection)	malloc_used_bytes	-14448
+all_list_collected_no_full	(one full collection)	pages_pool_class_old_field	9
+all_list_collected_no_full	(one full collection)	jit_bytes	2936
+all_list_collected_no_full	(one full collection)	words_data_malloc	38078
+all_list_collected_no_full	(one full collection)	pages_data_jit	1
+all_list_collected_no_full	(one full collection)	words_bits_library	4
+all_list_collected_no_full	(one full collection)	malloc_arrays_checked	866
+all_list_collected_no_full	(one full collection)	pages_equal_image	7
+all_list_collected_no_full	(one full collection)	pages_copied_jit	1
+all_list_collected_no_full	(one full collection)	pages_data_image	2
+all_list_collected_no_full	(one full collection)	compile_ms	3
+all_list_collected_no_full	(one full collection)	pages_malloc_kind_other	801
+all_list_collected_no_full	(one full collection)	words_bits_image	5
+all_list_collected_no_full	(one full collection)	words_malloc_kind_array	36
+all_list_collected_no_full	(one full collection)	words_pool_header_bits	5
+all_list_collected_no_full	(one full collection)	words_malloc_kind_free_links	4650
+all_list_collected_no_full	(one full collection)	words_pool_cell_used_again	8
+all_list_collected_no_full	(one full collection)	rollup_kb_Private_Clean	68
+all_list_collected_no_full	(one full collection)	words_data_stack	4538
+all_list_collected_no_full	(one full collection)	pages_malloc_kind_size	7
+all_list_collected_no_full	(one full collection)	fail	0
+all_list_collected_no_full	(one full collection)	malloc_heap_regions	10
+all_list_collected_no_full	(one full collection)	words_bits_jit	0
+all_list_collected_no_full	(one full collection)	malloc_heap_chunks	206278
+all_list_collected_no_full	(one full collection)	words_pool_object_freed	564
+all_list_collected_no_full	(one full collection)	words_data_image	3
+all_list_collected_no_full	(one full collection)	malloc_heap_free_chunks	41065
+all_list_collected_no_full	(one full collection)	pages_pool_class_header	3
+all_list_collected_no_full	(one full collection)	pages_equal_malloc	380
+all_list_collected_no_full	(one full collection)	words_malloc_kind_free_body	21269
+all_list_collected_no_full	(one full collection)	words_data_anon	63893
+all_list_collected_no_full	(one full collection)	time_ns	372901328
+all_list_collected_no_full	(one full collection)	parent_malloc_free_chunks	41070
+all_list_collected_no_full	(one full collection)	words_bits_stack	91
+all_list_collected_no_full	(one full collection)	words_bits_malloc	1221
+all_list_collected_no_full	(one full collection)	pages_bits_only_image	4
+all_list_collected_no_full	(one full collection)	pages_bits_only_anon	1
+all_list_collected_no_full	(one full collection)	live_bytes	-52784
+all_list_collected_no_full	(one full collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	73
+all_list_collected_no_full	(one full collection)	field:malloc other: >1 MB	66
+all_list_collected_no_full	(one full collection)	field:malloc big object: SimpleVector[elements]	1
+all_list_collected_no_full	(one full collection)	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+all_list_collected_no_full	(one full collection)	field:Memory{Any}[elements]	4
+all_list_collected_no_full	(one full collection)	field:malloc: the size words of a chunk	602
+all_list_collected_no_full	(one full collection)	field:Core.Array.ref	2
+all_list_collected_no_full	(one full collection)	field:malloc other: <=4 KB	5299
+all_list_collected_no_full	(one full collection)	field:malloc other: <=1 MB	1254
+all_list_collected_no_full	(one full collection)	field:Core.Array.size	4
+all_list_collected_no_full	(one full collection)	field:image: Core.Array.ref	2
+all_list_collected_no_full	(one full collection)	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	8
+all_list_collected_no_full	(one full collection)	field:malloc: free chunk, its links	4650
+all_list_collected_no_full	(one full collection)	field:malloc other: <=256 B	1972
+all_list_collected_no_full	(one full collection)	field:malloc array: Memory{Int64}[elements] <=4 KB	12
+all_list_collected_no_full	(one full collection)	field:malloc array: Memory{UInt16}[elements] <=1 MB	2
+all_list_collected_no_full	(one full collection)	field:Core.Method.isva	2
+all_list_collected_no_full	(one full collection)	field:malloc other: first word into libc.so.6, <=4 KB	2
+all_list_collected_no_full	(one full collection)	field:malloc: free chunk, the rest	21269
+all_list_collected_no_full	(one full collection)	field:malloc other: first word into libc.so.6, <=1 MB	5
+all_list_collected_no_full	(one full collection)	field:malloc array: Memory{Any}[elements] <=4 KB	1
+all_list_collected_no_full	(one full collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	5
+all_list_collected_no_full	(one full collection)	field:image: Base.IdDict.ndel	1
+all_list_collected_no_full	(one full collection)	field:malloc array: Memory{Any}[elements] <=1 MB	3
+all_list_collected_no_full	(one full collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	165
+all_list_collected_no_full	(one full collection)	field:image: Core.Array.size	5
+all_list_collected_no_full	(one full collection)	field:malloc array: Memory{Any}[elements] <=64 KB	1
+all_list_collected_no_full	(one full collection)	field:malloc array: Memory{String}[elements] <=4 KB	17
+all_list_collected_no_full	(one full collection)	field:malloc big object: (its links)	2406
+all_list_collected_no_full	(one full collection)	field:Core.Method.specializations	2
+all_list_collected_no_full	(one full collection)	field:malloc other: <=64 KB	1485
+all_list_collected_no_full	test_fault_record	rollup_kb_Swap	0
+all_list_collected_no_full	test_fault_record	pages_malloc_kind_array	27
+all_list_collected_no_full	test_fault_record	pages_data_stack	18
+all_list_collected_no_full	test_fault_record	pages_data_pool	1171
+all_list_collected_no_full	test_fault_record	parent_malloc_free_kb	1119225
+all_list_collected_no_full	test_fault_record	rollup_kb_Rss	2067812
+all_list_collected_no_full	test_fault_record	pages_bits_only_malloc	24
+all_list_collected_no_full	test_fault_record	pages_malloc_kind_free_links	1537
+all_list_collected_no_full	test_fault_record	rollup_kb_Shared_Clean	108520
+all_list_collected_no_full	test_fault_record	rollup_kb_Pss	754201
+all_list_collected_no_full	test_fault_record	pages_malloc_kind_free_body	10898
+all_list_collected_no_full	test_fault_record	rollup_kb_AnonHugePages	8192
+all_list_collected_no_full	test_fault_record	words_pool_free_cells	53
+all_list_collected_no_full	test_fault_record	pages_copied_anon	117
+all_list_collected_no_full	test_fault_record	malloc_heap_kb	1272344
+all_list_collected_no_full	test_fault_record	malloc_heap_walked_kb	1272344
+all_list_collected_no_full	test_fault_record	pages_copied_library	8
+all_list_collected_no_full	test_fault_record	pages_copied_pool	1192
+all_list_collected_no_full	test_fault_record	allocated_bytes	4542744
+all_list_collected_no_full	test_fault_record	pages_data_malloc	13443
+all_list_collected_no_full	test_fault_record	pool_2m_ranges_copied_whole	0
+all_list_collected_no_full	test_fault_record	collections	0
+all_list_collected_no_full	test_fault_record	rollup_kb_Shared_Dirty	1889204
+all_list_collected_no_full	test_fault_record	broken	0
+all_list_collected_no_full	test_fault_record	pages_new_jit	1
+all_list_collected_no_full	test_fault_record	pages_malloc_kind_big	28
+all_list_collected_no_full	test_fault_record	rollup_kb_Private_Dirty	61008
+all_list_collected_no_full	test_fault_record	pages_data_anon	106
+all_list_collected_no_full	test_fault_record	malloc_system_bytes	0
+all_list_collected_no_full	test_fault_record	words_malloc_kind_size	16706
+all_list_collected_no_full	test_fault_record	ended	1
+all_list_collected_no_full	test_fault_record	pages_data_library	7
+all_list_collected_no_full	test_fault_record	malloc_heap_arrays	868
+all_list_collected_no_full	test_fault_record	words_malloc_kind_big	40
+all_list_collected_no_full	test_fault_record	pass	13
+all_list_collected_no_full	test_fault_record	words_data_jit	179
+all_list_collected_no_full	test_fault_record	parent_malloc_heap_kb	1273444
+all_list_collected_no_full	test_fault_record	words_pool_new_in_free_cell	238851
+all_list_collected_no_full	test_fault_record	pages_bits_only_library	1
+all_list_collected_no_full	test_fault_record	error	0
+all_list_collected_no_full	test_fault_record	parent_malloc_fast_chunks	0
+all_list_collected_no_full	test_fault_record	words_malloc_kind_other	25363
+all_list_collected_no_full	test_fault_record	pages_pool_class_free_space	1130
+all_list_collected_no_full	test_fault_record	words_pool_old_object	60
+all_list_collected_no_full	test_fault_record	pages_copied_image	94
+all_list_collected_no_full	test_fault_record	pages_new_anon	2
+all_list_collected_no_full	test_fault_record	pages_equal_anon	9
+all_list_collected_no_full	test_fault_record	words_data_library	182
+all_list_collected_no_full	test_fault_record	full_collections	0
+all_list_collected_no_full	test_fault_record	words_bits_anon	67
+all_list_collected_no_full	test_fault_record	pages_copied_stack	18
+all_list_collected_no_full	test_fault_record	pages_equal_pool	5
+all_list_collected_no_full	test_fault_record	pages_copied_malloc	13817
+all_list_collected_no_full	test_fault_record	malloc_used_bytes	27302704
+all_list_collected_no_full	test_fault_record	pages_pool_class_old_field	41
+all_list_collected_no_full	test_fault_record	pages_bits_only_pool	16
+all_list_collected_no_full	test_fault_record	jit_bytes	5814
+all_list_collected_no_full	test_fault_record	words_data_malloc	3089227
+all_list_collected_no_full	test_fault_record	pages_data_jit	3
+all_list_collected_no_full	test_fault_record	words_bits_library	4
+all_list_collected_no_full	test_fault_record	malloc_arrays_checked	868
+all_list_collected_no_full	test_fault_record	pages_equal_image	31
+all_list_collected_no_full	test_fault_record	pages_copied_jit	3
+all_list_collected_no_full	test_fault_record	pages_data_image	46
+all_list_collected_no_full	test_fault_record	compile_ms	16
+all_list_collected_no_full	test_fault_record	pages_malloc_kind_other	877
+all_list_collected_no_full	test_fault_record	words_bits_image	27
+all_list_collected_no_full	test_fault_record	words_malloc_kind_array	66
+all_list_collected_no_full	test_fault_record	words_pool_header_bits	46
+all_list_collected_no_full	test_fault_record	words_malloc_kind_free_links	29068
+all_list_collected_no_full	test_fault_record	rollup_kb_Private_Clean	9080
+all_list_collected_no_full	test_fault_record	words_data_stack	8005
+all_list_collected_no_full	test_fault_record	pages_malloc_kind_size	100
+all_list_collected_no_full	test_fault_record	fail	0
+all_list_collected_no_full	test_fault_record	malloc_heap_regions	10
+all_list_collected_no_full	test_fault_record	words_image_header	11
+all_list_collected_no_full	test_fault_record	words_bits_jit	0
+all_list_collected_no_full	test_fault_record	malloc_heap_chunks	206280
+all_list_collected_no_full	test_fault_record	words_data_image	71
+all_list_collected_no_full	test_fault_record	malloc_heap_free_chunks	41065
+all_list_collected_no_full	test_fault_record	pages_pool_class_header	16
+all_list_collected_no_full	test_fault_record	pages_equal_malloc	350
+all_list_collected_no_full	test_fault_record	words_malloc_kind_free_body	3035015
+all_list_collected_no_full	test_fault_record	words_data_anon	1753
+all_list_collected_no_full	test_fault_record	time_ns	80342744
+all_list_collected_no_full	test_fault_record	parent_malloc_free_chunks	41070
+all_list_collected_no_full	test_fault_record	words_bits_stack	161
+all_list_collected_no_full	test_fault_record	words_bits_malloc	17031
+all_list_collected_no_full	test_fault_record	pages_bits_only_image	17
+all_list_collected_no_full	test_fault_record	pages_bits_only_anon	2
+all_list_collected_no_full	test_fault_record	live_bytes	4645704
+all_list_collected_no_full	test_fault_record	field:malloc other: >1 MB	422
+all_list_collected_no_full	test_fault_record	field:image: Core.UnionAll.(header)	2
+all_list_collected_no_full	test_fault_record	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+all_list_collected_no_full	test_fault_record	field:malloc other: <=1 MB	2253
+all_list_collected_no_full	test_fault_record	field:image: Core.Int32.(header)	1
+all_list_collected_no_full	test_fault_record	field:image: Base.ReentrantLock.(header)	1
+all_list_collected_no_full	test_fault_record	field:malloc: free chunk, its links	29068
+all_list_collected_no_full	test_fault_record	field:malloc array: Memory{UInt16}[elements] <=1 MB	19
+all_list_collected_no_full	test_fault_record	field:malloc other: first word into libc.so.6, <=4 KB	6
+all_list_collected_no_full	test_fault_record	field:image: (no header found)	34
+all_list_collected_no_full	test_fault_record	field:malloc array: Memory{Any}[elements] <=64 KB	13
+all_list_collected_no_full	test_fault_record	field:image: Base.IdDict.count	1
+all_list_collected_no_full	test_fault_record	field:Core.Method.specializations	1
+all_list_collected_no_full	test_fault_record	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	93
+all_list_collected_no_full	test_fault_record	field:malloc array: Memory{UInt16}[elements] <=4 KB	9
+all_list_collected_no_full	test_fault_record	field:malloc big object: SimpleVector[elements]	33
+all_list_collected_no_full	test_fault_record	field:Core.Array.ref	2
+all_list_collected_no_full	test_fault_record	field:image: Base.Iterators.Stateful.(header)	1
+all_list_collected_no_full	test_fault_record	field:Core.Array.size	4
+all_list_collected_no_full	test_fault_record	field:image: Core.GenericMemory.(header)	2
+all_list_collected_no_full	test_fault_record	field:malloc other: first word into libc.so.6, <=64 KB	621
+all_list_collected_no_full	test_fault_record	field:malloc array: Memory{Any}[elements] <=4 KB	1
+all_list_collected_no_full	test_fault_record	field:image: Base.IdDict.ndel	1
+all_list_collected_no_full	test_fault_record	field:malloc other: first word into sys.so, <=1 MB	4
+all_list_collected_no_full	test_fault_record	field:image: Core.Array.size	32
+all_list_collected_no_full	test_fault_record	field:image: Base.Regex.regex	1
+all_list_collected_no_full	test_fault_record	field:image: Memory{Any}[elements]	6
+all_list_collected_no_full	test_fault_record	field:Memory{Any}[elements]	35
+all_list_collected_no_full	test_fault_record	field:malloc: the size words of a chunk	16706
+all_list_collected_no_full	test_fault_record	field:image: Core.SimpleVector.(header)	2
+all_list_collected_no_full	test_fault_record	field:malloc big object: Core.SimpleVector.(header)	7
+all_list_collected_no_full	test_fault_record	field:Core.MethodInstance.cache_with_orig	2
+all_list_collected_no_full	test_fault_record	field:SimpleVector[elements]	9
+all_list_collected_no_full	test_fault_record	field:malloc other: <=256 B	3268
+all_list_collected_no_full	test_fault_record	field:Core.TypeMapEntry.func	1
+all_list_collected_no_full	test_fault_record	field:image: Core.Array.(header)	2
+all_list_collected_no_full	test_fault_record	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	6
+all_list_collected_no_full	test_fault_record	field:malloc array: Memory{Any}[elements] <=1 MB	23
+all_list_collected_no_full	test_fault_record	field:Memory{UInt8}[elements]	5
+all_list_collected_no_full	test_fault_record	field:image: SimpleVector[elements]	4
+all_list_collected_no_full	test_fault_record	field:malloc array: Memory{UInt16}[elements] <=64 KB	1
+all_list_collected_no_full	test_fault_record	field:malloc other: <=4 KB	13915
+all_list_collected_no_full	test_fault_record	field:image: Core.Array.ref	4
+all_list_collected_no_full	test_fault_record	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	8
+all_list_collected_no_full	test_fault_record	field:Core.Method.isva	1
+all_list_collected_no_full	test_fault_record	field:malloc: free chunk, the rest	3035015
+all_list_collected_no_full	test_fault_record	field:image: Base.Iterators.Stateful.nextvalstate	1
+all_list_collected_no_full	test_fault_record	field:malloc other: first word into libc.so.6, <=1 MB	176
+all_list_collected_no_full	test_fault_record	field:image: Core.TypeName.flags	3
+all_list_collected_no_full	test_fault_record	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	234
+all_list_collected_no_full	test_fault_record	field:malloc other: <=64 KB	4356
+all_list_collected_no_full	test_fault_store	rollup_kb_Swap	0
+all_list_collected_no_full	test_fault_store	pages_malloc_kind_array	11
+all_list_collected_no_full	test_fault_store	pages_data_stack	19
+all_list_collected_no_full	test_fault_store	pages_data_pool	299
+all_list_collected_no_full	test_fault_store	parent_malloc_free_kb	1119217
+all_list_collected_no_full	test_fault_store	rollup_kb_Rss	2051964
+all_list_collected_no_full	test_fault_store	pages_bits_only_malloc	15
+all_list_collected_no_full	test_fault_store	pages_malloc_kind_free_links	856
+all_list_collected_no_full	test_fault_store	rollup_kb_Shared_Clean	101672
+all_list_collected_no_full	test_fault_store	rollup_kb_Pss	682167
+all_list_collected_no_full	test_fault_store	pages_malloc_kind_free_body	510
+all_list_collected_no_full	test_fault_store	rollup_kb_AnonHugePages	4096
+all_list_collected_no_full	test_fault_store	words_pool_free_cells	54
+all_list_collected_no_full	test_fault_store	pages_copied_anon	69
+all_list_collected_no_full	test_fault_store	malloc_heap_kb	1272344
+all_list_collected_no_full	test_fault_store	malloc_heap_walked_kb	1272344
+all_list_collected_no_full	test_fault_store	pages_copied_library	7
+all_list_collected_no_full	test_fault_store	pages_copied_pool	307
+all_list_collected_no_full	test_fault_store	allocated_bytes	718992
+all_list_collected_no_full	test_fault_store	pages_data_malloc	1976
+all_list_collected_no_full	test_fault_store	pool_2m_ranges_copied_whole	0
+all_list_collected_no_full	test_fault_store	collections	0
+all_list_collected_no_full	test_fault_store	rollup_kb_Shared_Dirty	1939184
+all_list_collected_no_full	test_fault_store	broken	0
+all_list_collected_no_full	test_fault_store	pages_malloc_kind_big	10
+all_list_collected_no_full	test_fault_store	rollup_kb_Private_Dirty	11032
+all_list_collected_no_full	test_fault_store	pages_data_anon	56
+all_list_collected_no_full	test_fault_store	malloc_system_bytes	0
+all_list_collected_no_full	test_fault_store	words_malloc_kind_size	503
+all_list_collected_no_full	test_fault_store	ended	1
+all_list_collected_no_full	test_fault_store	pages_data_library	6
+all_list_collected_no_full	test_fault_store	malloc_heap_arrays	872
+all_list_collected_no_full	test_fault_store	words_malloc_kind_big	11
+all_list_collected_no_full	test_fault_store	pass	67
+all_list_collected_no_full	test_fault_store	words_data_jit	206
+all_list_collected_no_full	test_fault_store	parent_malloc_heap_kb	1273444
+all_list_collected_no_full	test_fault_store	words_pool_new_in_free_cell	75569
+all_list_collected_no_full	test_fault_store	pages_bits_only_library	1
+all_list_collected_no_full	test_fault_store	error	0
+all_list_collected_no_full	test_fault_store	parent_malloc_fast_chunks	0
+all_list_collected_no_full	test_fault_store	words_malloc_kind_other	8515
+all_list_collected_no_full	test_fault_store	pages_pool_class_free_space	278
+all_list_collected_no_full	test_fault_store	pages_soft_dirty_not_alone	1019
+all_list_collected_no_full	test_fault_store	words_pool_old_object	25
+all_list_collected_no_full	test_fault_store	pages_copied_image	24
+all_list_collected_no_full	test_fault_store	pages_new_anon	1
+all_list_collected_no_full	test_fault_store	pages_equal_anon	9
+all_list_collected_no_full	test_fault_store	words_data_library	56
+all_list_collected_no_full	test_fault_store	full_collections	0
+all_list_collected_no_full	test_fault_store	words_bits_anon	46
+all_list_collected_no_full	test_fault_store	pages_copied_stack	19
+all_list_collected_no_full	test_fault_store	pages_equal_pool	5
+all_list_collected_no_full	test_fault_store	pages_copied_malloc	2328
+all_list_collected_no_full	test_fault_store	malloc_used_bytes	112912
+all_list_collected_no_full	test_fault_store	pages_bits_only_pool	3
+all_list_collected_no_full	test_fault_store	pages_pool_class_old_field	21
+all_list_collected_no_full	test_fault_store	jit_bytes	1378
+all_list_collected_no_full	test_fault_store	words_data_malloc	38170
+all_list_collected_no_full	test_fault_store	pages_data_jit	3
+all_list_collected_no_full	test_fault_store	words_bits_library	2
+all_list_collected_no_full	test_fault_store	malloc_arrays_checked	872
+all_list_collected_no_full	test_fault_store	pages_equal_image	9
+all_list_collected_no_full	test_fault_store	pages_copied_jit	3
+all_list_collected_no_full	test_fault_store	pages_data_image	13
+all_list_collected_no_full	test_fault_store	compile_ms	0
+all_list_collected_no_full	test_fault_store	pages_malloc_kind_other	589
+all_list_collected_no_full	test_fault_store	words_bits_image	3
+all_list_collected_no_full	test_fault_store	words_malloc_kind_array	18
+all_list_collected_no_full	test_fault_store	words_pool_header_bits	13
+all_list_collected_no_full	test_fault_store	words_malloc_kind_free_links	3217
+all_list_collected_no_full	test_fault_store	rollup_kb_Private_Clean	76
+all_list_collected_no_full	test_fault_store	words_data_stack	8391
+all_list_collected_no_full	test_fault_store	pages_malloc_kind_size	15
+all_list_collected_no_full	test_fault_store	fail	0
+all_list_collected_no_full	test_fault_store	malloc_heap_regions	10
+all_list_collected_no_full	test_fault_store	words_image_header	2
+all_list_collected_no_full	test_fault_store	words_bits_jit	0
+all_list_collected_no_full	test_fault_store	malloc_heap_chunks	206284
+all_list_collected_no_full	test_fault_store	words_data_image	21
+all_list_collected_no_full	test_fault_store	malloc_heap_free_chunks	41065
+all_list_collected_no_full	test_fault_store	pages_pool_class_header	3
+all_list_collected_no_full	test_fault_store	pages_equal_malloc	337
+all_list_collected_no_full	test_fault_store	words_malloc_kind_free_body	26919
+all_list_collected_no_full	test_fault_store	words_data_anon	604
+all_list_collected_no_full	test_fault_store	time_ns	17729634
+all_list_collected_no_full	test_fault_store	parent_malloc_free_chunks	41070
+all_list_collected_no_full	test_fault_store	words_bits_stack	139
+all_list_collected_no_full	test_fault_store	words_bits_malloc	1013
+all_list_collected_no_full	test_fault_store	pages_bits_only_image	2
+all_list_collected_no_full	test_fault_store	pages_bits_only_anon	4
+all_list_collected_no_full	test_fault_store	live_bytes	825072
+all_list_collected_no_full	test_fault_store	field:image: Memory{Any}[elements]	1
+all_list_collected_no_full	test_fault_store	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	59
+all_list_collected_no_full	test_fault_store	field:malloc other: >1 MB	33
+all_list_collected_no_full	test_fault_store	field:malloc big object: SimpleVector[elements]	9
+all_list_collected_no_full	test_fault_store	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+all_list_collected_no_full	test_fault_store	field:malloc array: Memory{UInt16}[elements] <=64 KB	1
+all_list_collected_no_full	test_fault_store	field:malloc: the size words of a chunk	503
+all_list_collected_no_full	test_fault_store	field:Memory{Any}[elements]	7
+all_list_collected_no_full	test_fault_store	field:Core.Array.ref	2
+all_list_collected_no_full	test_fault_store	field:malloc other: <=4 KB	4184
+all_list_collected_no_full	test_fault_store	field:malloc other: <=1 MB	289
+all_list_collected_no_full	test_fault_store	field:malloc big object: Core.SimpleVector.(header)	2
+all_list_collected_no_full	test_fault_store	field:Core.Array.size	6
+all_list_collected_no_full	test_fault_store	field:Core.MethodInstance.cache_with_orig	3
+all_list_collected_no_full	test_fault_store	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	6
+all_list_collected_no_full	test_fault_store	field:malloc: free chunk, its links	3217
+all_list_collected_no_full	test_fault_store	field:SimpleVector[elements]	1
+all_list_collected_no_full	test_fault_store	field:malloc other: <=256 B	1760
+all_list_collected_no_full	test_fault_store	field:image: Core.GenericMemory.(header)	1
+all_list_collected_no_full	test_fault_store	field:malloc array: Memory{UInt16}[elements] <=1 MB	7
+all_list_collected_no_full	test_fault_store	field:Core.TypeMapEntry.func	3
+all_list_collected_no_full	test_fault_store	field:Core.Method.isva	1
+all_list_collected_no_full	test_fault_store	field:malloc other: first word into libc.so.6, <=4 KB	2
+all_list_collected_no_full	test_fault_store	field:malloc: free chunk, the rest	26919
+all_list_collected_no_full	test_fault_store	field:Core.TypeMapLevel.list	1
+all_list_collected_no_full	test_fault_store	field:image: Base.IdDict.(header)	1
+all_list_collected_no_full	test_fault_store	field:malloc other: first word into libc.so.6, <=1 MB	2
+all_list_collected_no_full	test_fault_store	field:image: (no header found)	15
+all_list_collected_no_full	test_fault_store	field:image: Base.IdDict.ht	1
+all_list_collected_no_full	test_fault_store	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	4
+all_list_collected_no_full	test_fault_store	field:image: Base.IdDict.ndel	1
+all_list_collected_no_full	test_fault_store	field:malloc array: Memory{Any}[elements] <=1 MB	10
+all_list_collected_no_full	test_fault_store	field:malloc other: first word into sys.so, <=1 MB	2
+all_list_collected_no_full	test_fault_store	field:image: Core.TypeName.flags	2
+all_list_collected_no_full	test_fault_store	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	137
+all_list_collected_no_full	test_fault_store	field:image: Core.Array.size	2
+all_list_collected_no_full	test_fault_store	field:Core.Method.specializations	1
+all_list_collected_no_full	test_fault_store	field:malloc other: <=64 KB	2036
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Swap	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_malloc_kind_array	10
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_data_stack	8
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_data_pool	5056
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	parent_malloc_free_kb	1119213
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Rss	2008268
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_malloc_kind_free_links	3
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Shared_Clean	58060
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Pss	676897
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_malloc_kind_free_body	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_AnonHugePages	4096
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_copied_anon	31
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_heap_kb	1272344
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_heap_walked_kb	1272344
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_copied_library	4
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_copied_pool	5060
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	allocated_bytes	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_data_malloc	38
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pool_2m_ranges_copied_whole	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	collections	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Shared_Dirty	1929620
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	broken	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Private_Dirty	20588
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_data_anon	19
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_system_bytes	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_malloc_kind_size	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	ended	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_data_library	2
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_heap_arrays	874
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pass	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_pool_new_in_free_cell	14764
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	parent_malloc_heap_kb	1273444
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	error	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	parent_malloc_fast_chunks	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_malloc_kind_other	101
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_pool_class_free_space	41
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_soft_dirty_not_alone	1022
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_pool_old_object	48487
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_copied_image	6
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_equal_anon	11
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_data_library	4
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	full_collections	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_bits_anon	3
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_copied_stack	8
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_equal_pool	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_copied_malloc	38
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_used_bytes	-176
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_pool_class_old_field	5015
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_bits_only_pool	3
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	jit_bytes	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_data_malloc	147
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_bits_library	2
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_arrays_checked	874
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_equal_image	5
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_data_image	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	compile_ms	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_malloc_kind_other	24
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_bits_image	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_malloc_kind_array	14
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_pool_header_bits	4
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_malloc_kind_free_links	7
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Private_Clean	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_data_stack	3644
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	fail	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_heap_regions	10
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_heap_chunks	206286
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_data_image	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_heap_free_chunks	41065
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_pool_class_header	3
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_malloc_kind_free_body	25
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_data_anon	66
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	time_ns	17294964
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	parent_malloc_free_chunks	41070
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_bits_stack	26
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_bits_malloc	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_bits_only_anon	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	live_bytes	129024
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_equal_library	2
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:image: Core.MethodCache.leafcache	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:Memory{Any}[elements]	15
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc array: Memory{UInt16}[elements] <=64 KB	4
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc: the size words of a chunk	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc other: <=4 KB	18
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc other: <=1 MB	27
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc: free chunk, its links	7
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:Core.CodeInstance.max_world	10
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc other: <=256 B	28
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc array: Memory{UInt16}[elements] <=1 MB	2
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc: free chunk, the rest	25
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc array: Memory{Any}[elements] <=4 KB	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc array: Memory{Any}[elements] <=1 MB	7
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:Core.TypeMapEntry.max_world	48451
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:Core.MethodInstance.backedges	11
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc other: <=64 KB	28
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Swap	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_malloc_kind_array	8
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_stack	12
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_pool	11346
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	parent_malloc_free_kb	1119208
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Rss	2045332
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_bits_only_malloc	19
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_malloc_kind_free_links	945
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Shared_Clean	95100
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Pss	716277
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_malloc_kind_free_body	737
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_AnonHugePages	2048
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_anon	381
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_heap_kb	1272344
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_heap_walked_kb	1272344
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_library	6
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_pool	11349
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	allocated_bytes	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_malloc	2415
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pool_2m_ranges_copied_whole	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	collections	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Shared_Dirty	1891740
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	broken	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_malloc_kind_big	2
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Private_Dirty	58472
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_anon	25
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_system_bytes	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_malloc_kind_size	601
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	ended	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_library	4
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_heap_arrays	876
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_malloc_kind_big	2
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pass	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_data_jit	69
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	parent_malloc_heap_kb	1273444
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_pool_new_in_free_cell	16487
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_bits_only_library	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	error	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	parent_malloc_fast_chunks	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_malloc_kind_other	10861
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_pool_class_free_space	38
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_soft_dirty_not_alone	1335
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_pool_old_object	66807
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_image	91
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_equal_anon	353
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_data_library	66
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	full_collections	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_bits_anon	6
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_stack	12
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_equal_pool	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_malloc	2778
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_used_bytes	15216
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_pool_class_old_field	11308
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_bits_only_pool	2
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	jit_bytes	2308
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_data_malloc	53299
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_jit	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_bits_library	2
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_arrays_checked	876
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_equal_image	85
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_jit	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_image	4
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	compile_ms	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_malloc_kind_other	732
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_bits_image	2
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_malloc_kind_array	591
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_pool_header_bits	2
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_malloc_kind_free_links	3976
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Private_Clean	20
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_data_stack	5157
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_malloc_kind_size	10
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	fail	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_heap_regions	10
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_image_header	2
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_bits_jit	0
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_heap_chunks	206288
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_data_image	5
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_heap_free_chunks	41065
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_pool_class_header	2
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_equal_malloc	344
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_malloc_kind_free_body	40320
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_data_anon	361
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	time_ns	39406955
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	parent_malloc_free_chunks	41070
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_bits_stack	87
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_bits_malloc	3052
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_bits_only_image	2
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_bits_only_anon	3
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	live_bytes	145584
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_equal_library	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:image: Memory{Any}[elements]	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:image: Core.MethodCache.leafcache	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	64
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: >1 MB	163
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc big object: SimpleVector[elements]	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:Memory{Any}[elements]	10163
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc: the size words of a chunk	601
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: <=4 KB	5359
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: <=1 MB	457
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc big object: Core.SimpleVector.(header)	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	7
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc: free chunk, its links	3976
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:Core.CodeInstance.max_world	4448
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: <=256 B	2152
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:image: Core.GenericMemory.(header)	2
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc array: Memory{UInt16}[elements] <=1 MB	4
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libc.so.6, <=4 KB	2
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc: free chunk, the rest	40320
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libc.so.6, <=64 KB	150
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libc.so.6, <=1 MB	41
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:image: (no header found)	3
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc array: Memory{Any}[elements] <=4 KB	582
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	4
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc array: Memory{Any}[elements] <=1 MB	5
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into sys.so, <=1 MB	1
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:Core.TypeMapEntry.max_world	48451
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	163
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:Core.MethodInstance.backedges	3745
+apply_list_collected_no_full	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: <=64 KB	2297
+all_list_freeze	(parent)	before_Swap_kb	0
+all_list_freeze	(parent)	after_Rss_kb	1075652
+all_list_freeze	(parent)	before_heap_Size_kb	1272344
+all_list_freeze	(parent)	after_Anonymous_kb	954772
+all_list_freeze	(parent)	frozen_bytes	424359936
+all_list_freeze	(parent)	before_Pss_kb	1965972
+all_list_freeze	(parent)	after_live_bytes	125060600
+all_list_freeze	(parent)	after_Pss_kb	970536
+all_list_freeze	(parent)	before_Anonymous_kb	1950208
+all_list_freeze	(parent)	after_Private_Dirty_kb	861528
+all_list_freeze	(parent)	after_heap_Size_kb	1271120
+all_list_freeze	(parent)	after_heap_Rss_kb	274704
+all_list_freeze	(parent)	before_Shared_Dirty_kb	93248
+all_list_freeze	(parent)	frozen_total_bytes	424359936
+all_list_freeze	(parent)	freeze_ms	424
+all_list_freeze	(parent)	before_Rss_kb	2071088
+all_list_freeze	(parent)	after_Swap_kb	0
+all_list_freeze	(parent)	after_heap_Private_Dirty_kb	270484
+all_list_freeze	(parent)	before_heap_Rss_kb	1270136
+all_list_freeze	(parent)	before_Private_Dirty_kb	1856964
+all_list_freeze	(parent)	before_live_bytes	157317896
+all_list_freeze	(parent)	after_Shared_Dirty_kb	93248
+all_list_freeze	(parent)	before_heap_Private_Dirty_kb	1265916
+all_list_frozen	(one quick collection)	rollup_kb_Swap	0
+all_list_frozen	(one quick collection)	pages_malloc_kind_array	6
+all_list_frozen	(one quick collection)	pages_data_stack	12
+all_list_frozen	(one quick collection)	pages_data_pool	51
+all_list_frozen	(one quick collection)	parent_malloc_free_kb	1118029
+all_list_frozen	(one quick collection)	rollup_kb_Rss	1054276
+all_list_frozen	(one quick collection)	pages_bits_only_malloc	10
+all_list_frozen	(one quick collection)	pages_malloc_kind_free_links	1206
+all_list_frozen	(one quick collection)	rollup_kb_Shared_Clean	99124
+all_list_frozen	(one quick collection)	rollup_kb_Pss	348548
+all_list_frozen	(one quick collection)	pages_malloc_kind_free_body	667
+all_list_frozen	(one quick collection)	rollup_kb_AnonHugePages	8192
+all_list_frozen	(one quick collection)	words_pool_free_cells	9455
+all_list_frozen	(one quick collection)	pages_copied_anon	46
+all_list_frozen	(one quick collection)	malloc_heap_kb	1271120
+all_list_frozen	(one quick collection)	malloc_heap_walked_kb	1271120
+all_list_frozen	(one quick collection)	pages_copied_library	6
+all_list_frozen	(one quick collection)	pages_copied_pool	66
+all_list_frozen	(one quick collection)	allocated_bytes	86080
+all_list_frozen	(one quick collection)	pages_data_malloc	2479
+all_list_frozen	(one quick collection)	pool_2m_ranges_copied_whole	0
+all_list_frozen	(one quick collection)	collections	1
+all_list_frozen	(one quick collection)	rollup_kb_Shared_Dirty	943128
+all_list_frozen	(one quick collection)	broken	0
+all_list_frozen	(one quick collection)	pages_malloc_kind_big	1
+all_list_frozen	(one quick collection)	rollup_kb_Private_Dirty	11956
+all_list_frozen	(one quick collection)	pages_data_anon	33
+all_list_frozen	(one quick collection)	malloc_system_bytes	0
+all_list_frozen	(one quick collection)	words_malloc_kind_size	571
+all_list_frozen	(one quick collection)	ended	1
+all_list_frozen	(one quick collection)	pages_data_library	4
+all_list_frozen	(one quick collection)	malloc_heap_arrays	854
+all_list_frozen	(one quick collection)	words_malloc_kind_big	2
+all_list_frozen	(one quick collection)	pass	0
+all_list_frozen	(one quick collection)	words_pool_new_in_free_cell	729
+all_list_frozen	(one quick collection)	parent_malloc_heap_kb	1272220
+all_list_frozen	(one quick collection)	words_data_jit	50
+all_list_frozen	(one quick collection)	pages_bits_only_library	2
+all_list_frozen	(one quick collection)	error	0
+all_list_frozen	(one quick collection)	parent_malloc_fast_chunks	0
+all_list_frozen	(one quick collection)	words_malloc_kind_other	9293
+all_list_frozen	(one quick collection)	pages_pool_class_free_space	38
+all_list_frozen	(one quick collection)	words_pool_old_object	15
+all_list_frozen	(one quick collection)	pages_copied_image	13
+all_list_frozen	(one quick collection)	pages_equal_anon	12
+all_list_frozen	(one quick collection)	words_data_library	53
+all_list_frozen	(one quick collection)	full_collections	0
+all_list_frozen	(one quick collection)	words_bits_anon	60
+all_list_frozen	(one quick collection)	pages_copied_stack	12
+all_list_frozen	(one quick collection)	pages_equal_pool	11
+all_list_frozen	(one quick collection)	pages_copied_malloc	2845
+all_list_frozen	(one quick collection)	malloc_used_bytes	10752
+all_list_frozen	(one quick collection)	pages_bits_only_pool	4
+all_list_frozen	(one quick collection)	pages_pool_class_old_field	10
+all_list_frozen	(one quick collection)	jit_bytes	2938
+all_list_frozen	(one quick collection)	words_data_malloc	41810
+all_list_frozen	(one quick collection)	pages_data_jit	1
+all_list_frozen	(one quick collection)	words_bits_library	3
+all_list_frozen	(one quick collection)	malloc_arrays_checked	854
+all_list_frozen	(one quick collection)	pages_equal_image	7
+all_list_frozen	(one quick collection)	pages_copied_jit	1
+all_list_frozen	(one quick collection)	pages_data_image	2
+all_list_frozen	(one quick collection)	compile_ms	4
+all_list_frozen	(one quick collection)	pages_malloc_kind_other	603
+all_list_frozen	(one quick collection)	words_bits_image	6
+all_list_frozen	(one quick collection)	words_malloc_kind_array	7
+all_list_frozen	(one quick collection)	words_pool_header_bits	16
+all_list_frozen	(one quick collection)	words_malloc_kind_free_links	4381
+all_list_frozen	(one quick collection)	rollup_kb_Private_Clean	68
+all_list_frozen	(one quick collection)	words_data_stack	4547
+all_list_frozen	(one quick collection)	pages_malloc_kind_size	6
+all_list_frozen	(one quick collection)	fail	0
+all_list_frozen	(one quick collection)	malloc_heap_regions	10
+all_list_frozen	(one quick collection)	words_image_header	1
+all_list_frozen	(one quick collection)	words_bits_jit	0
+all_list_frozen	(one quick collection)	malloc_heap_chunks	206269
+all_list_frozen	(one quick collection)	words_pool_object_freed	6
+all_list_frozen	(one quick collection)	words_data_image	3
+all_list_frozen	(one quick collection)	malloc_heap_free_chunks	41070
+all_list_frozen	(one quick collection)	pages_pool_class_header	7
+all_list_frozen	(one quick collection)	pages_equal_malloc	356
+all_list_frozen	(one quick collection)	words_malloc_kind_free_body	28887
+all_list_frozen	(one quick collection)	words_data_anon	3783
+all_list_frozen	(one quick collection)	time_ns	25794688
+all_list_frozen	(one quick collection)	parent_malloc_free_chunks	41075
+all_list_frozen	(one quick collection)	words_bits_stack	88
+all_list_frozen	(one quick collection)	words_bits_malloc	1331
+all_list_frozen	(one quick collection)	pages_bits_only_image	4
+all_list_frozen	(one quick collection)	pages_bits_only_anon	1
+all_list_frozen	(one quick collection)	live_bytes	6176
+all_list_frozen	(one quick collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	73
+all_list_frozen	(one quick collection)	field:malloc other: >1 MB	66
+all_list_frozen	(one quick collection)	field:malloc big object: SimpleVector[elements]	1
+all_list_frozen	(one quick collection)	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+all_list_frozen	(one quick collection)	field:Memory{Any}[elements]	5
+all_list_frozen	(one quick collection)	field:malloc: the size words of a chunk	571
+all_list_frozen	(one quick collection)	field:Core.Array.ref	2
+all_list_frozen	(one quick collection)	field:malloc other: <=4 KB	5315
+all_list_frozen	(one quick collection)	field:malloc other: <=1 MB	232
+all_list_frozen	(one quick collection)	field:malloc big object: Core.SimpleVector.(header)	1
+all_list_frozen	(one quick collection)	field:Core.Array.size	4
+all_list_frozen	(one quick collection)	field:image: Core.Array.ref	2
+all_list_frozen	(one quick collection)	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	8
+all_list_frozen	(one quick collection)	field:malloc: free chunk, its links	4381
+all_list_frozen	(one quick collection)	field:malloc other: <=256 B	1921
+all_list_frozen	(one quick collection)	field:malloc array: Memory{UInt16}[elements] <=1 MB	2
+all_list_frozen	(one quick collection)	field:Core.Method.isva	2
+all_list_frozen	(one quick collection)	field:malloc other: first word into libc.so.6, <=4 KB	2
+all_list_frozen	(one quick collection)	field:malloc: free chunk, the rest	28887
+all_list_frozen	(one quick collection)	field:image: Core.Array.(header)	1
+all_list_frozen	(one quick collection)	field:malloc other: first word into libc.so.6, <=1 MB	7
+all_list_frozen	(one quick collection)	field:malloc array: Memory{Any}[elements] <=4 KB	1
+all_list_frozen	(one quick collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	5
+all_list_frozen	(one quick collection)	field:image: Base.IdDict.ndel	1
+all_list_frozen	(one quick collection)	field:malloc array: Memory{Any}[elements] <=1 MB	3
+all_list_frozen	(one quick collection)	field:malloc other: first word into sys.so, <=1 MB	12
+all_list_frozen	(one quick collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	165
+all_list_frozen	(one quick collection)	field:image: Core.Array.size	5
+all_list_frozen	(one quick collection)	field:malloc array: Memory{Any}[elements] <=64 KB	1
+all_list_frozen	(one quick collection)	field:Core.Method.specializations	2
+all_list_frozen	(one quick collection)	field:malloc other: <=64 KB	1486
+all_list_frozen	(one full collection)	rollup_kb_Swap	0
+all_list_frozen	(one full collection)	pages_malloc_kind_array	6
+all_list_frozen	(one full collection)	pages_data_stack	12
+all_list_frozen	(one full collection)	pages_data_pool	52
+all_list_frozen	(one full collection)	parent_malloc_free_kb	1118025
+all_list_frozen	(one full collection)	rollup_kb_Rss	1061268
+all_list_frozen	(one full collection)	pages_bits_only_malloc	10
+all_list_frozen	(one full collection)	pages_malloc_kind_free_links	1331
+all_list_frozen	(one full collection)	rollup_kb_Shared_Clean	99124
+all_list_frozen	(one full collection)	rollup_kb_Pss	352665
+all_list_frozen	(one full collection)	pages_malloc_kind_free_body	669
+all_list_frozen	(one full collection)	rollup_kb_AnonHugePages	8192
+all_list_frozen	(one full collection)	words_pool_free_cells	9605
+all_list_frozen	(one full collection)	pages_copied_anon	110
+all_list_frozen	(one full collection)	malloc_heap_kb	1271120
+all_list_frozen	(one full collection)	malloc_heap_walked_kb	1271120
+all_list_frozen	(one full collection)	pages_copied_library	6
+all_list_frozen	(one full collection)	pages_copied_pool	139
+all_list_frozen	(one full collection)	allocated_bytes	86416
+all_list_frozen	(one full collection)	pages_data_malloc	2620
+all_list_frozen	(one full collection)	pool_2m_ranges_copied_whole	0
+all_list_frozen	(one full collection)	collections	1
+all_list_frozen	(one full collection)	rollup_kb_Shared_Dirty	949036
+all_list_frozen	(one full collection)	broken	0
+all_list_frozen	(one full collection)	pages_malloc_kind_big	1
+all_list_frozen	(one full collection)	rollup_kb_Private_Dirty	13040
+all_list_frozen	(one full collection)	pages_data_anon	95
+all_list_frozen	(one full collection)	malloc_system_bytes	0
+all_list_frozen	(one full collection)	words_malloc_kind_size	581
+all_list_frozen	(one full collection)	ended	1
+all_list_frozen	(one full collection)	pages_data_library	5
+all_list_frozen	(one full collection)	malloc_heap_arrays	856
+all_list_frozen	(one full collection)	words_malloc_kind_big	2
+all_list_frozen	(one full collection)	pass	0
+all_list_frozen	(one full collection)	words_pool_new_in_free_cell	696
+all_list_frozen	(one full collection)	parent_malloc_heap_kb	1272220
+all_list_frozen	(one full collection)	words_data_jit	50
+all_list_frozen	(one full collection)	pages_bits_only_library	1
+all_list_frozen	(one full collection)	error	0
+all_list_frozen	(one full collection)	parent_malloc_fast_chunks	0
+all_list_frozen	(one full collection)	words_malloc_kind_other	9353
+all_list_frozen	(one full collection)	pages_pool_class_free_space	40
+all_list_frozen	(one full collection)	words_pool_old_object	15
+all_list_frozen	(one full collection)	pages_copied_image	13
+all_list_frozen	(one full collection)	pages_equal_anon	14
+all_list_frozen	(one full collection)	words_data_library	62
+all_list_frozen	(one full collection)	full_collections	1
+all_list_frozen	(one full collection)	words_bits_anon	13
+all_list_frozen	(one full collection)	pages_copied_stack	12
+all_list_frozen	(one full collection)	pages_equal_pool	83
+all_list_frozen	(one full collection)	pages_copied_malloc	2979
+all_list_frozen	(one full collection)	malloc_used_bytes	10752
+all_list_frozen	(one full collection)	pages_bits_only_pool	4
+all_list_frozen	(one full collection)	pages_pool_class_old_field	9
+all_list_frozen	(one full collection)	jit_bytes	2936
+all_list_frozen	(one full collection)	words_data_malloc	44280
+all_list_frozen	(one full collection)	pages_data_jit	1
+all_list_frozen	(one full collection)	words_bits_library	3
+all_list_frozen	(one full collection)	malloc_arrays_checked	856
+all_list_frozen	(one full collection)	pages_equal_image	7
+all_list_frozen	(one full collection)	pages_copied_jit	1
+all_list_frozen	(one full collection)	pages_data_image	2
+all_list_frozen	(one full collection)	compile_ms	4
+all_list_frozen	(one full collection)	pages_malloc_kind_other	617
+all_list_frozen	(one full collection)	words_bits_image	6
+all_list_frozen	(one full collection)	words_malloc_kind_array	7
+all_list_frozen	(one full collection)	words_pool_header_bits	16
+all_list_frozen	(one full collection)	words_malloc_kind_free_links	4644
+all_list_frozen	(one full collection)	rollup_kb_Private_Clean	68
+all_list_frozen	(one full collection)	words_data_stack	4542
+all_list_frozen	(one full collection)	pages_malloc_kind_size	6
+all_list_frozen	(one full collection)	fail	0
+all_list_frozen	(one full collection)	malloc_heap_regions	10
+all_list_frozen	(one full collection)	words_image_header	1
+all_list_frozen	(one full collection)	words_bits_jit	0
+all_list_frozen	(one full collection)	malloc_heap_chunks	206271
+all_list_frozen	(one full collection)	words_pool_object_freed	6
+all_list_frozen	(one full collection)	words_data_image	4
+all_list_frozen	(one full collection)	malloc_heap_free_chunks	41070
+all_list_frozen	(one full collection)	pages_pool_class_header	7
+all_list_frozen	(one full collection)	pages_equal_malloc	349
+all_list_frozen	(one full collection)	words_malloc_kind_free_body	31013
+all_list_frozen	(one full collection)	words_data_anon	36906
+all_list_frozen	(one full collection)	time_ns	39082242
+all_list_frozen	(one full collection)	parent_malloc_free_chunks	41075
+all_list_frozen	(one full collection)	words_bits_stack	91
+all_list_frozen	(one full collection)	words_bits_malloc	1320
+all_list_frozen	(one full collection)	pages_bits_only_image	4
+all_list_frozen	(one full collection)	pages_bits_only_anon	1
+all_list_frozen	(one full collection)	live_bytes	6464
+all_list_frozen	(one full collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	73
+all_list_frozen	(one full collection)	field:malloc other: >1 MB	66
+all_list_frozen	(one full collection)	field:malloc big object: SimpleVector[elements]	1
+all_list_frozen	(one full collection)	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+all_list_frozen	(one full collection)	field:Memory{Any}[elements]	5
+all_list_frozen	(one full collection)	field:malloc: the size words of a chunk	581
+all_list_frozen	(one full collection)	field:Core.Array.ref	2
+all_list_frozen	(one full collection)	field:malloc other: <=4 KB	5323
+all_list_frozen	(one full collection)	field:malloc other: <=1 MB	272
+all_list_frozen	(one full collection)	field:malloc big object: Core.SimpleVector.(header)	1
+all_list_frozen	(one full collection)	field:Core.Array.size	4
+all_list_frozen	(one full collection)	field:image: Core.Array.ref	2
+all_list_frozen	(one full collection)	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	8
+all_list_frozen	(one full collection)	field:malloc: free chunk, its links	4644
+all_list_frozen	(one full collection)	field:malloc other: <=256 B	1928
+all_list_frozen	(one full collection)	field:malloc array: Memory{UInt16}[elements] <=1 MB	2
+all_list_frozen	(one full collection)	field:Core.Method.isva	2
+all_list_frozen	(one full collection)	field:image: Base.IdDict.(header)	1
+all_list_frozen	(one full collection)	field:malloc other: first word into libc.so.6, <=4 KB	2
+all_list_frozen	(one full collection)	field:malloc: free chunk, the rest	31013
+all_list_frozen	(one full collection)	field:malloc other: first word into libc.so.6, <=1 MB	5
+all_list_frozen	(one full collection)	field:malloc array: Memory{Any}[elements] <=4 KB	1
+all_list_frozen	(one full collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	5
+all_list_frozen	(one full collection)	field:image: Base.IdDict.ht	1
+all_list_frozen	(one full collection)	field:image: Base.IdDict.ndel	1
+all_list_frozen	(one full collection)	field:malloc array: Memory{Any}[elements] <=1 MB	3
+all_list_frozen	(one full collection)	field:malloc other: first word into sys.so, <=1 MB	12
+all_list_frozen	(one full collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	165
+all_list_frozen	(one full collection)	field:image: Core.Array.size	5
+all_list_frozen	(one full collection)	field:malloc array: Memory{Any}[elements] <=64 KB	1
+all_list_frozen	(one full collection)	field:Core.Method.specializations	2
+all_list_frozen	(one full collection)	field:malloc other: <=64 KB	1493
+all_list_frozen	test_fault_record	rollup_kb_Swap	0
+all_list_frozen	test_fault_record	pages_malloc_kind_array	27
+all_list_frozen	test_fault_record	pages_data_stack	18
+all_list_frozen	test_fault_record	pages_data_pool	614
+all_list_frozen	test_fault_record	parent_malloc_free_kb	1118021
+all_list_frozen	test_fault_record	rollup_kb_Rss	1096428
+all_list_frozen	test_fault_record	pages_bits_only_malloc	21
+all_list_frozen	test_fault_record	pages_malloc_kind_free_links	1538
+all_list_frozen	test_fault_record	rollup_kb_Shared_Clean	108520
+all_list_frozen	test_fault_record	rollup_kb_Pss	416614
+all_list_frozen	test_fault_record	pages_malloc_kind_free_body	8867
+all_list_frozen	test_fault_record	rollup_kb_AnonHugePages	8192
+all_list_frozen	test_fault_record	words_pool_free_cells	53
+all_list_frozen	test_fault_record	pages_copied_anon	85
+all_list_frozen	test_fault_record	malloc_heap_kb	1271120
+all_list_frozen	test_fault_record	malloc_heap_walked_kb	1271120
+all_list_frozen	test_fault_record	pages_copied_library	8
+all_list_frozen	test_fault_record	pages_copied_pool	635
+all_list_frozen	test_fault_record	allocated_bytes	4542744
+all_list_frozen	test_fault_record	pages_data_malloc	11392
+all_list_frozen	test_fault_record	pool_2m_ranges_copied_whole	0
+all_list_frozen	test_fault_record	collections	0
+all_list_frozen	test_fault_record	rollup_kb_Shared_Dirty	920272
+all_list_frozen	test_fault_record	broken	0
+all_list_frozen	test_fault_record	pages_new_jit	1
+all_list_frozen	test_fault_record	pages_malloc_kind_big	28
+all_list_frozen	test_fault_record	rollup_kb_Private_Dirty	58556
+all_list_frozen	test_fault_record	pages_data_anon	74
+all_list_frozen	test_fault_record	malloc_system_bytes	0
+all_list_frozen	test_fault_record	words_malloc_kind_size	16691
+all_list_frozen	test_fault_record	ended	1
+all_list_frozen	test_fault_record	pages_data_library	7
+all_list_frozen	test_fault_record	malloc_heap_arrays	858
+all_list_frozen	test_fault_record	words_malloc_kind_big	40
+all_list_frozen	test_fault_record	pass	13
+all_list_frozen	test_fault_record	words_pool_new_in_free_cell	247125
+all_list_frozen	test_fault_record	parent_malloc_heap_kb	1272220
+all_list_frozen	test_fault_record	words_data_jit	179
+all_list_frozen	test_fault_record	pages_bits_only_library	1
+all_list_frozen	test_fault_record	error	0
+all_list_frozen	test_fault_record	parent_malloc_fast_chunks	0
+all_list_frozen	test_fault_record	words_malloc_kind_other	25296
+all_list_frozen	test_fault_record	pages_pool_class_free_space	573
+all_list_frozen	test_fault_record	words_pool_old_object	60
+all_list_frozen	test_fault_record	pages_copied_image	94
+all_list_frozen	test_fault_record	pages_new_anon	2
+all_list_frozen	test_fault_record	pages_equal_anon	9
+all_list_frozen	test_fault_record	words_data_library	184
+all_list_frozen	test_fault_record	full_collections	0
+all_list_frozen	test_fault_record	words_bits_anon	51
+all_list_frozen	test_fault_record	pages_copied_stack	18
+all_list_frozen	test_fault_record	pages_equal_pool	5
+all_list_frozen	test_fault_record	pages_copied_malloc	11765
+all_list_frozen	test_fault_record	malloc_used_bytes	27297456
+all_list_frozen	test_fault_record	pages_pool_class_old_field	41
+all_list_frozen	test_fault_record	pages_bits_only_pool	16
+all_list_frozen	test_fault_record	jit_bytes	5814
+all_list_frozen	test_fault_record	words_data_malloc	1965352
+all_list_frozen	test_fault_record	pages_data_jit	3
+all_list_frozen	test_fault_record	words_bits_library	4
+all_list_frozen	test_fault_record	malloc_arrays_checked	858
+all_list_frozen	test_fault_record	pages_equal_image	31
+all_list_frozen	test_fault_record	pages_copied_jit	3
+all_list_frozen	test_fault_record	pages_data_image	46
+all_list_frozen	test_fault_record	pages_new_malloc	2028
+all_list_frozen	test_fault_record	compile_ms	14
+all_list_frozen	test_fault_record	pages_malloc_kind_other	854
+all_list_frozen	test_fault_record	words_bits_image	27
+all_list_frozen	test_fault_record	words_malloc_kind_array	66
+all_list_frozen	test_fault_record	words_pool_header_bits	47
+all_list_frozen	test_fault_record	words_malloc_kind_free_links	28835
+all_list_frozen	test_fault_record	rollup_kb_Private_Clean	9080
+all_list_frozen	test_fault_record	words_data_stack	8007
+all_list_frozen	test_fault_record	pages_malloc_kind_size	99
+all_list_frozen	test_fault_record	fail	0
+all_list_frozen	test_fault_record	malloc_heap_regions	10
+all_list_frozen	test_fault_record	words_image_header	11
+all_list_frozen	test_fault_record	words_bits_jit	0
+all_list_frozen	test_fault_record	malloc_heap_chunks	206273
+all_list_frozen	test_fault_record	words_data_image	71
+all_list_frozen	test_fault_record	malloc_heap_free_chunks	41070
+all_list_frozen	test_fault_record	pages_pool_class_header	16
+all_list_frozen	test_fault_record	pages_equal_malloc	352
+all_list_frozen	test_fault_record	words_malloc_kind_free_body	1938326
+all_list_frozen	test_fault_record	words_data_anon	1404
+all_list_frozen	test_fault_record	time_ns	74944470
+all_list_frozen	test_fault_record	parent_malloc_free_chunks	41075
+all_list_frozen	test_fault_record	words_bits_stack	159
+all_list_frozen	test_fault_record	words_bits_malloc	43902
+all_list_frozen	test_fault_record	pages_bits_only_image	17
+all_list_frozen	test_fault_record	pages_bits_only_anon	2
+all_list_frozen	test_fault_record	live_bytes	4645704
+all_list_frozen	test_fault_record	field:malloc other: >1 MB	422
+all_list_frozen	test_fault_record	field:image: Core.UnionAll.(header)	2
+all_list_frozen	test_fault_record	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+all_list_frozen	test_fault_record	field:malloc other: <=1 MB	2230
+all_list_frozen	test_fault_record	field:image: Core.Int32.(header)	1
+all_list_frozen	test_fault_record	field:image: Base.ReentrantLock.(header)	1
+all_list_frozen	test_fault_record	field:malloc: free chunk, its links	28835
+all_list_frozen	test_fault_record	field:malloc array: Memory{UInt16}[elements] <=1 MB	19
+all_list_frozen	test_fault_record	field:malloc other: first word into libc.so.6, <=4 KB	6
+all_list_frozen	test_fault_record	field:image: (no header found)	34
+all_list_frozen	test_fault_record	field:malloc array: Memory{Any}[elements] <=64 KB	13
+all_list_frozen	test_fault_record	field:image: Base.IdDict.count	1
+all_list_frozen	test_fault_record	field:Core.Method.specializations	1
+all_list_frozen	test_fault_record	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	91
+all_list_frozen	test_fault_record	field:malloc array: Memory{UInt16}[elements] <=4 KB	9
+all_list_frozen	test_fault_record	field:malloc big object: SimpleVector[elements]	33
+all_list_frozen	test_fault_record	field:Core.Array.ref	2
+all_list_frozen	test_fault_record	field:image: Base.Iterators.Stateful.(header)	1
+all_list_frozen	test_fault_record	field:Core.Array.size	4
+all_list_frozen	test_fault_record	field:image: Core.GenericMemory.(header)	2
+all_list_frozen	test_fault_record	field:malloc other: first word into libc.so.6, <=64 KB	621
+all_list_frozen	test_fault_record	field:malloc array: Memory{Any}[elements] <=4 KB	1
+all_list_frozen	test_fault_record	field:image: Base.IdDict.ndel	1
+all_list_frozen	test_fault_record	field:malloc other: first word into sys.so, <=1 MB	58
+all_list_frozen	test_fault_record	field:image: Core.Array.size	32
+all_list_frozen	test_fault_record	field:image: Base.Regex.regex	1
+all_list_frozen	test_fault_record	field:image: Memory{Any}[elements]	6
+all_list_frozen	test_fault_record	field:Memory{Any}[elements]	35
+all_list_frozen	test_fault_record	field:malloc: the size words of a chunk	16691
+all_list_frozen	test_fault_record	field:image: Core.SimpleVector.(header)	2
+all_list_frozen	test_fault_record	field:malloc big object: Core.SimpleVector.(header)	7
+all_list_frozen	test_fault_record	field:Core.MethodInstance.cache_with_orig	2
+all_list_frozen	test_fault_record	field:SimpleVector[elements]	9
+all_list_frozen	test_fault_record	field:malloc other: <=256 B	3198
+all_list_frozen	test_fault_record	field:Core.TypeMapEntry.func	1
+all_list_frozen	test_fault_record	field:image: Core.Array.(header)	2
+all_list_frozen	test_fault_record	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	6
+all_list_frozen	test_fault_record	field:malloc array: Memory{Any}[elements] <=1 MB	23
+all_list_frozen	test_fault_record	field:Memory{UInt8}[elements]	5
+all_list_frozen	test_fault_record	field:image: SimpleVector[elements]	4
+all_list_frozen	test_fault_record	field:malloc array: Memory{UInt16}[elements] <=64 KB	1
+all_list_frozen	test_fault_record	field:malloc other: <=4 KB	13873
+all_list_frozen	test_fault_record	field:image: Core.Array.ref	4
+all_list_frozen	test_fault_record	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	8
+all_list_frozen	test_fault_record	field:Core.Method.isva	1
+all_list_frozen	test_fault_record	field:malloc: free chunk, the rest	1938326
+all_list_frozen	test_fault_record	field:image: Base.Iterators.Stateful.nextvalstate	1
+all_list_frozen	test_fault_record	field:malloc other: first word into libc.so.6, <=1 MB	182
+all_list_frozen	test_fault_record	field:image: Core.TypeName.flags	3
+all_list_frozen	test_fault_record	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	234
+all_list_frozen	test_fault_record	field:malloc other: <=64 KB	4366
+all_list_frozen	test_fault_store	rollup_kb_Swap	0
+all_list_frozen	test_fault_store	pages_malloc_kind_array	11
+all_list_frozen	test_fault_store	pages_data_stack	19
+all_list_frozen	test_fault_store	pages_data_pool	216
+all_list_frozen	test_fault_store	parent_malloc_free_kb	1118013
+all_list_frozen	test_fault_store	rollup_kb_Rss	1064504
+all_list_frozen	test_fault_store	pages_bits_only_malloc	13
+all_list_frozen	test_fault_store	pages_malloc_kind_free_links	865
+all_list_frozen	test_fault_store	rollup_kb_Shared_Clean	101672
+all_list_frozen	test_fault_store	rollup_kb_Pss	352000
+all_list_frozen	test_fault_store	pages_malloc_kind_free_body	504
+all_list_frozen	test_fault_store	rollup_kb_AnonHugePages	4096
+all_list_frozen	test_fault_store	words_pool_free_cells	54
+all_list_frozen	test_fault_store	pages_copied_anon	57
+all_list_frozen	test_fault_store	malloc_heap_kb	1271120
+all_list_frozen	test_fault_store	malloc_heap_walked_kb	1271120
+all_list_frozen	test_fault_store	pages_copied_library	7
+all_list_frozen	test_fault_store	pages_copied_pool	224
+all_list_frozen	test_fault_store	allocated_bytes	718704
+all_list_frozen	test_fault_store	pages_data_malloc	1974
+all_list_frozen	test_fault_store	pool_2m_ranges_copied_whole	0
+all_list_frozen	test_fault_store	collections	0
+all_list_frozen	test_fault_store	rollup_kb_Shared_Dirty	952128
+all_list_frozen	test_fault_store	broken	0
+all_list_frozen	test_fault_store	pages_malloc_kind_big	10
+all_list_frozen	test_fault_store	rollup_kb_Private_Dirty	10628
+all_list_frozen	test_fault_store	pages_data_anon	47
+all_list_frozen	test_fault_store	malloc_system_bytes	0
+all_list_frozen	test_fault_store	words_malloc_kind_size	506
+all_list_frozen	test_fault_store	ended	1
+all_list_frozen	test_fault_store	pages_data_library	6
+all_list_frozen	test_fault_store	malloc_heap_arrays	862
+all_list_frozen	test_fault_store	words_malloc_kind_big	11
+all_list_frozen	test_fault_store	pass	67
+all_list_frozen	test_fault_store	words_pool_new_in_free_cell	79220
+all_list_frozen	test_fault_store	parent_malloc_heap_kb	1272220
+all_list_frozen	test_fault_store	words_data_jit	206
+all_list_frozen	test_fault_store	pages_bits_only_library	1
+all_list_frozen	test_fault_store	error	0
+all_list_frozen	test_fault_store	parent_malloc_fast_chunks	0
+all_list_frozen	test_fault_store	words_malloc_kind_other	8571
+all_list_frozen	test_fault_store	pages_pool_class_free_space	195
+all_list_frozen	test_fault_store	pages_soft_dirty_not_alone	1019
+all_list_frozen	test_fault_store	words_pool_old_object	25
+all_list_frozen	test_fault_store	pages_copied_image	24
+all_list_frozen	test_fault_store	pages_new_anon	1
+all_list_frozen	test_fault_store	pages_equal_anon	9
+all_list_frozen	test_fault_store	words_data_library	56
+all_list_frozen	test_fault_store	full_collections	0
+all_list_frozen	test_fault_store	words_bits_anon	42
+all_list_frozen	test_fault_store	pages_copied_stack	19
+all_list_frozen	test_fault_store	pages_equal_pool	5
+all_list_frozen	test_fault_store	pages_copied_malloc	2322
+all_list_frozen	test_fault_store	malloc_used_bytes	113344
+all_list_frozen	test_fault_store	pages_bits_only_pool	3
+all_list_frozen	test_fault_store	pages_pool_class_old_field	21
+all_list_frozen	test_fault_store	jit_bytes	1378
+all_list_frozen	test_fault_store	words_data_malloc	39060
+all_list_frozen	test_fault_store	pages_data_jit	3
+all_list_frozen	test_fault_store	words_bits_library	2
+all_list_frozen	test_fault_store	malloc_arrays_checked	862
+all_list_frozen	test_fault_store	pages_equal_image	9
+all_list_frozen	test_fault_store	pages_copied_jit	3
+all_list_frozen	test_fault_store	pages_data_image	13
+all_list_frozen	test_fault_store	compile_ms	0
+all_list_frozen	test_fault_store	pages_malloc_kind_other	582
+all_list_frozen	test_fault_store	words_bits_image	2
+all_list_frozen	test_fault_store	words_malloc_kind_array	18
+all_list_frozen	test_fault_store	words_pool_header_bits	16
+all_list_frozen	test_fault_store	words_malloc_kind_free_links	3228
+all_list_frozen	test_fault_store	words_pool_cell_used_again	4
+all_list_frozen	test_fault_store	rollup_kb_Private_Clean	76
+all_list_frozen	test_fault_store	words_data_stack	8393
+all_list_frozen	test_fault_store	pages_malloc_kind_size	15
+all_list_frozen	test_fault_store	fail	0
+all_list_frozen	test_fault_store	malloc_heap_regions	10
+all_list_frozen	test_fault_store	words_image_header	1
+all_list_frozen	test_fault_store	words_bits_jit	0
+all_list_frozen	test_fault_store	malloc_heap_chunks	206277
+all_list_frozen	test_fault_store	words_data_image	20
+all_list_frozen	test_fault_store	malloc_heap_free_chunks	41070
+all_list_frozen	test_fault_store	pages_pool_class_header	3
+all_list_frozen	test_fault_store	pages_equal_malloc	335
+all_list_frozen	test_fault_store	words_malloc_kind_free_body	27731
+all_list_frozen	test_fault_store	words_data_anon	545
+all_list_frozen	test_fault_store	time_ns	17691893
+all_list_frozen	test_fault_store	parent_malloc_free_chunks	41075
+all_list_frozen	test_fault_store	words_bits_stack	139
+all_list_frozen	test_fault_store	words_bits_malloc	1005
+all_list_frozen	test_fault_store	pages_bits_only_image	2
+all_list_frozen	test_fault_store	pages_bits_only_anon	1
+all_list_frozen	test_fault_store	live_bytes	824784
+all_list_frozen	test_fault_store	field:image: Memory{Any}[elements]	1
+all_list_frozen	test_fault_store	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	59
+all_list_frozen	test_fault_store	field:malloc other: >1 MB	33
+all_list_frozen	test_fault_store	field:malloc big object: SimpleVector[elements]	9
+all_list_frozen	test_fault_store	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+all_list_frozen	test_fault_store	field:malloc array: Memory{UInt16}[elements] <=64 KB	1
+all_list_frozen	test_fault_store	field:malloc: the size words of a chunk	506
+all_list_frozen	test_fault_store	field:Memory{Any}[elements]	7
+all_list_frozen	test_fault_store	field:Core.Array.ref	2
+all_list_frozen	test_fault_store	field:malloc other: <=4 KB	4206
+all_list_frozen	test_fault_store	field:malloc other: <=1 MB	356
+all_list_frozen	test_fault_store	field:malloc big object: Core.SimpleVector.(header)	2
+all_list_frozen	test_fault_store	field:Core.Array.size	6
+all_list_frozen	test_fault_store	field:Core.MethodInstance.cache_with_orig	3
+all_list_frozen	test_fault_store	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	6
+all_list_frozen	test_fault_store	field:malloc: free chunk, its links	3228
+all_list_frozen	test_fault_store	field:SimpleVector[elements]	1
+all_list_frozen	test_fault_store	field:malloc other: <=256 B	1699
+all_list_frozen	test_fault_store	field:image: Core.GenericMemory.(header)	1
+all_list_frozen	test_fault_store	field:malloc array: Memory{UInt16}[elements] <=1 MB	7
+all_list_frozen	test_fault_store	field:Core.TypeMapEntry.func	3
+all_list_frozen	test_fault_store	field:Core.Method.isva	1
+all_list_frozen	test_fault_store	field:malloc other: first word into libc.so.6, <=4 KB	2
+all_list_frozen	test_fault_store	field:malloc: free chunk, the rest	27731
+all_list_frozen	test_fault_store	field:Core.TypeMapLevel.list	1
+all_list_frozen	test_fault_store	field:malloc other: first word into libc.so.6, <=1 MB	4
+all_list_frozen	test_fault_store	field:image: (no header found)	15
+all_list_frozen	test_fault_store	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	4
+all_list_frozen	test_fault_store	field:image: Base.IdDict.ndel	1
+all_list_frozen	test_fault_store	field:malloc array: Memory{Any}[elements] <=1 MB	10
+all_list_frozen	test_fault_store	field:malloc other: first word into sys.so, <=1 MB	20
+all_list_frozen	test_fault_store	field:image: Core.TypeName.flags	2
+all_list_frozen	test_fault_store	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	137
+all_list_frozen	test_fault_store	field:image: Core.Array.size	2
+all_list_frozen	test_fault_store	field:Core.Method.specializations	1
+all_list_frozen	test_fault_store	field:malloc other: <=64 KB	2044
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Swap	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_malloc_kind_array	10
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_data_stack	8
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_data_pool	5063
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	parent_malloc_free_kb	1118009
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Rss	1020676
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_malloc_kind_free_links	3
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Shared_Clean	58060
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Pss	345252
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_malloc_kind_free_body	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_AnonHugePages	4096
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_copied_anon	22
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_heap_kb	1271120
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_heap_walked_kb	1271120
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_copied_library	4
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_copied_pool	5068
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	allocated_bytes	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_data_malloc	44
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pool_2m_ranges_copied_whole	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	collections	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Shared_Dirty	942008
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	broken	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Private_Dirty	20608
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_data_anon	10
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_system_bytes	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_malloc_kind_size	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	ended	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_data_library	2
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_heap_arrays	864
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pass	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_pool_new_in_free_cell	14843
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	parent_malloc_heap_kb	1272220
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	error	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	parent_malloc_fast_chunks	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_malloc_kind_other	149
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_pool_class_free_space	48
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_soft_dirty_not_alone	1022
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_pool_old_object	48487
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_copied_image	6
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_equal_anon	11
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_data_library	4
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	full_collections	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_bits_anon	3
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_copied_stack	8
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_equal_pool	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_copied_malloc	44
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_used_bytes	-176
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_pool_class_old_field	5015
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_bits_only_pool	4
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	jit_bytes	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_data_malloc	194
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_bits_library	2
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_arrays_checked	864
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_equal_image	5
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_data_image	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	compile_ms	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_malloc_kind_other	30
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_bits_image	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_malloc_kind_array	14
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_pool_header_bits	5
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_malloc_kind_free_links	7
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	rollup_kb_Private_Clean	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_data_stack	3644
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	fail	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_heap_regions	10
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_heap_chunks	206279
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_data_image	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	malloc_heap_free_chunks	41070
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_pool_class_header	4
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_malloc_kind_free_body	25
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_data_anon	22
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	time_ns	16584314
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	parent_malloc_free_chunks	41075
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_bits_stack	26
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	words_bits_malloc	2
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_bits_only_anon	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	live_bytes	129024
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	pages_equal_library	2
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:image: Core.MethodCache.leafcache	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:Memory{Any}[elements]	15
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc array: Memory{UInt16}[elements] <=64 KB	4
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc: the size words of a chunk	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc other: <=4 KB	18
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc other: <=1 MB	71
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc: free chunk, its links	7
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:Core.CodeInstance.max_world	10
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc other: <=256 B	27
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc array: Memory{UInt16}[elements] <=1 MB	2
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc: free chunk, the rest	25
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc array: Memory{Any}[elements] <=4 KB	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc array: Memory{Any}[elements] <=1 MB	7
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc other: first word into sys.so, <=1 MB	5
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:Core.TypeMapEntry.max_world	48451
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:Core.MethodInstance.backedges	11
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912	field:malloc other: <=64 KB	28
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Swap	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_malloc_kind_array	8
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_stack	12
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_pool	11358
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	parent_malloc_free_kb	1118005
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Rss	1057960
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_bits_only_malloc	17
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_malloc_kind_free_links	954
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Shared_Clean	95100
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Pss	384852
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_malloc_kind_free_body	730
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_AnonHugePages	2048
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_anon	370
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_heap_kb	1271120
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_heap_walked_kb	1271120
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_library	6
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_pool	11361
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	allocated_bytes	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_malloc	2426
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pool_2m_ranges_copied_whole	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	collections	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Shared_Dirty	904332
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	broken	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_malloc_kind_big	2
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Private_Dirty	58508
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_anon	16
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_system_bytes	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_malloc_kind_size	617
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	ended	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_library	4
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_heap_arrays	866
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_malloc_kind_big	2
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pass	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_pool_new_in_free_cell	16229
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	parent_malloc_heap_kb	1272220
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_data_jit	69
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_bits_only_library	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	error	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	parent_malloc_fast_chunks	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_malloc_kind_other	10864
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_pool_class_free_space	50
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_soft_dirty_not_alone	1335
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_pool_old_object	66807
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_image	91
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_equal_anon	353
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_data_library	66
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	full_collections	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_bits_anon	4
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_stack	12
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_equal_pool	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_malloc	2786
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_used_bytes	15728
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_pool_class_old_field	11308
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_bits_only_pool	2
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	jit_bytes	2308
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_data_malloc	47914
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_jit	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_bits_library	2
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_arrays_checked	866
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_equal_image	85
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_copied_jit	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_data_image	4
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	compile_ms	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_malloc_kind_other	736
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_bits_image	2
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_malloc_kind_array	591
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_pool_header_bits	2
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_malloc_kind_free_links	3981
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	rollup_kb_Private_Clean	20
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_data_stack	5157
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_malloc_kind_size	13
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	fail	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_heap_regions	10
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_image_header	2
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_bits_jit	0
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_heap_chunks	206281
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_data_image	5
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	malloc_heap_free_chunks	41070
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_pool_class_header	2
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_equal_malloc	343
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_malloc_kind_free_body	33420
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_data_anon	304
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	time_ns	39679018
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	parent_malloc_free_chunks	41075
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_bits_stack	87
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	words_bits_malloc	1561
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_bits_only_image	2
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_bits_only_anon	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	live_bytes	145584
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	pages_equal_library	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:image: Memory{Any}[elements]	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:image: Core.MethodCache.leafcache	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	64
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: >1 MB	163
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc big object: SimpleVector[elements]	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:Memory{Any}[elements]	10163
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc: the size words of a chunk	617
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: <=4 KB	5355
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: <=1 MB	498
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc big object: Core.SimpleVector.(header)	1
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	7
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc: free chunk, its links	3981
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:Core.CodeInstance.max_world	4448
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: <=256 B	2113
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:image: Core.GenericMemory.(header)	2
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc array: Memory{UInt16}[elements] <=1 MB	4
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libc.so.6, <=4 KB	2
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc: free chunk, the rest	33420
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libc.so.6, <=64 KB	150
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libc.so.6, <=1 MB	39
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:image: (no header found)	3
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc array: Memory{Any}[elements] <=4 KB	582
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	4
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc array: Memory{Any}[elements] <=1 MB	5
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into sys.so, <=1 MB	4
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:Core.TypeMapEntry.max_world	48451
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	163
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:Core.MethodInstance.backedges	3745
+apply_list_frozen	ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:315	field:malloc other: <=64 KB	2301

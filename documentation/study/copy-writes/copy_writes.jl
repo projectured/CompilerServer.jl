@@ -32,7 +32,9 @@
 # A compiles each call as the compile ahead package of projectured-julia compiles a recorded
 # call. Then A measures a copy of itself for each part. Each `--edit` gives one more process E,
 # a copy of A: E evaluates again the definition that starts at `file:line` in the module
-# `Module.Path`, compiles the calls again, and measures a copy of itself for each part. `--cold
+# `Module.Path`, compiles the calls again, and measures a copy of itself for each part. Before
+# that, A measures for each edit a copy of itself that only evaluates the definition, so the rows
+# `apply_WAY_SETTING` give what the apply of an edit writes with no compile after it. `--cold
 # none` measures no copy that compiles. `--frozen` needs a Julia with `jl_gc_freeze`: A then also
 # freezes its heap and measures a copy of itself for each part again, and each E freezes its heap
 # after its compile. `--trim` then gives the free pages of the heap of `malloc` of A back to the
@@ -1064,10 +1066,9 @@ function find_module(path::AbstractString)
     return found::Module
 end
 
-# Evaluate again the definition that starts at a line of a file, in its module: an edit of one
-# method that gives the same text. `spec` is `Module.Path@file:line`, the file from the folder of
-# the run.
-function apply_edit!(spec::String)
+# The module and the definition that starts at a line of a file. `spec` is
+# `Module.Path@file:line`, the file from the folder of the run.
+function read_definition(spec::String)
     module_path, place = split(spec, '@'; limit = 2)
     file, line = rsplit(place, ':'; limit = 2)
     text = read(file, String)
@@ -1076,8 +1077,34 @@ function apply_edit!(spec::String)
         at = findnext('\n', text, at) + 1
     end
     definition, _ = Meta.parse(text, at; greedy = true)
-    Core.eval(find_module(module_path), definition)
+    return find_module(module_path), definition
+end
+
+# Evaluate again the definition that starts at a line of a file, in its module: an edit of one
+# method that gives the same text.
+function apply_edit!(spec::String)
+    target, definition = read_definition(spec)
+    Core.eval(target, definition)
     return nothing
+end
+
+# A runner that only applies one edit. The parent reads the definition and compiles the runner,
+# so the copy does the evaluation and nothing else: the runtime adds the method and ends the
+# code that depends on the old one, and no code compiles again.
+struct ApplyRunner
+    target::Module
+    definition::Any
+end
+
+function (runner::ApplyRunner)()
+    Core.eval(runner.target, runner.definition)
+    return (Int64(0), Int64(0), Int64(0), Int64(0), Int64(0), Int64(0))
+end
+
+function make_apply_runner(spec::String)
+    target, definition = read_definition(spec)
+    precompile(Tuple{ApplyRunner})
+    return ApplyRunner(target, definition)
 end
 
 # A copy of the prepared parent A takes one edit: it evaluates the definition, compiles the calls
@@ -1087,6 +1114,7 @@ function measure_after_edit(path::String, spec::String, calls::Vector{String}, n
     GC.enable(true)
     facts = add_memory!(Dict{String, Int}(), "before_")
     edit_seconds = @elapsed Base.invokelatest(apply_edit!, spec)
+    add_memory!(facts, "applied_")
     resolved, seconds, compile_seconds = compile_calls!(calls, PACKAGE[])
     collect_parent!()
     add_memory!(facts, "after_")
@@ -1101,7 +1129,7 @@ function measure_after_edit(path::String, spec::String, calls::Vector{String}, n
     open(path, "w") do io
         write_counts(io, "edit", "(middle process)", facts, Dict{String, Int}())
         println(rpad("edit", 30), spec, ": compile ", round(compile_seconds; digits = 1), " s, the middle process has alone ",
-                facts["after_Private_Dirty_kb"], " kB")
+                facts["applied_Private_Dirty_kb"], " kB after the edit and ", facts["after_Private_Dirty_kb"], " kB after the compile")
         for (name, runner) in zip(names, runners)
             settle_parent!()
             counts, fields = measure(runner, no_full, handle, buffer, limit)
@@ -1279,7 +1307,17 @@ function prepare_all_and_measure(out::String, names::Vector{String}, runners::Ve
                 write_counts(io, label, name, counts, fields)
                 print_alone(label, name, counts)
             end
+            # A copy that only applies an edit: what the apply writes, with no compile after it.
+            for spec in edits
+                runner = make_apply_runner(spec)
+                settle_parent!()
+                counts, fields = measure(runner, true, handle, buffer, limit)
+                label = string("apply_", way, "_", setting)
+                write_counts(io, label, spec, counts, fields)
+                print_alone(label, spec, counts)
+            end
         end
+        precompile(apply_edit!, (String,))
         for (index, spec) in enumerate(edits)
             in_middle_process(handle, length(names) * limit + 3600, string("the edit ", spec)) do
                 measure_after_edit(joinpath(out, string("edit-", way, "-", index, ".tsv")), spec, calls, names, runners,

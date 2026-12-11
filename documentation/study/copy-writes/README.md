@@ -361,6 +361,41 @@ Two edits of `source/kernel/cell/ReactiveCell.jl`, each evaluated again with the
 compiles the calls again: 17 to 19 s for line 912, 102 to 109 s for line 315. E then has 1.5
 to 1.8 GB of its own. The copies of E have about the same memory as the copies of A.
 
+### The apply of an edit alone
+
+The run A1: the kernel, the way `all_list`, two parts, the probe Julia. The parent A compiled
+the list in 183 s and has 1.78 GB of its own. For each of the two edits, a copy of A evaluates
+the definition and compiles nothing. The rows are `apply_list_SETTING` in
+`record/kernel-apply/all-list.tsv`.
+
+| | line 912, `Base.show` | line 315, `Base.getindex` |
+|---|---|---|
+| the time of the apply | 17 ms | 39 ms |
+| the copy has alone | 20.6 MB | 58.5 MB |
+| of that, pool pages of the parent | 19.8 MB | 44.3 MB |
+| of that, `malloc` pages of the parent | 0.2 MB | 10.9 MB |
+| words: `TypeMapEntry.max_world` | 48,451 | 48,451 |
+| words: `CodeInstance.max_world` | 10 | 4,448 |
+| words: `MethodInstance.backedges` | 11 | 3,745 |
+| words: elements of a `Memory{Any}` | 15 | 10,163 |
+| then the compile again in the same process | 15.5 s | 94.1 s |
+| that process has alone after the compile | 1.25 GB | 1.62 GB |
+
+A frozen parent gives the same numbers: 20.6 and 58.5 MB.
+
+- Each apply ends each entry of the leaf cache of the dispatch, and makes the cache empty:
+  `invalidate_leafcache` (`src/gf.c:3151` of Julia) stores the last world into each of its
+  48,451 entries. These stores make 19.6 MB of pages private. That is 95 % of the pages of the
+  edit of line 912.
+- The edit of line 912 ends 10 code instances. The edit of line 315 ends 4,448, and it changes
+  the lists of callers of 3,745 method instances. The free of these lists writes 10.9 MB of the
+  heap of `malloc`.
+- A process that only applies an edit has 1/60 to 1/28 of the memory of a process that also
+  compiles the ended code again.
+
+Not measured: a part in a copy of a process that applied an edit and did not compile. That
+part compiles the ended code that it needs.
+
 ### The frozen parent
 
 `jl_gc_freeze` collects, then gives each live object the header bits that the collector gives
@@ -535,3 +570,4 @@ that makes its workers by `fork`. The probe Julia has them as one call too,
 | `record/kernel/`, `record/platform/` | the rows of the measure of 2026-12-10: `rows.tsv` and `fields.tsv` for the copies that compile, `warm_rows.tsv` and `warm_fields.tsv` for the copies with code in the parent |
 | `record/kernel-each/`, `record/kernel-all/`, `record/kernel-all-frozen/`, `record/platform-each/`, `record/platform-all-frozen/` | the rows of the runs K1, K2, F1, P1 and P2 of 2026-12-11, packed by `report.py --pack` |
 | `record/kernel-malloc/`, `record/kernel-malloc-trim/`, `record/kernel-malloc-hold/` | the rows of the runs M1, M2 and M3 of 2026-12-11; `report.py record/kernel-malloc --malloc` gives the tables |
+| `record/kernel-apply/` | the rows of the run A1 of 2026-12-11, as the probe wrote them: `all-list.tsv` with the rows `apply_list_SETTING` of a copy that only applies an edit, and `edit-list-K.tsv` for each edit, with the memory of the process after the edit (`applied_`) and after its compile (`after_`) |
