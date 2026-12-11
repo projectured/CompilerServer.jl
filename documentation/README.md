@@ -45,6 +45,7 @@ In the order of the chain.
 | [probe/README.md](study/probe/README.md) | study | Which scripts measured the check of the written pages and the start of a process (sections 11.6 and 11.7 of the architecture)? |
 | [probes/changes/README.md](study/probes/changes/README.md) | study | How did the probe of a file of changes beside the image of the first build work? |
 | [copy-writes/README.md](study/copy-writes/README.md) | study | What does a copy of a process by `fork` write while it runs a test part, by kind, and which of these writes can be avoided? |
+| [one-server/README.md](study/one-server/README.md) | study | Where does the runtime of Julia keep the version of a program, and what must change so that one server holds many versions and makes a run process for each? A study of the source, with a probe that it proposes. |
 
 ## The header
 
