@@ -4,6 +4,7 @@
 #     julia --startup-file=no --threads=1 --gcthreads=1,0 --project=ENV copy_writes.jl OUT suite PACKAGE SUITE
 #           [--limit N] [--only REGEX] [--skip REGEX] [--cold SETTING|none] [--warm]
 #           [--ways WAY,...] [--edit Module.Path@file:line]... [--frozen [--trim] [--hold]]
+#           [--load [--chain] [--pairs]]
 #
 # The parent process P loads the program. For each part and each setting, P makes two copies
 # of itself, one after the other:
@@ -40,6 +41,11 @@
 # new process links the file; a copy of A that only loads the file gives the rows
 # `load_WAY_SETTING`; and a holder B, a copy of A, loads the file and measures a copy of itself
 # for each part (`load-WAY-K.tsv`). The holder evaluates no definition and compiles nothing.
+# `--chain` then gives the holder of each edit but the last one a compiler child of its own for the
+# next edit, and a holder C, a copy of that holder, loads the file of that child and measures a
+# copy of itself for each part (`chain-WAY-K.tsv`). `--pairs` makes A measure two copies of itself
+# that each load a file of changes, as two holders with one parent: the rows `pair_WAY_SETTING`
+# give the pages that each has alone, with equal content and with other content.
 # `--cold none` measures no copy that compiles. `--frozen` needs a Julia with `jl_gc_freeze`: A then also
 # freezes its heap and measures a copy of itself for each part again, and each E freezes its heap
 # after its compile. `--trim` then gives the free pages of the heap of `malloc` of A back to the
@@ -821,6 +827,113 @@ function measure(@nospecialize(runner), no_full::Bool, handle::Cint, buffer::Ptr
     return counts, fields
 end
 
+# Start a copy of this process. It runs `runner` and then answers the questions of this process;
+# with `nothing` it only answers. `sides` are the copies that this process started before.
+function start_side(@nospecialize(runner), no_full::Bool, handle::Cint, buffer::Ptr{Int64}, sides::Vector{Side})
+    request, answer = make_pipe(), make_pipe()
+    parent = ccall(:getpid, Cint, ())
+    pid = ccall(:fork, Cint, ())
+    if pid == 0
+        copy_start!(handle, parent)
+        ccall(:close, Cint, (Cint,), request[2])
+        ccall(:close, Cint, (Cint,), answer[1])
+        for side in sides, fd in (side.request, side.answer)
+            ccall(:close, Cint, (Cint,), fd)
+        end
+        runner === nothing ? serve(request[1], answer[2], buffer) : copy_body(runner, no_full, request[1], answer[2], buffer)
+        ccall(:_exit, Cvoid, (Cint,), 0)
+    end
+    pid > 0 || error("the process can not make a copy of itself")
+    ccall(:close, Cint, (Cint,), request[1])
+    ccall(:close, Cint, (Cint,), answer[2])
+    return Side(pid, request[2], answer[1])
+end
+
+is_alone(entry::UInt64) = (entry & PM_PRESENT) != 0 && (entry & PM_EXCLUSIVE) != 0 && (entry & PM_FILE) == 0
+
+# The pages that two copies of one parent each have alone, by kind: `pair_equal_KIND` for a
+# page that both have alone at one address with equal content, `pair_differ_KIND` for a page that
+# both have alone with other content (`pair_words_KIND` counts its words that differ), and
+# `pair_only_first_KIND` and `pair_only_second_KIND` for a page that one of them has alone.
+function read_pair!(counts::Dict{String, Int}, first::Side, second::Side)
+    ours = Vector{UInt64}(undef, CHUNK)
+    theirs = Vector{UInt64}(undef, CHUNK)
+    left = Vector{UInt}(undef, 512)
+    right = Vector{UInt}(undef, 512)
+    for (name, x, y) in (("first", first, second), ("second", second, first))
+        for region in read_regions(x.pid)
+            region.permissions[1] == 'r' || continue
+            kind = region_kind(region)
+            kind == "system" && continue
+            page = region.low ÷ PAGE
+            last = region.high ÷ PAGE
+            while page < last
+                n = Int(min(CHUNK, last - page))
+                read_entries!(ours, x.pagemap, page, n)
+                read_entries!(theirs, y.pagemap, page, n)
+                for i in 1:n
+                    is_alone(ours[i]) || continue
+                    address = (page + UInt(i - 1)) * PAGE
+                    page_kind = kind == "anon" && pool_layout(x, address)[1] != 0 ? "pool" : kind
+                    if !is_alone(theirs[i])
+                        bump!(counts, string("pair_only_", name, "_", page_kind))
+                        continue
+                    end
+                    name == "first" || continue
+                    ok = ccall(:pread64, Cssize_t, (Cint, Ptr{UInt}, Csize_t, Int64), x.memory, left, PAGE, Int64(address)) == PAGE &&
+                         ccall(:pread64, Cssize_t, (Cint, Ptr{UInt}, Csize_t, Int64), y.memory, right, PAGE, Int64(address)) == PAGE
+                    if !ok
+                        bump!(counts, string("pair_unread_", page_kind))
+                        continue
+                    end
+                    differ = count(k -> left[k] != right[k], 1:512)
+                    bump!(counts, string(differ == 0 ? "pair_equal_" : "pair_differ_", page_kind))
+                    differ == 0 || bump!(counts, string("pair_words_", page_kind), differ)
+                end
+                page += UInt(n)
+            end
+        end
+    end
+    return nothing
+end
+
+# Two copies of this process, each with its runner, as two holders with one parent. Answers the
+# pages that each has alone, as `read_pair!` counts them, and the results of the two runners.
+function measure_pair(@nospecialize(first_runner), @nospecialize(second_runner), no_full::Bool, handle::Cint,
+                      buffer::Ptr{Int64}, limit::Int)
+    counts = Dict{String, Int}()
+    sides = Side[]
+    push!(sides, start_side(first_runner, no_full, handle, buffer, sides))
+    push!(sides, start_side(second_runner, no_full, handle, buffer, sides))
+    result = zeros(Int64, 24)
+    ended = 0
+    for (name, side) in zip(("first", "second"), sides)
+        wait_readable(side.answer, limit) && read_fully(side.answer, pointer(result), 24 * 8) || continue
+        ended += 1
+        counts[string(name, "_valid")], counts[string(name, "_time_ns")] = result[17], result[14] - result[6]
+    end
+    counts["ended"] = ended
+    if ended == 2
+        try
+            read_pair!(counts, sides[1], sides[2])
+        catch failure
+            counts["ended"] = -1
+            println("  the read of the pair failed: ", sprint(showerror, failure))
+        end
+    end
+    foreach(close_side!, sides)
+    return counts
+end
+
+function print_pair(label::String, name::String, counts::Dict{String, Int})
+    total(prefix) = 4 * sum(value for (key, value) in counts if startswith(key, prefix); init = 0)
+    println(rpad(label, 30), rpad(name, 8), "ended ", counts["ended"], "  equal ", lpad(total("pair_equal_"), 7), " kB  differ ",
+            lpad(total("pair_differ_"), 7), " kB  only the first ", lpad(total("pair_only_first_"), 7), " kB  only the second ",
+            lpad(total("pair_only_second_"), 7), " kB")
+    flush(stdout)
+    return nothing
+end
+
 # Run the code of a copy one time in this process, so that no copy compiles it.
 function warm!(@nospecialize(runner), buffer::Ptr{Int64})
     request, answer = make_pipe(), make_pipe()
@@ -1259,19 +1372,45 @@ function prepare_load!()
     precompile(server.changes_restore, (String,))
     precompile(server.changes_install_restored!, (Core.SimpleVector,))
     precompile(server.changes_install!, (Module,))
+    precompile(register_changes_module!, (Module,))
     return nothing
 end
 
-# A holder B, a copy of the prepared parent A: it loads the file of changes of one edit, it
-# evaluates no definition and compiles nothing, and it measures copies of itself.
+# With `--chain`, the holder of each edit but the last one gets a compiler child of its own for
+# the next edit, and a holder C, a copy of that holder, loads the file of that child. With
+# `--pairs`, the parent A measures two copies of itself that each load a file of changes.
+const CHAIN = Ref(false)
+const PAIRS = Ref(false)
+
+# The stock loader puts the root module of each package file that it restores into the list of
+# the loaded modules, so a later package file can name it as a requirement. The load of a file
+# of changes does not. A holder does it here, so the file of a compiler child of the holder can
+# name an object of the file that the holder loaded.
+function register_changes_module!(mod::Module)
+    key = Base.PkgId(mod, String(nameof(mod)))
+    @lock Base.require_lock begin
+        push!(Base.loaded_modules_order, mod)
+        push!(get!(Vector{Module}, Base.loaded_precompiles, key), mod)
+    end
+    return nothing
+end
+
+# A holder, a copy of the process that made the file of changes of `folder` with a compiler
+# child: it loads the file, it evaluates no definition and compiles nothing, and it measures
+# copies of itself. `next(io)` then runs in the holder, which is frozen with `--frozen`.
 function measure_after_load(path::String, folder::String, spec::String, names::Vector{String},
-                            runners::Vector{Any}, handle::Cint, buffer::Ptr{Int64}, limit::Int)
+                            runners::Vector{Any}, handle::Cint, buffer::Ptr{Int64}, limit::Int, next = nothing)
+    server = COMPILER_SERVER[]
     GC.enable(true)
     facts = add_memory!(Dict{String, Int}(), "before_")
     Base.cumulative_compile_timing(true)
     compile_before = Base.cumulative_compile_time_ns()[1]
-    seconds = @elapsed counts = Base.invokelatest(COMPILER_SERVER[].changes_load, folder)
-    counts === nothing && error("the folder ", folder, " has no file of changes")
+    started = time_ns()
+    restored = Base.invokelatest(server.changes_restore, folder)
+    restored === nothing && error("the folder ", folder, " has no file of changes")
+    counts = Base.invokelatest(server.changes_install_restored!, restored)
+    seconds = (time_ns() - started) / 1e9
+    register_changes_module!((restored[1]::Vector{Any})[end]::Module)
     facts["load_us"] = round(Int, seconds * 1e6)
     facts["load_compile_ms"] = round(Int, (Base.cumulative_compile_time_ns()[1] - compile_before) / 1e6)
     facts["file_code"], facts["file_code_valid"], facts["file_methods"] = counts.code, counts.valid, counts.methods
@@ -1295,46 +1434,80 @@ function measure_after_load(path::String, folder::String, spec::String, names::V
             write_counts(io, label, name, counts, fields)
             print_alone(label, name, counts)
         end
+        next === nothing || next(io)
     end
     return nothing
 end
 
+# One edit on the program of this process: a compiler child, a copy of this process, writes the
+# file of changes into `folder`; a new process links it; a copy that only loads it is measured;
+# and a holder, a copy of this process, loads it and measures a copy for each part into `path`.
+# The rows of this process get labels that start with `prefix`. Answers whether the file is there.
+function measure_load_of_edit(io::IO, folder::String, path::String, prefix::String, way::String, setting::String, spec::String,
+                              names::Vector{String}, runners::Vector{Any}, handle::Cint, buffer::Ptr{Int64}, limit::Int,
+                              next = nothing)
+    rm(folder; force = true, recursive = true)
+    mkpath(folder)
+    settle_parent!()
+    resident = get(self_memory(), "Rss", 0)
+    usage = in_child_with_usage(handle, 3600, string("the compiler child of ", spec)) do
+        write_changes_of_edit!(folder, spec, joinpath(folder, "child.tsv"))
+    end
+    link_seconds = link_changes(folder)
+    facts = Dict{String, Int}("status" => usage.status, "child_ms" => round(Int, usage.seconds * 1000),
+                              "child_processor_ms" => round(Int, usage.processor_seconds * 1000), "child_peak_kb" => usage.peak_kb,
+                              "parent_resident_kb" => resident, "link_ms" => round(Int, link_seconds * 1000))
+    for file in ("Changes.ji", "Changes.o.a", "Changes.so")
+        facts[string("bytes_", file)] = isfile(joinpath(folder, file)) ? filesize(joinpath(folder, file)) : 0
+    end
+    write_counts(io, string(prefix, "_child_", way), spec, facts, Dict{String, Int}())
+    println(rpad(string(prefix, "_child_", way), 30), "the compiler child took ", round(usage.seconds; digits = 1),
+            " s, its largest memory is ", usage.peak_kb, " kB (the parent has ", resident, " kB resident); the link took ",
+            round(link_seconds; digits = 2), " s; the file has ", facts["bytes_Changes.so"], " bytes")
+    flush(stdout)
+    (usage.status == 0 && link_seconds >= 0 && isfile(joinpath(folder, "Changes.ji"))) || return false
+    settle_parent!()
+    counts, fields = measure(LoadRunner(folder), true, handle, buffer, limit)
+    label = string(prefix, "_", way, "_", setting)
+    write_counts(io, label, spec, counts, fields)
+    print_alone(label, spec, counts)
+    in_middle_process(handle, 2 * (length(names) * limit + 3600), string("the holder of ", spec)) do
+        measure_after_load(path, folder, spec, names, runners, handle, buffer, limit, next)
+    end
+    return true
+end
+
 # For each edit: a compiler child writes the file of changes, a new process links it, a copy
 # that only loads it is measured, and a holder loads it and measures a copy for each part.
+# With `--chain`, that holder then does the same for the next edit, on its own program. With
+# `--pairs`, this process then measures two copies of itself that each load a file.
 function measure_loads(io::IO, out::String, way::String, setting::String, edits::Vector{String}, names::Vector{String},
                        runners::Vector{Any}, handle::Cint, buffer::Ptr{Int64}, limit::Int)
     prepare_load!()
+    folders = String[]
     for (index, spec) in enumerate(edits)
         folder = joinpath(out, string("changes-", way, "-", index))
-        rm(folder; force = true, recursive = true)
-        mkpath(folder)
+        next = nothing
+        if CHAIN[] && index < length(edits)
+            next = function (holder_io)
+                measure_load_of_edit(holder_io, joinpath(out, string("changes-chain-", way, "-", index)),
+                                     joinpath(out, string("chain-", way, "-", index, ".tsv")), "chain", way, setting,
+                                     edits[index + 1], names, runners, handle, buffer, limit)
+                return nothing
+            end
+        end
+        written = measure_load_of_edit(io, folder, joinpath(out, string("load-", way, "-", index, ".tsv")), "load", way,
+                                       setting, spec, names, runners, handle, buffer, limit, next)
+        push!(folders, written ? folder : "")
+    end
+    PAIRS[] || return nothing
+    for first in eachindex(folders), second in first:length(folders)
+        (isempty(folders[first]) || isempty(folders[second])) && continue
         settle_parent!()
-        resident = get(self_memory(), "Rss", 0)
-        usage = in_child_with_usage(handle, 3600, string("the compiler child of ", spec)) do
-            write_changes_of_edit!(folder, spec, joinpath(folder, "child.tsv"))
-        end
-        link_seconds = link_changes(folder)
-        facts = Dict{String, Int}("status" => usage.status, "child_ms" => round(Int, usage.seconds * 1000),
-                                  "child_processor_ms" => round(Int, usage.processor_seconds * 1000), "child_peak_kb" => usage.peak_kb,
-                                  "parent_resident_kb" => resident, "link_ms" => round(Int, link_seconds * 1000))
-        for file in ("Changes.ji", "Changes.o.a", "Changes.so")
-            facts[string("bytes_", file)] = isfile(joinpath(folder, file)) ? filesize(joinpath(folder, file)) : 0
-        end
-        write_counts(io, string("load_child_", way), spec, facts, Dict{String, Int}())
-        println(rpad(string("load_child_", way), 30), "the compiler child took ", round(usage.seconds; digits = 1), " s, its largest memory is ",
-                usage.peak_kb, " kB (the parent has ", resident, " kB resident); the link took ", round(link_seconds; digits = 2),
-                " s; the file has ", facts["bytes_Changes.so"], " bytes")
-        flush(stdout)
-        (usage.status == 0 && link_seconds >= 0 && isfile(joinpath(folder, "Changes.ji"))) || continue
-        settle_parent!()
-        counts, fields = measure(LoadRunner(folder), true, handle, buffer, limit)
-        label = string("load_", way, "_", setting)
-        write_counts(io, label, spec, counts, fields)
-        print_alone(label, spec, counts)
-        in_middle_process(handle, length(names) * limit + 3600, string("the holder of ", spec)) do
-            measure_after_load(joinpath(out, string("load-", way, "-", index, ".tsv")), folder, spec, names, runners,
-                               handle, buffer, limit)
-        end
+        counts = measure_pair(LoadRunner(folders[first]), LoadRunner(folders[second]), true, handle, buffer, limit)
+        label, name = string("pair_", way, "_", setting), string(first, "+", second)
+        write_counts(io, label, name, counts, Dict{String, Int}())
+        print_pair(label, name, counts)
     end
     return nothing
 end
@@ -1698,6 +1871,12 @@ function main(arguments::Vector{String})
     HOLD[] && !FROZEN[] && error("--hold needs --frozen")
     LOAD[] = "--load" in arguments
     LOAD[] && (arguments = filter(!=("--load"), arguments))
+    CHAIN[] = "--chain" in arguments
+    CHAIN[] && (arguments = filter(!=("--chain"), arguments))
+    CHAIN[] && !LOAD[] && error("--chain needs --load")
+    PAIRS[] = "--pairs" in arguments
+    PAIRS[] && (arguments = filter(!=("--pairs"), arguments))
+    PAIRS[] && !LOAD[] && error("--pairs needs --load")
     cold = nothing
     ways = String[]
     edits = String[]

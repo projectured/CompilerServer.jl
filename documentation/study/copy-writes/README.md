@@ -129,7 +129,8 @@ python3 report.py OUT --parts --fields
 # one parent for all fast kernel parts, with two edits and a frozen parent (needs a Julia
 # with jl_gc_freeze for --frozen). `--load` adds a compiler child and a holder for each edit:
 # it needs the package CompilerServer on the load path, and an image of the test package that
-# holds the recorded calls
+# holds the recorded calls. `--chain` then gives the holder of an edit a compiler child and a
+# holder for the next edit, and `--pairs` measures two copies of the parent that each load a file
 julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all \
     copy_writes.jl OUT suite ProjecturedKernelTest test_kernel --skip test_supervised_runs --cold none \
     --ways all_list,all_traced --frozen \
@@ -454,6 +455,62 @@ The 10 parts, each in a copy of a frozen parent:
 - 5 code instances of each file do not pass the check of the load. The run did not examine
   them. Each part passes.
 
+### A chain of loads, and two holders with one parent
+
+The run H2: the run H1 again, with the options `--chain` and `--pairs`.
+
+**The chain.** The holder B of line 912 gets a compiler child of its own for line 315. A holder
+C, a copy of B, loads the file of that child. So C has the two edits from two files, and it
+evaluated no definition. B puts the module of the file that it loaded into the list of the
+loaded modules, as the stock loader does for a package (`register_changes_module!`). The file of
+the child then names that module as a requirement. The writer of Julia refuses an object of an
+image that the file does not require. The run did not try the chain with no such entry.
+
+| line 315, `Base.getindex` | C, on the holder B of line 912 | a holder on A, in the same run |
+|---|---|---|
+| the compiler child: the apply | 11 ms | 17 ms |
+| specializations that it compiles again | 1,898, in 88.0 s | 1,898, in 88.2 s |
+| the child, from its start to its end | 124.0 s | 123.8 s |
+| the child has alone before its exit | 1.31 GB | 1.21 GB |
+| its largest resident memory, above that of its parent | 2.54 GB | 2.53 GB |
+| the file: methods, code instances, size of `Changes.so` | 1, 4,882, 15.1 MB | 1, 4,882, 15.1 MB |
+| the load in the holder | 35.4 ms | 44.7 ms |
+| code instances of the file that are valid after the load | 4,669 of 4,674 | 4,669 of 4,674 |
+| compile in the holder | 0 ms | 0 ms |
+| the holder has alone after the load | 48.8 MB | 71.1 MB |
+| the holder has alone after its freeze | 56.5 MB | 79.2 MB |
+| a copy that only loads has alone | 45.8 MB | 68.2 MB |
+| words `TypeMapEntry.max_world` that the load stores | 32 | 8,210 |
+| the 10 parts, a copy alone: median / mean | 28.3 / 40.0 MB | 28.2 / 39.5 MB |
+| the time of the 10 parts: sum | 1,585 ms | 1,513 ms |
+| parts that pass | 10 | 10 |
+
+- A load on a holder that loaded before works. The compiler child of a holder costs the same as
+  the compiler child of A.
+- The second load writes 22 MB less than the same load on A. The first load ended each entry of
+  the leaf cache of the dispatch and emptied the cache, so the second load finds 32 entries in
+  the place of 8,210. One load in a chain pays for the leaf cache, and no load below it.
+- In this run, B has 39.0 MB alone after its freeze, and C has 56.5 MB alone. A, B and C
+  together hold the three versions.
+
+**The pairs.** A makes two copies of itself at the same time. Each loads one file of changes,
+as two holders with one parent. The table gives the pages that each of the two has alone at the
+same address.
+
+| the two files | equal content | other content | only one of the two has the page alone |
+|---|---|---|---|
+| line 912 and line 912 | 29.7 MB | 0.3 MB | 0.0 MB |
+| line 315 and line 315 | 58.4 MB | 9.7 MB | 0.0 MB |
+| line 912 and line 315 | 22.1 MB | 7.6 MB | 0.3 MB and 38.2 MB |
+
+- Two holders that load the same file write the same pages: 86 to 99 % of the pages that each
+  has alone have equal content in the other. In the 9.7 MB of the pages with other content,
+  41,338 words differ, about 17 words in a page. The run did not examine these words.
+- Two holders that load two different files have 22.1 MB of equal content, each alone. 19.4 MB
+  of that are pages of the pool, which is the end of each entry of the leaf cache. The other
+  parts are 1.4 MB of the `malloc` heap, 0.8 MB of the images and 0.4 MB of other memory.
+- So two holders with one parent share what the parent holds, and nothing of their loads.
+
 ### The frozen parent
 
 `jl_gc_freeze` collects, then gives each live object the header bits that the collector gives
@@ -629,4 +686,5 @@ that makes its workers by `fork`. The probe Julia has them as one call too,
 | `record/kernel-each/`, `record/kernel-all/`, `record/kernel-all-frozen/`, `record/platform-each/`, `record/platform-all-frozen/` | the rows of the runs K1, K2, F1, P1 and P2 of 2026-12-11, packed by `report.py --pack` |
 | `record/kernel-malloc/`, `record/kernel-malloc-trim/`, `record/kernel-malloc-hold/` | the rows of the runs M1, M2 and M3 of 2026-12-11; `report.py record/kernel-malloc --malloc` gives the tables |
 | `record/kernel-load/` | the rows of the run H1 of 2026-12-11, as the probe wrote them: `all-list.tsv` with the rows `load_child_list` (the compiler child) and `load_list_frozen` (a copy that only loads), `child-list-K.tsv` (the facts of the compiler child), `load-list-K.tsv` (the holder and its parts) and `edit-list-K.tsv` (the process that compiles by itself) |
+| `record/kernel-chain/` | the rows of the run H2 of 2026-12-11, as the probe wrote them: the files of `record/kernel-load/` again, with the rows `pair_list_frozen` in `all-list.tsv` (two copies that each load a file; the name `1+2` gives the two edits), the rows `chain_child_list` and `chain_list_frozen` in `load-list-1.tsv` (the compiler child of the holder, and a copy of the holder that only loads), `child-chain-list-1.tsv` (the facts of that compiler child) and `chain-list-1.tsv` (the holder C and its parts) |
 | `record/kernel-apply/` | the rows of the run A1 of 2026-12-11, as the probe wrote them: `all-list.tsv` with the rows `apply_list_SETTING` of a copy that only applies an edit, and `edit-list-K.tsv` for each edit, with the memory of the process after the edit (`applied_`) and after its compile (`after_`) |
