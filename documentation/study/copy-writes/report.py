@@ -1,6 +1,6 @@
 # The tables of a run of copy_writes.jl.
 #
-#     python3 report.py OUT [--parts] [--fields] [--pack] [--settings S1,S2,...]
+#     python3 report.py OUT [--parts] [--fields] [--malloc] [--pack] [--settings S1,S2,...]
 #
 # OUT holds `rows.tsv` and `fields.tsv` of the run with copies that compile, and for the runs
 # from a parent that holds the code either the files that the probe writes (`warm-N.tsv`,
@@ -9,7 +9,8 @@
 # files from the others: one row for each setting and part, and one row for each setting and
 # field. Each table gives the median, the mean and the largest value over the parts, for each
 # setting; `--settings` names the settings of the tables. `--parts` adds one line for each part,
-# and `--fields` adds the words that changed inside an object of the parent.
+# `--fields` adds the words that changed inside an object of the parent, and `--malloc` the
+# words that changed in the heap of malloc, by the chunk of glibc that holds them.
 import collections
 import csv
 import glob
@@ -166,7 +167,33 @@ if "--fields" in sys.argv:
         cold_fields[setting][key] += int(value)
     for name, found in (("collected", cold_fields["collected"]), ("warm_collected", warm_fields["warm_collected"])):
         for in_image, title in ((True, "image objects"), (False, "pool objects")):
-            items = [(key, value) for key, value in found.items() if key.startswith("image: ") == in_image]
+            items = [(key, value) for key, value in found.items()
+                     if key.startswith("image: ") == in_image and not key.startswith("malloc")]
             print(f"\n{name}: words that changed in {title} of the parent: {sum(value for key, value in items)}")
             for key, value in sorted(items, key=lambda item: -item[1])[:28]:
                 print(f"   {value:9}  {key}")
+
+if "--malloc" in sys.argv:
+    MALLOC_KINDS = ["size", "free_links", "free_body", "top", "big", "array", "other", "unknown"]
+    print()
+    print("the heap of malloc: the chunk of glibc that holds each word that a copy changed, as the twin has it")
+    for setting in settings:
+        found = [row for row in parts_of(setting) if row.get("malloc_heap_kb", 0) > 0]
+        if not found:
+            continue
+        first = found[0]
+        print(f"  {setting}: the heap {first['malloc_heap_kb'] / 1024:.0f} MB in {first['malloc_heap_chunks']} chunks;"
+              f" free {first.get('parent_malloc_free_kb', 0) / 1024:.0f} MB in {first['malloc_heap_free_chunks']} chunks;"
+              f" {first['malloc_heap_arrays']} arrays of the collector")
+    print(f"{'pages MB, by the kind with the most words':46}" + "".join(" | " + f"{setting:^29}" for setting in settings))
+    for kind in MALLOC_KINDS:
+        table(f"  {kind}", lambda row: megabytes(row.get(f"pages_malloc_kind_{kind}", 0)))
+    print(f"{'words MB':46}")
+    for kind in MALLOC_KINDS:
+        table(f"  {kind}", lambda row: row.get(f"words_malloc_kind_{kind}", 0) * 8 / 2**20, "{:9.2f}")
+    for setting in settings:
+        items = sorted(((key, value) for key, value in warm_fields[setting].items() if key.startswith("malloc")), key=lambda item: -item[1])
+        if items:
+            print(f"\n{setting}: words that changed in the heap of malloc, by label (MB)")
+            for key, value in items[:16]:
+                print(f"   {value * 8 / 2**20:9.2f}  {key}")

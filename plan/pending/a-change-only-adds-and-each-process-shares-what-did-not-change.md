@@ -542,6 +542,21 @@ change as it is built.
   ms, and its copies have a mean of 36.5 to 45.3 MB. The rest of the cost of a copy is now in the
   `malloc` pages of the parent. A copy also runs faster, because its collections do not trace
   the frozen heap.
+- [x] M1, on a question of the owner: what the copies write in the heap of `malloc`. The probe
+  finds the chunk of glibc that holds each changed word (`report.py --malloc`). The way
+  `all_traced` of F1, with no edit (15 min). The heap of A has 1,324 MB, and 1,165 MB of it is
+  free, in 39,062 chunks. Almost none of what a copy writes there is Julia data:
+
+  | kind of chunk, frozen parent | pages of a copy: median / mean / largest |
+  |---|---|
+  | free: its links | 4.4 / 5.9 / 12.5 MB |
+  | free: the rest (new data of the copy) | 2.3 / 16.8 / 133.3 MB |
+  | in use: C and C++ data | 2.4 / 3.2 / 8.9 MB |
+  | in use: big objects and arrays of the collector | 0.1 / 0.3 / 2.1 MB |
+
+  glibc keeps the links of its lists in the free chunks, so a `malloc` or a `free` of a copy
+  changes about 4 words on each of many pages of the parent. The freeze does not change these
+  numbers. Where the free memory comes from is not measured.
 
 **1c. The test session runs each part in a copy.** The work is in projectured-julia, in a
 worktree, on a branch.

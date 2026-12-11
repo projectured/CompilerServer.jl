@@ -423,9 +423,163 @@ function label_image_word!(counts, fields, twin::Side, word::UInt, address::UInt
     return nothing
 end
 
+# ---------------------------------------------------------------- the heap of malloc
+
+# The heap of `malloc` (the region [heap]) of the twin, cut into the chunks of glibc. A chunk
+# starts with two words: the size of the chunk before it, which only a free chunk before it
+# sets, and its own size with three flags. The low flag of the size of the next chunk tells
+# whether the chunk is in use. The collector puts there its big objects, each behind a header
+# of 64 bytes at a place that is a multiple of 64, and the elements of each `Memory` that it
+# got from `malloc`. A small chunk in the cache of a thread or in a fast list of glibc is free,
+# but its flag says in use, so the walk counts it as in use: glibc keeps at most a few hundred.
+const CHUNK_USED = 0x00
+const CHUNK_FREE = 0x01
+const CHUNK_TOP = 0x02
+
+# The place of `gc_tls_common.heap.mallocarrays` in the state of a thread of the probe Julia,
+# from the debug information of libjulia-internal-debug. `read_malloc_arrays` checks it.
+const MALLOC_ARRAYS_OFFSET = UInt(2880)
+
+struct MallocHeap
+    starts::Vector{UInt}
+    states::Vector{UInt8}
+    walked_to::UInt
+    array_starts::Vector{UInt}
+    array_ends::Vector{UInt}
+    array_labels::Vector{String}
+    libraries::Vector{Tuple{UInt, UInt, String}}
+end
+
+const BLOCK = UInt(1) << 20
+
+mutable struct BlockReader
+    fd::Cint
+    low::UInt
+    high::UInt
+    base::UInt
+    limit::UInt
+    words::Vector{UInt}
+end
+
+BlockReader(fd::Cint, low::UInt, high::UInt) = BlockReader(fd, low, high, UInt(0), UInt(0), Vector{UInt}(undef, Int(BLOCK ÷ 8)))
+
+function read_word!(reader::BlockReader, address::UInt)
+    if !(reader.base <= address < reader.limit)
+        reader.base = max(address & ~(BLOCK - 1), reader.low)
+        bytes = min(BLOCK, reader.high - reader.base)
+        got = ccall(:pread64, Cssize_t, (Cint, Ptr{UInt}, Csize_t, Int64), reader.fd, reader.words, bytes, Int64(reader.base))
+        got == bytes || return UInt(0)
+        reader.limit = reader.base + bytes
+    end
+    return reader.words[(address - reader.base) ÷ 8 + 1]
+end
+
+function size_class(bytes::Integer)
+    bytes <= 256 ? "<=256 B" : bytes <= 4096 ? "<=4 KB" : bytes <= 65536 ? "<=64 KB" : bytes <= 1 << 20 ? "<=1 MB" : ">1 MB"
+end
+
+# The elements of each `Memory` that the collector got from `malloc`, from the list of the main
+# thread of the twin: their first and their last place, and the type of the `Memory`.
+function read_malloc_arrays(twin::Side, low::UInt, high::UInt)
+    starts, ends, labels = UInt[], UInt[], String[]
+    list = UInt(ccall(:jl_get_ptls_states, Ptr{Cvoid}, ())) + MALLOC_ARRAYS_OFFSET
+    count, room, items = word_at(twin, list), word_at(twin, list + 8), word_at(twin, list + 16)
+    (count <= room && count < UInt(1) << 26) || return starts, ends, labels, -1
+    pointers = Vector{UInt}(undef, Int(count))
+    count == 0 || ccall(:pread64, Cssize_t, (Cint, Ptr{UInt}, Csize_t, Int64), twin.memory, pointers, 8 * count, Int64(items)) == 8 * count ||
+        return starts, ends, labels, -1
+    memories = 0
+    for item in pointers
+        memory = item & ~UInt(1)
+        T = type_of_tag(word_at(twin, memory - 8) & TAG_MASK, twin)
+        (T isa DataType && T <: GenericMemory) || continue
+        memories += 1
+        data = word_at(twin, memory + 8)
+        low <= data < high || continue
+        bytes = word_at(twin, memory) * max(UInt(Base.elsize(T)), UInt(1))
+        push!(starts, data)
+        push!(ends, data + max(bytes, UInt(1)))
+        push!(labels, string("malloc array: ", field_label(word_at(twin, memory - 8) & TAG_MASK, 16, twin), " ", size_class(bytes)))
+    end
+    order = sortperm(starts)
+    return starts[order], ends[order], labels[order], memories == length(pointers) ? memories : -memories
+end
+
+# Walk the chunks of the heap of `malloc` of the twin.
+function make_malloc_heap(counts::Dict{String, Int}, twin::Side, regions::Vector{Region})
+    # The system can show the heap as more than one region, one after the other.
+    parts = sort!(filter(region -> region.path == "[heap]", regions); by = region -> region.low)
+    high = parts[1].high
+    for part in parts[2:end]
+        part.low == high && (high = part.high)
+    end
+    counts["malloc_heap_regions"] = length(parts)
+    heap = Region(parts[1].low, high, parts[1].permissions, "[heap]")
+    reader = BlockReader(twin.memory, heap.low, heap.high)
+    starts, states = UInt[], UInt8[]
+    chunk = heap.low
+    while chunk + 32 <= heap.high
+        size = read_word!(reader, chunk + 8) & ~UInt(7)
+        (size >= 32 && size % 16 == 0 && chunk + size <= heap.high) || break
+        push!(starts, chunk)
+        next = chunk + size
+        push!(states, next + 16 > heap.high ? CHUNK_TOP : (read_word!(reader, next + 8) & 1) == 1 ? CHUNK_USED : CHUNK_FREE)
+        chunk = next
+    end
+    counts["malloc_heap_kb"] = Int((heap.high - heap.low) >> 10)
+    counts["malloc_heap_walked_kb"] = Int((chunk - heap.low) >> 10)
+    counts["malloc_heap_chunks"] = length(starts)
+    counts["malloc_heap_free_chunks"] = count(==(CHUNK_FREE), states)
+    array_starts, array_ends, array_labels, memories = read_malloc_arrays(twin, heap.low, heap.high)
+    counts["malloc_heap_arrays"] = length(array_starts)
+    counts["malloc_arrays_checked"] = memories
+    libraries = Tuple{UInt, UInt, String}[(region.low, region.high, basename(region.path))
+                                          for region in regions if region_kind(region) in ("library", "image")]
+    return MallocHeap(starts, states, chunk, array_starts, array_ends, array_labels, libraries)
+end
+
+function library_of(heap::MallocHeap, address::UInt)
+    for (low, high, name) in heap.libraries
+        low <= address < high && return name
+    end
+    return nothing
+end
+
+# The kind of the chunk that holds `word` in the twin, and the label of the word.
+function label_malloc_word(heap::MallocHeap, twin::Side, word::UInt)
+    at = searchsortedlast(heap.starts, word)
+    (at == 0 || word >= heap.walked_to) && return "unknown", "malloc: (no chunk)"
+    chunk = heap.starts[at]
+    # The first word of a chunk is the last word of the chunk before it while that one is in use.
+    if word == chunk && at > 1 && heap.states[at - 1] != CHUNK_FREE
+        at -= 1
+        chunk = heap.starts[at]
+    end
+    size = (at < length(heap.starts) ? heap.starts[at + 1] : heap.walked_to) - chunk
+    offset = word - chunk
+    state = heap.states[at]
+    offset < 16 && return "size", "malloc: the size words of a chunk"
+    state == CHUNK_TOP && return "top", "malloc: the top chunk"
+    state == CHUNK_FREE && return (offset < 48 ? ("free_links", "malloc: free chunk, its links") : ("free_body", "malloc: free chunk, the rest"))
+    payload = chunk + 16
+    if payload % 64 == 0 && size >= 16 + 64 + 8
+        header = word_at(twin, payload + 56)
+        big = word_at(twin, payload + 16)
+        if is_object_header(twin, header) && 64 <= big <= size
+            word < payload + 56 && return "big", "malloc big object: (its links)"
+            word == payload + 56 && return "big", string("malloc big object: ", type_label(header & TAG_MASK, twin), ".(header)")
+            return "big", "malloc big object: " * field_label(header & TAG_MASK, Int(word - payload - 64), twin)
+        end
+    end
+    index = searchsortedlast(heap.array_starts, word)
+    index > 0 && word < heap.array_ends[index] && return "array", heap.array_labels[index]
+    library = library_of(heap, word_at(twin, payload))
+    return "other", string("malloc other: ", library === nothing ? "" : string("first word into ", library, ", "), size_class(size))
+end
+
 # Compare one page that existed at the copy.
 function compare_page!(counts, fields, twin::Side, copy::Side, kind::String, address::UInt,
-                       before::Vector{UInt}, after::Vector{UInt})
+                       before::Vector{UInt}, after::Vector{UInt}, heap::Union{MallocHeap, Nothing} = nothing)
     ok = ccall(:pread64, Cssize_t, (Cint, Ptr{UInt}, Csize_t, Int64), twin.memory, before, PAGE, Int64(address)) == PAGE &&
          ccall(:pread64, Cssize_t, (Cint, Ptr{UInt}, Csize_t, Int64), copy.memory, after, PAGE, Int64(address)) == PAGE
     if !ok
@@ -437,6 +591,7 @@ function compare_page!(counts, fields, twin::Side, copy::Side, kind::String, add
     data = 0
     header_words = 0
     old_words = 0
+    malloc_kinds = heap === nothing ? nothing : Dict{String, Int}()
     for i in 1:512
         x, y = before[i], after[i]
         x == y && continue
@@ -445,6 +600,12 @@ function compare_page!(counts, fields, twin::Side, copy::Side, kind::String, add
         if kind != "pool"
             (x ⊻ y) <= 3 ? (bits += 1) : (data += 1)
             kind == "image" && label_image_word!(counts, fields, twin, word, address, before, y)
+            if malloc_kinds !== nothing
+                malloc_kind, label = label_malloc_word(heap, twin, word)
+                bump!(malloc_kinds, malloc_kind)
+                bump!(counts, "words_malloc_kind_" * malloc_kind)
+                bump!(fields, label)
+            end
             continue
         end
         cell_before = cell_of(twin, word)
@@ -485,6 +646,9 @@ function compare_page!(counts, fields, twin::Side, copy::Side, kind::String, add
     else
         bump!(counts, "pages_data_" * kind)
     end
+    if malloc_kinds !== nothing && !isempty(malloc_kinds)
+        bump!(counts, "pages_malloc_kind_" * first(sort!(collect(malloc_kinds); by = last, rev = true))[1])
+    end
     if kind != "pool"
         bump!(counts, "words_bits_" * kind, bits)
         bump!(counts, "words_data_" * kind, data)
@@ -524,6 +688,7 @@ function read_copy!(counts::Dict{String, Int}, fields::Dict{String, Int}, twin::
     after = Vector{UInt}(undef, 512)
     huge = Dict{UInt, Int}()
     SCAN_AT[] = 0
+    heap = nothing
     for region in read_regions(copy.pid)
         region.permissions[1] == 'r' || continue
         kind = region_kind(region)
@@ -552,7 +717,9 @@ function read_copy!(counts::Dict{String, Int}, fields::Dict{String, Int}, twin::
                 if existed
                     bump!(counts, "pages_copied_" * page_kind)
                     page_kind == "pool" && (huge[address >> 21] = get(huge, address >> 21, 0) + 1)
-                    compare_page!(counts, fields, twin, copy, page_kind, address, before, after)
+                    page_kind == "malloc" && heap === nothing && (heap = make_malloc_heap(counts, twin, read_regions(twin.pid)))
+                    compare_page!(counts, fields, twin, copy, page_kind, address, before, after,
+                                  page_kind == "malloc" ? heap : nothing)
                 else
                     bump!(counts, "pages_new_" * page_kind)
                 end
@@ -586,6 +753,10 @@ function measure(@nospecialize(runner), no_full::Bool, handle::Cint, buffer::Ptr
     fields = Dict{String, Int}()
     twin_request, twin_answer = make_pipe(), make_pipe()
     copy_request, copy_answer = make_pipe(), make_pipe()
+    # The free memory of `malloc` in this process: the copies get it as it is.
+    info = ccall(:mallinfo2, NTuple{10, Csize_t}, ())
+    counts["parent_malloc_free_chunks"], counts["parent_malloc_free_kb"] = Int(info[2]), Int(info[9] >> 10)
+    counts["parent_malloc_fast_chunks"], counts["parent_malloc_heap_kb"] = Int(info[3]), Int(info[1] >> 10)
     parent = ccall(:getpid, Cint, ())
     twin_pid = ccall(:fork, Cint, ())
     if twin_pid == 0

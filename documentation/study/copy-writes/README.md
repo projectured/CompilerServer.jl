@@ -32,6 +32,10 @@ runs them.
 - A parent that freezes its heap with a small change of the collector halves
   that: a mean of 38.6 MB, and one full collection in a copy writes 12 MB in place
   of 321 MB.
+- With a frozen parent, the largest rest is the heap of `malloc`, and almost none
+  of it is Julia data. The parent has 1,165 MB of free chunks there. glibc keeps
+  its lists in the free chunks, so a copy changes their links on a median of
+  4.4 MB of pages, and it puts its new data into them.
 
 ## The method
 
@@ -99,7 +103,9 @@ for a parent that holds the compiled code before the copy.
 - A word of an image page that is in no object (a table of the code, a slot of
   the linker) gets the label "no header found": 21 % of the image words of the
   kernel run.
-- The memory of the C heap has no finer split.
+- In the heap of `malloc`, the probe finds the kind of each chunk, but not the code that owns
+  a chunk of C or C++ data. A small free chunk in the cache of a thread of glibc counts as in
+  use.
 - One thread, Linux, x86-64.
 
 ## How to run
@@ -120,7 +126,7 @@ julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all \
     copy_writes.jl OUT suite ProjecturedKernelTest test_kernel --skip test_supervised_runs --cold none \
     --ways all_list,all_traced --frozen \
     --edit "ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912"
-python3 report.py OUT --settings all_traced_collected,all_traced_frozen
+python3 report.py OUT --settings all_traced_collected,all_traced_frozen --malloc
 ```
 
 Run it in a job with a memory limit. The kernel run needs 1.3 GB and 14 minutes.
@@ -371,6 +377,43 @@ edit, E freezes its new objects (74 MB or 152 MB, in 34 to 79 ms), and its copie
 of 36.5 to 45.3 MB. With a frozen parent, the largest part of a copy is the `malloc` pages of
 the parent. A copy also runs faster, because its collections do not trace the frozen heap.
 
+### What the copies write in the heap of malloc
+
+The run M1 repeats the way `all_traced` of F1, with no edit. For each word that a copy changed
+in the region `[heap]`, the probe finds the chunk of glibc that holds the word in the twin. It
+walks the chunks by their size words, and the flag of the next chunk tells whether a chunk is
+in use. The walk finds the same count of free chunks as `mallinfo2` (39,062 against 39,063). A
+chunk in use is a big object of the collector when it has an object header at the place that
+the collector uses, and an array of the collector when it holds the elements of a `Memory` in
+the list `mallocarrays` of the twin. The other chunks in use hold the data of the C and C++ code.
+
+The heap of the parent A has 1,324 MB in 204,737 chunks, and 1,165 MB of it is free, in 39,062
+chunks. Each page of the heap that a copy changed goes to the kind of chunk with the most changed
+words in the page. For the 89 copies of the frozen parent, in MB:
+
+| kind of chunk | pages: median / mean / largest | words: median / mean |
+|---|---|---|
+| free: its links (the first 4 words) | 4.4 / 5.9 / 12.5 | 0.03 / 0.08 |
+| free: the rest | 2.3 / 16.8 / 133.3 | 0.32 / 8.40 |
+| in use: C and C++ data | 2.4 / 3.2 / 8.9 | 0.07 / 0.15 |
+| in use: big objects and arrays of the collector | 0.1 / 0.3 / 2.1 | 0.00 / 0.00 |
+| the size words of a chunk | 0.1 / 0.2 / 1.4 | 0.00 / 0.03 |
+
+The collected parent gives the same numbers: the freeze does not change the heap of `malloc`.
+
+- glibc keeps the links of its lists in the free chunks. A `malloc` or a `free` of a copy changes
+  the links of other free chunks, on pages all over the heap of the parent: a median of about 4
+  words for each page.
+- A copy puts its new data into the free chunks of the parent: 97 % of the changed words of the
+  heap are there. A small block of new data in a free chunk gets the copy a whole page.
+- The collector writes almost nothing there: 0.1 MB of pages for the median copy.
+- The C and C++ data in use is the third part. Few of these chunks start with a pointer into a
+  library, as a C++ object with virtual functions does.
+
+So with a frozen parent, the free memory of `malloc` in the parent is the main cost of a copy.
+The probe does not find where the free memory comes from, nor how much of it the parent holds
+in memory.
+
 ## What can be avoided
 
 | Write of a copy | Share | Way to avoid it | Needs a change of Julia |
@@ -381,7 +424,8 @@ the parent. A copy also runs faster, because its collections do not trace the fr
 | Pool pages with equal content, by `GC.gc()` in a test, and by a quick collection | the other part | the collector of a copy leaves each object of the parent alone, as it leaves an image object alone | yes |
 | A new object in a free cell of a page of the parent | 26 % to 34 % of the rest; about 60 % of these bytes are new content | the copy puts each new object on a new page | yes |
 | Fields of old objects, image objects | 0.6 % of the rest | nothing to gain | |
-| The C heap | 20 % to 38 % of the rest | not examined | |
+| The heap of `malloc`: links and new data in the free chunks of the parent | 20 % to 38 % of the rest; with a frozen parent, the largest part | a parent with few free chunks in its heap of `malloc`: not tried | no |
+| The heap of `malloc`: C and C++ data in use | a median of 2.4 MB of a copy | not examined | |
 
 CPython has the two changes of Julia as one call, `gc.freeze()`, for a server
 that makes its workers by `fork`. The probe Julia has them as one call too,
@@ -410,7 +454,9 @@ that makes its workers by `fork`. The probe Julia has them as one call too,
 
 - A copy that takes its machine code from the store.
 - A copy with more than one thread.
-- The split of the C heap. With a frozen parent, it is the largest part of a copy.
+- Where the 1,165 MB of free memory in the heap of `malloc` of the parent come from, and how
+  much of it the parent holds in memory.
+- Which code owns the C and C++ data in use that a copy writes.
 
 ## The files
 
@@ -420,3 +466,4 @@ that makes its workers by `fork`. The probe Julia has them as one call too,
 | `report.py` | the tables of a run |
 | `record/kernel/`, `record/platform/` | the rows of the measure of 2026-12-10: `rows.tsv` and `fields.tsv` for the copies that compile, `warm_rows.tsv` and `warm_fields.tsv` for the copies with code in the parent |
 | `record/kernel-each/`, `record/kernel-all/`, `record/kernel-all-frozen/`, `record/platform-each/` | the rows of the runs K1, K2, F1 and P1 of 2026-12-11, packed by `report.py --pack` |
+| `record/kernel-malloc/` | the rows of the run M1 of 2026-12-11; `report.py record/kernel-malloc --malloc` gives its tables |
