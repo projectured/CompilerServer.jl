@@ -1,0 +1,591 @@
+all_traced_collected	malloc: free chunk, the rest	109380909
+all_traced_collected	malloc: free chunk, its links	1050845
+all_traced_collected	malloc other: <=4 KB	689994
+all_traced_collected	malloc other: <=1 MB	413785
+all_traced_collected	malloc: the size words of a chunk	374766
+all_traced_collected	malloc other: <=64 KB	349675
+all_traced_collected	Core.TypeMapEntry.max_world	291846
+all_traced_collected	malloc other: <=256 B	199737
+all_traced_collected	malloc other: >1 MB	76770
+all_traced_collected	malloc other: first word into libc.so.6, <=64 KB	52693
+all_traced_collected	malloc other: first word into libLLVM.so.23.1jl, <=4 KB	21543
+all_traced_collected	malloc other: first word into libLLVM.so.23.1jl, <=256 B	7286
+all_traced_collected	malloc big object: (its links)	7223
+all_traced_collected	Memory{Any}[elements]	6633
+all_traced_collected	malloc other: first word into libc.so.6, <=1 MB	6496
+all_traced_collected	malloc array: Memory{Any}[elements] <=1 MB	6374
+all_traced_collected	malloc array: Memory{Int64}[elements] <=4 KB	4134
+all_traced_collected	malloc array: Memory{String}[elements] <=4 KB	3766
+all_traced_collected	malloc big object: SimpleVector[elements]	3347
+all_traced_collected	image: (no header found)	3048
+all_traced_collected	malloc other: first word into sys.so, <=1 MB	2722
+all_traced_collected	Core.Array.size	2642
+all_traced_collected	malloc other: first word into data.mdb, >1 MB	2586
+all_traced_collected	image: Core.Array.size	2358
+all_traced_collected	malloc array: Memory{Any}[elements] <=64 KB	2288
+all_traced_collected	Core.Array.ref	1958
+all_traced_collected	malloc array: Memory{UInt16}[elements] <=64 KB	1753
+all_traced_collected	malloc array: Memory{UInt16}[elements] <=1 MB	1694
+all_traced_collected	SimpleVector[elements]	927
+all_traced_collected	Memory{UInt8}[elements]	817
+all_traced_collected	Core.MethodInstance.cache_with_orig	704
+all_traced_collected	malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	648
+all_traced_collected	Core.TypeMapEntry.func	644
+all_traced_collected	malloc array: Memory{Any}[elements] <=4 KB	608
+all_traced_collected	malloc array: Memory{UInt16}[elements] <=4 KB	603
+all_traced_collected	image: Core.Array.ref	578
+all_traced_collected	image: Memory{Any}[elements]	500
+all_traced_collected	malloc big object: Core.SimpleVector.(header)	421
+all_traced_collected	malloc other: first word into libLLVM.so.23.1jl, <=64 KB	419
+all_traced_collected	image: Core.Array.(header)	246
+all_traced_collected	malloc other: first word into libc.so.6, <=4 KB	230
+all_traced_collected	image: Core.GenericMemory.(header)	224
+all_traced_collected	image: Core.TypeName.flags	184
+all_traced_collected	image: SimpleVector[elements]	183
+all_traced_collected	Core.CodeInstance.max_world	147
+all_traced_collected	Core.MethodInstance.backedges	142
+all_traced_collected	image: Core.Method.(header)	107
+all_traced_collected	Core.Method.isva	93
+all_traced_collected	Core.Method.specializations	93
+all_traced_collected	malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	91
+all_traced_collected	image: Base.IdDict.ndel	91
+all_traced_collected	image: Core.Method.specializations	88
+all_traced_collected	image: Core.SimpleVector.(header)	74
+all_traced_collected	image: Core.Method.speckeyset	69
+all_traced_collected	image: Base.IdDict.count	67
+all_traced_collected	String[bytes]	55
+all_traced_collected	image: Base.IdDict.ht	53
+all_traced_collected	image: Base.IdDict.(header)	52
+all_traced_collected	Memory{UInt16}[elements]	35
+all_traced_collected	image: Core.TypeMapEntry.next	35
+all_traced_collected	Core.TypeMapEntry.next	29
+all_traced_collected	image: Base.ReentrantLock.(header)	22
+all_traced_collected	Core.MethodInstance.cache	22
+all_traced_collected	image: Core.TypeMapEntry.(header)	18
+all_traced_collected	image: Core.MethodInstance.cache_with_orig	16
+all_traced_collected	image: Base.Regex.regex	15
+all_traced_collected	image: Core.TypeMapLevel.(header)	15
+all_traced_collected	image: Core.Module.(header)	14
+all_traced_collected	image: Base.Dict.age	13
+all_traced_collected	image: Base.Iterators.Stateful.(header)	13
+all_traced_collected	image: Base.Iterators.Stateful.nextvalstate	13
+all_traced_collected	image: String[bytes]	12
+all_traced_collected	Core.CodeInstance.time_infer_self	12
+all_traced_collected	Core.CodeInstance.specptr	12
+all_traced_collected	Core.CodeInstance.invoke	12
+all_traced_collected	image: Core.TypeofBottom.(header)	11
+all_traced_collected	image: Memory{String}[elements]	10
+all_traced_collected	image: Core.TypeMapLevel.arg1	10
+all_traced_collected	image: Base.Dict.count	9
+all_traced_collected	image: Core.QuoteNode.(header)	9
+all_traced_collected	image: Core.Binding.(header)	8
+all_traced_collected	Core.Task.invoked	8
+all_traced_collected	image: Core.MethodInstance.(header)	8
+all_traced_collected	malloc array: Memory{Base.PkgId}[elements] <=4 KB	8
+all_traced_collected	image: Core.Method.isva	7
+all_traced_collected	Core.TypeMapLevel.list	7
+all_traced_collected	image: Core.MethodInstance.cache	7
+all_traced_collected	image: Core.Union.(header)	7
+all_traced_collected	image: Core.TypeVar.(header)	7
+all_traced_collected	image: Core.UnionAll.(header)	7
+all_traced_collected	image: Core.UnionAll.body	7
+all_traced_collected	image: Base.RefValue.(header)	6
+all_traced_collected	image: Core.MethodCache.(header)	6
+all_traced_collected	image: Core.MethodCache.leafcache	6
+all_traced_collected	image: Core.Module+24	6
+all_traced_collected	image: Core.TypeName.cache	6
+all_traced_collected	image: Core.TypeName.(header)	6
+all_traced_collected	Memory{UInt64}[elements]	6
+all_traced_collected	image: Core.Module+16	6
+all_traced_collected	image: Core.TypeMapLevel.name1	5
+all_traced_collected	image: Core.Binding.backedges	5
+all_traced_collected	image: Base.OncePerProcess.value	4
+all_traced_collected	image: Base.OncePerThread.(header)	4
+all_traced_collected	image: Base.OncePerThread.xs	4
+all_traced_collected	image: Base.OncePerThread.ss	4
+all_traced_collected	image: Core.Module+456	4
+all_traced_collected	image: Memory{Base.PkgId}[elements]	4
+all_traced_collected	image: Core.Int64.(header)	3
+all_traced_collected	image: Core.SlotNumber.(header)	3
+all_traced_collected	image: Core.DataType.(header)	3
+all_traced_collected	image: Core.GotoIfNot.(header)	3
+all_traced_collected	image: Core.TypeofVararg.(header)	3
+all_traced_collected	image: Core.PiNode.(header)	3
+all_traced_collected	image: Core.Int32+0	3
+all_traced_collected	image: Core.Char.(header)	3
+all_traced_collected	image: Memory{Module}[elements]	3
+all_traced_collected	image: Base.Dict.maxprobe	2
+all_traced_collected	image: Core.Binding.flags	2
+all_traced_collected	image: Core.IntrinsicFunction.(header)	2
+all_traced_collected	image: Core.Binding.partitions	2
+all_traced_collected	image: Base.Threads.Atomic.value	2
+all_traced_collected	image: Base.Dict.slots	2
+all_traced_collected	image: Base.Dict.(header)	2
+all_traced_collected	image: Core.AddrSpace.(header)	2
+all_traced_collected	image: Base.Dict.vals	2
+all_traced_collected	image: Base.Dict.keys	2
+all_traced_collected	malloc big object: Core.TypeofBottom+1744	1
+all_traced_collected	image: Core.Int32.(header)	1
+all_traced_collected	Core.Binding.partitions	1
+all_traced_collected	Core.TypeMapLevel.arg1	1
+all_traced_collected	image: Core.MethodInstance.backedges	1
+all_traced_collected	image: Core.Module+128	1
+all_traced_collected	image: Core.Module+0	1
+all_traced_collected	Memory{Base.PkgOrigin}[elements]	1
+all_traced_collected	image: Core.Method.invokes	1
+all_traced_collected	Memory{Vector{Module}}[elements]	1
+all_traced_collected	image: Core.EnterNode.(header)	1
+all_traced_collected	Memory{Base.Filesystem.File}[elements]	1
+all_traced_collected	image: Core.TypeofBottom+0	1
+all_traced_collected	Memory{String}[elements]	1
+all_traced_collected	image: Core.Module+48	1
+all_traced_collected	image: Core.PiNode.val	1
+all_traced_collected	image: Core.TypeEq.(header)	1
+all_traced_collected	image: Core.Module+88	1
+all_traced_collected	image: Core.ReturnNode.val	1
+all_traced_collected	image: Core.Module+168	1
+all_traced_collected	image: Core.GlobalRef.name	1
+all_traced_collected_no_full	malloc: free chunk, the rest	108785152
+all_traced_collected_no_full	malloc: free chunk, its links	1075318
+all_traced_collected_no_full	malloc other: <=4 KB	691150
+all_traced_collected_no_full	malloc other: <=1 MB	426349
+all_traced_collected_no_full	malloc: the size words of a chunk	386706
+all_traced_collected_no_full	malloc other: <=64 KB	349992
+all_traced_collected_no_full	Core.TypeMapEntry.max_world	291876
+all_traced_collected_no_full	malloc other: <=256 B	199014
+all_traced_collected_no_full	malloc other: >1 MB	76754
+all_traced_collected_no_full	malloc other: first word into libc.so.6, <=64 KB	52691
+all_traced_collected_no_full	malloc other: first word into libLLVM.so.23.1jl, <=4 KB	21529
+all_traced_collected_no_full	malloc other: first word into libLLVM.so.23.1jl, <=256 B	7290
+all_traced_collected_no_full	malloc big object: (its links)	7223
+all_traced_collected_no_full	malloc array: Memory{String}[elements] <=4 KB	6941
+all_traced_collected_no_full	Memory{Any}[elements]	6723
+all_traced_collected_no_full	malloc other: first word into libc.so.6, <=1 MB	6491
+all_traced_collected_no_full	malloc array: Memory{Int64}[elements] <=4 KB	6413
+all_traced_collected_no_full	malloc array: Memory{Any}[elements] <=1 MB	6375
+all_traced_collected_no_full	malloc big object: SimpleVector[elements]	3347
+all_traced_collected_no_full	image: (no header found)	3049
+all_traced_collected_no_full	malloc other: first word into sys.so, <=1 MB	2723
+all_traced_collected_no_full	Core.Array.size	2642
+all_traced_collected_no_full	malloc other: first word into data.mdb, >1 MB	2586
+all_traced_collected_no_full	image: Core.Array.size	2358
+all_traced_collected_no_full	malloc array: Memory{Any}[elements] <=64 KB	2288
+all_traced_collected_no_full	Core.Array.ref	1958
+all_traced_collected_no_full	malloc array: Memory{UInt16}[elements] <=64 KB	1758
+all_traced_collected_no_full	malloc array: Memory{UInt16}[elements] <=1 MB	1695
+all_traced_collected_no_full	SimpleVector[elements]	927
+all_traced_collected_no_full	Memory{UInt8}[elements]	815
+all_traced_collected_no_full	Core.MethodInstance.cache_with_orig	704
+all_traced_collected_no_full	malloc array: Memory{UInt16}[elements] <=4 KB	697
+all_traced_collected_no_full	malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	648
+all_traced_collected_no_full	Core.TypeMapEntry.func	644
+all_traced_collected_no_full	malloc array: Memory{Any}[elements] <=4 KB	609
+all_traced_collected_no_full	image: Core.Array.ref	578
+all_traced_collected_no_full	image: Memory{Any}[elements]	500
+all_traced_collected_no_full	malloc big object: Core.SimpleVector.(header)	421
+all_traced_collected_no_full	malloc other: first word into libLLVM.so.23.1jl, <=64 KB	421
+all_traced_collected_no_full	image: Core.Array.(header)	246
+all_traced_collected_no_full	malloc other: first word into libc.so.6, <=4 KB	235
+all_traced_collected_no_full	image: Core.GenericMemory.(header)	224
+all_traced_collected_no_full	image: Core.TypeName.flags	184
+all_traced_collected_no_full	image: SimpleVector[elements]	183
+all_traced_collected_no_full	Core.CodeInstance.max_world	147
+all_traced_collected_no_full	Core.MethodInstance.backedges	142
+all_traced_collected_no_full	String[bytes]	135
+all_traced_collected_no_full	image: Core.Method.(header)	107
+all_traced_collected_no_full	Core.Method.isva	93
+all_traced_collected_no_full	Core.Method.specializations	93
+all_traced_collected_no_full	image: Base.IdDict.ndel	92
+all_traced_collected_no_full	malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	91
+all_traced_collected_no_full	image: Core.Method.specializations	88
+all_traced_collected_no_full	image: Core.SimpleVector.(header)	74
+all_traced_collected_no_full	image: Core.Method.speckeyset	69
+all_traced_collected_no_full	image: Base.IdDict.count	67
+all_traced_collected_no_full	image: Base.IdDict.ht	53
+all_traced_collected_no_full	image: Base.IdDict.(header)	52
+all_traced_collected_no_full	image: Core.TypeMapEntry.next	35
+all_traced_collected_no_full	Memory{UInt16}[elements]	34
+all_traced_collected_no_full	Core.TypeMapEntry.next	29
+all_traced_collected_no_full	image: Base.ReentrantLock.(header)	22
+all_traced_collected_no_full	Core.MethodInstance.cache	22
+all_traced_collected_no_full	image: Core.TypeMapEntry.(header)	18
+all_traced_collected_no_full	image: Core.MethodInstance.cache_with_orig	16
+all_traced_collected_no_full	image: Base.Regex.regex	15
+all_traced_collected_no_full	image: Core.TypeMapLevel.(header)	15
+all_traced_collected_no_full	image: Base.Dict.age	13
+all_traced_collected_no_full	image: Base.Iterators.Stateful.(header)	13
+all_traced_collected_no_full	image: Base.Iterators.Stateful.nextvalstate	13
+all_traced_collected_no_full	Core.CodeInstance.time_infer_self	12
+all_traced_collected_no_full	Core.CodeInstance.specptr	12
+all_traced_collected_no_full	Core.CodeInstance.invoke	12
+all_traced_collected_no_full	image: String[bytes]	11
+all_traced_collected_no_full	image: Core.TypeofBottom.(header)	11
+all_traced_collected_no_full	image: Memory{String}[elements]	10
+all_traced_collected_no_full	image: Core.TypeMapLevel.arg1	10
+all_traced_collected_no_full	image: Core.Module.(header)	10
+all_traced_collected_no_full	image: Base.Dict.count	9
+all_traced_collected_no_full	image: Core.QuoteNode.(header)	9
+all_traced_collected_no_full	image: Core.Binding.(header)	8
+all_traced_collected_no_full	Core.Task.invoked	8
+all_traced_collected_no_full	image: Core.MethodInstance.(header)	8
+all_traced_collected_no_full	malloc array: Memory{Base.PkgId}[elements] <=4 KB	8
+all_traced_collected_no_full	image: Core.Method.isva	7
+all_traced_collected_no_full	Core.TypeMapLevel.list	7
+all_traced_collected_no_full	image: Core.MethodInstance.cache	7
+all_traced_collected_no_full	image: Core.Union.(header)	7
+all_traced_collected_no_full	image: Core.TypeVar.(header)	7
+all_traced_collected_no_full	image: Core.UnionAll.(header)	7
+all_traced_collected_no_full	image: Core.UnionAll.body	7
+all_traced_collected_no_full	image: Base.RefValue.(header)	6
+all_traced_collected_no_full	image: Core.MethodCache.(header)	6
+all_traced_collected_no_full	image: Core.MethodCache.leafcache	6
+all_traced_collected_no_full	image: Core.TypeName.cache	6
+all_traced_collected_no_full	image: Core.TypeName.(header)	6
+all_traced_collected_no_full	Memory{UInt64}[elements]	6
+all_traced_collected_no_full	image: Core.Module+16	6
+all_traced_collected_no_full	image: Core.TypeMapLevel.name1	5
+all_traced_collected_no_full	image: Base.OncePerThread.(header)	5
+all_traced_collected_no_full	image: Base.OncePerThread.xs	5
+all_traced_collected_no_full	image: Base.OncePerThread.ss	5
+all_traced_collected_no_full	image: Core.Binding.backedges	5
+all_traced_collected_no_full	image: Base.OncePerProcess.value	4
+all_traced_collected_no_full	image: Core.Module+456	4
+all_traced_collected_no_full	image: Memory{Base.PkgId}[elements]	4
+all_traced_collected_no_full	image: Core.Int64.(header)	3
+all_traced_collected_no_full	image: Core.SlotNumber.(header)	3
+all_traced_collected_no_full	image: Core.DataType.(header)	3
+all_traced_collected_no_full	image: Core.GotoIfNot.(header)	3
+all_traced_collected_no_full	image: Core.TypeofVararg.(header)	3
+all_traced_collected_no_full	image: Core.PiNode.(header)	3
+all_traced_collected_no_full	image: Core.Int32+0	3
+all_traced_collected_no_full	image: Core.Char.(header)	3
+all_traced_collected_no_full	image: Memory{Module}[elements]	3
+all_traced_collected_no_full	image: Core.Binding.flags	2
+all_traced_collected_no_full	image: Core.IntrinsicFunction.(header)	2
+all_traced_collected_no_full	image: Core.Binding.partitions	2
+all_traced_collected_no_full	image: Core.Module+24	2
+all_traced_collected_no_full	image: Base.Threads.Atomic.value	2
+all_traced_collected_no_full	image: Base.Dict.slots	2
+all_traced_collected_no_full	image: Base.Dict.(header)	2
+all_traced_collected_no_full	image: Core.AddrSpace.(header)	2
+all_traced_collected_no_full	image: Base.Dict.vals	2
+all_traced_collected_no_full	image: Base.Dict.keys	2
+all_traced_collected_no_full	malloc big object: Core.TypeofBottom+192	1
+all_traced_collected_no_full	image: Core.Int32.(header)	1
+all_traced_collected_no_full	Core.Binding.partitions	1
+all_traced_collected_no_full	Core.TypeMapLevel.arg1	1
+all_traced_collected_no_full	image: Core.MethodInstance.backedges	1
+all_traced_collected_no_full	image: Core.Module+128	1
+all_traced_collected_no_full	image: Core.Module+0	1
+all_traced_collected_no_full	Memory{Base.PkgOrigin}[elements]	1
+all_traced_collected_no_full	image: Core.Method.invokes	1
+all_traced_collected_no_full	Memory{Vector{Module}}[elements]	1
+all_traced_collected_no_full	image: Core.EnterNode.(header)	1
+all_traced_collected_no_full	Memory{Base.Filesystem.File}[elements]	1
+all_traced_collected_no_full	image: Base.Dict.maxprobe	1
+all_traced_collected_no_full	image: Core.TypeofBottom+0	1
+all_traced_collected_no_full	Memory{String}[elements]	1
+all_traced_collected_no_full	image: Core.Module+48	1
+all_traced_collected_no_full	image: Core.PiNode.val	1
+all_traced_collected_no_full	image: Core.TypeEq.(header)	1
+all_traced_collected_no_full	image: Core.Module+88	1
+all_traced_collected_no_full	image: Core.ReturnNode.val	1
+all_traced_collected_no_full	image: Core.Module+168	1
+all_traced_collected_no_full	image: Core.GlobalRef.name	1
+all_traced_frozen	malloc: free chunk, the rest	89702466
+all_traced_frozen	malloc: free chunk, its links	1025167
+all_traced_frozen	malloc other: <=4 KB	691214
+all_traced_frozen	malloc other: <=1 MB	367021
+all_traced_frozen	malloc: the size words of a chunk	360792
+all_traced_frozen	malloc other: <=64 KB	350579
+all_traced_frozen	Core.TypeMapEntry.max_world	291876
+all_traced_frozen	malloc other: <=256 B	199420
+all_traced_frozen	malloc other: >1 MB	76794
+all_traced_frozen	malloc other: first word into libc.so.6, <=64 KB	52693
+all_traced_frozen	malloc other: first word into libLLVM.so.23.1jl, <=4 KB	21558
+all_traced_frozen	malloc other: first word into sys.so, <=1 MB	10353
+all_traced_frozen	malloc other: first word into libLLVM.so.23.1jl, <=256 B	7288
+all_traced_frozen	Memory{Any}[elements]	6585
+all_traced_frozen	malloc other: first word into libc.so.6, <=1 MB	6490
+all_traced_frozen	malloc array: Memory{Any}[elements] <=1 MB	6375
+all_traced_frozen	malloc array: Memory{Int64}[elements] <=4 KB	3778
+all_traced_frozen	malloc array: Memory{String}[elements] <=4 KB	3364
+all_traced_frozen	malloc big object: SimpleVector[elements]	3347
+all_traced_frozen	image: (no header found)	3050
+all_traced_frozen	Core.Array.size	2642
+all_traced_frozen	malloc other: first word into data.mdb, >1 MB	2586
+all_traced_frozen	image: Core.Array.size	2358
+all_traced_frozen	malloc array: Memory{Any}[elements] <=64 KB	2288
+all_traced_frozen	Core.Array.ref	1958
+all_traced_frozen	malloc array: Memory{UInt16}[elements] <=64 KB	1757
+all_traced_frozen	malloc array: Memory{UInt16}[elements] <=1 MB	1696
+all_traced_frozen	SimpleVector[elements]	927
+all_traced_frozen	Memory{UInt8}[elements]	817
+all_traced_frozen	Core.MethodInstance.cache_with_orig	704
+all_traced_frozen	malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	648
+all_traced_frozen	Core.TypeMapEntry.func	644
+all_traced_frozen	malloc array: Memory{UInt16}[elements] <=4 KB	631
+all_traced_frozen	malloc array: Memory{Any}[elements] <=4 KB	609
+all_traced_frozen	image: Core.Array.ref	578
+all_traced_frozen	String[bytes]	508
+all_traced_frozen	image: Memory{Any}[elements]	500
+all_traced_frozen	malloc big object: Core.SimpleVector.(header)	482
+all_traced_frozen	malloc other: first word into libLLVM.so.23.1jl, <=64 KB	418
+all_traced_frozen	image: Core.Array.(header)	246
+all_traced_frozen	malloc other: first word into libc.so.6, <=4 KB	230
+all_traced_frozen	image: Core.GenericMemory.(header)	224
+all_traced_frozen	image: Core.TypeName.flags	184
+all_traced_frozen	image: SimpleVector[elements]	183
+all_traced_frozen	Core.CodeInstance.max_world	147
+all_traced_frozen	Core.MethodInstance.backedges	142
+all_traced_frozen	image: Core.Method.(header)	104
+all_traced_frozen	Core.Method.isva	93
+all_traced_frozen	Core.Method.specializations	93
+all_traced_frozen	malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	91
+all_traced_frozen	image: Base.IdDict.ndel	91
+all_traced_frozen	image: Core.Method.specializations	88
+all_traced_frozen	image: Core.SimpleVector.(header)	74
+all_traced_frozen	image: Core.Method.speckeyset	68
+all_traced_frozen	image: Base.IdDict.count	67
+all_traced_frozen	image: Base.IdDict.ht	54
+all_traced_frozen	image: Base.IdDict.(header)	53
+all_traced_frozen	image: Core.TypeMapEntry.next	35
+all_traced_frozen	Memory{UInt16}[elements]	34
+all_traced_frozen	Core.TypeMapEntry.next	29
+all_traced_frozen	image: Base.ReentrantLock.(header)	22
+all_traced_frozen	Core.MethodInstance.cache	22
+all_traced_frozen	image: Core.TypeMapEntry.(header)	18
+all_traced_frozen	image: Core.MethodInstance.cache_with_orig	16
+all_traced_frozen	image: Base.Regex.regex	15
+all_traced_frozen	image: Core.TypeMapLevel.(header)	15
+all_traced_frozen	image: String[bytes]	13
+all_traced_frozen	image: Base.Dict.age	13
+all_traced_frozen	image: Base.Iterators.Stateful.(header)	13
+all_traced_frozen	image: Base.Iterators.Stateful.nextvalstate	13
+all_traced_frozen	Core.CodeInstance.time_infer_self	12
+all_traced_frozen	Core.CodeInstance.specptr	12
+all_traced_frozen	Core.CodeInstance.invoke	12
+all_traced_frozen	image: Core.TypeofBottom.(header)	11
+all_traced_frozen	image: Memory{String}[elements]	10
+all_traced_frozen	image: Core.TypeMapLevel.arg1	10
+all_traced_frozen	image: Core.Module.(header)	10
+all_traced_frozen	image: Base.Dict.count	9
+all_traced_frozen	image: Core.QuoteNode.(header)	9
+all_traced_frozen	image: Core.Binding.(header)	8
+all_traced_frozen	Core.Task.invoked	8
+all_traced_frozen	image: Core.MethodInstance.(header)	8
+all_traced_frozen	malloc array: Memory{Base.PkgId}[elements] <=4 KB	8
+all_traced_frozen	image: Core.Method.isva	7
+all_traced_frozen	Core.TypeMapLevel.list	7
+all_traced_frozen	image: Core.MethodInstance.cache	7
+all_traced_frozen	image: Core.Union.(header)	7
+all_traced_frozen	image: Core.TypeVar.(header)	7
+all_traced_frozen	image: Core.UnionAll.(header)	7
+all_traced_frozen	image: Core.UnionAll.body	7
+all_traced_frozen	image: Base.RefValue.(header)	6
+all_traced_frozen	image: Core.MethodCache.(header)	6
+all_traced_frozen	image: Core.MethodCache.leafcache	6
+all_traced_frozen	image: Core.TypeName.cache	6
+all_traced_frozen	image: Core.TypeName.(header)	6
+all_traced_frozen	Memory{UInt64}[elements]	6
+all_traced_frozen	image: Core.Module+16	6
+all_traced_frozen	image: Core.TypeMapLevel.name1	5
+all_traced_frozen	image: Base.OncePerThread.(header)	5
+all_traced_frozen	image: Base.OncePerThread.xs	5
+all_traced_frozen	image: Base.OncePerThread.ss	5
+all_traced_frozen	image: Core.Binding.backedges	5
+all_traced_frozen	image: Base.OncePerProcess.value	4
+all_traced_frozen	image: Core.Module+456	4
+all_traced_frozen	image: Memory{Base.PkgId}[elements]	4
+all_traced_frozen	image: Core.Int64.(header)	3
+all_traced_frozen	image: Core.SlotNumber.(header)	3
+all_traced_frozen	image: Core.DataType.(header)	3
+all_traced_frozen	image: Core.GotoIfNot.(header)	3
+all_traced_frozen	image: Core.TypeofVararg.(header)	3
+all_traced_frozen	image: Core.PiNode.(header)	3
+all_traced_frozen	image: Core.Int32+0	3
+all_traced_frozen	image: Core.Char.(header)	3
+all_traced_frozen	malloc big object: (its links)	3
+all_traced_frozen	image: Memory{Module}[elements]	3
+all_traced_frozen	image: Core.Binding.flags	2
+all_traced_frozen	image: Core.IntrinsicFunction.(header)	2
+all_traced_frozen	image: Core.Binding.partitions	2
+all_traced_frozen	image: Core.Module+24	2
+all_traced_frozen	image: Base.Threads.Atomic.value	2
+all_traced_frozen	image: Base.Dict.slots	2
+all_traced_frozen	image: Base.Dict.(header)	2
+all_traced_frozen	image: Core.AddrSpace.(header)	2
+all_traced_frozen	image: Base.Dict.vals	2
+all_traced_frozen	image: Base.Dict.keys	2
+all_traced_frozen	malloc big object: Core.TypeofBottom+16	1
+all_traced_frozen	image: Core.Int32.(header)	1
+all_traced_frozen	Core.Binding.partitions	1
+all_traced_frozen	Core.BindingPartition.min_world	1
+all_traced_frozen	Core.BindingPartition.max_world	1
+all_traced_frozen	Core.TypeMapLevel.arg1	1
+all_traced_frozen	image: Core.MethodInstance.backedges	1
+all_traced_frozen	image: Core.Module+128	1
+all_traced_frozen	image: Core.Module+0	1
+all_traced_frozen	Memory{Base.PkgOrigin}[elements]	1
+all_traced_frozen	image: Core.Method.invokes	1
+all_traced_frozen	Memory{Vector{Module}}[elements]	1
+all_traced_frozen	image: Core.EnterNode.(header)	1
+all_traced_frozen	Memory{Base.Filesystem.File}[elements]	1
+all_traced_frozen	image: Base.Dict.maxprobe	1
+all_traced_frozen	image: Core.TypeofBottom+0	1
+all_traced_frozen	Memory{String}[elements]	1
+all_traced_frozen	image: Core.Module+48	1
+all_traced_frozen	image: Core.PiNode.val	1
+all_traced_frozen	image: Core.TypeEq.(header)	1
+all_traced_frozen	image: Core.Module+88	1
+all_traced_frozen	image: Core.ReturnNode.val	1
+all_traced_frozen	image: Core.Module+168	1
+all_traced_frozen	image: Core.GlobalRef.name	1
+all_traced_frozen_held	malloc other: <=1 MB	639726
+all_traced_frozen_held	malloc other: <=64 KB	522724
+all_traced_frozen_held	malloc other: <=4 KB	329919
+all_traced_frozen_held	Core.TypeMapEntry.max_world	291876
+all_traced_frozen_held	malloc other: >1 MB	76767
+all_traced_frozen_held	malloc other: <=256 B	69610
+all_traced_frozen_held	malloc other: first word into libc.so.6, <=64 KB	52693
+all_traced_frozen_held	malloc other: first word into libLLVM.so.23.1jl, <=4 KB	21875
+all_traced_frozen_held	malloc: the top chunk	18630
+all_traced_frozen_held	malloc array: Memory{String}[elements] <=4 KB	12843
+all_traced_frozen_held	malloc array: Memory{Int64}[elements] <=4 KB	11006
+all_traced_frozen_held	malloc other: first word into sys.so, <=1 MB	10353
+all_traced_frozen_held	malloc other: first word into libLLVM.so.23.1jl, <=256 B	7419
+all_traced_frozen_held	malloc: the size words of a chunk	6710
+all_traced_frozen_held	Memory{Any}[elements]	6603
+all_traced_frozen_held	malloc other: first word into libc.so.6, <=1 MB	6499
+all_traced_frozen_held	malloc array: Memory{Any}[elements] <=1 MB	6375
+all_traced_frozen_held	malloc big object: SimpleVector[elements]	3347
+all_traced_frozen_held	image: (no header found)	3050
+all_traced_frozen_held	Core.Array.size	2642
+all_traced_frozen_held	malloc other: first word into data.mdb, >1 MB	2586
+all_traced_frozen_held	image: Core.Array.size	2358
+all_traced_frozen_held	malloc array: Memory{Any}[elements] <=64 KB	2288
+all_traced_frozen_held	Core.Array.ref	1958
+all_traced_frozen_held	malloc array: Memory{UInt16}[elements] <=64 KB	1754
+all_traced_frozen_held	malloc array: Memory{UInt16}[elements] <=1 MB	1696
+all_traced_frozen_held	SimpleVector[elements]	927
+all_traced_frozen_held	Memory{UInt8}[elements]	807
+all_traced_frozen_held	Core.MethodInstance.cache_with_orig	704
+all_traced_frozen_held	malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	648
+all_traced_frozen_held	Core.TypeMapEntry.func	644
+all_traced_frozen_held	malloc array: Memory{UInt16}[elements] <=4 KB	635
+all_traced_frozen_held	malloc array: Memory{Any}[elements] <=4 KB	608
+all_traced_frozen_held	image: Core.Array.ref	578
+all_traced_frozen_held	malloc other: first word into libLLVM.so.23.1jl, <=64 KB	507
+all_traced_frozen_held	image: Memory{Any}[elements]	500
+all_traced_frozen_held	malloc big object: Core.SimpleVector.(header)	482
+all_traced_frozen_held	malloc other: first word into libc.so.6, <=4 KB	320
+all_traced_frozen_held	image: Core.Array.(header)	246
+all_traced_frozen_held	image: Core.GenericMemory.(header)	224
+all_traced_frozen_held	image: Core.TypeName.flags	184
+all_traced_frozen_held	image: SimpleVector[elements]	183
+all_traced_frozen_held	Core.CodeInstance.max_world	147
+all_traced_frozen_held	Core.MethodInstance.backedges	142
+all_traced_frozen_held	String[bytes]	114
+all_traced_frozen_held	image: Core.Method.(header)	106
+all_traced_frozen_held	Core.Method.isva	93
+all_traced_frozen_held	Core.Method.specializations	93
+all_traced_frozen_held	malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	91
+all_traced_frozen_held	image: Base.IdDict.ndel	91
+all_traced_frozen_held	image: Core.Method.specializations	88
+all_traced_frozen_held	image: Core.SimpleVector.(header)	74
+all_traced_frozen_held	image: Core.Method.speckeyset	70
+all_traced_frozen_held	image: Base.IdDict.count	67
+all_traced_frozen_held	image: Base.IdDict.ht	54
+all_traced_frozen_held	image: Base.IdDict.(header)	53
+all_traced_frozen_held	image: Core.TypeMapEntry.next	35
+all_traced_frozen_held	Core.TypeMapEntry.next	29
+all_traced_frozen_held	Memory{UInt16}[elements]	27
+all_traced_frozen_held	image: Base.ReentrantLock.(header)	22
+all_traced_frozen_held	Core.MethodInstance.cache	22
+all_traced_frozen_held	image: Core.TypeMapEntry.(header)	18
+all_traced_frozen_held	image: Core.MethodInstance.cache_with_orig	16
+all_traced_frozen_held	image: Base.Regex.regex	15
+all_traced_frozen_held	image: Core.TypeMapLevel.(header)	15
+all_traced_frozen_held	image: String[bytes]	13
+all_traced_frozen_held	image: Base.Dict.age	13
+all_traced_frozen_held	image: Base.Iterators.Stateful.(header)	13
+all_traced_frozen_held	image: Base.Iterators.Stateful.nextvalstate	13
+all_traced_frozen_held	Core.CodeInstance.time_infer_self	12
+all_traced_frozen_held	Core.CodeInstance.specptr	12
+all_traced_frozen_held	Core.CodeInstance.invoke	12
+all_traced_frozen_held	image: Core.TypeofBottom.(header)	11
+all_traced_frozen_held	image: Memory{String}[elements]	10
+all_traced_frozen_held	image: Core.TypeMapLevel.arg1	10
+all_traced_frozen_held	image: Core.Module.(header)	10
+all_traced_frozen_held	image: Base.Dict.count	9
+all_traced_frozen_held	image: Core.QuoteNode.(header)	9
+all_traced_frozen_held	image: Core.Binding.(header)	8
+all_traced_frozen_held	Core.Task.invoked	8
+all_traced_frozen_held	image: Core.MethodInstance.(header)	8
+all_traced_frozen_held	malloc array: Memory{Base.PkgId}[elements] <=4 KB	8
+all_traced_frozen_held	image: Core.Method.isva	7
+all_traced_frozen_held	Core.TypeMapLevel.list	7
+all_traced_frozen_held	image: Core.MethodInstance.cache	7
+all_traced_frozen_held	image: Core.Union.(header)	7
+all_traced_frozen_held	image: Core.TypeVar.(header)	7
+all_traced_frozen_held	image: Core.UnionAll.(header)	7
+all_traced_frozen_held	image: Core.UnionAll.body	7
+all_traced_frozen_held	image: Base.RefValue.(header)	6
+all_traced_frozen_held	image: Core.MethodCache.(header)	6
+all_traced_frozen_held	image: Core.MethodCache.leafcache	6
+all_traced_frozen_held	image: Core.TypeName.cache	6
+all_traced_frozen_held	image: Core.TypeName.(header)	6
+all_traced_frozen_held	Memory{UInt64}[elements]	6
+all_traced_frozen_held	image: Core.Module+16	6
+all_traced_frozen_held	image: Core.TypeMapLevel.name1	5
+all_traced_frozen_held	image: Base.OncePerThread.(header)	5
+all_traced_frozen_held	image: Base.OncePerThread.xs	5
+all_traced_frozen_held	image: Base.OncePerThread.ss	5
+all_traced_frozen_held	image: Core.Binding.backedges	5
+all_traced_frozen_held	image: Base.OncePerProcess.value	4
+all_traced_frozen_held	image: Core.Module+456	4
+all_traced_frozen_held	image: Memory{Base.PkgId}[elements]	4
+all_traced_frozen_held	image: Core.Int64.(header)	3
+all_traced_frozen_held	image: Core.SlotNumber.(header)	3
+all_traced_frozen_held	image: Core.DataType.(header)	3
+all_traced_frozen_held	image: Core.GotoIfNot.(header)	3
+all_traced_frozen_held	image: Core.TypeofVararg.(header)	3
+all_traced_frozen_held	image: Core.PiNode.(header)	3
+all_traced_frozen_held	image: Core.Int32+0	3
+all_traced_frozen_held	image: Core.Char.(header)	3
+all_traced_frozen_held	malloc big object: (its links)	3
+all_traced_frozen_held	image: Memory{Module}[elements]	3
+all_traced_frozen_held	image: Core.Binding.flags	2
+all_traced_frozen_held	image: Core.IntrinsicFunction.(header)	2
+all_traced_frozen_held	image: Core.Binding.partitions	2
+all_traced_frozen_held	image: Core.Module+24	2
+all_traced_frozen_held	image: Base.Threads.Atomic.value	2
+all_traced_frozen_held	image: Base.Dict.slots	2
+all_traced_frozen_held	image: Base.Dict.(header)	2
+all_traced_frozen_held	image: Core.AddrSpace.(header)	2
+all_traced_frozen_held	image: Base.Dict.vals	2
+all_traced_frozen_held	image: Base.Dict.keys	2
+all_traced_frozen_held	malloc big object: Core.TypeofBottom+1376	1
+all_traced_frozen_held	image: Core.Int32.(header)	1
+all_traced_frozen_held	Core.Binding.partitions	1
+all_traced_frozen_held	Core.BindingPartition.min_world	1
+all_traced_frozen_held	Core.BindingPartition.max_world	1
+all_traced_frozen_held	Core.TypeMapLevel.arg1	1
+all_traced_frozen_held	image: Core.MethodInstance.backedges	1
+all_traced_frozen_held	image: Core.Module+128	1
+all_traced_frozen_held	image: Core.Module+0	1
+all_traced_frozen_held	Memory{Base.PkgOrigin}[elements]	1
+all_traced_frozen_held	image: Core.Method.invokes	1
+all_traced_frozen_held	Memory{Vector{Module}}[elements]	1
+all_traced_frozen_held	image: Core.EnterNode.(header)	1
+all_traced_frozen_held	Memory{Base.Filesystem.File}[elements]	1
+all_traced_frozen_held	image: Base.Dict.maxprobe	1
+all_traced_frozen_held	image: Core.TypeofBottom+0	1
+all_traced_frozen_held	Memory{String}[elements]	1
+all_traced_frozen_held	image: Core.Module+48	1
+all_traced_frozen_held	image: Core.PiNode.val	1
+all_traced_frozen_held	image: Core.TypeEq.(header)	1
+all_traced_frozen_held	image: Core.Module+88	1
+all_traced_frozen_held	image: Core.ReturnNode.val	1
+all_traced_frozen_held	image: Core.Module+168	1
+all_traced_frozen_held	image: Core.GlobalRef.name	1

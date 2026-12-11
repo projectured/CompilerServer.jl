@@ -3,7 +3,7 @@
 #     julia --startup-file=no --threads=1 --gcthreads=1,0 copy_writes.jl OUT toy
 #     julia --startup-file=no --threads=1 --gcthreads=1,0 --project=ENV copy_writes.jl OUT suite PACKAGE SUITE
 #           [--limit N] [--only REGEX] [--skip REGEX] [--cold SETTING|none] [--warm]
-#           [--ways WAY,...] [--edit Module.Path@file:line]... [--frozen [--trim]]
+#           [--ways WAY,...] [--edit Module.Path@file:line]... [--frozen [--trim] [--hold]]
 #
 # The parent process P loads the program. For each part and each setting, P makes two copies
 # of itself, one after the other:
@@ -36,7 +36,8 @@
 # none` measures no copy that compiles. `--frozen` needs a Julia with `jl_gc_freeze`: A then also
 # freezes its heap and measures a copy of itself for each part again, and each E freezes its heap
 # after its compile. `--trim` then gives the free pages of the heap of `malloc` of A back to the
-# system before each copy, and measures a copy for each part again.
+# system before each copy, and measures a copy for each part again. `--hold` then also takes each
+# free chunk of that heap with a `malloc` before each copy, and measures a copy for each part again.
 #
 # The mode `toy` needs no project: it measures five small actions in a process with about
 # 200 MB of small objects. The mode `suite` measures the fast parts of a test suite that
@@ -1134,6 +1135,62 @@ const TRIM = Ref(false)
 
 trim_parent!() = ccall(:malloc_trim, Cint, (Csize_t,), 0)
 
+# With `--hold`, the frozen parent A then gives the free pages of its heap of `malloc` back, and
+# takes each free chunk with a `malloc` of its exact size, before each copy. The chunks stay
+# taken, so the lists of glibc are empty and a copy takes its new memory from the end of the
+# heap, on new pages. A `malloc` writes no byte of the chunk that it gives, so the pages that the
+# trim gave back stay with the system.
+const HOLD = Ref(false)
+const HELD = Ptr{Cvoid}[]
+const SIZES = UInt[]
+const HEAP_LOW = Ref(UInt(0))
+
+# The sizes of the free chunks of the heap of `malloc` of this process, without the last chunk,
+# into `SIZES`. The heap goes from its first region to the end that `sbrk(0)` gives. The walk
+# allocates nothing, so it leaves no garbage that a copy would free.
+function find_free_chunk_sizes!()
+    if HEAP_LOW[] == 0
+        HEAP_LOW[] = minimum(region.low for region in read_regions(getpid()) if region.path == "[heap]")
+        sizehint!(SIZES, 1_000_000)
+        sizehint!(HELD, 4_000_000)
+    end
+    high = UInt(ccall(:sbrk, Ptr{Cvoid}, (Int,), 0))
+    resize!(SIZES, 0)
+    chunk = HEAP_LOW[]
+    while chunk + 32 <= high && length(SIZES) < 1_000_000
+        size = unsafe_load(Ptr{UInt}(chunk + 8)) & ~UInt(7)
+        (size >= 32 && size % 16 == 0 && chunk + size <= high) || break
+        next = chunk + size
+        next + 16 > high && break
+        (unsafe_load(Ptr{UInt}(next + 8)) & 1) == 0 && push!(SIZES, size)
+        chunk = next
+    end
+    return SIZES
+end
+
+# A `malloc` of n bytes gives a chunk of (n + 8) rounded up to 16 bytes, so n = size - 8 asks
+# for a chunk of exactly `size`. The largest go first, so that a small request finds its own
+# size and does not cut a larger chunk. A request can get a chunk of the cache of the thread
+# in place of the free chunk; the next pass takes the rest.
+function hold_free_chunks!()
+    trim_parent!()
+    held, bytes, passes, left = 0, UInt(0), 0, 0
+    for pass in 1:10
+        sizes = sort!(find_free_chunk_sizes!(); alg = QuickSort, rev = true)
+        left = length(sizes)
+        isempty(sizes) && break
+        passes = pass
+        for size in sizes
+            length(HELD) < 4_000_000 || break
+            push!(HELD, Libc.malloc(size - 8))
+            held += 1
+            bytes += size
+        end
+    end
+    info = ccall(:mallinfo2, NTuple{10, Csize_t}, ())
+    return held, Int(bytes >> 10), passes, left, Int(info[2])
+end
+
 function has_freeze()
     try
         cglobal(:jl_gc_freeze)
@@ -1181,6 +1238,7 @@ function prepare_all_and_measure(out::String, names::Vector{String}, runners::Ve
         settings = [(setting, no_full) for (setting, _, no_full) in SETTINGS[2:3]]
         FROZEN[] && push!(settings, ("frozen", false))
         FROZEN[] && TRIM[] && push!(settings, ("frozen_trimmed", false))
+        FROZEN[] && HOLD[] && push!(settings, ("frozen_held", false))
         for (setting, no_full) in settings
             if setting == "frozen"
                 frozen = freeze_parent!()
@@ -1198,10 +1256,24 @@ function prepare_all_and_measure(out::String, names::Vector{String}, runners::Ve
                         trimmed["before_Private_Dirty_kb"], " -> ", trimmed["after_Private_Dirty_kb"], " kB of its own, its heap ",
                         trimmed["before_heap_Private_Dirty_kb"], " -> ", trimmed["after_heap_Private_Dirty_kb"], " kB")
                 flush(stdout)
+            elseif setting == "frozen_held"
+                settle_parent!()
+                held = add_memory!(Dict{String, Int}(), "before_")
+                seconds = @elapsed found = hold_free_chunks!()
+                held["held_chunks"], held["held_kb"], held["hold_rounds"], held["free_chunks_left"], held["malloc_free_chunks_left"] = found
+                held["hold_ms"] = round(Int, seconds * 1000)
+                add_memory!(held, "after_")
+                write_counts(io, string("all_", way, "_hold"), "(parent)", held, Dict{String, Int}())
+                println(rpad(string("all_", way, "_hold"), 30), "took ", held["held_chunks"], " chunks (", held["held_kb"] >> 10,
+                        " MB) in ", held["hold_rounds"], " rounds, ", held["hold_ms"], " ms; ", held["free_chunks_left"],
+                        " free chunks left; the parent has ", held["before_Private_Dirty_kb"], " -> ", held["after_Private_Dirty_kb"],
+                        " kB of its own")
+                flush(stdout)
             end
             for (name, runner) in zip(names, runners)
                 settle_parent!()
                 setting == "frozen_trimmed" && trim_parent!()
+                setting == "frozen_held" && hold_free_chunks!()
                 counts, fields = measure(runner, no_full, handle, buffer, limit)
                 label = string("all_", way, "_", setting)
                 write_counts(io, label, name, counts, fields)
@@ -1383,6 +1455,9 @@ function main(arguments::Vector{String})
     TRIM[] = "--trim" in arguments
     TRIM[] && (arguments = filter(!=("--trim"), arguments))
     TRIM[] && !FROZEN[] && error("--trim needs --frozen")
+    HOLD[] = "--hold" in arguments
+    HOLD[] && (arguments = filter(!=("--hold"), arguments))
+    HOLD[] && !FROZEN[] && error("--hold needs --frozen")
     cold = nothing
     ways = String[]
     edits = String[]

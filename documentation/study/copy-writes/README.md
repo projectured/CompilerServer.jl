@@ -39,6 +39,9 @@ runs them.
 - A `malloc_trim(0)` after the compile makes the parent about 0.7 GB smaller. The
   collector of Julia does it only when the largest memory of the process grew by a
   quarter. The copies write the same with the trim.
+- A parent that also takes each free chunk of its heap of `malloc` before the copies
+  takes the rest of the heap away from them: the median copy falls from 11.7 to 4.6
+  MB alone, and the sum over the 89 copies from 3.46 to 2.00 GB.
 
 ## The method
 
@@ -432,6 +435,28 @@ The run M2 repeats M1 with the option `--trim`, and it records the heap of the p
 So a `malloc_trim(0)` after the compile makes the parent about 0.7 GB smaller, but the copies
 write the same.
 
+The run M3 repeats M1 with the option `--hold`. Before each copy, the frozen parent A calls
+`malloc_trim(0)`, then it takes each free chunk of its heap with a `malloc` of the exact size of
+the chunk, and it keeps the chunks. A `malloc` writes no byte of the chunk that it gives, so the
+pages that the trim gave back stay with the system. The lists of glibc are then empty, and a copy
+takes its new memory at the end of the heap, on new pages, packed together. The first hold took
+37,171 chunks (884 MB) in 10 passes and 135 ms, and left 6 free chunks. The parent did not grow:
+its own memory went from 842 to 809 MB. In the same parent A, alone, in MB:
+
+| | frozen | frozen and held |
+|---|---|---|
+| a copy: median / mean / largest | 11.7 / 38.9 / 290 | 4.6 / 22.5 / 195 |
+| the sum over the 89 copies | 3,458 | 2,001 |
+| the `malloc` pages of the parent: median / mean | 10.0 / 27.2 | 2.8 / 4.0 |
+| new `malloc` pages: median / mean | 0.0 / 1.0 | 0.3 / 8.0 |
+| one quick / one full collection in a copy | 12.7 / 13.7 | 7.7 / 6.5 |
+| the time of the copies: sum | 17.2 s | 17.6 s |
+
+The links and the free chunks of the parent leave the copies. The new data of a copy moves to new
+pages, where it takes less room. The rest of the heap of `malloc` is the C and C++ data in use
+(a median of 1.7 MB of pages). The rest of a copy is mostly the pool: new objects in the free
+cells of the pool pages that the parent got after its freeze (a mean of 7.4 MB).
+
 ## What can be avoided
 
 | Write of a copy | Share | Way to avoid it | Needs a change of Julia |
@@ -442,7 +467,7 @@ write the same.
 | Pool pages with equal content, by `GC.gc()` in a test, and by a quick collection | the other part | the collector of a copy leaves each object of the parent alone, as it leaves an image object alone | yes |
 | A new object in a free cell of a page of the parent | 26 % to 34 % of the rest; about 60 % of these bytes are new content | the copy puts each new object on a new page | yes |
 | Fields of old objects, image objects | 0.6 % of the rest | nothing to gain | |
-| The heap of `malloc`: links and new data in the free chunks of the parent | 20 % to 38 % of the rest; with a frozen parent, the largest part | a parent with few free chunks in its heap of `malloc`: not tried | no |
+| The heap of `malloc`: links and new data in the free chunks of the parent | 20 % to 38 % of the rest; with a frozen parent, the largest part | the parent trims its heap of `malloc` and takes each free chunk before a copy (`--hold`, 135 ms) | no |
 | The heap of `malloc`: C and C++ data in use | a median of 2.4 MB of a copy | not examined | |
 
 CPython has the two changes of Julia as one call, `gc.freeze()`, for a server
@@ -487,4 +512,4 @@ that makes its workers by `fork`. The probe Julia has them as one call too,
 | `report.py` | the tables of a run |
 | `record/kernel/`, `record/platform/` | the rows of the measure of 2026-12-10: `rows.tsv` and `fields.tsv` for the copies that compile, `warm_rows.tsv` and `warm_fields.tsv` for the copies with code in the parent |
 | `record/kernel-each/`, `record/kernel-all/`, `record/kernel-all-frozen/`, `record/platform-each/` | the rows of the runs K1, K2, F1 and P1 of 2026-12-11, packed by `report.py --pack` |
-| `record/kernel-malloc/`, `record/kernel-malloc-trim/` | the rows of the runs M1 and M2 of 2026-12-11; `report.py record/kernel-malloc --malloc` gives the tables |
+| `record/kernel-malloc/`, `record/kernel-malloc-trim/`, `record/kernel-malloc-hold/` | the rows of the runs M1, M2 and M3 of 2026-12-11; `report.py record/kernel-malloc --malloc` gives the tables |

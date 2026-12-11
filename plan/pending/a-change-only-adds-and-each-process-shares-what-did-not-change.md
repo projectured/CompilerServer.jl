@@ -565,6 +565,13 @@ change as it is built.
   This is the probable cause of the parents of different size in K2 and F1. The trim before
   each copy took 8 ms. The copies do not change: alone, median / mean 12.3 / 37.8 MB in M1,
   12.0 / 38.4 MB with the trim, because the links stay in the first page of each free chunk.
+- [x] M3, on the word of the owner: M1 with `--hold`. Before each copy, the frozen parent trims
+  its heap of `malloc`, then takes each free chunk with a `malloc` of its exact size and keeps
+  it, so a copy takes its new memory on new pages. The first hold took 37,171 chunks (884 MB) in
+  135 ms; the parent did not grow (842 -> 809 MB of its own). Alone, frozen -> frozen and held:
+  median 11.7 -> 4.6 MB, mean 38.9 -> 22.5 MB, sum over 89 copies 3.46 -> 2.00 GB; the time of
+  the copies stays (17.2 -> 17.6 s). The rest: C and C++ data in use (median 1.7 MB) and new
+  objects in free cells of pool pages that the parent got after its freeze (mean 7.4 MB).
 
 **1c. The test session runs each part in a copy.** The work is in projectured-julia, in a
 worktree, on a branch.
