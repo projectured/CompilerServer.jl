@@ -1,6 +1,6 @@
 # One compiler server: where a run process gets its version
 
-> **Kind:** study · **For:** developer · **Status:** snapshot 2026-12-11; a study of the source, nothing is built and nothing is measured here · **Stands on:** [information-flow.md](../../design/information-flow.md)
+> **Kind:** study · **For:** developer · **Status:** snapshot 2026-12-11; a study of the source, with one measure on the kernel of projectured-julia; nothing is built · **Stands on:** [information-flow.md](../../design/information-flow.md)
 
 The owner proposed one compiler server for all projects and all worktrees of a
 machine. The server holds each version of each program, and it shares the pieces
@@ -15,7 +15,8 @@ process for each.
 
 The study read the source of Julia (`julia-compiler-server-1.14`, which is
 1.14.0-beta2 with the changes of this package) and the source of this package.
-It changed no code and it ran nothing. Each number comes from an earlier
+It changed no code of Julia and no code of this package. It has one measure of
+its own, the first probe near the end. Each other number comes from an earlier
 measure, and the text names that measure.
 
 ## The answer
@@ -39,9 +40,14 @@ measure, and the text names that measure.
   - the stop of a change at an equal summary;
   - one server for all trees.
 - **Types need no change.** A type cache holds no world number.
-- **One number is not known:** how many pages the stock apply of a change writes
-  in a process that holds a program. The probe at the end measures it with no
-  change of Julia.
+- **The first probe gave the number that was not known.** It applied one edit
+  to the kernel of projectured-julia with the stock runtime. The apply writes
+  21 MB for a method with few callers, in 17 ms. It writes 59 MB for a low
+  method, in 39 ms. A compile of the ended code in the same process adds 1.2 to
+  1.6 GB. So the process of a version must not compile.
+- **The owner proposed a tree with a holder at its root,** where the compiler
+  is a child that writes to the store. It removes two of the hard parts, and
+  the first probe supports it. A section below has the analysis.
 
 ## The design that this study stands on
 
@@ -235,9 +241,9 @@ fork (`rc_in_fork`, `src/replay.jl:1806`).
 - A process of a version that waits holds only the pages that it wrote.
 - A version with no process starts from the server by an apply of its list. The
   time grows with the list, so a long branch needs a new base at some time.
-- The stock apply ends all callers of a changed method. Each write of a last
-  world makes the page of that code instance private. No measure gives the
-  count of these pages.
+- The stock apply ends all callers of a changed method, and each entry of the
+  leaf cache of the dispatch. Each write of a last world makes a page private.
+  The first probe measured 21 and 59 MB for one edit of the kernel.
 - The collector of a child must not write the pages of its parent. The Julia
   branch `gc-freeze` has a change for this (142 lines, not landed).
 
@@ -248,7 +254,7 @@ fork (`rc_in_fork`, `src/replay.jl:1806`).
 | Change of Julia for the version | each compare of a world, in C and in the compiler | the state of five kinds of object, the table, the images | none |
 | Start of a test part | a fork | a fork | a fork: 6 to 33 ms (1) |
 | A change | an insert by the server | an insert into a new table | a stock apply: 0.4 to 9 ms for one edit (2) |
-| Memory of a version | the new objects | the new objects and the new part of the tables | the pages that the apply wrote: not measured |
+| Memory of a version | the new objects | the new objects and the new part of the tables | the pages that the apply wrote: 21 to 59 MB for one edit (4) |
 | A version with no process | set a number | set a pointer | apply the list of changes: 1 to 2.5 ms for one edit (3) |
 | A live switch in an application | the stock apply | blocked, see below | the stock apply |
 
@@ -258,6 +264,9 @@ fork (`rc_in_fork`, `src/replay.jl:1806`).
    (probe of a file of changes, 2026-11-23). It has no compile in it.
 3. The restore and the check of a file of changes for one edit in the same
    probe. A list of many edits is not measured.
+4. One edit of a method of the kernel of projectured-julia, in a copy of a
+   process that holds the compiled code of the kernel tests (the first probe,
+   2026-12-11). The process compiles nothing.
 
 ## The parts that are the same for each form
 
@@ -344,35 +353,99 @@ A live switch moves an application that runs to the next version.
   stay. A switch needs a conversion of this state, and no form gives one.
 - **In each form, the region of pieces must grow** in a process that runs.
 
-## A probe that this study proposes
+## The tree with a holder at its root
 
-The probe measures the number that decides between form 2a and form 2b. It
-changes no file of Julia and no file of this package. Its scripts go beside this
-document.
+The owner proposed this on 2026-12-11. It is in discussion.
 
-1. A process S holds a program, with one thread. The small case is the package
-   of five functions of the probe of a file of changes. The large case is the
-   kernel of projectured-julia.
-2. S makes two forks, V1 and V2. Each applies a different change with the stock
-   runtime. For the kernel, one change is the commit of the measure P5.
-3. Each of V1 and V2 makes two forks. Each fork runs a function or a test part,
-   and it sends the result to S.
-4. The probe reports, for V1 and V2: the time of the apply, and the pages that
-   the process has alone after it, by kind. It uses the method of the
-   copy-writes study.
-5. The probe reports, for each fork of a version: the time from the fork to the
-   result, and the pages that it has alone.
+```
+holder                    one thread; the base image and the store, mapped; it only forks
+├─ project base           the program of a project at one commit
+│  └─ version             the changes of one worktree
+│     ├─ compiler child   infers and compiles, writes pieces to the store, exits
+│     └─ test part        runs, sends its result, exits
+└─ coordinator            the requests of the agents, the changed files, what to prepare
+```
 
-What the result decides:
+The root only holds the shared pages and makes forks. It reads the store and
+never writes it. The compiler is a child that writes its results to the store.
+A tree of forks serves the versions. This is form 2b with another root.
 
-- If a process of a version has few pages alone, form 2b holds its memory.
-  Then the insert with a list is a later gain.
-- If the stock walk makes most pages of the code instances private, form 2b
-  needs the insert with a list first. Then the probe gives its measure of gain.
+**What it removes.**
 
-A second probe, after this one, is a fork of a process with four threads at a
-quiet point, with new threads in the child. It needs a change of Julia on a
-branch.
+- The quiet point. A process that forks has one thread: the holder, a project
+  base and a version. Only a leaf has threads.
+- The work memory at a fork. The holder has none.
+- The memory of a compile. A compiler child gives it back when it exits.
+- The life of a node. A node can stop at any time, because its children keep
+  their pages. Its parent and the store make it again.
+
+**What it needs.**
+
+1. The compiler child of a version is a child of that version, not of the
+   holder. Type inference needs the methods and the types of the version.
+2. A piece must be ready after a map, with no write. So the store has one
+   address range in all processes, and the holder reserves it before its first
+   fork. A piece reaches what differs between versions through a slot.
+3. Two versions share only through the store, because a fork shares only what
+   was there at the fork. So each large thing goes to the store.
+4. A leaf needs threads. Julia starts the threads that run tasks only in
+   `jl_start_threads`, at the start of a process (`threading.c:1027`). It needs
+   an addition for a child. The child has no thread record of a dead thread, so
+   the addition is smaller than a restart of threads.
+5. The other work of the server needs a place: the requests of the agents, the
+   read of the changed files, the choice of what to prepare. In the picture it
+   is one more child. Its name is a proposal of the study.
+
+**With no answer yet.** A piece holds addresses. After a restart of the holder,
+the base image and the store must get the same addresses again, or the pieces
+need a form that can move.
+
+## The first probe: what the apply of a change writes
+
+The probe is the script of the copy-writes study, with one more measure. Its
+rows are in `record/kernel-apply/` of that study.
+
+1. A process A holds the kernel tests of projectured-julia, with one thread. It
+   compiled the recorded list of calls, and it has 1.78 GB of its own.
+2. For each of two edits, a copy of A evaluates one method definition again,
+   with the same text. It compiles nothing. This is the stock apply.
+3. For each edit, another copy of A applies the edit, and then it compiles the
+   ended code again.
+
+| | `Base.show` of a cell | `Base.getindex` of a cell, a low method |
+| --- | --- | --- |
+| the time of the apply | 17 ms | 39 ms |
+| the copy has alone after the apply | 20.6 MB | 58.5 MB |
+| entries of the leaf cache that end | 48,451 | 48,451 |
+| code instances that end | 10 | 4,448 |
+| the compile again in the same process | 15.5 s | 94.1 s |
+| that process has alone after the compile | 1.25 GB | 1.62 GB |
+
+What the result says:
+
+- **The apply is cheap in time and not small in memory.** A version costs 21 to
+  59 MB for one edit, when its process only applies.
+- **One store pattern is 19.6 MB of each apply.** The insert of a method ends
+  each entry of the leaf cache of the dispatch and makes the cache empty
+  (`invalidate_leafcache`, `gf.c:3151`). For the edit with 10 ended code
+  instances this is 95 % of the pages. A change of Julia can remove it. The
+  study did not examine that change.
+- **The compile must not be in the process of the version.** It costs 20 to 60
+  times the memory of the apply, and it stays in each copy of that process.
+- **The text of the two edits is equal to the old text.** The stock runtime
+  still ends 4,448 code instances and compiles for 94 s. An insert that takes
+  the list of the ended code from the server ends none of them.
+
+Not measured: two versions at the same time, and a test part in a copy of a
+process that applied an edit and did not compile. Such a part compiles the ended
+code that it needs, until the store gives it.
+
+## The probes that this study proposes next
+
+- A fork of a process with one thread, with new threads in the child. It needs
+  a change of Julia on a branch.
+- An apply that does not store into each entry of the leaf cache. It needs a
+  change of Julia on a branch.
 
 ## Not examined
 
