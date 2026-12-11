@@ -45,9 +45,10 @@ measure, and the text names that measure.
   21 MB for a method with few callers, in 17 ms. It writes 59 MB for a low
   method, in 39 ms. A compile of the ended code in the same process adds 1.2 to
   1.6 GB. So the process of a version must not compile.
-- **The owner proposed a tree with a holder at its root,** where the compiler
-  is a child that writes to the store. It removes two of the hard parts, and
-  the first probe supports it. A section below has the analysis.
+- **The owner proposed a tree of holders,** where a holder only loads from the
+  store and forks, and the compiler is a child that writes the store. It
+  removes two of the hard parts, and the first probe supports it. A section
+  below has the analysis.
 
 ## The design that this study stands on
 
@@ -353,52 +354,63 @@ A live switch moves an application that runs to the next version.
   stay. A switch needs a conversion of this state, and no form gives one.
 - **In each form, the region of pieces must grow** in a process that runs.
 
-## The tree with a holder at its root
+## The tree of holders
 
-The owner proposed this on 2026-12-11. It is in discussion.
+The owner proposed this on 2026-12-11, in two steps, and confirmed how this
+study reads it. The plan `the-probes-show-whether-a-tree-of-holders-holds.md`
+has the probes that try it.
 
 ```
-holder                    one thread; the base image and the store, mapped; it only forks
-├─ project base           the program of a project at one commit
-│  └─ version             the changes of one worktree
-│     ├─ compiler child   infers and compiles, writes pieces to the store, exits
-│     └─ test part        runs, sends its result, exits
-└─ coordinator            the requests of the agents, the changed files, what to prepare
+root holder               the base image and the store, mapped
+└─ holder of a commit     a fork of a holder, and a load from the store
+   └─ holder of a worktree
+      ├─ compiler child   applies a change, infers, compiles, writes the store, exits
+      ├─ test part        runs, sends its result, exits
+      └─ application
 ```
 
-The root only holds the shared pages and makes forks. It reads the store and
-never writes it. The compiler is a child that writes its results to the store.
-A tree of forks serves the versions. This is form 2b with another root.
+- A holder has one thread. It maps the base and the store, it loads, and it
+  forks. It never evaluates a definition and it never compiles.
+- A compiler child, a test part and an application can be a fork of a holder at
+  each level.
+- A holder of a commit or of a worktree is a fork of a holder, and a load of the
+  difference from the store.
+
+This is form 2b, where a load takes the place of the apply. It replaces answer 7
+of the design above: the fork that makes a version does not stay.
 
 **What it removes.**
 
-- The quiet point. A process that forks has one thread: the holder, a project
-  base and a version. Only a leaf has threads.
-- The work memory at a fork. The holder has none.
+- The quiet point. A process that forks has one thread. Only a leaf has threads.
+- The work memory at a fork. A holder has none.
 - The memory of a compile. A compiler child gives it back when it exits.
 - The life of a node. A node can stop at any time, because its children keep
   their pages. Its parent and the store make it again.
 
 **What it needs.**
 
-1. The compiler child of a version is a child of that version, not of the
-   holder. Type inference needs the methods and the types of the version.
-2. A piece must be ready after a map, with no write. So the store has one
-   address range in all processes, and the holder reserves it before its first
-   fork. A piece reaches what differs between versions through a slot.
-3. Two versions share only through the store, because a fork shares only what
-   was there at the fork. So each large thing goes to the store.
-4. A leaf needs threads. Julia starts the threads that run tasks only in
-   `jl_start_threads`, at the start of a process (`threading.c:1027`). It needs
-   an addition for a child. The child has no thread record of a dead thread, so
-   the addition is smaller than a restart of threads.
-5. The other work of the server needs a place: the requests of the agents, the
-   read of the changed files, the choice of what to prepare. In the picture it
-   is one more child. Its name is a proposal of the study.
+1. A load that is fast and writes little. The stock insert wrote 21 to 59 MB
+   for one edit in the first probe.
+2. A piece that is ready after a map. Sharing goes only down the tree: two
+   holders that load the same piece share its file pages, and not what the load
+   writes. Today the install links code into private memory.
+3. A key of the content of a piece. With the name of today, a piece of one
+   version can go to another version by error.
+4. A freeze of the heap of each holder before it forks (`jl_gc_freeze`). One
+   full collection in a copy wrote 321 MB of the pages of its parent, and 12 MB
+   with a frozen parent (copy-writes, run F1).
+5. Threads in a leaf. Julia starts the threads that run tasks only in
+   `jl_start_threads`, at the start of a process (`threading.c:1027`).
+6. A fork that belongs to the process that asked for it. The fork gets its
+   terminal, its environment, its arguments and its limits from the holder. A
+   small launcher must pass them.
 
-**With no answer yet.** A piece holds addresses. After a restart of the holder,
-the base image and the store must get the same addresses again, or the pieces
-need a form that can move.
+**Not proven.** A load on a holder that loaded before. The file of changes of
+this package works for one file on a first image.
+
+**With no answer yet.** A piece holds addresses. After a restart of the root
+holder, the base image and the store must get the same addresses again, or the
+pieces need a form that can move.
 
 ## The first probe: what the apply of a change writes
 
