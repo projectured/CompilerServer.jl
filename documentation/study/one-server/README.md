@@ -1,0 +1,396 @@
+# One compiler server: where a run process gets its version
+
+> **Kind:** study · **For:** developer · **Status:** snapshot 2026-12-11; a study of the source, nothing is built and nothing is measured here · **Stands on:** [information-flow.md](../../design/information-flow.md)
+
+The owner proposed one compiler server for all projects and all worktrees of a
+machine. The server holds each version of each program, and it shares the pieces
+that the versions have in common. It runs no code of a project. A test or an
+application runs in a process that the server makes for one version.
+
+The map of the information flow says what a version is: a set of tables that
+name pieces, and a piece holds no version. Julia does not keep a program in this
+form. This study finds where the runtime of Julia keeps the version. Then it
+names what must change so that one server can hold many versions and make a run
+process for each.
+
+The study read the source of Julia (`julia-compiler-server-1.14`, which is
+1.14.0-beta2 with the changes of this package) and the source of this package.
+It changed no code and it ran nothing. Each number comes from an earlier
+measure, and the text names that measure.
+
+## The answer
+
+- **The world number can not select a version.** A world range is one interval
+  on one line of numbers. The versions of many worktrees make a tree.
+- **Julia keeps the state of a version in the objects that versions must
+  share.** A method, a method instance, a code instance, a binding and a module
+  each hold world numbers or lists that are true for one version. So a set of
+  live tables for each version in one process needs a move of this state out of
+  five kinds of object.
+- **The stock tables are enough when one process holds one line of versions.**
+  Then the tree of versions is a tree of processes. The server keeps a version
+  as a base and a list of changes, and the process of the version applies the
+  list. The copy-on-write of `fork` shares the tables between a version and its
+  parent. This form needs no change of the dispatch of Julia.
+- **Four parts are the same work for each form, and they are the larger
+  part:**
+  - the run process with its threads;
+  - the pieces as shared objects with shared code;
+  - the stop of a change at an equal summary;
+  - one server for all trees.
+- **Types need no change.** A type cache holds no world number.
+- **One number is not known:** how many pages the stock apply of a change writes
+  in a process that holds a program. The probe at the end measures it with no
+  change of Julia.
+
+## The design that this study stands on
+
+The owner gave these answers on 2026-12-11.
+
+1. One server serves all projects and all worktrees. It starts from a base
+   image. It parses, holds the program objects, prints code, compiles, and reads
+   and writes the store. It runs no code of a project.
+2. Each change of an agent makes a version at once. The server prepares the
+   version at low priority. A request for a run gives it high priority. The
+   server drops the work of a version that a newer version replaced.
+3. A fork of the server expands the macros in one batch, evaluates the
+   constants, and does the type inference. Its results come back as pieces.
+4. A run process takes three things from the server, read only: the base image,
+   the pieces, and the tables of its one version. It does not take the work
+   memory, the threads or the open files of the server.
+5. A run process has its own threads, because the two projects use threads.
+6. The server prepares the compiled code before the run, from a record of the
+   signatures that each test part needs. Each compiled piece goes to disk. A run
+   process compiles only as a last resort.
+7. The fork that made a version stays as the process of that version. Each test
+   part is a copy of it. A version with no process starts again from the server.
+8. The disk holds everything. The memory of the server is a cache.
+9. The first design serves the tests of the agents. The live update of an
+   application comes later, and this study names what blocks it.
+
+## The tables that a run process needs
+
+A run process needs four tables for its one version. Each table names pieces
+that many versions share.
+
+| Table | From | To |
+| --- | --- | --- |
+| dispatch | the types of a call | a method |
+| code | a method and its argument types | a piece of compiled code |
+| names | a module and a name | a value, a type or another name |
+| references | a callee, a global or a type that a piece names | an address in this process |
+
+## Where Julia keeps the version today
+
+All paths are in `src/` of the Julia tree, if the text does not say otherwise.
+
+### Methods and dispatch
+
+- A process has one method table: `jl_method_table` is a macro for
+  `internal_global.method_table` (`julia_internal.h:246`). `gf.c` names it 33
+  times. `Core.methodtable` is the same object, bound once at the start
+  (`builtins.c:3193`), and the Julia code of the compiler names it.
+- A process has one counter, `jl_world_counter` (`gf.c:37`). Each task holds a
+  world number, and 259 lines of `src/` read or set it.
+- An entry of the table has a first and a last world (`julia.h:1047`). A method
+  has `primary_world`, `dispatch_status` and `interferences` (`julia.h:439`).
+- A dynamic call reads only this table (`gf.c:5527`, `gf.c:5574`). A cache of
+  4,096 call sites compares the world of the task with the range of its entry
+  (`gf.c:5633`).
+- An insert takes the next world by itself (`gf.c:4204`). The caller can not
+  give the world.
+- An insert writes into other methods. It adds the new method to the
+  `interferences` of each method that it intersects (`gf.c:4112` to `4130`). It
+  sets `dispatch_status` on method instances (`gf.c:1943`, `gf.c:2299`).
+- Some functions take a table as an argument: `jl_matching_methods`,
+  `jl_gf_invoke_lookup_worlds`, `jl_method_lookup_by_tt`, `jl_method_def` and
+  `jl_method_table_insert`. The compiler can look in an overlay table first.
+  The dynamic call takes no table.
+
+### Code
+
+- A method instance holds the list of its code instances in `cache`
+  (`julia.h:511`). A code instance has a first and a last world and an `owner`
+  (`julia.h:561` to `569`).
+- The run takes the first code instance of the list that passes three tests
+  (`jl_method_compiled_callptr`, `gf.c:4368`). It has the owner `nothing`, its
+  range holds the world of the task, and it has compiled code.
+- A method instance holds the list of its callers in `backedges`. When a method
+  changes, `invalidate_code_instance` (`gf.c:2508`) sets the last world of each
+  caller, and of the callers of each caller, with no limit of depth.
+- The walk does not compare summaries. A caller ends when its callee ends, also
+  when the new callee has an equal return type and equal effects.
+- A code instance stores the questions of its inference in `edges`. Only the
+  load of an image asks them again (`Compiler/src/reinfer.jl`).
+- The `owner` keeps the results of another compiler apart. A dynamic call never
+  takes a code instance with another owner, so the owner can not select a
+  version.
+
+### Names
+
+- A binding has one `value` for all worlds, and a chain of partitions
+  (`julia.h:934` to `977`). Each partition has a first and a last world. A
+  constant, an import and the type of a global are in a partition.
+- A read gives the world: `jl_get_binding_partition(b, world)` (`module.c:554`).
+- A module holds its bindings, its `using` list with world ranges, and the list
+  of the methods that the runtime scanned for names.
+- A definition replaces the partition for the next world, under the lock of the
+  counter (`jl_replace_binding_locked`, `module.c:1974`). Then the runtime ends
+  the code that read the old partition.
+
+### Types
+
+- A type name and its caches hold no world number.
+- A `struct` with other fields makes a new type with a new type name. The old
+  type stays, with its values and its code. An equal definition keeps the old
+  type (`jl_f__equiv_typedef`, `builtins.c:3017`).
+- So all versions can share the type objects as they are.
+
+## Way 1: the world number selects the version
+
+All versions are in the tables of the server. Each version has a world number,
+and a run process sets the world of its tasks.
+
+It does not hold for a tree. Take two worktrees with the versions A1 and B1, and
+then A2. A method that only A has must be visible in A1 and A2 and not in B1.
+One interval can not say that, in any order of the three numbers.
+
+To make it hold, each world range becomes a set of versions. That changes:
+
+- the entries of the method table, the code instances and the partitions;
+- the `using` lists and the cache of call sites;
+- the 86 lines of the compiler that name `WorldRange`.
+
+The fast path of `dispatch_status` for the latest world goes away. The insert
+must take a version from its caller.
+
+Way 1 also keeps the stock walk, which ends all callers. I do not propose it.
+
+## Way 2: a table for each version
+
+### Form 2a: live tables for each version in the server
+
+The server holds a method table, a table of code and a table of names for each
+version, as objects of the runtime. A run process sets one pointer to the tables
+of its version.
+
+**What is there.** The pointer of the method table is one variable. The lookup
+functions take a table. A child that sets the pointer has one table, so the
+dynamic call needs no change.
+
+**What blocks it.** The objects that the versions must share hold state of one
+version:
+
+| Object | State of one version |
+| --- | --- |
+| method | `primary_world`, `dispatch_status`, `interferences` |
+| method instance | `cache` (the code), `backedges` (the callers), `dispatch_status` |
+| code instance | the first and the last world |
+| binding | the chain of partitions, `backedges` |
+| module | the bindings, the `using` list, the list of scanned methods |
+
+Two answers exist, and each has a cost.
+
+- **Move the state into the tables of the version.** Then each reader of these
+  fields changes. Counts of the lines that name a field, as an order of size:
+  `max_world` 52 in `gf.c`, 33 in `module.c`, 16 in `staticdata.c`; `backedges`
+  12, 10 and 18; `dispatch_status` 19 in `gf.c`. The writer and the loader of
+  images change too.
+- **Give each version its own objects of these kinds.** Then a version costs
+  memory for each method and each binding of the program, not for the change.
+
+The stock insert changes a table in place. So the server also needs a table
+that a new version can extend with no copy of the whole table. `Core.methodtable`
+stays bound to the first table, and 16 lines of Julia code name it.
+
+### Form 2b: stock tables in the process of the version
+
+No process holds two versions. The tree of versions is a tree of processes:
+
+```
+server ─ project base ─ version of a worktree ─ test part
+```
+
+- The server holds the source objects, the pieces and, for each version, the
+  list of its changes from a base. It holds no live table of a project.
+- A project base holds the program of one project at one commit. It is a
+  process, or an image that a process loads. A worktree starts from it, so its
+  list holds only the changes of its branch. This level is a proposal of the
+  study.
+- A fork of the server becomes the process of a version. It applies the list
+  with the stock runtime. This is the fork that expands the macros and evaluates
+  the constants.
+- A test part is a fork of the process of its version.
+- The next version of the same worktree is the next world in the same process.
+  That is the one case where a line of worlds is correct.
+
+**What is there.** All of the dispatch, the tables and the worlds, with no
+change. The copy-on-write of `fork` shares each page of the tables that the
+change did not write. This package writes the changes of a process as a file
+that a program with the first image loads (`src/changes.jl`). It runs work in a
+fork (`rc_in_fork`, `src/replay.jl:1806`).
+
+**What it costs.**
+
+- A process of a version that waits holds only the pages that it wrote.
+- A version with no process starts from the server by an apply of its list. The
+  time grows with the list, so a long branch needs a new base at some time.
+- The stock apply ends all callers of a changed method. Each write of a last
+  world makes the page of that code instance private. No measure gives the
+  count of these pages.
+- The collector of a child must not write the pages of its parent. The Julia
+  branch `gc-freeze` has a change for this (142 lines, not landed).
+
+### The three forms
+
+| | Way 1, with sets | Form 2a | Form 2b |
+| --- | --- | --- | --- |
+| Change of Julia for the version | each compare of a world, in C and in the compiler | the state of five kinds of object, the table, the images | none |
+| Start of a test part | a fork | a fork | a fork: 6 to 33 ms (1) |
+| A change | an insert by the server | an insert into a new table | a stock apply: 0.4 to 9 ms for one edit (2) |
+| Memory of a version | the new objects | the new objects and the new part of the tables | the pages that the apply wrote: not measured |
+| A version with no process | set a number | set a pointer | apply the list of changes: 1 to 2.5 ms for one edit (3) |
+| A live switch in an application | the stock apply | blocked, see below | the stock apply |
+
+1. The start of a copy of a process that held the kernel suite or a platform
+   sample of projectured-julia (copy-writes, 2026-12-10).
+2. The evaluation of the changed expression in the test project of `bench/`
+   (probe of a file of changes, 2026-11-23). It has no compile in it.
+3. The restore and the check of a file of changes for one edit in the same
+   probe. A list of many edits is not measured.
+
+## The parts that are the same for each form
+
+### The run process
+
+- **A fork of a process with threads.** The child has one thread. No code in
+  `src/` handles a fork: no `pthread_atfork`, and no call of `uv_loop_fork`.
+- **The quiet point.** A lock that another thread held stays locked in the child
+  for all time. A thread that the collector stopped can hold such a lock, for
+  example the lock of the JIT (`jitlayers.cpp:395`). So a stop of the world is
+  not enough. The parent must fork when each other thread sleeps in the
+  scheduler. A process of a version that waits for a request is in this state.
+- **Threads in the child.** `jl_start_threads` (`threading.c:962`) runs once,
+  at the start. A thread record of the parent stays in the child with its heap,
+  and no thread runs it. Julia needs an addition that gives each record a new
+  thread, and starts the threads of the collector and the thread for signals
+  again.
+- **What this package does today.** `rc_fork_handle` (`src/replay.jl:1680`)
+  needs one Julia thread. The child opens its own handle to the memory of the
+  JIT (`rc_own_jit_memory!`).
+- **The other way.** A new process maps the base image and the pieces from
+  files. It shares them through the page cache, not through the server. It
+  needs no quiet point.
+- **The memory of a new process.** At its start it has 33 MB outside the image
+  with the stock system image, and 59 MB with the image of the IDE of
+  omnet-julia. With no prelink of the image it also writes 93 MB or 702 MB of
+  the image. These numbers come from `/proc/self/smaps` on 2026-12-11, and no
+  document stores that measure. Section 11.7 of the architecture has the time
+  of a start.
+
+### The pieces as shared objects with shared code
+
+- **A region that only grows.** The runtime knows the objects of an image by an
+  address range (`image_tree`, `staticdata.c:195`). A second image adds a range
+  while the process runs (`staticdata.c:5262`). So a region of pieces can be a
+  set of ranges whose objects the collector does not free and does not move.
+- **A region that many processes map.** A file map is shared with no copy of the
+  page tables at a fork. A process maps the new end of the region when it needs
+  a piece from it.
+- **Code.** A part of this package is an object file. A call to another part
+  stays a symbol, and a value is a slot (Julia changes 1 and 3). The install
+  links the part into the private memory of the JIT (`jl_install_objects`). Code
+  that many processes share must reach a callee through a slot, and the slots
+  are the table of references of a version. This is not there.
+- **Keys.** The name of a part has the settings, the place of the method, the
+  argument types and the return type (`apart_part_name`, `src/apart.jl:835`). It
+  is not a key of the content, so two versions of one function need a second
+  part of the name.
+
+### The stop of a change at an equal summary
+
+The measure P5 found that one commit of the kernel ended the typed code of
+41,164 callers. More than 99.9 % of them came out equal. The stock walk ends
+them all in each form. So each form needs an insert that takes the list of the
+code that ends from the server, in place of the walk. The server computes the
+list from the stored questions (`edges`) and the summaries. This insert is not
+there. The record of what an evaluation used is there (`jl_set_use_record`,
+Julia change 26).
+
+### The server
+
+- `serve(socket)` (`src/server.jl:118`) is one server for one source tree. A
+  server for all trees is not there.
+- A fork returns a result through a pipe (`rc_in_fork`). A fork that returns
+  pieces to the store of the server is not there.
+- The store keeps the record of an inference result, with no typed code
+  (`apart_entry`, `src/apart.jl:1312`). The server needs the typed code to
+  inline a callee with no new inference.
+- The record of the workload is one list for a package. A record of the
+  signatures for each test part, in the order of need, is not there.
+
+## What blocks a later live switch of the version
+
+A live switch moves an application that runs to the next version.
+
+- **Form 2a blocks it.** A change of the table pointer is not safe while other
+  threads run, and the cache of call sites compares worlds, not tables.
+- **Way 1 and form 2b do it with the stock apply** in the process of the
+  application. The list of changes and the pieces come from the server. The
+  load of a file of changes into a program is there, in 1 to 2.5 ms for one edit.
+- **In each form, a task keeps its world.** The application needs a point in its
+  loop where it takes the latest world.
+- **In each form, a changed `struct` is a new type.** The values of the old type
+  stay. A switch needs a conversion of this state, and no form gives one.
+- **In each form, the region of pieces must grow** in a process that runs.
+
+## A probe that this study proposes
+
+The probe measures the number that decides between form 2a and form 2b. It
+changes no file of Julia and no file of this package. Its scripts go beside this
+document.
+
+1. A process S holds a program, with one thread. The small case is the package
+   of five functions of the probe of a file of changes. The large case is the
+   kernel of projectured-julia.
+2. S makes two forks, V1 and V2. Each applies a different change with the stock
+   runtime. For the kernel, one change is the commit of the measure P5.
+3. Each of V1 and V2 makes two forks. Each fork runs a function or a test part,
+   and it sends the result to S.
+4. The probe reports, for V1 and V2: the time of the apply, and the pages that
+   the process has alone after it, by kind. It uses the method of the
+   copy-writes study.
+5. The probe reports, for each fork of a version: the time from the fork to the
+   result, and the pages that it has alone.
+
+What the result decides:
+
+- If a process of a version has few pages alone, form 2b holds its memory.
+  Then the insert with a list is a later gain.
+- If the stock walk makes most pages of the code instances private, form 2b
+  needs the insert with a list first. Then the probe gives its measure of gain.
+
+A second probe, after this one, is a fork of a process with four threads at a
+quiet point, with new threads in the child. It needs a change of Julia on a
+branch.
+
+## Not examined
+
+- How a method cache fills in a child, and how many pages that writes.
+- The time of a fork of a server that holds many gigabytes of work memory.
+- A method that an edit deletes, and a change of `using`, `import` or `export`,
+  in a list of changes.
+- How the server keeps its work objects apart from the pages that a fork takes.
+- The time of an apply of a long list of changes.
+
+## The sources
+
+Four surveys of the source, each checked against the files at the lines that
+this document names:
+
+- this package: the store of parts, the install, the fork, the server;
+- Julia: methods and dispatch (`gf.c`, `julia.h`, `julia_internal.h`);
+- Julia: code instances, names and types (`gf.c`, `module.c`, `builtins.c`,
+  `Compiler/src`);
+- Julia: threads, a fork and the objects of an image (`threading.c`,
+  `scheduler.c`, `staticdata.c`).
