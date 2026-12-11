@@ -33,9 +33,12 @@ runs them.
   that: a mean of 38.6 MB, and one full collection in a copy writes 12 MB in place
   of 321 MB.
 - With a frozen parent, the largest rest is the heap of `malloc`, and almost none
-  of it is Julia data. The parent has 1,165 MB of free chunks there. glibc keeps
-  its lists in the free chunks, so a copy changes their links on a median of
-  4.4 MB of pages, and it puts its new data into them.
+  of it is Julia data. The parent has 1,165 MB of free chunks there after its
+  compile. glibc keeps its lists in the free chunks, so a copy changes their links
+  on a median of 4.4 MB of pages, and it puts its new data into them.
+- A `malloc_trim(0)` after the compile makes the parent about 0.7 GB smaller. The
+  collector of Julia does it only when the largest memory of the process grew by a
+  quarter. The copies write the same with the trim.
 
 ## The method
 
@@ -411,8 +414,23 @@ The collected parent gives the same numbers: the freeze does not change the heap
   library, as a C++ object with virtual functions does.
 
 So with a frozen parent, the free memory of `malloc` in the parent is the main cost of a copy.
-The probe does not find where the free memory comes from, nor how much of it the parent holds
-in memory.
+
+The run M2 repeats M1 with the option `--trim`, and it records the heap of the parent:
+
+- The free memory comes from the compile. While A compiles the 5,201 calls, its heap of
+  `malloc` grows from 41 to 1,024 MB, and A gets 989 MB of its own there, of 1,401 MB.
+- The collector of Julia calls `malloc_trim(0)` after a full collection, but only when the
+  largest memory of the process (`maxrss`) grew by a quarter since its last trim. In M2 this
+  occurred in the full collections of the freeze: A gave 766 MB of its heap back, and its own
+  memory fell from 1,516 to 735 MB. In M1 it did not occur, and A kept 1,436 MB.
+- A `malloc_trim(0)` of A before each copy then took 8 ms and gave 34 MB more back.
+- The copies do not change. Alone, median / mean / largest: 12.3 / 37.8 / 236 MB in M1, where
+  A kept its free memory; 11.9 / 38.1 / 264 MB in M2 frozen; 12.0 / 38.4 / 257 MB with the trim
+  before each copy. The trim gives back only the pages inside a free chunk. The first page of a
+  free chunk keeps the links, and a free chunk that is smaller than a page stays.
+
+So a `malloc_trim(0)` after the compile makes the parent about 0.7 GB smaller, but the copies
+write the same.
 
 ## What can be avoided
 
@@ -447,6 +465,9 @@ that makes its workers by `fork`. The probe Julia has them as one call too,
 - The memory of its own of the parent A of the way `all_traced` was 1.24 GB in
   K2 and 653 MB in F1, with the same calls. A short check with 2 kernel parts
   gave 787 MB for the parent of the way `all_list`, against 1.77 GB in K2 and F1.
+  The probable cause is the trim of the collector, which occurs in some runs and
+  not in others (the section on the heap of `malloc`). The probe did not record
+  the heap in these runs.
 - In the way `traced`, a middle process for each kernel part gives a median copy
   about 10 MB more than the way `ran`, mostly in the `malloc` pages of the parent.
 
@@ -454,8 +475,8 @@ that makes its workers by `fork`. The probe Julia has them as one call too,
 
 - A copy that takes its machine code from the store.
 - A copy with more than one thread.
-- Where the 1,165 MB of free memory in the heap of `malloc` of the parent come from, and how
-  much of it the parent holds in memory.
+- Which part of the compile leaves the free memory in the heap of `malloc`: LLVM or the
+  runtime of Julia.
 - Which code owns the C and C++ data in use that a copy writes.
 
 ## The files
@@ -466,4 +487,4 @@ that makes its workers by `fork`. The probe Julia has them as one call too,
 | `report.py` | the tables of a run |
 | `record/kernel/`, `record/platform/` | the rows of the measure of 2026-12-10: `rows.tsv` and `fields.tsv` for the copies that compile, `warm_rows.tsv` and `warm_fields.tsv` for the copies with code in the parent |
 | `record/kernel-each/`, `record/kernel-all/`, `record/kernel-all-frozen/`, `record/platform-each/` | the rows of the runs K1, K2, F1 and P1 of 2026-12-11, packed by `report.py --pack` |
-| `record/kernel-malloc/` | the rows of the run M1 of 2026-12-11; `report.py record/kernel-malloc --malloc` gives its tables |
+| `record/kernel-malloc/`, `record/kernel-malloc-trim/` | the rows of the runs M1 and M2 of 2026-12-11; `report.py record/kernel-malloc --malloc` gives the tables |

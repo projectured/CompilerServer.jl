@@ -185,6 +185,11 @@ if "--malloc" in sys.argv:
         print(f"  {setting}: the heap {first['malloc_heap_kb'] / 1024:.0f} MB in {first['malloc_heap_chunks']} chunks;"
               f" free {first.get('parent_malloc_free_kb', 0) / 1024:.0f} MB in {first['malloc_heap_free_chunks']} chunks;"
               f" {first['malloc_heap_arrays']} arrays of the collector")
+    for row in rows:
+        if row["part"] in PARENTS and "before_heap_Private_Dirty_kb" in row:
+            print(f"  {row['setting']:24} the parent: its own {row['before_Private_Dirty_kb'] / 1024:6.0f} -> {row['after_Private_Dirty_kb'] / 1024:6.0f} MB,"
+                  f" its own in the heap {row['before_heap_Private_Dirty_kb'] / 1024:6.0f} -> {row['after_heap_Private_Dirty_kb'] / 1024:6.0f} MB,"
+                  f" the heap {row['before_heap_Size_kb'] / 1024:6.0f} -> {row['after_heap_Size_kb'] / 1024:6.0f} MB")
     print(f"{'pages MB, by the kind with the most words':46}" + "".join(" | " + f"{setting:^29}" for setting in settings))
     for kind in MALLOC_KINDS:
         table(f"  {kind}", lambda row: megabytes(row.get(f"pages_malloc_kind_{kind}", 0)))

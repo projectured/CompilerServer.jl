@@ -556,7 +556,15 @@ change as it is built.
 
   glibc keeps the links of its lists in the free chunks, so a `malloc` or a `free` of a copy
   changes about 4 words on each of many pages of the parent. The freeze does not change these
-  numbers. Where the free memory comes from is not measured.
+  numbers.
+- [x] M2, on the word of the owner: M1 with `malloc_trim(0)` in the frozen parent before each
+  copy (`--trim`). The free memory comes from the compile: the heap of A grows from 41 to
+  1,024 MB, and A gets 989 MB of its own there. The collector of Julia calls `malloc_trim(0)`
+  after a full collection only when `maxrss` grew by a quarter since its last trim. In M2 that
+  occurred in the freeze (A fell from 1,516 to 735 MB of its own), in M1 not (A kept 1,436 MB).
+  This is the probable cause of the parents of different size in K2 and F1. The trim before
+  each copy took 8 ms. The copies do not change: alone, median / mean 12.3 / 37.8 MB in M1,
+  12.0 / 38.4 MB with the trim, because the links stay in the first page of each free chunk.
 
 **1c. The test session runs each part in a copy.** The work is in projectured-julia, in a
 worktree, on a branch.

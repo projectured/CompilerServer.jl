@@ -3,7 +3,7 @@
 #     julia --startup-file=no --threads=1 --gcthreads=1,0 copy_writes.jl OUT toy
 #     julia --startup-file=no --threads=1 --gcthreads=1,0 --project=ENV copy_writes.jl OUT suite PACKAGE SUITE
 #           [--limit N] [--only REGEX] [--skip REGEX] [--cold SETTING|none] [--warm]
-#           [--ways WAY,...] [--edit Module.Path@file:line]... [--frozen]
+#           [--ways WAY,...] [--edit Module.Path@file:line]... [--frozen [--trim]]
 #
 # The parent process P loads the program. For each part and each setting, P makes two copies
 # of itself, one after the other:
@@ -35,7 +35,8 @@
 # `Module.Path`, compiles the calls again, and measures a copy of itself for each part. `--cold
 # none` measures no copy that compiles. `--frozen` needs a Julia with `jl_gc_freeze`: A then also
 # freezes its heap and measures a copy of itself for each part again, and each E freezes its heap
-# after its compile.
+# after its compile. `--trim` then gives the free pages of the heap of `malloc` of A back to the
+# system before each copy, and measures a copy for each part again.
 #
 # The mode `toy` needs no project: it measures five small actions in a process with about
 # 200 MB of small objects. The mode `suite` measures the fast parts of a test suite that
@@ -901,6 +902,24 @@ function self_memory()
     return found
 end
 
+# The memory of the heap of `malloc` of this process (the regions `[heap]`), in kB, by the names
+# of `/proc/self/smaps`.
+function heap_memory()
+    found = Dict{String, Int}()
+    in_heap = false
+    for line in eachline("/proc/self/smaps")
+        words = split(line)
+        isempty(words) && continue
+        if !endswith(words[1], ':')
+            in_heap = length(words) >= 6 && words[6] == "[heap]"
+        elseif in_heap && length(words) == 3 && words[3] == "kB"
+            key = String(rstrip(words[1], ':'))
+            found[key] = get(found, key, 0) + parse(Int, words[2])
+        end
+    end
+    return found
+end
+
 # In a copy only: from now on, the runtime writes each call that it compiles to `path`, as
 # `--trace-compile=path` does.
 function start_trace!(path::String)
@@ -971,6 +990,10 @@ function add_memory!(counts::Dict{String, Int}, prefix::String)
     memory = self_memory()
     for key in ("Rss", "Pss", "Private_Dirty", "Shared_Dirty", "Anonymous", "Swap")
         counts[prefix * key * "_kb"] = get(memory, key, 0)
+    end
+    heap = heap_memory()
+    for key in ("Size", "Rss", "Private_Dirty")
+        counts[prefix * "heap_" * key * "_kb"] = get(heap, key, 0)
     end
     counts[prefix * "live_bytes"] = Int(Base.gc_live_bytes())
     return counts
@@ -1105,6 +1128,12 @@ function freeze_parent!()
     return facts
 end
 
+# With `--trim`, the frozen parent A then also gives the free pages of its heap of `malloc` back
+# to the system before each copy (`malloc_trim(0)`), and measures a copy for each part again.
+const TRIM = Ref(false)
+
+trim_parent!() = ccall(:malloc_trim, Cint, (Csize_t,), 0)
+
 function has_freeze()
     try
         cglobal(:jl_gc_freeze)
@@ -1151,6 +1180,7 @@ function prepare_all_and_measure(out::String, names::Vector{String}, runners::Ve
         flush(stdout)
         settings = [(setting, no_full) for (setting, _, no_full) in SETTINGS[2:3]]
         FROZEN[] && push!(settings, ("frozen", false))
+        FROZEN[] && TRIM[] && push!(settings, ("frozen_trimmed", false))
         for (setting, no_full) in settings
             if setting == "frozen"
                 frozen = freeze_parent!()
@@ -1158,9 +1188,20 @@ function prepare_all_and_measure(out::String, names::Vector{String}, runners::Ve
                 println(rpad(string("all_", way, "_freeze"), 30), "froze ", frozen["frozen_bytes"] >> 20, " MB in ",
                         frozen["freeze_ms"], " ms; the parent has ", frozen["after_Private_Dirty_kb"], " kB of its own")
                 flush(stdout)
+            elseif setting == "frozen_trimmed"
+                settle_parent!()
+                trimmed = add_memory!(Dict{String, Int}(), "before_")
+                trimmed["trim_ms"] = round(Int, 1000 * @elapsed trim_parent!())
+                add_memory!(trimmed, "after_")
+                write_counts(io, string("all_", way, "_trim"), "(parent)", trimmed, Dict{String, Int}())
+                println(rpad(string("all_", way, "_trim"), 30), "trimmed in ", trimmed["trim_ms"], " ms; the parent has ",
+                        trimmed["before_Private_Dirty_kb"], " -> ", trimmed["after_Private_Dirty_kb"], " kB of its own, its heap ",
+                        trimmed["before_heap_Private_Dirty_kb"], " -> ", trimmed["after_heap_Private_Dirty_kb"], " kB")
+                flush(stdout)
             end
             for (name, runner) in zip(names, runners)
                 settle_parent!()
+                setting == "frozen_trimmed" && trim_parent!()
                 counts, fields = measure(runner, no_full, handle, buffer, limit)
                 label = string("all_", way, "_", setting)
                 write_counts(io, label, name, counts, fields)
@@ -1339,6 +1380,9 @@ function main(arguments::Vector{String})
     FROZEN[] = "--frozen" in arguments
     FROZEN[] && (arguments = filter(!=("--frozen"), arguments))
     FROZEN[] && !has_freeze() && error("--frozen needs a Julia with `jl_gc_freeze`")
+    TRIM[] = "--trim" in arguments
+    TRIM[] && (arguments = filter(!=("--trim"), arguments))
+    TRIM[] && !FROZEN[] && error("--trim needs --frozen")
     cold = nothing
     ways = String[]
     edits = String[]
