@@ -1,0 +1,960 @@
+all_list_collected	Core.TypeMapEntry.max_world	287216
+all_list_collected	Memory{Any}[elements]	7892
+all_list_collected	image: Core.Array.size	3475
+all_list_collected	image: (no header found)	3194
+all_list_collected	Core.Array.size	3150
+all_list_collected	Core.Array.ref	2100
+all_list_collected	SimpleVector[elements]	1291
+all_list_collected	Memory{UInt8}[elements]	1091
+all_list_collected	image: Core.Array.ref	890
+all_list_collected	Core.MethodInstance.cache_with_orig	559
+all_list_collected	image: Memory{Any}[elements]	511
+all_list_collected	Core.TypeMapEntry.func	478
+all_list_collected	image: Core.Array.(header)	433
+all_list_collected	image: Core.GenericMemory.(header)	240
+all_list_collected	image: SimpleVector[elements]	221
+all_list_collected	image: Core.TypeName.flags	201
+all_list_collected	Core.CodeInstance.max_world	147
+all_list_collected	Core.MethodInstance.backedges	144
+all_list_collected	image: Core.Method.(header)	142
+all_list_collected	image: Core.SimpleVector.(header)	108
+all_list_collected	image: Core.Method.specializations	101
+all_list_collected	Core.Method.isva	93
+all_list_collected	Core.Method.specializations	93
+all_list_collected	image: Base.IdDict.ndel	91
+all_list_collected	image: Core.Method.speckeyset	79
+all_list_collected	image: Base.IdDict.count	67
+all_list_collected	image: Base.IdDict.(header)	54
+all_list_collected	image: Base.IdDict.ht	54
+all_list_collected	Core.CodeInstance.specptr	46
+all_list_collected	Core.CodeInstance.invoke	46
+all_list_collected	Core.CodeInstance.time_infer_self	46
+all_list_collected	String[bytes]	36
+all_list_collected	Memory{UInt16}[elements]	35
+all_list_collected	image: Core.TypeMapEntry.next	35
+all_list_collected	Core.TypeMapEntry.next	29
+all_list_collected	image: Core.UnionAll.(header)	23
+all_list_collected	image: Base.ReentrantLock.(header)	22
+all_list_collected	Core.MethodInstance.cache	22
+all_list_collected	image: Core.MethodInstance.cache_with_orig	20
+all_list_collected	image: Core.TypeMapLevel.(header)	19
+all_list_collected	image: Core.TypeMapEntry.(header)	18
+all_list_collected	image: String[bytes]	17
+all_list_collected	image: Core.Int32.(header)	16
+all_list_collected	image: Core.TypeofBottom.(header)	16
+all_list_collected	image: Base.Regex.regex	15
+all_list_collected	image: Core.String.(header)	14
+all_list_collected	image: Core.TypeMapLevel.arg1	14
+all_list_collected	image: Base.Dict.age	13
+all_list_collected	image: Base.Iterators.Stateful.(header)	13
+all_list_collected	image: Base.Iterators.Stateful.nextvalstate	13
+all_list_collected	image: Core.Union.(header)	11
+all_list_collected	image: Core.UInt32.(header)	11
+all_list_collected	image: Memory{String}[elements]	10
+all_list_collected	image: Core.TypeVar.(header)	9
+all_list_collected	image: Base.Dict.count	9
+all_list_collected	image: Core.MethodInstance.(header)	9
+all_list_collected	image: Core.Module.(header)	9
+all_list_collected	image: Core.Method.isva	8
+all_list_collected	image: Core.TypeofVararg.(header)	8
+all_list_collected	image: Core.Binding.(header)	8
+all_list_collected	Core.Task.invoked	8
+all_list_collected	Core.TypeMapLevel.list	7
+all_list_collected	image: Core.MethodInstance.cache	7
+all_list_collected	image: Core.ReturnNode.(header)	7
+all_list_collected	image: Core.UnionAll.body	7
+all_list_collected	image: Base.RefValue.(header)	6
+all_list_collected	image: Core.MethodCache.leafcache	6
+all_list_collected	image: Core.MethodCache.(header)	6
+all_list_collected	image: Core.TypeName.cache	6
+all_list_collected	image: Core.TypeName.(header)	6
+all_list_collected	Memory{UInt64}[elements]	6
+all_list_collected	image: Core.Module+16	6
+all_list_collected	image: Core.UpsilonNode.(header)	5
+all_list_collected	image: Core.TypeMapLevel.name1	5
+all_list_collected	image: Base.OncePerThread.ss	5
+all_list_collected	image: Base.OncePerThread.(header)	5
+all_list_collected	image: Base.OncePerThread.xs	5
+all_list_collected	image: Core.Int16.(header)	5
+all_list_collected	image: Core.Binding.backedges	5
+all_list_collected	image: Core.GlobalRef.(header)	4
+all_list_collected	image: Core.GotoNode.(header)	4
+all_list_collected	image: Base.OncePerProcess.value	4
+all_list_collected	image: Core.GotoIfNot.(header)	4
+all_list_collected	image: Core.Module+456	4
+all_list_collected	image: Core.DataType.(header)	4
+all_list_collected	image: Core.UInt64.(header)	4
+all_list_collected	image: Memory{Base.PkgId}[elements]	4
+all_list_collected	image: Core.Binding.flags	3
+all_list_collected	image: Core.PhiNode.(header)	3
+all_list_collected	image: Core.Task.(header)	3
+all_list_collected	image: Core.Int32+0	3
+all_list_collected	image: Core.CodeInstance.invoke	3
+all_list_collected	image: Core.CodeInstance.specptr	3
+all_list_collected	image: Core.CodeInstance.time_infer_self	3
+all_list_collected	image: Memory{Module}[elements]	3
+all_list_collected	image: Core.Binding.partitions	2
+all_list_collected	image: Core.MethodInstance.backedges	2
+all_list_collected	image: Core.Module+24	2
+all_list_collected	image: Core.TypeEq.(header)	2
+all_list_collected	image: Base.Threads.Atomic.value	2
+all_list_collected	image: Base.Dict.slots	2
+all_list_collected	image: Base.Dict.(header)	2
+all_list_collected	image: Base.Dict.vals	2
+all_list_collected	image: Base.Dict.keys	2
+all_list_collected	Core.TypeMapLevel.arg1	1
+all_list_collected	Memory{Any}.header	1
+all_list_collected	image: Core.PiNode.(header)	1
+all_list_collected	image: Core.Module+128	1
+all_list_collected	image: Core.Module+0	1
+all_list_collected	image: Core.Method.roots	1
+all_list_collected	image: Core.Method.invokes	1
+all_list_collected	Memory{Base.PkgOrigin}[elements]	1
+all_list_collected	Memory{Vector{Module}}[elements]	1
+all_list_collected	Memory{Base.Filesystem.File}[elements]	1
+all_list_collected	image: Base.Dict.maxprobe	1
+all_list_collected	image: Core.TypeofBottom+0	1
+all_list_collected	Memory{String}[elements]	1
+all_list_collected	image: Core.Module+48	1
+all_list_collected	image: Core.PiNode.val	1
+all_list_collected	image: Core.Module+88	1
+all_list_collected	image: Core.ReturnNode.val	1
+all_list_collected	image: Core.Module+168	1
+all_list_collected	image: Core.GlobalRef.name	1
+all_list_collected_no_full	Core.TypeMapEntry.max_world	287274
+all_list_collected_no_full	Memory{Any}[elements]	7935
+all_list_collected_no_full	image: Core.Array.size	3475
+all_list_collected_no_full	image: (no header found)	3167
+all_list_collected_no_full	Core.Array.size	3150
+all_list_collected_no_full	Core.Array.ref	2100
+all_list_collected_no_full	SimpleVector[elements]	1272
+all_list_collected_no_full	Memory{UInt8}[elements]	1074
+all_list_collected_no_full	image: Core.Array.ref	890
+all_list_collected_no_full	Core.MethodInstance.cache_with_orig	559
+all_list_collected_no_full	image: Memory{Any}[elements]	493
+all_list_collected_no_full	Core.TypeMapEntry.func	478
+all_list_collected_no_full	image: Core.Array.(header)	433
+all_list_collected_no_full	image: Core.GenericMemory.(header)	239
+all_list_collected_no_full	image: SimpleVector[elements]	221
+all_list_collected_no_full	image: Core.TypeName.flags	185
+all_list_collected_no_full	Core.CodeInstance.max_world	147
+all_list_collected_no_full	image: Core.Method.(header)	144
+all_list_collected_no_full	Core.MethodInstance.backedges	144
+all_list_collected_no_full	String[bytes]	123
+all_list_collected_no_full	image: Core.SimpleVector.(header)	108
+all_list_collected_no_full	image: Core.Method.specializations	101
+all_list_collected_no_full	Core.Method.isva	93
+all_list_collected_no_full	Core.Method.specializations	93
+all_list_collected_no_full	image: Base.IdDict.ndel	91
+all_list_collected_no_full	image: Core.Method.speckeyset	81
+all_list_collected_no_full	image: Base.IdDict.count	67
+all_list_collected_no_full	image: Base.IdDict.ht	53
+all_list_collected_no_full	image: Base.IdDict.(header)	52
+all_list_collected_no_full	Core.CodeInstance.specptr	46
+all_list_collected_no_full	Core.CodeInstance.invoke	46
+all_list_collected_no_full	Core.CodeInstance.time_infer_self	46
+all_list_collected_no_full	image: Core.TypeMapEntry.next	35
+all_list_collected_no_full	Memory{UInt16}[elements]	34
+all_list_collected_no_full	Core.TypeMapEntry.next	29
+all_list_collected_no_full	image: Core.UnionAll.(header)	23
+all_list_collected_no_full	image: Base.ReentrantLock.(header)	22
+all_list_collected_no_full	Core.MethodInstance.cache	22
+all_list_collected_no_full	image: Core.MethodInstance.cache_with_orig	19
+all_list_collected_no_full	image: Core.TypeMapLevel.(header)	19
+all_list_collected_no_full	image: Core.TypeMapEntry.(header)	18
+all_list_collected_no_full	image: Core.Int32.(header)	16
+all_list_collected_no_full	image: Core.TypeofBottom.(header)	16
+all_list_collected_no_full	image: String[bytes]	15
+all_list_collected_no_full	image: Base.Regex.regex	15
+all_list_collected_no_full	image: Core.String.(header)	14
+all_list_collected_no_full	image: Core.TypeMapLevel.arg1	14
+all_list_collected_no_full	image: Base.Dict.age	13
+all_list_collected_no_full	image: Base.Iterators.Stateful.(header)	13
+all_list_collected_no_full	image: Base.Iterators.Stateful.nextvalstate	13
+all_list_collected_no_full	image: Core.Union.(header)	11
+all_list_collected_no_full	image: Core.UInt32.(header)	11
+all_list_collected_no_full	image: Memory{String}[elements]	10
+all_list_collected_no_full	image: Core.TypeVar.(header)	9
+all_list_collected_no_full	image: Base.Dict.count	9
+all_list_collected_no_full	image: Core.MethodInstance.(header)	9
+all_list_collected_no_full	image: Core.Module.(header)	9
+all_list_collected_no_full	image: Core.Method.isva	8
+all_list_collected_no_full	image: Core.TypeofVararg.(header)	8
+all_list_collected_no_full	image: Core.Binding.(header)	8
+all_list_collected_no_full	Core.Task.invoked	8
+all_list_collected_no_full	Core.TypeMapLevel.list	7
+all_list_collected_no_full	image: Core.MethodInstance.cache	7
+all_list_collected_no_full	image: Core.ReturnNode.(header)	7
+all_list_collected_no_full	image: Core.UnionAll.body	7
+all_list_collected_no_full	image: Base.RefValue.(header)	6
+all_list_collected_no_full	image: Core.MethodCache.leafcache	6
+all_list_collected_no_full	image: Core.MethodCache.(header)	6
+all_list_collected_no_full	image: Core.TypeName.cache	6
+all_list_collected_no_full	image: Core.TypeName.(header)	6
+all_list_collected_no_full	Memory{UInt64}[elements]	6
+all_list_collected_no_full	image: Core.Module+16	6
+all_list_collected_no_full	image: Core.UpsilonNode.(header)	5
+all_list_collected_no_full	image: Core.TypeMapLevel.name1	5
+all_list_collected_no_full	image: Base.OncePerThread.ss	5
+all_list_collected_no_full	image: Base.OncePerThread.(header)	5
+all_list_collected_no_full	image: Base.OncePerThread.xs	5
+all_list_collected_no_full	image: Core.Int16.(header)	5
+all_list_collected_no_full	image: Core.Binding.backedges	5
+all_list_collected_no_full	image: Core.GlobalRef.(header)	4
+all_list_collected_no_full	image: Core.GotoNode.(header)	4
+all_list_collected_no_full	image: Base.OncePerProcess.value	4
+all_list_collected_no_full	image: Core.GotoIfNot.(header)	4
+all_list_collected_no_full	image: Core.Module+456	4
+all_list_collected_no_full	image: Core.DataType.(header)	4
+all_list_collected_no_full	image: Core.UInt64.(header)	4
+all_list_collected_no_full	image: Memory{Base.PkgId}[elements]	4
+all_list_collected_no_full	image: Core.Binding.flags	3
+all_list_collected_no_full	image: Core.PhiNode.(header)	3
+all_list_collected_no_full	image: Core.Task.(header)	3
+all_list_collected_no_full	image: Core.Int32+0	3
+all_list_collected_no_full	image: Core.CodeInstance.invoke	3
+all_list_collected_no_full	image: Core.CodeInstance.specptr	3
+all_list_collected_no_full	image: Core.CodeInstance.time_infer_self	3
+all_list_collected_no_full	image: Memory{Module}[elements]	3
+all_list_collected_no_full	image: Core.Binding.partitions	2
+all_list_collected_no_full	image: Core.MethodInstance.backedges	2
+all_list_collected_no_full	image: Core.Module+24	2
+all_list_collected_no_full	image: Base.Dict.maxprobe	2
+all_list_collected_no_full	image: Core.TypeEq.(header)	2
+all_list_collected_no_full	image: Base.Threads.Atomic.value	2
+all_list_collected_no_full	image: Base.Dict.slots	2
+all_list_collected_no_full	image: Base.Dict.(header)	2
+all_list_collected_no_full	image: Base.Dict.vals	2
+all_list_collected_no_full	image: Base.Dict.keys	2
+all_list_collected_no_full	Core.TypeMapLevel.arg1	1
+all_list_collected_no_full	Memory{Any}.header	1
+all_list_collected_no_full	image: Core.PiNode.(header)	1
+all_list_collected_no_full	image: Core.Module+128	1
+all_list_collected_no_full	image: Core.Module+0	1
+all_list_collected_no_full	image: Core.Method.roots	1
+all_list_collected_no_full	image: Core.Method.invokes	1
+all_list_collected_no_full	Memory{Base.PkgOrigin}[elements]	1
+all_list_collected_no_full	Memory{Vector{Module}}[elements]	1
+all_list_collected_no_full	Memory{Base.Filesystem.File}[elements]	1
+all_list_collected_no_full	image: Core.TypeofBottom+0	1
+all_list_collected_no_full	Memory{String}[elements]	1
+all_list_collected_no_full	image: Core.Module+48	1
+all_list_collected_no_full	image: Core.PiNode.val	1
+all_list_collected_no_full	image: Core.Module+88	1
+all_list_collected_no_full	image: Core.ReturnNode.val	1
+all_list_collected_no_full	image: Core.Module+168	1
+all_list_collected_no_full	image: Core.GlobalRef.name	1
+all_traced_collected	Core.TypeMapEntry.max_world	288596
+all_traced_collected	Memory{Any}[elements]	6620
+all_traced_collected	image: (no header found)	2988
+all_traced_collected	Core.Array.size	2642
+all_traced_collected	image: Core.Array.size	2368
+all_traced_collected	Core.Array.ref	1958
+all_traced_collected	SimpleVector[elements]	940
+all_traced_collected	Memory{UInt8}[elements]	829
+all_traced_collected	Core.MethodInstance.cache_with_orig	705
+all_traced_collected	Core.TypeMapEntry.func	644
+all_traced_collected	image: Memory{Any}[elements]	632
+all_traced_collected	image: Core.Array.ref	590
+all_traced_collected	image: Core.Array.(header)	250
+all_traced_collected	image: Core.GenericMemory.(header)	225
+all_traced_collected	image: Core.TypeName.flags	200
+all_traced_collected	image: SimpleVector[elements]	182
+all_traced_collected	Core.CodeInstance.max_world	147
+all_traced_collected	Core.MethodInstance.backedges	142
+all_traced_collected	String[bytes]	128
+all_traced_collected	image: Core.Method.(header)	118
+all_traced_collected	image: Core.Method.specializations	97
+all_traced_collected	Core.Method.isva	93
+all_traced_collected	Core.Method.specializations	93
+all_traced_collected	image: Base.IdDict.ndel	91
+all_traced_collected	image: Core.SimpleVector.(header)	74
+all_traced_collected	image: Core.Method.speckeyset	72
+all_traced_collected	image: Base.IdDict.count	67
+all_traced_collected	image: Base.IdDict.ht	53
+all_traced_collected	image: Base.IdDict.(header)	51
+all_traced_collected	Memory{UInt16}[elements]	37
+all_traced_collected	image: Core.TypeMapEntry.next	35
+all_traced_collected	Core.TypeMapEntry.next	29
+all_traced_collected	image: Base.ReentrantLock.(header)	22
+all_traced_collected	Core.MethodInstance.cache	22
+all_traced_collected	image: Core.TypeMapEntry.(header)	18
+all_traced_collected	image: Core.MethodInstance.cache_with_orig	17
+all_traced_collected	image: Base.Regex.regex	15
+all_traced_collected	image: Core.TypeMapLevel.(header)	15
+all_traced_collected	image: String[bytes]	13
+all_traced_collected	image: Base.Dict.age	13
+all_traced_collected	image: Base.Iterators.Stateful.(header)	13
+all_traced_collected	image: Base.Iterators.Stateful.nextvalstate	13
+all_traced_collected	Core.CodeInstance.specptr	12
+all_traced_collected	Core.CodeInstance.invoke	12
+all_traced_collected	Core.CodeInstance.time_infer_self	12
+all_traced_collected	image: Core.TypeofBottom.(header)	12
+all_traced_collected	image: Memory{String}[elements]	10
+all_traced_collected	image: Core.TypeMapLevel.arg1	10
+all_traced_collected	image: Base.Dict.count	9
+all_traced_collected	image: Core.Module.(header)	9
+all_traced_collected	image: Core.Binding.(header)	8
+all_traced_collected	Core.Task.invoked	8
+all_traced_collected	image: Core.MethodInstance.(header)	8
+all_traced_collected	image: Core.Union.(header)	8
+all_traced_collected	image: Core.Method.isva	7
+all_traced_collected	Core.TypeMapLevel.list	7
+all_traced_collected	image: Core.MethodInstance.cache	7
+all_traced_collected	image: Core.TypeVar.(header)	7
+all_traced_collected	image: Core.UnionAll.(header)	7
+all_traced_collected	image: Core.UnionAll.body	7
+all_traced_collected	image: Base.RefValue.(header)	6
+all_traced_collected	image: Core.MethodCache.leafcache	6
+all_traced_collected	image: Core.MethodCache.(header)	6
+all_traced_collected	image: Core.TypeName.cache	6
+all_traced_collected	image: Core.TypeName.(header)	6
+all_traced_collected	Memory{UInt64}[elements]	6
+all_traced_collected	image: Core.Module+16	6
+all_traced_collected	image: Core.TypeMapLevel.name1	5
+all_traced_collected	image: Base.OncePerThread.ss	5
+all_traced_collected	image: Base.OncePerThread.(header)	5
+all_traced_collected	image: Base.OncePerThread.xs	5
+all_traced_collected	image: Core.Binding.backedges	5
+all_traced_collected	image: Core.Int64.(header)	4
+all_traced_collected	image: Core.TypeofVararg.(header)	4
+all_traced_collected	image: Base.OncePerProcess.value	4
+all_traced_collected	image: Core.Module+456	4
+all_traced_collected	image: Core.String.(header)	4
+all_traced_collected	image: Memory{Base.PkgId}[elements]	4
+all_traced_collected	image: Base.Dict.maxprobe	3
+all_traced_collected	image: Core.GotoIfNot.(header)	3
+all_traced_collected	image: Core.Int32+0	3
+all_traced_collected	image: Core.Char.(header)	3
+all_traced_collected	image: Memory{Module}[elements]	3
+all_traced_collected	image: Core.Binding.flags	2
+all_traced_collected	image: Core.DataType.(header)	2
+all_traced_collected	image: Core.Binding.partitions	2
+all_traced_collected	image: Core.Module+24	2
+all_traced_collected	image: Base.Threads.Atomic.value	2
+all_traced_collected	image: Base.Dict.slots	2
+all_traced_collected	image: Base.Dict.(header)	2
+all_traced_collected	image: Core.AddrSpace.(header)	2
+all_traced_collected	image: Base.Dict.vals	2
+all_traced_collected	image: Base.Dict.keys	2
+all_traced_collected	image: Core.Int32.(header)	1
+all_traced_collected	Core.Binding.partitions	1
+all_traced_collected	Core.TypeMapLevel.arg1	1
+all_traced_collected	image: Core.QuoteNode.(header)	1
+all_traced_collected	image: Core.MethodInstance.backedges	1
+all_traced_collected	image: Core.Module+128	1
+all_traced_collected	image: Core.Module+0	1
+all_traced_collected	image: Core.Method.invokes	1
+all_traced_collected	Memory{Base.PkgOrigin}[elements]	1
+all_traced_collected	Memory{Vector{Module}}[elements]	1
+all_traced_collected	image: Core.EnterNode.(header)	1
+all_traced_collected	Memory{Base.Filesystem.File}[elements]	1
+all_traced_collected	image: Core.TypeofBottom+0	1
+all_traced_collected	Memory{String}[elements]	1
+all_traced_collected	image: Core.Module+48	1
+all_traced_collected	image: Core.PiNode.val	1
+all_traced_collected	image: Core.IntrinsicFunction.(header)	1
+all_traced_collected	image: Core.Module+88	1
+all_traced_collected	image: Core.ReturnNode.val	1
+all_traced_collected	image: Core.Module+168	1
+all_traced_collected	image: Core.GlobalRef.name	1
+all_traced_collected_no_full	Core.TypeMapEntry.max_world	288654
+all_traced_collected_no_full	Memory{Any}[elements]	6784
+all_traced_collected_no_full	image: (no header found)	2961
+all_traced_collected_no_full	Core.Array.size	2642
+all_traced_collected_no_full	image: Core.Array.size	2368
+all_traced_collected_no_full	Core.Array.ref	1958
+all_traced_collected_no_full	SimpleVector[elements]	921
+all_traced_collected_no_full	Memory{UInt8}[elements]	803
+all_traced_collected_no_full	Core.MethodInstance.cache_with_orig	705
+all_traced_collected_no_full	Core.TypeMapEntry.func	644
+all_traced_collected_no_full	image: Memory{Any}[elements]	613
+all_traced_collected_no_full	image: Core.Array.ref	590
+all_traced_collected_no_full	image: Core.Array.(header)	250
+all_traced_collected_no_full	image: Core.GenericMemory.(header)	224
+all_traced_collected_no_full	image: Core.TypeName.flags	184
+all_traced_collected_no_full	image: SimpleVector[elements]	182
+all_traced_collected_no_full	Core.CodeInstance.max_world	147
+all_traced_collected_no_full	Core.MethodInstance.backedges	142
+all_traced_collected_no_full	image: Core.Method.(header)	119
+all_traced_collected_no_full	String[bytes]	108
+all_traced_collected_no_full	image: Core.Method.specializations	97
+all_traced_collected_no_full	Core.Method.isva	93
+all_traced_collected_no_full	Core.Method.specializations	93
+all_traced_collected_no_full	image: Base.IdDict.ndel	91
+all_traced_collected_no_full	image: Core.SimpleVector.(header)	74
+all_traced_collected_no_full	image: Core.Method.speckeyset	72
+all_traced_collected_no_full	image: Base.IdDict.count	67
+all_traced_collected_no_full	image: Base.IdDict.ht	53
+all_traced_collected_no_full	image: Base.IdDict.(header)	52
+all_traced_collected_no_full	Memory{UInt16}[elements]	36
+all_traced_collected_no_full	image: Core.TypeMapEntry.next	35
+all_traced_collected_no_full	Core.TypeMapEntry.next	29
+all_traced_collected_no_full	image: Base.ReentrantLock.(header)	22
+all_traced_collected_no_full	Core.MethodInstance.cache	22
+all_traced_collected_no_full	image: Core.TypeMapEntry.(header)	18
+all_traced_collected_no_full	image: Core.MethodInstance.cache_with_orig	16
+all_traced_collected_no_full	image: String[bytes]	15
+all_traced_collected_no_full	image: Base.Regex.regex	15
+all_traced_collected_no_full	image: Core.TypeMapLevel.(header)	15
+all_traced_collected_no_full	image: Base.Dict.age	13
+all_traced_collected_no_full	image: Base.Iterators.Stateful.(header)	13
+all_traced_collected_no_full	image: Base.Iterators.Stateful.nextvalstate	13
+all_traced_collected_no_full	Core.CodeInstance.specptr	12
+all_traced_collected_no_full	Core.CodeInstance.invoke	12
+all_traced_collected_no_full	Core.CodeInstance.time_infer_self	12
+all_traced_collected_no_full	image: Core.TypeofBottom.(header)	12
+all_traced_collected_no_full	image: Memory{String}[elements]	10
+all_traced_collected_no_full	image: Core.TypeMapLevel.arg1	10
+all_traced_collected_no_full	image: Base.Dict.count	9
+all_traced_collected_no_full	image: Core.Module.(header)	9
+all_traced_collected_no_full	image: Core.Binding.(header)	8
+all_traced_collected_no_full	Core.Task.invoked	8
+all_traced_collected_no_full	image: Core.MethodInstance.(header)	8
+all_traced_collected_no_full	image: Core.Union.(header)	8
+all_traced_collected_no_full	image: Core.Method.isva	7
+all_traced_collected_no_full	Core.TypeMapLevel.list	7
+all_traced_collected_no_full	image: Core.MethodInstance.cache	7
+all_traced_collected_no_full	image: Core.TypeVar.(header)	7
+all_traced_collected_no_full	image: Core.UnionAll.(header)	7
+all_traced_collected_no_full	image: Core.UnionAll.body	7
+all_traced_collected_no_full	image: Base.RefValue.(header)	6
+all_traced_collected_no_full	image: Core.MethodCache.leafcache	6
+all_traced_collected_no_full	image: Core.MethodCache.(header)	6
+all_traced_collected_no_full	image: Core.TypeName.cache	6
+all_traced_collected_no_full	image: Core.TypeName.(header)	6
+all_traced_collected_no_full	Memory{UInt64}[elements]	6
+all_traced_collected_no_full	image: Core.Module+16	6
+all_traced_collected_no_full	image: Core.TypeMapLevel.name1	5
+all_traced_collected_no_full	image: Base.OncePerThread.ss	5
+all_traced_collected_no_full	image: Base.OncePerThread.(header)	5
+all_traced_collected_no_full	image: Base.OncePerThread.xs	5
+all_traced_collected_no_full	image: Core.Binding.backedges	5
+all_traced_collected_no_full	image: Core.Int64.(header)	4
+all_traced_collected_no_full	image: Core.TypeofVararg.(header)	4
+all_traced_collected_no_full	image: Base.OncePerProcess.value	4
+all_traced_collected_no_full	image: Core.Module+456	4
+all_traced_collected_no_full	image: Core.String.(header)	4
+all_traced_collected_no_full	image: Memory{Base.PkgId}[elements]	4
+all_traced_collected_no_full	image: Core.GotoIfNot.(header)	3
+all_traced_collected_no_full	image: Core.Int32+0	3
+all_traced_collected_no_full	image: Core.Char.(header)	3
+all_traced_collected_no_full	image: Memory{Module}[elements]	3
+all_traced_collected_no_full	image: Core.Binding.flags	2
+all_traced_collected_no_full	image: Core.DataType.(header)	2
+all_traced_collected_no_full	image: Core.Binding.partitions	2
+all_traced_collected_no_full	image: Core.Module+24	2
+all_traced_collected_no_full	image: Base.Dict.maxprobe	2
+all_traced_collected_no_full	image: Base.Threads.Atomic.value	2
+all_traced_collected_no_full	image: Base.Dict.slots	2
+all_traced_collected_no_full	image: Base.Dict.(header)	2
+all_traced_collected_no_full	image: Core.AddrSpace.(header)	2
+all_traced_collected_no_full	image: Base.Dict.vals	2
+all_traced_collected_no_full	image: Base.Dict.keys	2
+all_traced_collected_no_full	image: Core.Int32.(header)	1
+all_traced_collected_no_full	Core.Binding.partitions	1
+all_traced_collected_no_full	Core.TypeMapLevel.arg1	1
+all_traced_collected_no_full	image: Core.QuoteNode.(header)	1
+all_traced_collected_no_full	image: Core.MethodInstance.backedges	1
+all_traced_collected_no_full	image: Core.Module+128	1
+all_traced_collected_no_full	image: Core.Module+0	1
+all_traced_collected_no_full	image: Core.Method.invokes	1
+all_traced_collected_no_full	Memory{Base.PkgOrigin}[elements]	1
+all_traced_collected_no_full	Memory{Vector{Module}}[elements]	1
+all_traced_collected_no_full	image: Core.EnterNode.(header)	1
+all_traced_collected_no_full	Memory{Base.Filesystem.File}[elements]	1
+all_traced_collected_no_full	image: Core.TypeofBottom+0	1
+all_traced_collected_no_full	Memory{String}[elements]	1
+all_traced_collected_no_full	image: Core.Module+48	1
+all_traced_collected_no_full	image: Core.PiNode.val	1
+all_traced_collected_no_full	image: Core.IntrinsicFunction.(header)	1
+all_traced_collected_no_full	image: Core.Module+88	1
+all_traced_collected_no_full	image: Core.ReturnNode.val	1
+all_traced_collected_no_full	image: Core.Module+168	1
+all_traced_collected_no_full	image: Core.GlobalRef.name	1
+edit1_list_collected_no_full	Core.TypeMapEntry.max_world	34850
+edit1_list_collected_no_full	Memory{Any}[elements]	7823
+edit1_list_collected_no_full	image: Core.Array.size	3495
+edit1_list_collected_no_full	image: (no header found)	3163
+edit1_list_collected_no_full	Core.Array.size	3151
+edit1_list_collected_no_full	Core.Array.ref	2105
+edit1_list_collected_no_full	SimpleVector[elements]	1272
+edit1_list_collected_no_full	Memory{UInt8}[elements]	1072
+edit1_list_collected_no_full	image: Core.Array.ref	876
+edit1_list_collected_no_full	Core.MethodInstance.cache_with_orig	541
+edit1_list_collected_no_full	image: Memory{Any}[elements]	488
+edit1_list_collected_no_full	Core.TypeMapEntry.func	453
+edit1_list_collected_no_full	image: Core.Array.(header)	427
+edit1_list_collected_no_full	image: Core.GenericMemory.(header)	234
+edit1_list_collected_no_full	image: SimpleVector[elements]	221
+edit1_list_collected_no_full	image: Core.TypeName.flags	185
+edit1_list_collected_no_full	Core.CodeInstance.max_world	147
+edit1_list_collected_no_full	image: Core.Method.(header)	144
+edit1_list_collected_no_full	Core.MethodInstance.backedges	144
+edit1_list_collected_no_full	image: Core.SimpleVector.(header)	108
+edit1_list_collected_no_full	image: Core.Method.specializations	101
+edit1_list_collected_no_full	Core.Method.isva	93
+edit1_list_collected_no_full	Core.Method.specializations	93
+edit1_list_collected_no_full	String[bytes]	92
+edit1_list_collected_no_full	image: Base.IdDict.ndel	91
+edit1_list_collected_no_full	image: Core.Method.speckeyset	80
+edit1_list_collected_no_full	image: Base.IdDict.count	67
+edit1_list_collected_no_full	image: Base.IdDict.(header)	51
+edit1_list_collected_no_full	image: Base.IdDict.ht	51
+edit1_list_collected_no_full	Core.CodeInstance.specptr	41
+edit1_list_collected_no_full	Core.CodeInstance.invoke	41
+edit1_list_collected_no_full	Core.CodeInstance.time_infer_self	41
+edit1_list_collected_no_full	Memory{UInt16}[elements]	35
+edit1_list_collected_no_full	image: Core.TypeMapEntry.next	35
+edit1_list_collected_no_full	Memory{Int64}[elements]	33
+edit1_list_collected_no_full	Core.TypeMapEntry.next	29
+edit1_list_collected_no_full	image: Core.UnionAll.(header)	23
+edit1_list_collected_no_full	image: Base.ReentrantLock.(header)	22
+edit1_list_collected_no_full	Core.MethodInstance.cache	22
+edit1_list_collected_no_full	image: Core.MethodInstance.cache_with_orig	19
+edit1_list_collected_no_full	image: Core.TypeMapLevel.(header)	19
+edit1_list_collected_no_full	image: Core.TypeMapEntry.(header)	18
+edit1_list_collected_no_full	image: Core.Binding.(header)	17
+edit1_list_collected_no_full	image: Core.TypeofBottom.(header)	17
+edit1_list_collected_no_full	image: Base.Regex.regex	15
+edit1_list_collected_no_full	image: Core.TypeMapLevel.arg1	14
+edit1_list_collected_no_full	image: Base.Dict.age	13
+edit1_list_collected_no_full	image: Base.Iterators.Stateful.(header)	13
+edit1_list_collected_no_full	image: Base.Iterators.Stateful.nextvalstate	13
+edit1_list_collected_no_full	image: String[bytes]	12
+edit1_list_collected_no_full	image: Core.String.(header)	12
+edit1_list_collected_no_full	image: Core.Int32.(header)	12
+edit1_list_collected_no_full	image: Core.Binding.partitions	11
+edit1_list_collected_no_full	image: Core.UpsilonNode.(header)	10
+edit1_list_collected_no_full	image: Core.Module.(header)	10
+edit1_list_collected_no_full	image: Memory{String}[elements]	10
+edit1_list_collected_no_full	image: Core.Union.(header)	10
+edit1_list_collected_no_full	image: Core.TypeVar.(header)	9
+edit1_list_collected_no_full	image: Base.Dict.count	9
+edit1_list_collected_no_full	image: Core.MethodInstance.(header)	9
+edit1_list_collected_no_full	image: Core.Method.isva	8
+edit1_list_collected_no_full	image: Core.TypeofVararg.(header)	8
+edit1_list_collected_no_full	Core.Task.invoked	8
+edit1_list_collected_no_full	Core.TypeMapLevel.list	7
+edit1_list_collected_no_full	image: Core.MethodInstance.cache	7
+edit1_list_collected_no_full	image: Core.UnionAll.body	7
+edit1_list_collected_no_full	image: Base.RefValue.(header)	6
+edit1_list_collected_no_full	image: Core.MethodCache.leafcache	6
+edit1_list_collected_no_full	image: Core.MethodCache.(header)	6
+edit1_list_collected_no_full	image: Core.TypeName.cache	6
+edit1_list_collected_no_full	image: Core.TypeName.(header)	6
+edit1_list_collected_no_full	Memory{UInt64}[elements]	6
+edit1_list_collected_no_full	image: Core.Module+16	6
+edit1_list_collected_no_full	image: Core.Symbol.(header)	5
+edit1_list_collected_no_full	image: Core.TypeMapLevel.name1	5
+edit1_list_collected_no_full	image: Base.OncePerThread.ss	5
+edit1_list_collected_no_full	image: Base.OncePerThread.(header)	5
+edit1_list_collected_no_full	image: Base.OncePerThread.xs	5
+edit1_list_collected_no_full	image: Core.Int16.(header)	5
+edit1_list_collected_no_full	image: Core.Binding.backedges	5
+edit1_list_collected_no_full	Core.TypeMapEntry.min_world	4
+edit1_list_collected_no_full	Core.TypeMapEntry.sig	4
+edit1_list_collected_no_full	image: Base.OncePerProcess.value	4
+edit1_list_collected_no_full	image: Core.Module+456	4
+edit1_list_collected_no_full	image: Core.DataType.(header)	4
+edit1_list_collected_no_full	image: Core.UInt64.(header)	4
+edit1_list_collected_no_full	image: Memory{Base.PkgId}[elements]	4
+edit1_list_collected_no_full	image: Core.Binding.flags	3
+edit1_list_collected_no_full	image: Core.TypeEq.(header)	3
+edit1_list_collected_no_full	image: Core.Task.(header)	3
+edit1_list_collected_no_full	image: Core.GotoIfNot.(header)	3
+edit1_list_collected_no_full	image: Core.ReturnNode.(header)	3
+edit1_list_collected_no_full	image: Core.Int32+0	3
+edit1_list_collected_no_full	image: Core.CodeInstance.invoke	3
+edit1_list_collected_no_full	image: Core.CodeInstance.specptr	3
+edit1_list_collected_no_full	image: Core.CodeInstance.time_infer_self	3
+edit1_list_collected_no_full	image: Memory{Module}[elements]	3
+edit1_list_collected_no_full	Core.TypeMapEntry.isleafsig	2
+edit1_list_collected_no_full	image: Core.MethodInstance.backedges	2
+edit1_list_collected_no_full	image: Core.Module+24	2
+edit1_list_collected_no_full	Memory{Int32}.header	2
+edit1_list_collected_no_full	image: Base.Threads.Atomic.value	2
+edit1_list_collected_no_full	image: Base.Dict.slots	2
+edit1_list_collected_no_full	image: Base.Dict.(header)	2
+edit1_list_collected_no_full	image: Base.Dict.vals	2
+edit1_list_collected_no_full	image: Base.Dict.keys	2
+edit1_list_collected_no_full	image: Core.GlobalRef.(header)	1
+edit1_list_collected_no_full	Core.TypeMapLevel.arg1	1
+edit1_list_collected_no_full	image: Core.PiNode.(header)	1
+edit1_list_collected_no_full	Core.TypeMapEntry.simplesig	1
+edit1_list_collected_no_full	image: Core.Module+128	1
+edit1_list_collected_no_full	image: Core.Module+0	1
+edit1_list_collected_no_full	image: Core.Method.roots	1
+edit1_list_collected_no_full	Memory{Int32}[elements]	1
+edit1_list_collected_no_full	image: Core.Method.invokes	1
+edit1_list_collected_no_full	Memory{Base.PkgOrigin}[elements]	1
+edit1_list_collected_no_full	Memory{Vector{Module}}[elements]	1
+edit1_list_collected_no_full	Memory{Base.Filesystem.File}[elements]	1
+edit1_list_collected_no_full	image: Base.Dict.maxprobe	1
+edit1_list_collected_no_full	Memory{String}[elements]	1
+edit1_list_collected_no_full	image: Core.TypeofBottom+0	1
+edit1_list_collected_no_full	image: Core.Module+48	1
+edit1_list_collected_no_full	image: Core.PiNode.val	1
+edit1_list_collected_no_full	image: Core.Module+88	1
+edit1_list_collected_no_full	image: Core.ReturnNode.val	1
+edit1_list_collected_no_full	image: Core.Module+168	1
+edit1_list_collected_no_full	image: Core.GlobalRef.name	1
+edit2_list_collected_no_full	Core.TypeMapEntry.max_world	79691
+edit2_list_collected_no_full	Memory{Any}[elements]	7706
+edit2_list_collected_no_full	image: Core.Array.size	3533
+edit2_list_collected_no_full	image: (no header found)	3168
+edit2_list_collected_no_full	Core.Array.size	3150
+edit2_list_collected_no_full	Core.Array.ref	2060
+edit2_list_collected_no_full	SimpleVector[elements]	1272
+edit2_list_collected_no_full	Memory{UInt8}[elements]	1070
+edit2_list_collected_no_full	image: Core.Array.ref	832
+edit2_list_collected_no_full	Core.MethodInstance.cache_with_orig	543
+edit2_list_collected_no_full	image: Memory{Any}[elements]	488
+edit2_list_collected_no_full	Core.TypeMapEntry.func	453
+edit2_list_collected_no_full	image: Core.Array.(header)	355
+edit2_list_collected_no_full	image: Core.GenericMemory.(header)	226
+edit2_list_collected_no_full	image: SimpleVector[elements]	221
+edit2_list_collected_no_full	image: Core.TypeName.flags	185
+edit2_list_collected_no_full	Core.CodeInstance.max_world	147
+edit2_list_collected_no_full	Core.MethodInstance.backedges	144
+edit2_list_collected_no_full	image: Core.Method.(header)	127
+edit2_list_collected_no_full	image: Core.Method.specializations	101
+edit2_list_collected_no_full	image: Core.SimpleVector.(header)	99
+edit2_list_collected_no_full	Core.Method.isva	93
+edit2_list_collected_no_full	Core.Method.specializations	93
+edit2_list_collected_no_full	image: Base.IdDict.ndel	91
+edit2_list_collected_no_full	image: Core.Method.speckeyset	80
+edit2_list_collected_no_full	image: Base.IdDict.count	67
+edit2_list_collected_no_full	String[bytes]	59
+edit2_list_collected_no_full	image: Base.IdDict.(header)	51
+edit2_list_collected_no_full	image: Base.IdDict.ht	51
+edit2_list_collected_no_full	Core.CodeInstance.specptr	42
+edit2_list_collected_no_full	Core.CodeInstance.invoke	42
+edit2_list_collected_no_full	Core.CodeInstance.time_infer_self	42
+edit2_list_collected_no_full	Memory{UInt16}[elements]	35
+edit2_list_collected_no_full	image: Core.TypeMapEntry.next	35
+edit2_list_collected_no_full	Core.TypeMapEntry.next	29
+edit2_list_collected_no_full	image: Base.ReentrantLock.(header)	22
+edit2_list_collected_no_full	Core.MethodInstance.cache	22
+edit2_list_collected_no_full	image: Core.UnionAll.(header)	19
+edit2_list_collected_no_full	image: Core.MethodInstance.cache_with_orig	19
+edit2_list_collected_no_full	image: Core.TypeMapLevel.(header)	19
+edit2_list_collected_no_full	image: Core.TypeofBottom.(header)	19
+edit2_list_collected_no_full	image: Core.TypeMapEntry.(header)	18
+edit2_list_collected_no_full	image: Core.Binding.(header)	17
+edit2_list_collected_no_full	image: String[bytes]	15
+edit2_list_collected_no_full	image: Base.Regex.regex	15
+edit2_list_collected_no_full	image: Core.TypeMapLevel.arg1	14
+edit2_list_collected_no_full	image: Base.Dict.age	13
+edit2_list_collected_no_full	image: Base.Iterators.Stateful.(header)	13
+edit2_list_collected_no_full	image: Base.Iterators.Stateful.nextvalstate	13
+edit2_list_collected_no_full	image: Core.Binding.partitions	11
+edit2_list_collected_no_full	image: Memory{String}[elements]	10
+edit2_list_collected_no_full	image: Base.Dict.count	9
+edit2_list_collected_no_full	image: Core.MethodInstance.(header)	9
+edit2_list_collected_no_full	image: Core.Union.(header)	9
+edit2_list_collected_no_full	image: Core.Module.(header)	9
+edit2_list_collected_no_full	image: Core.Method.isva	8
+edit2_list_collected_no_full	Core.Task.invoked	8
+edit2_list_collected_no_full	Core.TypeMapLevel.list	7
+edit2_list_collected_no_full	image: Core.MethodInstance.cache	7
+edit2_list_collected_no_full	image: Core.UnionAll.body	7
+edit2_list_collected_no_full	image: Base.RefValue.(header)	6
+edit2_list_collected_no_full	image: Core.TypeofVararg.(header)	6
+edit2_list_collected_no_full	image: Core.MethodCache.leafcache	6
+edit2_list_collected_no_full	image: Core.MethodCache.(header)	6
+edit2_list_collected_no_full	image: Core.TypeEgal.(header)	6
+edit2_list_collected_no_full	image: Core.TypeName.cache	6
+edit2_list_collected_no_full	image: Core.TypeName.(header)	6
+edit2_list_collected_no_full	Memory{UInt64}[elements]	6
+edit2_list_collected_no_full	image: Core.Module+16	6
+edit2_list_collected_no_full	image: Core.TypeMapLevel.name1	5
+edit2_list_collected_no_full	image: Base.OncePerThread.ss	5
+edit2_list_collected_no_full	image: Base.OncePerThread.(header)	5
+edit2_list_collected_no_full	image: Base.OncePerThread.xs	5
+edit2_list_collected_no_full	image: Core.Nothing.(header)	5
+edit2_list_collected_no_full	image: Core.Binding.backedges	5
+edit2_list_collected_no_full	image: Core.UInt64.(header)	4
+edit2_list_collected_no_full	image: Base.OncePerProcess.value	4
+edit2_list_collected_no_full	image: Core.Module+456	4
+edit2_list_collected_no_full	image: Memory{Base.PkgId}[elements]	4
+edit2_list_collected_no_full	image: Core.PiNode.(header)	3
+edit2_list_collected_no_full	image: Core.Binding.flags	3
+edit2_list_collected_no_full	image: Core.String.(header)	3
+edit2_list_collected_no_full	image: Core.TypeEq.(header)	3
+edit2_list_collected_no_full	Memory{Int64}[elements]	3
+edit2_list_collected_no_full	image: Core.GotoIfNot.(header)	3
+edit2_list_collected_no_full	image: Core.Int8.(header)	3
+edit2_list_collected_no_full	image: Core.Int32+0	3
+edit2_list_collected_no_full	image: Core.TypeVar.(header)	3
+edit2_list_collected_no_full	image: Core.CodeInstance.invoke	3
+edit2_list_collected_no_full	image: Core.CodeInstance.specptr	3
+edit2_list_collected_no_full	image: Core.CodeInstance.time_infer_self	3
+edit2_list_collected_no_full	image: Memory{Module}[elements]	3
+edit2_list_collected_no_full	image: Core.PhiCNode.(header)	2
+edit2_list_collected_no_full	image: Core.MethodInstance.backedges	2
+edit2_list_collected_no_full	image: Core.Module+24	2
+edit2_list_collected_no_full	image: Core.PhiNode.(header)	2
+edit2_list_collected_no_full	image: Base.Dict.maxprobe	2
+edit2_list_collected_no_full	image: Base.Threads.Atomic.value	2
+edit2_list_collected_no_full	image: Base.Dict.slots	2
+edit2_list_collected_no_full	image: Base.Dict.(header)	2
+edit2_list_collected_no_full	image: Base.Dict.vals	2
+edit2_list_collected_no_full	image: Base.Dict.keys	2
+edit2_list_collected_no_full	image: Core.Task.(header)	1
+edit2_list_collected_no_full	image: Core.UInt32.(header)	1
+edit2_list_collected_no_full	image: Core.QuoteNode.(header)	1
+edit2_list_collected_no_full	Core.TypeMapLevel.arg1	1
+edit2_list_collected_no_full	image: Core.Int64.(header)	1
+edit2_list_collected_no_full	Core.TypeMapEntry.min_world	1
+edit2_list_collected_no_full	image: Core.Int16.(header)	1
+edit2_list_collected_no_full	Core.TypeMapEntry.isleafsig	1
+edit2_list_collected_no_full	Core.TypeMapEntry.sig	1
+edit2_list_collected_no_full	image: Core.Module+128	1
+edit2_list_collected_no_full	image: Core.Module+0	1
+edit2_list_collected_no_full	image: Core.DataType.(header)	1
+edit2_list_collected_no_full	image: Core.Method.roots	1
+edit2_list_collected_no_full	image: Core.Method.invokes	1
+edit2_list_collected_no_full	Memory{Base.PkgOrigin}[elements]	1
+edit2_list_collected_no_full	Memory{Vector{Module}}[elements]	1
+edit2_list_collected_no_full	Memory{Base.Filesystem.File}[elements]	1
+edit2_list_collected_no_full	image: Core.TypeofBottom+0	1
+edit2_list_collected_no_full	Memory{String}[elements]	1
+edit2_list_collected_no_full	image: Core.Module+48	1
+edit2_list_collected_no_full	image: Core.PiNode.val	1
+edit2_list_collected_no_full	image: Core.Module+88	1
+edit2_list_collected_no_full	image: Core.ReturnNode.val	1
+edit2_list_collected_no_full	image: Core.Module+168	1
+edit2_list_collected_no_full	image: Core.GlobalRef.name	1
+edit1_traced_collected_no_full	Core.TypeMapEntry.max_world	35511
+edit1_traced_collected_no_full	Memory{Any}[elements]	6640
+edit1_traced_collected_no_full	image: (no header found)	2963
+edit1_traced_collected_no_full	Core.Array.size	2642
+edit1_traced_collected_no_full	image: Core.Array.size	2355
+edit1_traced_collected_no_full	Core.Array.ref	1960
+edit1_traced_collected_no_full	SimpleVector[elements]	921
+edit1_traced_collected_no_full	Memory{UInt8}[elements]	809
+edit1_traced_collected_no_full	Core.MethodInstance.cache_with_orig	690
+edit1_traced_collected_no_full	Core.TypeMapEntry.func	625
+edit1_traced_collected_no_full	image: Memory{Any}[elements]	612
+edit1_traced_collected_no_full	image: Core.Array.ref	586
+edit1_traced_collected_no_full	image: Core.Array.(header)	291
+edit1_traced_collected_no_full	image: Core.GenericMemory.(header)	230
+edit1_traced_collected_no_full	image: Core.TypeName.flags	184
+edit1_traced_collected_no_full	image: SimpleVector[elements]	182
+edit1_traced_collected_no_full	Core.CodeInstance.max_world	147
+edit1_traced_collected_no_full	Core.MethodInstance.backedges	142
+edit1_traced_collected_no_full	image: Core.Method.(header)	134
+edit1_traced_collected_no_full	image: Core.Method.specializations	97
+edit1_traced_collected_no_full	Core.Method.isva	93
+edit1_traced_collected_no_full	Core.Method.specializations	93
+edit1_traced_collected_no_full	image: Base.IdDict.ndel	91
+edit1_traced_collected_no_full	image: Core.SimpleVector.(header)	83
+edit1_traced_collected_no_full	String[bytes]	76
+edit1_traced_collected_no_full	image: Core.Method.speckeyset	72
+edit1_traced_collected_no_full	image: Base.IdDict.count	67
+edit1_traced_collected_no_full	image: Base.IdDict.ht	54
+edit1_traced_collected_no_full	image: Base.IdDict.(header)	54
+edit1_traced_collected_no_full	image: Core.TypeMapEntry.next	35
+edit1_traced_collected_no_full	Memory{Int64}[elements]	34
+edit1_traced_collected_no_full	Memory{UInt16}[elements]	29
+edit1_traced_collected_no_full	Core.TypeMapEntry.next	29
+edit1_traced_collected_no_full	image: Base.ReentrantLock.(header)	22
+edit1_traced_collected_no_full	Core.MethodInstance.cache	22
+edit1_traced_collected_no_full	image: Core.TypeMapEntry.(header)	18
+edit1_traced_collected_no_full	image: Core.Binding.(header)	17
+edit1_traced_collected_no_full	image: Core.MethodInstance.cache_with_orig	16
+edit1_traced_collected_no_full	image: String[bytes]	15
+edit1_traced_collected_no_full	image: Base.Regex.regex	15
+edit1_traced_collected_no_full	image: Core.TypeMapLevel.(header)	15
+edit1_traced_collected_no_full	image: Base.Dict.age	13
+edit1_traced_collected_no_full	image: Base.Iterators.Stateful.(header)	13
+edit1_traced_collected_no_full	image: Base.Iterators.Stateful.nextvalstate	13
+edit1_traced_collected_no_full	image: Core.TypeofBottom.(header)	13
+edit1_traced_collected_no_full	Core.CodeInstance.specptr	12
+edit1_traced_collected_no_full	Core.CodeInstance.invoke	12
+edit1_traced_collected_no_full	Core.CodeInstance.time_infer_self	12
+edit1_traced_collected_no_full	image: Core.Binding.partitions	11
+edit1_traced_collected_no_full	image: Core.Module.(header)	11
+edit1_traced_collected_no_full	image: Memory{String}[elements]	10
+edit1_traced_collected_no_full	image: Core.TypeMapLevel.arg1	10
+edit1_traced_collected_no_full	image: Base.Dict.count	9
+edit1_traced_collected_no_full	Core.Task.invoked	8
+edit1_traced_collected_no_full	image: Core.MethodInstance.(header)	8
+edit1_traced_collected_no_full	image: Core.Union.(header)	8
+edit1_traced_collected_no_full	image: Core.Method.isva	7
+edit1_traced_collected_no_full	Core.TypeMapLevel.list	7
+edit1_traced_collected_no_full	image: Core.TypeofVararg.(header)	7
+edit1_traced_collected_no_full	image: Core.MethodInstance.cache	7
+edit1_traced_collected_no_full	image: Core.TypeVar.(header)	7
+edit1_traced_collected_no_full	image: Core.UnionAll.(header)	7
+edit1_traced_collected_no_full	image: Core.UnionAll.body	7
+edit1_traced_collected_no_full	image: Base.RefValue.(header)	6
+edit1_traced_collected_no_full	image: Core.MethodCache.leafcache	6
+edit1_traced_collected_no_full	image: Core.MethodCache.(header)	6
+edit1_traced_collected_no_full	image: Core.TypeName.cache	6
+edit1_traced_collected_no_full	image: Core.TypeName.(header)	6
+edit1_traced_collected_no_full	Memory{UInt64}[elements]	6
+edit1_traced_collected_no_full	image: Core.Module+16	6
+edit1_traced_collected_no_full	image: Core.UpsilonNode.(header)	5
+edit1_traced_collected_no_full	image: Core.EnterNode.(header)	5
+edit1_traced_collected_no_full	image: Core.TypeMapLevel.name1	5
+edit1_traced_collected_no_full	image: Base.OncePerThread.ss	5
+edit1_traced_collected_no_full	image: Base.OncePerThread.(header)	5
+edit1_traced_collected_no_full	image: Base.OncePerThread.xs	5
+edit1_traced_collected_no_full	image: Core.Binding.backedges	5
+edit1_traced_collected_no_full	image: Core.Int64.(header)	4
+edit1_traced_collected_no_full	image: Base.OncePerProcess.value	4
+edit1_traced_collected_no_full	image: Core.Module+456	4
+edit1_traced_collected_no_full	image: Memory{Base.PkgId}[elements]	4
+edit1_traced_collected_no_full	image: Core.GotoIfNot.(header)	3
+edit1_traced_collected_no_full	image: Core.Int32+0	3
+edit1_traced_collected_no_full	image: Core.Char.(header)	3
+edit1_traced_collected_no_full	image: Memory{Module}[elements]	3
+edit1_traced_collected_no_full	image: Core.Binding.flags	2
+edit1_traced_collected_no_full	image: Core.DataType.(header)	2
+edit1_traced_collected_no_full	image: Core.Task.(header)	2
+edit1_traced_collected_no_full	image: Core.Module+24	2
+edit1_traced_collected_no_full	image: Base.Threads.Atomic.value	2
+edit1_traced_collected_no_full	image: Base.Dict.slots	2
+edit1_traced_collected_no_full	image: Base.Dict.(header)	2
+edit1_traced_collected_no_full	image: Base.Dict.vals	2
+edit1_traced_collected_no_full	image: Base.Dict.keys	2
+edit1_traced_collected_no_full	image: Core.Int32.(header)	1
+edit1_traced_collected_no_full	Core.Binding.partitions	1
+edit1_traced_collected_no_full	Core.TypeMapLevel.arg1	1
+edit1_traced_collected_no_full	image: Core.QuoteNode.(header)	1
+edit1_traced_collected_no_full	image: Core.MethodInstance.backedges	1
+edit1_traced_collected_no_full	image: Core.Module+128	1
+edit1_traced_collected_no_full	image: Core.Module+0	1
+edit1_traced_collected_no_full	image: Core.Method.invokes	1
+edit1_traced_collected_no_full	Memory{Base.PkgOrigin}[elements]	1
+edit1_traced_collected_no_full	Memory{Vector{Module}}[elements]	1
+edit1_traced_collected_no_full	image: Core.GotoNode.(header)	1
+edit1_traced_collected_no_full	Memory{Base.Filesystem.File}[elements]	1
+edit1_traced_collected_no_full	image: Base.Dict.maxprobe	1
+edit1_traced_collected_no_full	image: Core.TypeofBottom+0	1
+edit1_traced_collected_no_full	Memory{String}[elements]	1
+edit1_traced_collected_no_full	image: Core.SlotNumber.(header)	1
+edit1_traced_collected_no_full	image: Core.Module+48	1
+edit1_traced_collected_no_full	image: Core.PiNode.val	1
+edit1_traced_collected_no_full	image: Core.IntrinsicFunction.(header)	1
+edit1_traced_collected_no_full	image: Core.Module+88	1
+edit1_traced_collected_no_full	image: Core.ReturnNode.val	1
+edit1_traced_collected_no_full	image: Core.Module+168	1
+edit1_traced_collected_no_full	image: Core.GlobalRef.name	1
+edit2_traced_collected_no_full	Core.TypeMapEntry.max_world	80350
+edit2_traced_collected_no_full	Memory{Any}[elements]	6601
+edit2_traced_collected_no_full	image: (no header found)	3080
+edit2_traced_collected_no_full	Core.Array.size	2642
+edit2_traced_collected_no_full	image: Core.Array.size	2348
+edit2_traced_collected_no_full	Core.Array.ref	1956
+edit2_traced_collected_no_full	SimpleVector[elements]	921
+edit2_traced_collected_no_full	Memory{UInt8}[elements]	804
+edit2_traced_collected_no_full	Core.MethodInstance.cache_with_orig	691
+edit2_traced_collected_no_full	Core.TypeMapEntry.func	628
+edit2_traced_collected_no_full	image: Core.Array.ref	594
+edit2_traced_collected_no_full	image: Memory{Any}[elements]	490
+edit2_traced_collected_no_full	image: Core.Array.(header)	253
+edit2_traced_collected_no_full	image: Core.GenericMemory.(header)	224
+edit2_traced_collected_no_full	image: Core.TypeName.flags	184
+edit2_traced_collected_no_full	image: SimpleVector[elements]	182
+edit2_traced_collected_no_full	Core.CodeInstance.max_world	147
+edit2_traced_collected_no_full	String[bytes]	145
+edit2_traced_collected_no_full	Core.MethodInstance.backedges	142
+edit2_traced_collected_no_full	image: Core.Method.(header)	119
+edit2_traced_collected_no_full	image: Core.Method.specializations	97
+edit2_traced_collected_no_full	Core.Method.isva	93
+edit2_traced_collected_no_full	Core.Method.specializations	93
+edit2_traced_collected_no_full	image: Base.IdDict.ndel	91
+edit2_traced_collected_no_full	image: Core.SimpleVector.(header)	75
+edit2_traced_collected_no_full	image: Core.Method.speckeyset	72
+edit2_traced_collected_no_full	image: Base.IdDict.count	67
+edit2_traced_collected_no_full	image: Base.IdDict.ht	63
+edit2_traced_collected_no_full	image: Base.IdDict.(header)	62
+edit2_traced_collected_no_full	image: Core.TypeMapEntry.next	35
+edit2_traced_collected_no_full	Memory{UInt16}[elements]	35
+edit2_traced_collected_no_full	Core.TypeMapEntry.next	29
+edit2_traced_collected_no_full	image: Base.ReentrantLock.(header)	22
+edit2_traced_collected_no_full	Core.MethodInstance.cache	22
+edit2_traced_collected_no_full	image: Core.TypeMapEntry.(header)	18
+edit2_traced_collected_no_full	image: Core.Union.(header)	17
+edit2_traced_collected_no_full	image: Core.Binding.(header)	17
+edit2_traced_collected_no_full	image: Core.MethodInstance.cache_with_orig	16
+edit2_traced_collected_no_full	image: Base.Regex.regex	15
+edit2_traced_collected_no_full	image: Core.TypeMapLevel.(header)	15
+edit2_traced_collected_no_full	image: Core.TypeofBottom.(header)	14
+edit2_traced_collected_no_full	image: Base.Dict.age	13
+edit2_traced_collected_no_full	image: Base.Iterators.Stateful.(header)	13
+edit2_traced_collected_no_full	image: Base.Iterators.Stateful.nextvalstate	13
+edit2_traced_collected_no_full	image: String[bytes]	12
+edit2_traced_collected_no_full	Core.CodeInstance.specptr	12
+edit2_traced_collected_no_full	Core.CodeInstance.invoke	12
+edit2_traced_collected_no_full	Core.CodeInstance.time_infer_self	12
+edit2_traced_collected_no_full	image: Core.Binding.partitions	11
+edit2_traced_collected_no_full	image: Core.Module.(header)	11
+edit2_traced_collected_no_full	image: Core.TypeVar.(header)	10
+edit2_traced_collected_no_full	image: Memory{String}[elements]	10
+edit2_traced_collected_no_full	image: Core.TypeMapLevel.arg1	10
+edit2_traced_collected_no_full	image: Base.Dict.count	9
+edit2_traced_collected_no_full	image: Core.TypeofVararg.(header)	8
+edit2_traced_collected_no_full	Core.Task.invoked	8
+edit2_traced_collected_no_full	image: Core.MethodInstance.(header)	8
+edit2_traced_collected_no_full	image: Core.Method.isva	7
+edit2_traced_collected_no_full	Core.TypeMapLevel.list	7
+edit2_traced_collected_no_full	image: Core.MethodInstance.cache	7
+edit2_traced_collected_no_full	image: Core.UnionAll.(header)	7
+edit2_traced_collected_no_full	image: Core.UnionAll.body	7
+edit2_traced_collected_no_full	image: Base.RefValue.(header)	6
+edit2_traced_collected_no_full	image: Core.MethodCache.leafcache	6
+edit2_traced_collected_no_full	image: Core.MethodCache.(header)	6
+edit2_traced_collected_no_full	image: Core.TypeName.cache	6
+edit2_traced_collected_no_full	image: Core.TypeName.(header)	6
+edit2_traced_collected_no_full	Memory{UInt64}[elements]	6
+edit2_traced_collected_no_full	image: Core.Module+16	6
+edit2_traced_collected_no_full	image: Core.TypeMapLevel.name1	5
+edit2_traced_collected_no_full	image: Base.OncePerThread.ss	5
+edit2_traced_collected_no_full	image: Base.OncePerThread.(header)	5
+edit2_traced_collected_no_full	image: Base.OncePerThread.xs	5
+edit2_traced_collected_no_full	image: Core.PhiNode.(header)	5
+edit2_traced_collected_no_full	image: Core.Binding.backedges	5
+edit2_traced_collected_no_full	image: Base.OncePerProcess.value	4
+edit2_traced_collected_no_full	image: Core.Module+456	4
+edit2_traced_collected_no_full	image: Core.UInt8.(header)	4
+edit2_traced_collected_no_full	image: Memory{Base.PkgId}[elements]	4
+edit2_traced_collected_no_full	image: Core.Int64.(header)	3
+edit2_traced_collected_no_full	image: Core.UInt32.(header)	3
+edit2_traced_collected_no_full	image: Core.Int32+0	3
+edit2_traced_collected_no_full	image: Memory{Module}[elements]	3
+edit2_traced_collected_no_full	image: Base.Dict.maxprobe	2
+edit2_traced_collected_no_full	image: Core.Binding.flags	2
+edit2_traced_collected_no_full	image: Core.QuoteNode.(header)	2
+edit2_traced_collected_no_full	image: Core.Module+24	2
+edit2_traced_collected_no_full	image: Base.Threads.Atomic.value	2
+edit2_traced_collected_no_full	image: Base.Dict.slots	2
+edit2_traced_collected_no_full	image: Base.Dict.(header)	2
+edit2_traced_collected_no_full	image: Base.Dict.vals	2
+edit2_traced_collected_no_full	image: Base.Dict.keys	2
+edit2_traced_collected_no_full	image: Core.Task.invoked	1
+edit2_traced_collected_no_full	Core.Binding.partitions	1
+edit2_traced_collected_no_full	Core.TypeMapLevel.arg1	1
+edit2_traced_collected_no_full	Memory{Int64}[elements]	1
+edit2_traced_collected_no_full	image: Core.GotoIfNot.(header)	1
+edit2_traced_collected_no_full	image: Core.MethodInstance.backedges	1
+edit2_traced_collected_no_full	image: Core.ReturnNode.(header)	1
+edit2_traced_collected_no_full	image: Core.Char.(header)	1
+edit2_traced_collected_no_full	image: Core.Module+128	1
+edit2_traced_collected_no_full	image: Core.Module+0	1
+edit2_traced_collected_no_full	image: Core.DataType.(header)	1
+edit2_traced_collected_no_full	image: Core.Method.invokes	1
+edit2_traced_collected_no_full	Memory{Base.PkgOrigin}[elements]	1
+edit2_traced_collected_no_full	Memory{Vector{Module}}[elements]	1
+edit2_traced_collected_no_full	Memory{Base.Filesystem.File}[elements]	1
+edit2_traced_collected_no_full	image: Core.TypeofBottom+0	1
+edit2_traced_collected_no_full	Memory{String}[elements]	1
+edit2_traced_collected_no_full	image: Core.Module+48	1
+edit2_traced_collected_no_full	image: Core.PiNode.val	1
+edit2_traced_collected_no_full	image: Core.Module+88	1
+edit2_traced_collected_no_full	image: Core.ReturnNode.val	1
+edit2_traced_collected_no_full	image: Core.Module+168	1
+edit2_traced_collected_no_full	image: Core.GlobalRef.name	1

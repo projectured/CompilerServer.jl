@@ -1,0 +1,694 @@
+traced_plain	Memory{Any}[elements]	192998
+traced_plain	Core.Array.ref	68731
+traced_plain	Core.Array.size	28282
+traced_plain	Memory{Int64}[elements]	20635
+traced_plain	Memory{Any}.header	16075
+traced_plain	Compiler.IncrementalCompact.ir	13965
+traced_plain	Compiler.InliningTodo.ir	6382
+traced_plain	Core.Const.val	5698
+traced_plain	Compiler.IncrementalCompact.new_new_nodes	4554
+traced_plain	Compiler.IncrementalCompact.pending_nodes	4554
+traced_plain	Compiler.IncrementalCompact.result	3795
+traced_plain	Core.TypeMapEntry.max_world	3378
+traced_plain	Compiler.IncrementalCompact.cfg_transform	3028
+traced_plain	Memory{UInt32}[elements]	2521
+traced_plain	Memory{Compiler.BasicBlock}[elements]	2410
+traced_plain	Compiler.OptimizationResult.ir	2408
+traced_plain	Compiler.OptimizationState.inlining	2090
+traced_plain	Core.Expr.head	1900
+traced_plain	image: (no header found)	1885
+traced_plain	Core.Expr.args	1762
+traced_plain	Memory{Compiler.VarState}[elements]	1620
+traced_plain	Core.GotoNode.label	1481
+traced_plain	Compiler.MethodMatchInfo.results	1342
+traced_plain	Memory{Int64}.header	1267
+traced_plain	Core.CodeInfo.ssaflags	1203
+traced_plain	Core.CodeInfo.parent	1203
+traced_plain	Core.CodeInfo.code	1203
+traced_plain	Core.CodeInfo.slotnames	1203
+traced_plain	Core.CodeInfo.slotflags	1203
+traced_plain	Core.CodeInfo.debuginfo	1199
+traced_plain	Core.CodeInfo.ssavaluetypes	1198
+traced_plain	Core.CodeInfo.rettype	1175
+traced_plain	Core.CodeInfo.min_world	1132
+traced_plain	Memory{Int32}[elements]	1110
+traced_plain	Core.CodeInfo.edges	1107
+traced_plain	String[bytes]	1010
+traced_plain	Core.CodeInfo.slottypes	976
+traced_plain	Core.CodeInfo.max_world	973
+traced_plain	Core.CodeInfo.purity	878
+traced_plain	Compiler.SemiConcreteResult.ir	828
+traced_plain	Compiler.MethodMatchInfo.call_results	810
+traced_plain	Core.CodeInfo.propagate_inbounds	792
+traced_plain	Core.CodeInfo.nargs	772
+traced_plain	Compiler.IncrementalCompact.ssa_rename	759
+traced_plain	Compiler.IncrementalCompact.perm	759
+traced_plain	Compiler.IncrementalCompact.used_ssas	759
+traced_plain	Compiler.IncrementalCompact.new_new_used_ssas	759
+traced_plain	Compiler.IncrementalCompact.pending_perm	759
+traced_plain	Compiler.IncrementalCompact.late_fixup	759
+traced_plain	Compiler.IncrementalCompact.active_result_bb	759
+traced_plain	Compiler.IncrementalCompact.result_idx	759
+traced_plain	image: Core.Array.size	734
+traced_plain	Compiler.IncrementalCompact.idx	716
+traced_plain	Core.GotoIfNot.dest	692
+traced_plain	Compiler.MethodMatchInfo.needs_mi_edges	676
+traced_plain	Compiler.MethodMatchInfo.edges	676
+traced_plain	Compiler.MethodMatchInfo.atype	673
+traced_plain	Compiler.InferenceResult.valid_worlds	644
+traced_plain	Compiler.MethodMatchInfo.fullmatch	638
+traced_plain	Memory{UInt64}[elements]	623
+traced_plain	Compiler.IncrementalCompact.renamed_new_nodes	610
+traced_plain	Compiler.InliningTodo.spec_info	560
+traced_plain	Core.GotoIfNot.cond	500
+traced_plain	Memory{UInt8}[elements]	497
+traced_plain	Core.ReturnNode.val	496
+traced_plain	SimpleVector[elements]	477
+traced_plain	Compiler.InferenceResult.ipo_effects	437
+traced_plain	Compiler.OptimizationState.cfg	418
+traced_plain	Compiler.InferenceResult.cache_world	414
+traced_plain	Compiler.InferenceResult.linfo	414
+traced_plain	Compiler.InferenceResult.argtypes	414
+traced_plain	Compiler.InferenceResult.result	411
+traced_plain	Core.PiNode.typ	405
+traced_plain	Memory{Compiler.CallInfo}[elements]	403
+traced_plain	Compiler.InferenceResult.ci	393
+traced_plain	Compiler.IncrementalCompact.active_bb	378
+traced_plain	Memory{UInt8}.header	364
+traced_plain	Compiler.InferenceResult.src	353
+traced_plain	image: Core.Array.ref	352
+traced_plain	Compiler.InliningTodo.di	347
+traced_plain	Compiler.InliningTodo.mi	347
+traced_plain	Compiler.InliningTodo.effects	345
+traced_plain	Core.PhiNode.values	333
+traced_plain	Compiler.InliningTodo.linear_inline_eligible	298
+traced_plain	Memory{Tuple{Int64, Int64, Bool}}[elements]	284
+traced_plain	Core.PhiNode.edges	252
+traced_plain	Core.PiNode.val	239
+traced_plain	Compiler.InferenceResult.exc_result	226
+traced_plain	image: Memory{Any}[elements]	219
+traced_plain	Compiler.OptimizationState.linfo	209
+traced_plain	Compiler.OptimizationState.optresult	209
+traced_plain	Compiler.OptimizationState.src	209
+traced_plain	Compiler.OptimizationState.unreachable	209
+traced_plain	Compiler.OptimizationState.stmt_info	209
+traced_plain	Compiler.OptimizationState.bb_states	209
+traced_plain	Compiler.OptimizationState.slottypes	209
+traced_plain	Core.DataType.parameters	199
+traced_plain	Core.DataType.hash	199
+traced_plain	Core.MethodInstance.cache_with_orig	194
+traced_plain	Core.DataType.types	193
+traced_plain	Compiler.InferenceResult.overridden_by_const	192
+traced_plain	Core.TypeMapEntry.func	185
+traced_plain	Core.Argument.n	175
+traced_plain	image: Core.Array.(header)	173
+traced_plain	Core.Int64+0	170
+traced_plain	Memory{UInt16}[elements]	133
+traced_plain	Memory{Tuple{Int64, Int64}}[elements]	128
+traced_plain	image: SimpleVector[elements]	125
+traced_plain	Memory{Symbol}[elements]	121
+traced_plain	Compiler.OptimizationResult.inline_flag	104
+traced_plain	Compiler.OptimizationState.mod	88
+traced_plain	image: Core.SimpleVector.(header)	86
+traced_plain	Core.QuoteNode.value	80
+traced_plain	Memory{UInt32}.header	80
+traced_plain	Core.CodeInfo.inlining_cost	79
+traced_plain	Core.MethodMatch.spec_types	76
+traced_plain	Memory{Union{Nothing, Compiler.BBEntryState}}[elements]	76
+traced_plain	Core.MethodMatch.method	76
+traced_plain	Memory{Int32}.header	75
+traced_plain	Memory{Compiler.MethodMatchInfo}[elements]	71
+traced_plain	Compiler.LocalInferenceResult.proof	67
+traced_plain	image: Core.GenericMemory.(header)	64
+traced_plain	Compiler.OptimizationState.sptypes	61
+traced_plain	image: Core.Method.(header)	59
+traced_plain	image: Core.TypeName.flags	56
+traced_plain	Compiler.SemiConcreteResult.effects	49
+traced_plain	image: Core.Method.specializations	46
+traced_plain	Compiler.LocalInferenceResult.result	46
+traced_plain	Memory{Core.DebugInfo}[elements]	46
+traced_plain	Compiler.SemiConcreteResult.edge	46
+traced_plain	Compiler.SemiConcreteResult.proof	46
+traced_plain	Core.DataType.name	42
+traced_plain	Compiler.InferenceResult.tombstone	39
+traced_plain	Compiler.InferenceResult.effects	39
+traced_plain	image: Memory{UInt8}[elements]	38
+traced_plain	Core.MethodMatch.fully_covers	36
+traced_plain	Core.MethodMatch.sparams	34
+traced_plain	Compiler.IncrementalCompact.new_nodes_idx	33
+traced_plain	Compiler.MethodLookupResult.valid_worlds	32
+traced_plain	Compiler.OptimizationResult.simplified	32
+traced_plain	Compiler.MethodLookupResult.matches	32
+traced_plain	Compiler.SemiConcreteResult.spec_info	31
+traced_plain	Core.Method.isva	30
+traced_plain	Core.Method.specializations	30
+traced_plain	image: Base.IdDict.ndel	29
+traced_plain	Memory{Symbol}.header	28
+traced_plain	Memory{Compiler.NewNodeInfo}[elements]	27
+traced_plain	Memory{Compiler.CallInfo}.header	27
+traced_plain	image: Base.IdDict.count	22
+traced_plain	image: Core.Method.speckeyset	22
+traced_plain	image: Core.TypeMapEntry.next	21
+traced_plain	image: Base.IdDict.(header)	18
+traced_plain	Compiler.GenericDomTree.dfs_tree	18
+traced_plain	Memory{Union{Compiler.NewSSAValue, Compiler.Old}[elements]	16
+traced_plain	image: Base.IdDict.ht	15
+traced_plain	Compiler.DebugInfoStream.def	15
+traced_plain	Compiler.DebugInfoStream.linetable	15
+traced_plain	Compiler.DebugInfoStream.codelocs	15
+traced_plain	SimpleVector.length	15
+traced_plain	Compiler.DebugInfoStream.edges	15
+traced_plain	Memory{Compiler.VarState}.header	13
+traced_plain	Memory{Union{Nothing, Core.CodeInstance}}[elements]	12
+traced_plain	Core.DataType.layout	12
+traced_plain	image: Core.TypeofBottom.(header)	11
+traced_plain	Compiler.MethodMatchKey.sig	11
+traced_plain	Memory{Union{Nothing, Compiler.InferredCallResu}[elements]	11
+traced_plain	Base.IdDict.ht	10
+traced_plain	image: Memory{UInt16}[elements]	8
+traced_plain	Base.BitSet.offset	8
+traced_plain	Core.MethodInstance.backedges	8
+traced_plain	Base.IdDict.count	7
+traced_plain	Core.DataType.super	7
+traced_plain	Compiler.OptimizationState.insert_coverage	7
+traced_plain	Compiler.InferenceResult.analysis_results	7
+traced_plain	Core.Task.invoked	6
+traced_plain	Compiler.MethodLookupResult.ambig	6
+traced_plain	Core.Pair.second	6
+traced_plain	Core.TypeEgal.T	6
+traced_plain	image: Core.MethodInstance.cache_with_orig	5
+traced_plain	Compiler.BBEntryState.vartable	5
+traced_plain	image: Core.TypeMapLevel.(header)	4
+traced_plain	Core.Pair.first	4
+traced_plain	Base.BitArray.dims	4
+traced_plain	image: Core.TypeName.cache	3
+traced_plain	image: Core.TypeName.(header)	3
+traced_plain	Core.MethodInstance.cache	3
+traced_plain	image: Base.ReentrantLock.(header)	3
+traced_plain	image: Core.Union.(header)	3
+traced_plain	Compiler.GenericDomTree.nodes	3
+traced_plain	Compiler.PhiNest.lifted_philikes	3
+traced_plain	Compiler.PhiNest.reverse_mapping	3
+traced_plain	Base.BitArray.len	3
+traced_plain	Compiler.PhiNest.lifted_leaves	3
+traced_plain	image: Core.Method.isva	3
+traced_plain	Compiler.GenericDomTree.snca_state	3
+traced_plain	Compiler.PhiNest.visited_philikes	3
+traced_plain	Compiler.GenericDomTree.idoms_bb	3
+traced_plain	image: Core.MethodCache.leafcache	2
+traced_plain	image: Core.MethodCache.(header)	2
+traced_plain	Core.UInt64+0	2
+traced_plain	image: Base.OncePerThread.ss	2
+traced_plain	image: Base.OncePerThread.(header)	2
+traced_plain	image: Base.OncePerThread.xs	2
+traced_plain	image: Base.Iterators.Stateful.(header)	2
+traced_plain	image: Base.Iterators.Stateful.nextvalstate	2
+traced_plain	image: Base.Regex.regex	2
+traced_plain	image: Core.TypeMapLevel.arg1	2
+traced_plain	Compiler.CurrentState.result	2
+traced_plain	image: Core.UnionAll.body	2
+traced_plain	image: Core.MethodInstance.(header)	2
+traced_plain	image: Core.TypeEgal.(header)	2
+traced_plain	Compiler.InferenceState.spec_info	2
+traced_plain	Core.UnionAll.body	2
+traced_plain	Compiler.InferenceState.valid_worlds	2
+traced_plain	Core.DebugInfo.codelocs	2
+traced_plain	Compiler.InferenceState.ssavalue_uses	2
+traced_plain	image: String[bytes]	2
+traced_plain	Core.DebugInfo.linetable	2
+traced_plain	Compiler.NativeInterpreter.inf_cache	2
+traced_plain	Core.DebugInfo.def	2
+traced_plain	image: Core.MethodInstance.backedges	2
+traced_plain	Compiler.InferenceState.ipo_effects	2
+traced_plain	Compiler.NativeInterpreter.method_table	2
+traced_plain	image: Core.Binding.(header)	2
+traced_plain	Compiler.InferenceState.cfg	2
+traced_plain	image: Core.CodeInstance.invoke	2
+traced_plain	image: Core.CodeInstance.specptr	2
+traced_plain	image: Core.CodeInstance.time_infer_self	2
+traced_plain	Core.CodeInstance.max_world	2
+traced_plain	image: Core.ReturnNode.(header)	2
+traced_plain	Core.TypeMapLevel.arg1	1
+traced_plain	image: Core.TypeofVararg.(header)	1
+traced_plain	Compiler.InferenceState.stmt_info	1
+traced_plain	image: Core.Binding.backedges	1
+traced_plain	Compiler.NativeInterpreter.inf_params	1
+traced_plain	Compiler.InferenceState.currpc	1
+traced_plain	Compiler.InferenceState.unreachable	1
+traced_plain	Compiler.InferenceState.cycle_backedges	1
+traced_plain	Compiler.InferenceState.limitations	1
+traced_plain	Compiler.InferenceState.ssavaluetypes	1
+traced_plain	image: Core.Int32+0	1
+traced_plain	Compiler.MethodMatchKey.include_ambiguous	1
+traced_plain	Core.UnionAll.var	1
+traced_plain	image: Core.Module+432	1
+traced_plain	Compiler.InferenceState.src	1
+traced_plain	Compiler.InferenceState.slottypes	1
+traced_plain	Compiler.NativeInterpreter.opt_params	1
+traced_plain	Compiler.Conditional.ssadef	1
+traced_plain	Compiler.InferenceState.result	1
+traced_plain	Compiler.Conditional.thentype	1
+traced_plain	Memory{Compiler.BasicBlock}.header	1
+traced_plain	image: Core.DataType.types	1
+traced_plain	Compiler.InferenceState.restrict_abstract_call_sites	1
+traced_plain	Core.Union.b	1
+traced_plain	Compiler.InferenceState.exc_bestguess	1
+traced_plain	image: Core.DataType.(header)	1
+traced_plain	Compiler.MethodMatchKey.limit	1
+traced_plain	Compiler.InferenceState.parentid	1
+traced_plain	Compiler.InferenceState.bestguess	1
+traced_plain	Compiler.InferenceState.interp	1
+traced_plain	Compiler.InferenceState.time_self_ns	1
+traced_plain	Compiler.InferenceState.mod	1
+traced_plain	image: Core.TypeVar.(header)	1
+traced_plain	Compiler.Conditional.slot	1
+traced_plain	Compiler.CurrentState.slot_aliases	1
+traced_plain	image: Core.TypeMapLevel.list	1
+traced_plain	Compiler.Conditional.elsetype	1
+traced_plain	Compiler.NativeInterpreter.codegen	1
+traced_plain	Compiler.InferenceState.ip	1
+traced_plain	Compiler.InferenceState.pclimitations	1
+traced_plain	Compiler.InferenceState.time_paused	1
+traced_plain	Core.DataType.instance	1
+traced_plain	Compiler.NativeInterpreter.world	1
+traced_plain	Compiler.InferenceState.edges	1
+traced_plain	Base.BitSet.bits	1
+traced_plain	image: Core.Int64.(header)	1
+traced_plain	Compiler.InferenceState.linfo	1
+traced_plain	Base.BitArray.chunks	1
+traced_plain	Compiler.CurrentState.currstate	1
+traced_plain	Compiler.InferenceState.bb_states	1
+traced_plain	Compiler.InferenceState.tasks	1
+traced_plain	Compiler.InferenceState.time_start	1
+traced_plain	image: Core.Symbol.(header)	1
+traced_plain	Compiler.Conditional.isdefined	1
+traced_plain	Compiler.InferenceState.bb_saw_latestworld	1
+traced_plain	Compiler.InferenceState.frameid	1
+traced_plain	Compiler.DebugInfoStream.firstline	1
+traced_plain	Compiler.InferenceState.ssaflags	1
+traced_plain	Compiler.InferenceState.cycleid	1
+traced_plain	image: Core.UInt64.(header)	1
+traced_plain	Compiler.InferenceState.callstack	1
+traced_plain	image: Core.PiNode.(header)	1
+traced_plain	image: Core.Module+456	1
+traced_plain	image: Base.Dict.age	1
+traced_plain	image: Core.TypeMapLevel.name1	1
+traced_plain	Compiler.BBEntryState.aliases	1
+traced_plain	Core.CodeInstance.time_infer_self	1
+traced_plain	Core.CodeInstance.specptr	1
+traced_plain	Core.CodeInstance.invoke	1
+traced_plain	image: Core.UpsilonNode.(header)	1
+traced_plain	image: Core.Bool.(header)	1
+traced_plain	image: Core.TypeMapEntry.(header)	1
+traced_collected	Core.TypeMapEntry.max_world	3395
+traced_collected	Memory{Any}[elements]	1559
+traced_collected	image: (no header found)	936
+traced_collected	image: Core.Array.size	761
+traced_collected	Core.Array.size	589
+traced_collected	image: Core.Array.ref	362
+traced_collected	SimpleVector[elements]	331
+traced_collected	image: Memory{Any}[elements]	285
+traced_collected	Core.Array.ref	220
+traced_collected	Memory{UInt8}[elements]	217
+traced_collected	Core.MethodInstance.cache_with_orig	194
+traced_collected	Core.TypeMapEntry.func	185
+traced_collected	image: Core.Array.(header)	174
+traced_collected	String[bytes]	138
+traced_collected	image: SimpleVector[elements]	135
+traced_collected	image: Core.SimpleVector.(header)	91
+traced_collected	image: Core.GenericMemory.(header)	75
+traced_collected	image: Core.Method.(header)	59
+traced_collected	image: Core.TypeName.flags	55
+traced_collected	image: Core.Method.specializations	46
+traced_collected	image: Base.IdDict.ndel	31
+traced_collected	Core.Method.isva	30
+traced_collected	Core.Method.specializations	30
+traced_collected	image: Base.IdDict.count	22
+traced_collected	image: Core.Method.speckeyset	22
+traced_collected	image: Base.IdDict.(header)	21
+traced_collected	image: Base.IdDict.ht	21
+traced_collected	image: Core.TypeMapEntry.next	21
+traced_collected	image: Core.TypeofBottom.(header)	11
+traced_collected	Memory{UInt64}[elements]	11
+traced_collected	Core.MethodInstance.backedges	8
+traced_collected	Core.Task.invoked	6
+traced_collected	image: Core.MethodInstance.cache_with_orig	5
+traced_collected	Memory{UInt16}[elements]	5
+traced_collected	image: Core.TypeMapLevel.(header)	4
+traced_collected	(no concrete type of the parent)	4
+traced_collected	image: Core.MethodCache.leafcache	3
+traced_collected	image: Core.MethodCache.(header)	3
+traced_collected	image: Core.TypeName.cache	3
+traced_collected	image: Core.TypeName.(header)	3
+traced_collected	Core.MethodInstance.cache	3
+traced_collected	image: Base.ReentrantLock.(header)	3
+traced_collected	image: Core.Union.(header)	3
+traced_collected	image: Core.Method.isva	3
+traced_collected	image: Base.OncePerThread.ss	2
+traced_collected	image: Base.OncePerThread.(header)	2
+traced_collected	image: Base.OncePerThread.xs	2
+traced_collected	image: Base.Iterators.Stateful.(header)	2
+traced_collected	image: Base.Iterators.Stateful.nextvalstate	2
+traced_collected	image: Base.Regex.regex	2
+traced_collected	image: Core.TypeMapLevel.arg1	2
+traced_collected	image: Core.MethodInstance.backedges	2
+traced_collected	image: Core.UnionAll.body	2
+traced_collected	image: Core.MethodInstance.(header)	2
+traced_collected	image: String[bytes]	2
+traced_collected	image: Core.Binding.(header)	2
+traced_collected	image: Core.TypeEgal.(header)	2
+traced_collected	image: Core.CodeInstance.invoke	2
+traced_collected	image: Core.CodeInstance.specptr	2
+traced_collected	image: Core.CodeInstance.time_infer_self	2
+traced_collected	Core.CodeInstance.max_world	2
+traced_collected	image: Core.ReturnNode.(header)	2
+traced_collected	Core.TypeMapLevel.arg1	1
+traced_collected	image: Core.TypeofVararg.(header)	1
+traced_collected	image: Core.Binding.backedges	1
+traced_collected	image: Core.Int64.(header)	1
+traced_collected	image: Core.DataType.types	1
+traced_collected	image: Core.Int32+0	1
+traced_collected	image: Core.Module+432	1
+traced_collected	image: Core.TypeVar.(header)	1
+traced_collected	image: Core.Symbol.(header)	1
+traced_collected	image: Core.TypeMapLevel.list	1
+traced_collected	image: Core.DataType.(header)	1
+traced_collected	image: Core.UInt64.(header)	1
+traced_collected	image: Core.PiNode.(header)	1
+traced_collected	image: Core.Module+456	1
+traced_collected	image: Base.Dict.age	1
+traced_collected	Core.CodeInstance.specptr	1
+traced_collected	Core.CodeInstance.invoke	1
+traced_collected	image: Core.TypeMapLevel.name1	1
+traced_collected	Core.CodeInstance.time_infer_self	1
+traced_collected	image: Core.UpsilonNode.(header)	1
+traced_collected	image: Core.Bool.(header)	1
+traced_collected	image: Core.TypeMapEntry.(header)	1
+traced_collected_no_full	Core.TypeMapEntry.max_world	3395
+traced_collected_no_full	Memory{Any}[elements]	1552
+traced_collected_no_full	image: (no header found)	937
+traced_collected_no_full	image: Core.Array.size	761
+traced_collected_no_full	Core.Array.size	589
+traced_collected_no_full	image: Core.Array.ref	362
+traced_collected_no_full	SimpleVector[elements]	331
+traced_collected_no_full	image: Memory{Any}[elements]	284
+traced_collected_no_full	String[bytes]	242
+traced_collected_no_full	Core.Array.ref	220
+traced_collected_no_full	Memory{UInt8}[elements]	216
+traced_collected_no_full	Core.MethodInstance.cache_with_orig	194
+traced_collected_no_full	Core.TypeMapEntry.func	185
+traced_collected_no_full	image: Core.Array.(header)	174
+traced_collected_no_full	image: SimpleVector[elements]	135
+traced_collected_no_full	image: Core.SimpleVector.(header)	91
+traced_collected_no_full	image: Core.GenericMemory.(header)	77
+traced_collected_no_full	image: Core.Method.(header)	62
+traced_collected_no_full	image: Core.TypeName.flags	55
+traced_collected_no_full	image: Core.Method.specializations	46
+traced_collected_no_full	image: Base.IdDict.ndel	31
+traced_collected_no_full	Core.Method.isva	30
+traced_collected_no_full	Core.Method.specializations	30
+traced_collected_no_full	image: Base.IdDict.count	22
+traced_collected_no_full	image: Core.Method.speckeyset	22
+traced_collected_no_full	image: Core.TypeMapEntry.next	21
+traced_collected_no_full	image: Base.IdDict.(header)	17
+traced_collected_no_full	image: Base.IdDict.ht	17
+traced_collected_no_full	image: Core.TypeofBottom.(header)	11
+traced_collected_no_full	Memory{UInt64}[elements]	11
+traced_collected_no_full	Core.MethodInstance.backedges	8
+traced_collected_no_full	Core.Task.invoked	6
+traced_collected_no_full	image: Core.MethodInstance.cache_with_orig	5
+traced_collected_no_full	Memory{UInt16}[elements]	5
+traced_collected_no_full	image: Core.TypeMapLevel.(header)	4
+traced_collected_no_full	image: Core.MethodCache.leafcache	3
+traced_collected_no_full	image: Core.MethodCache.(header)	3
+traced_collected_no_full	image: Core.TypeName.cache	3
+traced_collected_no_full	image: Core.TypeName.(header)	3
+traced_collected_no_full	Core.MethodInstance.cache	3
+traced_collected_no_full	image: Base.ReentrantLock.(header)	3
+traced_collected_no_full	image: Core.Union.(header)	3
+traced_collected_no_full	image: Core.Method.isva	3
+traced_collected_no_full	(no concrete type of the parent)	3
+traced_collected_no_full	image: Base.OncePerThread.ss	2
+traced_collected_no_full	image: Base.OncePerThread.(header)	2
+traced_collected_no_full	image: Base.OncePerThread.xs	2
+traced_collected_no_full	image: Base.Iterators.Stateful.(header)	2
+traced_collected_no_full	image: Base.Iterators.Stateful.nextvalstate	2
+traced_collected_no_full	image: Base.Regex.regex	2
+traced_collected_no_full	image: Core.TypeMapLevel.arg1	2
+traced_collected_no_full	image: Core.MethodInstance.backedges	2
+traced_collected_no_full	image: Core.UnionAll.body	2
+traced_collected_no_full	image: Core.MethodInstance.(header)	2
+traced_collected_no_full	image: Core.Binding.(header)	2
+traced_collected_no_full	image: Core.TypeEgal.(header)	2
+traced_collected_no_full	image: Core.CodeInstance.invoke	2
+traced_collected_no_full	image: Core.CodeInstance.specptr	2
+traced_collected_no_full	image: Core.CodeInstance.time_infer_self	2
+traced_collected_no_full	Core.CodeInstance.max_world	2
+traced_collected_no_full	image: Core.ReturnNode.(header)	2
+traced_collected_no_full	Core.TypeMapLevel.arg1	1
+traced_collected_no_full	image: Core.TypeofVararg.(header)	1
+traced_collected_no_full	image: Core.Binding.backedges	1
+traced_collected_no_full	image: Core.Int64.(header)	1
+traced_collected_no_full	image: Core.DataType.types	1
+traced_collected_no_full	image: Core.Int32+0	1
+traced_collected_no_full	image: Core.Module+432	1
+traced_collected_no_full	image: Core.TypeVar.(header)	1
+traced_collected_no_full	image: String[bytes]	1
+traced_collected_no_full	image: Core.Symbol.(header)	1
+traced_collected_no_full	image: Core.TypeMapLevel.list	1
+traced_collected_no_full	image: Core.DataType.(header)	1
+traced_collected_no_full	image: Core.UInt64.(header)	1
+traced_collected_no_full	image: Core.PiNode.(header)	1
+traced_collected_no_full	image: Core.Module+456	1
+traced_collected_no_full	image: Base.Dict.age	1
+traced_collected_no_full	Core.CodeInstance.specptr	1
+traced_collected_no_full	Core.CodeInstance.invoke	1
+traced_collected_no_full	image: Core.TypeMapLevel.name1	1
+traced_collected_no_full	Core.CodeInstance.time_infer_self	1
+traced_collected_no_full	image: Core.UpsilonNode.(header)	1
+traced_collected_no_full	image: Core.Bool.(header)	1
+traced_collected_no_full	image: Core.TypeMapEntry.(header)	1
+warm_plain	Memory{ProjecturedKernel.CellModule._Dependency}[elements]	215776
+warm_plain	Memory{Base.Syntax}[elements]	181441
+warm_plain	ProjecturedKernel.CellModule.ReactiveCell.value	167115
+warm_plain	Core.Int64+0	119909
+warm_plain	String[bytes]	113914
+warm_plain	ProjecturedKernel.CellModule.ReactiveCell.dependents	102237
+warm_plain	ProjecturedKernel.CellModule.ReactiveCell.computation	101143
+warm_plain	ProjecturedKernel.CellModule.ReactiveCell.dependencies	101116
+warm_plain	Core.Array.ref	93966
+warm_plain	Base.Syntax.context	86541
+warm_plain	Base.Syntax.source	86541
+warm_plain	Core.WeakRef.value	86193
+warm_plain	Base.Syntax.head	80064
+warm_plain	Memory{WeakRef}[elements]	64947
+warm_plain	Base.Syntax.syntax_flags	48643
+warm_plain	Base.Syntax.children	44929
+warm_plain	Base.Syntax.value	44175
+warm_plain	Base.SourceRef.first_byte	27317
+warm_plain	Base.SourceRef.code	27317
+warm_plain	Base.SourceRef.last_byte	25075
+warm_plain	Memory{Base.Syntax}.header	12901
+warm_plain	ProjecturedKernelTest.#_measure_detach_seconds##4#_measure_detach_seconds##5.shared	9683
+warm_plain	ProjecturedKernelTest.#_measure_detach_seconds##4#_measure_detach_seconds##5.inputs	9683
+warm_plain	ProjecturedKernelTest.#_measure_detach_seconds##4#_measure_detach_seconds##5.k	9683
+warm_plain	Memory{Any}[elements]	8970
+warm_plain	Core.Array.size	7678
+warm_plain	Memory{Base.JuliaSyntax.SyntaxToken}[elements]	6847
+warm_plain	Core.TypeMapEntry.max_world	4889
+warm_plain	Memory{UInt8}.header	4635
+warm_plain	Memory{UInt8}[elements]	3806
+warm_plain	Base.GenericIOBuffer.data	1748
+warm_plain	Memory{Base.JuliaSyntax.RawGreenNode}[elements]	1729
+warm_plain	Memory{Int64}[elements]	1378
+warm_plain	Base.GenericIOBuffer.reinit	1133
+warm_plain	Core.QuoteNode.value	599
+warm_plain	Base.Set.dict	594
+warm_plain	Core.UInt32+0	522
+warm_plain	image: (no header found)	442
+warm_plain	Base.Syntax.mod	408
+warm_plain	Core.Expr.args	392
+warm_plain	Core.Expr.head	384
+warm_plain	Memory{String}[elements]	218
+warm_plain	Compiler.IncrementalCompact.ir	199
+warm_plain	Core.LineNumberNode.file	91
+warm_plain	image: Core.Array.size	80
+warm_plain	Compiler.IncrementalCompact.new_new_nodes	66
+warm_plain	Compiler.IncrementalCompact.pending_nodes	66
+warm_plain	ProjecturedKernel.CellModule.ReactiveCell.state	59
+warm_plain	Compiler.IncrementalCompact.result	55
+warm_plain	Base.GenericIOBuffer.size	54
+warm_plain	Base.GenericIOBuffer.ptr	54
+warm_plain	Compiler.IncrementalCompact.cfg_transform	54
+warm_plain	Core.LineNumberNode.line	48
+warm_plain	SimpleVector[elements]	44
+warm_plain	Memory{Any}.header	39
+warm_plain	Memory{SubString{String}}[elements]	38
+warm_plain	image: Core.Array.ref	30
+warm_plain	Memory{Base.JuliaSyntax.ParseStreamPosition}[elements]	25
+warm_plain	Memory{Float64}[elements]	20
+warm_plain	Memory{@NamedTuple{frame_time::Float64, feed_ti}[elements]	20
+warm_plain	image: Memory{UInt8}[elements]	18
+warm_plain	image: Core.Array.(header)	15
+warm_plain	Core.MethodInstance.cache_with_orig	12
+warm_plain	Memory{@NamedTuple{name::Symbol, unit::Symbol, }[elements]	12
+warm_plain	Memory{UnitRange{Int64}}[elements]	12
+warm_plain	Compiler.NativeInterpreter.method_table	12
+warm_plain	Memory{Int32}[elements]	12
+warm_plain	Compiler.NativeInterpreter.inf_cache	12
+warm_plain	Compiler.NativeInterpreter.opt_params	12
+warm_plain	Compiler.IncrementalCompact.used_ssas	11
+warm_plain	Compiler.IncrementalCompact.result_idx	11
+warm_plain	Compiler.IncrementalCompact.perm	11
+warm_plain	Compiler.IncrementalCompact.new_new_used_ssas	11
+warm_plain	Compiler.IncrementalCompact.ssa_rename	11
+warm_plain	Compiler.IncrementalCompact.idx	11
+warm_plain	Compiler.IncrementalCompact.late_fixup	11
+warm_plain	Compiler.IncrementalCompact.pending_perm	11
+warm_plain	image: Base.IdDict.ht	10
+warm_plain	image: Base.IdDict.(header)	10
+warm_plain	image: Base.IdDict.ndel	10
+warm_plain	Core.TypeMapEntry.func	10
+warm_plain	Compiler.IncrementalCompact.active_bb	9
+warm_plain	Compiler.IncrementalCompact.active_result_bb	9
+warm_plain	Test.Pass.orig_expr	8
+warm_plain	Test.Pass.source	8
+warm_plain	ProjecturedKernelTest.PartRecord.compile_seconds	7
+warm_plain	ProjecturedKernelTest.PartRecord.gc_seconds	7
+warm_plain	ProjecturedKernelTest.PartRecord.allocated_bytes	7
+warm_plain	ProjecturedKernelTest.PartRecord.live_bytes	7
+warm_plain	ProjecturedKernelTest.PartRecord.seconds	7
+warm_plain	ProjecturedKernelTest.PartRecord.peak_bytes	7
+warm_plain	Memory{FrameWork}[elements]	6
+warm_plain	Base.Generator.f	6
+warm_plain	image: Memory{UInt16}[elements]	6
+warm_plain	Compiler.NativeInterpreter.codegen	6
+warm_plain	Compiler.NativeInterpreter.world	6
+warm_plain	Core.Task.invoked	5
+warm_plain	Test.Pass.data	4
+warm_plain	ProjecturedKernelTest.#_collect_frame_rows##2#_collect_frame_rows##3.recent	3
+warm_plain	image: Core.Method.(header)	3
+warm_plain	image: Core.Method.specializations	3
+warm_plain	Core.CodeInstance.specptr	2
+warm_plain	Core.CodeInstance.time_infer_self	2
+warm_plain	Core.CodeInstance.invoke	2
+warm_plain	image: Core.TypeName.flags	2
+warm_plain	Base.Generator.iter	2
+warm_plain	Core.CodeInfo.ssaflags	2
+warm_plain	Core.CodeInfo.purity	2
+warm_plain	Core.CodeInfo.debuginfo	2
+warm_plain	Core.CodeInfo.parent	2
+warm_plain	Core.CodeInfo.nargs	2
+warm_plain	Core.CodeInfo.ssavaluetypes	2
+warm_plain	Core.CodeInfo.rettype	2
+warm_plain	Core.CodeInfo.code	2
+warm_plain	Base.ReentrantLock.cond_wait	2
+warm_plain	Core.CodeInfo.min_world	2
+warm_plain	Core.CodeInfo.slotnames	2
+warm_plain	Core.CodeInfo.slotflags	2
+warm_plain	image: Core.Union.a	2
+warm_plain	Core.CodeInfo.edges	2
+warm_plain	Compiler.IncrementalCompact.renamed_new_nodes	2
+warm_plain	image: SimpleVector[elements]	1
+warm_plain	Core.Tuple.2	1
+warm_plain	image: Base.IdDict.count	1
+warm_plain	image: Base.Dict.age	1
+warm_plain	Base.ReentrantLock._	1
+warm_plain	Core.CodeInfo.propagate_inbounds	1
+warm_plain	Core.DataType.parameters	1
+warm_plain	image: Core.MethodCache.(header)	1
+warm_plain	Core.MethodInstance.backedges	1
+warm_plain	image: Core.MethodCache.leafcache	1
+warm_plain	Core.Method.interferences	1
+warm_plain	Core.Method.line	1
+warm_plain	Core.CodeInfo.slottypes	1
+warm_plain	Core.CodeInstance.max_world	1
+warm_plain	Core.CodeInfo.max_world	1
+warm_plain	image: Core.Method.speckeyset	1
+warm_plain	image: Core.Nothing.(header)	1
+warm_plain	image: Core.ReturnNode.(header)	1
+warm_plain	Compiler.IncrementalCompact.new_nodes_idx	1
+warm_collected	Core.TypeMapEntry.max_world	4965
+warm_collected	Memory{Any}[elements]	1098
+warm_collected	Core.Array.size	824
+warm_collected	image: Core.Array.size	108
+warm_collected	Memory{UInt8}[elements]	53
+warm_collected	SimpleVector[elements]	44
+warm_collected	Core.Array.ref	40
+warm_collected	image: (no header found)	39
+warm_collected	image: Core.Array.ref	36
+warm_collected	image: Base.IdDict.ndel	31
+warm_collected	String[bytes]	25
+warm_collected	image: Base.IdDict.ht	18
+warm_collected	image: Base.IdDict.(header)	18
+warm_collected	image: Core.Array.(header)	18
+warm_collected	image: Core.GenericMemory.(header)	13
+warm_collected	image: Memory{Any}[elements]	13
+warm_collected	Core.MethodInstance.cache_with_orig	12
+warm_collected	Core.TypeMapEntry.func	10
+warm_collected	image: SimpleVector[elements]	7
+warm_collected	image: Core.Method.(header)	6
+warm_collected	Core.Task.invoked	5
+warm_collected	image: Core.Method.specializations	5
+warm_collected	image: Core.SimpleVector.(header)	3
+warm_collected	Core.CodeInstance.specptr	2
+warm_collected	Core.CodeInstance.time_infer_self	2
+warm_collected	Core.CodeInstance.invoke	2
+warm_collected	image: Core.TypeName.flags	2
+warm_collected	image: Core.MethodCache.leafcache	2
+warm_collected	image: Core.MethodCache.(header)	2
+warm_collected	image: Base.Iterators.Stateful.(header)	1
+warm_collected	image: Base.ReentrantLock.(header)	1
+warm_collected	image: Base.Iterators.Stateful.nextvalstate	1
+warm_collected	image: Base.IdDict.count	1
+warm_collected	image: Base.Dict.age	1
+warm_collected	image: String[bytes]	1
+warm_collected	image: Core.Binding.(header)	1
+warm_collected	Core.CodeInstance.max_world	1
+warm_collected	Core.Method.interferences	1
+warm_collected	Core.Method.line	1
+warm_collected	Core.MethodInstance.backedges	1
+warm_collected	image: Core.Nothing.(header)	1
+warm_collected	image: Core.ReturnNode.(header)	1
+warm_collected_no_full	Core.TypeMapEntry.max_world	4966
+warm_collected_no_full	Memory{Any}[elements]	1081
+warm_collected_no_full	Core.Array.size	824
+warm_collected_no_full	image: Core.Array.size	108
+warm_collected_no_full	Memory{UInt8}[elements]	53
+warm_collected_no_full	SimpleVector[elements]	44
+warm_collected_no_full	Core.Array.ref	40
+warm_collected_no_full	image: Core.Array.ref	36
+warm_collected_no_full	image: (no header found)	35
+warm_collected_no_full	image: Base.IdDict.ndel	31
+warm_collected_no_full	String[bytes]	28
+warm_collected_no_full	image: Base.IdDict.ht	18
+warm_collected_no_full	image: Base.IdDict.(header)	18
+warm_collected_no_full	image: Core.Array.(header)	18
+warm_collected_no_full	image: Core.GenericMemory.(header)	13
+warm_collected_no_full	image: Memory{Any}[elements]	13
+warm_collected_no_full	Core.MethodInstance.cache_with_orig	12
+warm_collected_no_full	Core.TypeMapEntry.func	10
+warm_collected_no_full	image: SimpleVector[elements]	7
+warm_collected_no_full	image: Core.Method.(header)	6
+warm_collected_no_full	Core.Task.invoked	5
+warm_collected_no_full	image: Core.Method.specializations	5
+warm_collected_no_full	image: Core.SimpleVector.(header)	3
+warm_collected_no_full	Core.CodeInstance.specptr	2
+warm_collected_no_full	Core.CodeInstance.time_infer_self	2
+warm_collected_no_full	Core.CodeInstance.invoke	2
+warm_collected_no_full	image: Core.TypeName.flags	2
+warm_collected_no_full	image: Core.MethodCache.leafcache	2
+warm_collected_no_full	image: Core.MethodCache.(header)	2
+warm_collected_no_full	image: Base.Iterators.Stateful.(header)	1
+warm_collected_no_full	image: Base.ReentrantLock.(header)	1
+warm_collected_no_full	image: Base.Iterators.Stateful.nextvalstate	1
+warm_collected_no_full	image: Base.IdDict.count	1
+warm_collected_no_full	image: Base.Dict.age	1
+warm_collected_no_full	image: Core.Binding.(header)	1
+warm_collected_no_full	Core.CodeInstance.max_world	1
+warm_collected_no_full	Core.Method.interferences	1
+warm_collected_no_full	Core.Method.line	1
+warm_collected_no_full	Core.MethodInstance.backedges	1
+warm_collected_no_full	image: Core.Method.speckeyset	1
+warm_collected_no_full	image: Core.Nothing.(header)	1
+warm_collected_no_full	image: Core.ReturnNode.(header)	1

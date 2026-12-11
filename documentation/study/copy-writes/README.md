@@ -1,6 +1,6 @@
 # What a copy of a process writes
 
-> **Kind:** study · **For:** developer · **Status:** snapshot 2026-12-10 · **Stands on:** [requirements.md](../../requirement/requirements.md)
+> **Kind:** study · **For:** developer · **Status:** snapshots 2026-12-10 and 2026-12-11 · **Stands on:** [requirements.md](../../requirement/requirements.md)
 
 A test process can be a copy that `fork` makes of a process that holds the loaded
 program. A copy shares each memory page with its parent until one of them writes
@@ -25,6 +25,13 @@ runs them.
   content.
 - A test writes almost nothing into the objects of the parent: a mean of 261
   words into heap objects and 13 words into image objects for each kernel part.
+- One parent can hold the code of all 89 fast kernel parts: it compiles the calls
+  that copies traced in 200 s. Its copies then have a median of 12.4 MB and a mean
+  of 70.3 MB alone, because each collection in a copy writes pages of the large
+  heap of the parent.
+- A parent that freezes its heap with a small change of the collector halves
+  that: a mean of 38.6 MB, and one full collection in a copy writes 12 MB in place
+  of 321 MB.
 
 ## The method
 
@@ -106,6 +113,14 @@ julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all \
     copy_writes.jl OUT suite ProjecturedKernelTest test_kernel --limit 30 --skip test_supervised_runs --warm
 
 python3 report.py OUT --parts --fields
+
+# one parent for all fast kernel parts, with two edits and a frozen parent (needs a Julia
+# with jl_gc_freeze for --frozen)
+julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all \
+    copy_writes.jl OUT suite ProjecturedKernelTest test_kernel --skip test_supervised_runs --cold none \
+    --ways all_list,all_traced --frozen \
+    --edit "ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912"
+python3 report.py OUT --settings all_traced_collected,all_traced_frozen
 ```
 
 Run it in a job with a memory limit. The kernel run needs 1.3 GB and 14 minutes.
@@ -286,6 +301,76 @@ The memory that the copy has alone, in MB. "Compiles" is the setting
 | `test_conversation_theme` | 663 | 10.2 | 2297 | 1.5 | 23.7 | 2.2 | 0.01 | 0.6 | 0 (0) |
 | `test_widget_point` | 1049 | 64.3 | 8181 | 515.5 | 64.8 | 62.9 | 0.06 | 44.9 | 0 (0) |
 
+## The measure of 2026-12-11: how the parent gets the code, and a frozen parent
+
+The same commits as on 2026-12-10. The runs K1, K2 and P1 use our Julia. The runs F1 and P2
+use a probe Julia: the same commit with one change of the collector on a local branch,
+`jl_gc_freeze` (section "The frozen parent"). The probe has three options for this:
+
+- `--ways` names how the parent gets the compiled code. `each_ran`: a middle process for each
+  part runs the part one time, as `--warm`. `each_traced`: a middle process for each part
+  compiles the calls that a copy of it compiled while the copy ran the part with a compile
+  trace; no part runs in the middle process. `all_traced`: one parent A, a copy of P, compiles
+  the traced calls of all parts. `all_list`: A compiles the recorded list of calls of the test
+  package. A compiles each call as the compile ahead package of projectured-julia does.
+- `--edit Module.Path@file:line`: a process E, a copy of A, evaluates the definition at that
+  line again, compiles the calls again, and measures a copy of itself for each part.
+- `--frozen`: A freezes its heap and measures a copy for each part again. Each E freezes after
+  its compile.
+
+### One middle process for each part, or one parent for all parts
+
+The kernel, 89 fast parts without `test_supervised_runs` (K2), and 30 of them (K1). Each part
+passes in each setting. The setting `collected`:
+
+| | ran, one for each part | traced, one for each part | traced, one for all | list, one for all |
+|---|---|---|---|---|
+| calls; calls that resolve | | | 5,201; 5,071 | 5,175; 4,935 |
+| compile in the parent | | | 200 s, after 333 s of traces | 214 s |
+| the parent has of its own | | | 1.24 GB | 1.77 GB |
+| a copy alone: median | 0.9 MB | 12.1 MB | 12.4 MB | 21.7 MB |
+| a copy alone: mean | 20.5 MB | 30.9 MB | 70.3 MB | 82.5 MB |
+| a copy alone: largest | 169 MB | 145 MB | 414 MB | 461 MB |
+| compile in the copy: mean | 0.01 s | 0.02 s | 0.03 s | 0.05 s |
+
+A parent for all parts has a large heap. Each collection in a copy then writes many of its
+pages: one quick collection 89 MB and one full collection 327 MB with the traced calls, 109 MB
+and 402 MB with the list. So the mean copy has 3.5 to 4 times the mean of a middle process for
+each part. Of the 89 parts, some run up to 22 full collections.
+
+The platform, 10 parts (P1), the setting `collected`: with a middle process that ran the part,
+a copy has a median of 12.8 MB and a mean of 42.1 MB alone; with the traced calls, 44.2 MB and
+71.0 MB, and the copy compiles a mean of 0.10 s.
+
+### The copy of a copy after an edit
+
+Two edits of `source/kernel/cell/ReactiveCell.jl`, each evaluated again with the same text:
+`Base.show` at line 912, and `Base.getindex` at line 315, a low method. After the edit, E
+compiles the calls again: 17 to 19 s for line 912, 102 to 109 s for line 315. E then has 1.5
+to 1.8 GB of its own. The copies of E have about the same memory as the copies of A.
+
+### The frozen parent
+
+`jl_gc_freeze` collects, then gives each live object the header bits that the collector gives
+an object of an image that no write reached: the mark never traces such an object, and the
+write barrier remembers it at the first store into it. The pages of these objects leave the
+lists of the sweep, so no later collection writes them, and a new object goes to a new page.
+The run F1 repeats K2 with the freeze. In the same parent A of the way `all_traced`:
+
+| | collected | frozen |
+|---|---|---|
+| a copy alone: median / mean / largest | 12.7 / 69.4 / 414 MB | 10.8 / 38.6 / 287 MB |
+| the sum over the 89 copies | 6.18 GB | 3.43 GB |
+| the pool pages of the parent: mean | 39.1 MB | 4.4 MB |
+| the `malloc` pages of the parent: mean | 22.8 MB | 22.2 MB |
+| one quick / one full collection in a copy | 87 / 321 MB | 13 / 12 MB |
+| the time of the copies: sum | 26.9 s | 15.5 s |
+
+The freeze of 309 MB took 291 ms. With the list, the sum falls from 7.32 to 4.02 GB. After an
+edit, E freezes its new objects (74 MB or 152 MB, in 34 to 79 ms), and its copies have a mean
+of 36.5 to 45.3 MB. With a frozen parent, the largest part of a copy is the `malloc` pages of
+the parent. A copy also runs faster, because its collections do not trace the frozen heap.
+
 ## What can be avoided
 
 | Write of a copy | Share | Way to avoid it | Needs a change of Julia |
@@ -299,7 +384,8 @@ The memory that the copy has alone, in MB. "Compiles" is the setting
 | The C heap | 20 % to 38 % of the rest | not examined | |
 
 CPython has the two changes of Julia as one call, `gc.freeze()`, for a server
-that makes its workers by `fork`.
+that makes its workers by `fork`. The probe Julia has them as one call too,
+`jl_gc_freeze`: the section on the frozen parent measures it.
 
 ## Seen, and not examined
 
@@ -314,15 +400,17 @@ that makes its workers by `fork`.
 - An earlier measure (2026-12-01, stock Julia 1.13.1, a test image with recorded
   calls) gave a median of 50 MB for a kernel copy. Its copies compiled 27 s of
   163 s.
+- The memory of its own of the parent A of the way `all_traced` was 1.24 GB in
+  K2 and 653 MB in F1, with the same calls. A short check with 2 kernel parts
+  gave 787 MB for the parent of the way `all_list`, against 1.77 GB in K2 and F1.
+- In the way `traced`, a middle process for each kernel part gives a median copy
+  about 10 MB more than the way `ran`, mostly in the `malloc` pages of the parent.
 
 ## Not measured
 
-- A parent that compiles the code of a part and does not run the part.
-- A parent that holds the compiled code of each part of a suite: its memory,
-  and the time of its compile on one thread.
 - A copy that takes its machine code from the store.
 - A copy with more than one thread.
-- The split of the C heap.
+- The split of the C heap. With a frozen parent, it is the largest part of a copy.
 
 ## The files
 
@@ -331,3 +419,4 @@ that makes its workers by `fork`.
 | `copy_writes.jl` | the probe |
 | `report.py` | the tables of a run |
 | `record/kernel/`, `record/platform/` | the rows of the measure of 2026-12-10: `rows.tsv` and `fields.tsv` for the copies that compile, `warm_rows.tsv` and `warm_fields.tsv` for the copies with code in the parent |
+| `record/kernel-each/`, `record/kernel-all/`, `record/kernel-all-frozen/`, `record/platform-each/` | the rows of the runs K1, K2, F1 and P1 of 2026-12-11, packed by `report.py --pack` |

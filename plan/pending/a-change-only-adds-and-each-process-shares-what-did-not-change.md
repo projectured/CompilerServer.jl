@@ -457,9 +457,34 @@ and of 8 GB for the platform. The probe ends with the answer to question 1 of se
 
   In the way `traced`, the median copy writes about 10 MB more, mostly in the `malloc` pages of
   the parent. The largest copies run many full collections (up to 22 in one part).
-- [ ] K2: the kernel, all fast parts, the ways `all_list` and `all_traced`, with the two edits of
-  `ReactiveCell.jl` (lines 315 and 912).
-- [ ] P1 and P2: the same for the platform.
+- [x] K2: the kernel, all fast parts, the ways `all_list` and `all_traced`, with the two edits of
+  `ReactiveCell.jl` (lines 315 and 912), on the stock Julia (28 min, peak 4.4 GB). 89 parts;
+  each passes in each of the 8 settings (5,502 checks). One parent A holds the code of all parts:
+
+  | the setting `collected` | list | traced |
+  |---|---|---|
+  | calls; resolve | 5,175; 4,935 | 5,201; 5,071 |
+  | compile in A | 214 s | 200 s, after 333 s of traces |
+  | A has of its own | 1.77 GB | 1.24 GB |
+  | a copy alone: median / mean / largest | 21.7 / 82.5 / 461 MB | 12.4 / 70.3 / 414 MB |
+  | the copies: sum of the time; of the compile | 30.8 s; 4.5 s | 27.5 s; 2.5 s |
+  | one quick / one full collection in a copy | 109 / 402 MB | 89 / 327 MB |
+
+  So a large parent makes each collection in a copy expensive: the mean copy has 3.5 to 4 times
+  the mean of a middle process for each part (K1). The edit of `Base.show` (line 912) makes the
+  calls compile again in 17 to 19 s; the edit of `Base.getindex` (line 315), a low edit, in 102
+  to 109 s. After the edit and its compile, E has 1.5 to 1.8 GB of its own.
+- [x] P1: the platform, 10 parts, the ways `each_ran` and `each_traced` (23 min). Each part
+  passes in each setting (392 checks). For the platform, the way `traced` is weaker than for
+  the kernel:
+
+  | the setting `collected` | ran | traced |
+  |---|---|---|
+  | alone: median / mean / largest | 12.8 / 42.1 / 163 MB | 44.2 / 71.0 / 211 MB |
+  | compile in the copy: mean | 0.00 s | 0.10 s |
+
+- [ ] P2: the platform, all fast parts, the way `all_traced`, with `--frozen` and the two edits,
+  on the probe Julia of 1b.
 - [ ] The report, the record, and the study document.
 
 **1b. A probe: the change of Julia** (section 6), on a local branch of our Julia. It measures
@@ -499,8 +524,24 @@ change as it is built.
   | `test_inversion` | 8.6 MB alone | 8.2 MB alone |
 
   The freeze took 81 ms for 141 MB.
-- [ ] F1: the kernel, all fast parts, the ways `all_list` and `all_traced`, with `--frozen` and
-  the two edits.
+- [x] F1: the kernel, all fast parts, the ways `all_list` and `all_traced`, with `--frozen` and
+  the two edits, on the probe Julia (31 min). 89 parts; each passes in each of the 10 settings
+  (5,502 checks). In the same parent A of the way `traced`:
+
+  | | collected | frozen |
+  |---|---|---|
+  | a copy alone: median / mean / largest | 12.7 / 69.4 / 414 MB | 10.8 / 38.6 / 287 MB |
+  | the sum over the 89 copies | 6.18 GB | 3.43 GB |
+  | the pool pages of the parent: mean | 39.1 MB | 4.4 MB |
+  | the `malloc` pages of the parent: mean | 22.8 MB | 22.2 MB |
+  | one quick / one full collection in a copy | 87 / 321 MB | 13 / 12 MB |
+  | the time of the copies: sum | 26.9 s | 15.5 s |
+
+  The freeze of 309 MB took 291 ms. The way `list` gives the same picture: the sum falls from
+  7.32 to 4.02 GB. After an edit, E freezes 74 MB (line 912) or 152 MB (line 315) in 34 to 79
+  ms, and its copies have a mean of 36.5 to 45.3 MB. The rest of the cost of a copy is now in the
+  `malloc` pages of the parent. A copy also runs faster, because its collections do not trace
+  the frozen heap.
 
 **1c. The test session runs each part in a copy.** The work is in projectured-julia, in a
 worktree, on a branch.
