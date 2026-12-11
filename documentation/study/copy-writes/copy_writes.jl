@@ -34,8 +34,13 @@
 # a copy of A: E evaluates again the definition that starts at `file:line` in the module
 # `Module.Path`, compiles the calls again, and measures a copy of itself for each part. Before
 # that, A measures for each edit a copy of itself that only evaluates the definition, so the rows
-# `apply_WAY_SETTING` give what the apply of an edit writes with no compile after it. `--cold
-# none` measures no copy that compiles. `--frozen` needs a Julia with `jl_gc_freeze`: A then also
+# `apply_WAY_SETTING` give what the apply of an edit writes with no compile after it. `--load`
+# needs the package CompilerServer on the load path: for each edit, a compiler child, a copy of A,
+# applies the edit, compiles the ended code again and writes a file of changes when it exits; a
+# new process links the file; a copy of A that only loads the file gives the rows
+# `load_WAY_SETTING`; and a holder B, a copy of A, loads the file and measures a copy of itself
+# for each part (`load-WAY-K.tsv`). The holder evaluates no definition and compiles nothing.
+# `--cold none` measures no copy that compiles. `--frozen` needs a Julia with `jl_gc_freeze`: A then also
 # freezes its heap and measures a copy of itself for each part again, and each E freezes its heap
 # after its compile. `--trim` then gives the free pages of the heap of `malloc` of A back to the
 # system before each copy, and measures a copy for each part again. `--hold` then also takes each
@@ -1140,6 +1145,200 @@ function measure_after_edit(path::String, spec::String, calls::Vector{String}, n
     return nothing
 end
 
+# With `--load`, a holder gets the result of an edit from a file of changes of the package
+# CompilerServer, and a compiler child writes that file.
+const LOAD = Ref(false)
+const COMPILER_SERVER = Ref{Module}(Main)
+
+# Run `body` in a copy of this process and wait for its end. Answers the status of the copy, its
+# seconds from the start of the copy to its end, its processor seconds, and its largest resident
+# memory in kB. A body that calls `exit(0)` ends the copy as a Julia process ends.
+function in_child_with_usage(body::Function, handle::Cint, seconds::Real, what::String)
+    parent = ccall(:getpid, Cint, ())
+    flush(stdout)
+    started = time_ns()
+    pid = ccall(:fork, Cint, ())
+    if pid == 0
+        code = Cint(0)
+        try
+            copy_start!(handle, parent)
+            SELF_MEMORY[] = Cint(-1)
+            body()
+        catch failure
+            println("  ", what, " failed: ", sprint(showerror, failure, catch_backtrace()))
+            code = Cint(1)
+        end
+        flush(stdout)
+        ccall(:_exit, Cvoid, (Cint,), code)
+    end
+    pid > 0 || error("the process can not make a copy of itself")
+    status = Ref{Cint}(0)
+    usage = zeros(Int, 18)   # `struct rusage`: two times of two words, then the largest resident memory
+    waited = 0.0
+    while ccall(:wait4, Cint, (Cint, Ptr{Cint}, Cint, Ptr{Int}), pid, status, 1, usage) == 0
+        Libc.systemsleep(0.05)
+        waited += 0.05
+        if waited > seconds
+            ccall(:kill, Cint, (Cint, Cint), pid, 9)
+            ccall(:wait4, Cint, (Cint, Ptr{Cint}, Cint, Ptr{Int}), pid, status, 0, usage)
+            status[] = Cint(-9)
+            break
+        end
+    end
+    status[] == 0 || println("  ", what, " ended with the status ", status[])
+    processor = usage[1] + usage[3] + (usage[2] + usage[4]) / 1e6
+    return (status = Int(status[]), seconds = (time_ns() - started) / 1e9, processor_seconds = processor, peak_kb = usage[5])
+end
+
+# The work of a compiler child: it applies one edit, compiles again the code that the edit ended,
+# selects the changes of its session, and gives them to Julia. Its exit then writes the file of
+# changes into `folder`. It writes its own facts to `facts_path` before the exit.
+function write_changes_of_edit!(folder::String, spec::String, facts_path::String)
+    server = COMPILER_SERVER[]
+    GC.enable(true)
+    facts = add_memory!(Dict{String, Int}(), "before_")
+    Base.invokelatest(server.changes_begin!, folder)
+    before = Base.invokelatest(server.changes_stale)
+    facts["stale_before"] = length(before)
+    facts["apply_ms"] = round(Int, 1000 * @elapsed Base.invokelatest(apply_edit!, spec))
+    add_memory!(facts, "applied_")
+    Base.cumulative_compile_timing(true)
+    compile_before = Base.cumulative_compile_time_ns()[1]
+    seconds = @elapsed again = Base.invokelatest(server.changes_compile_again!, before)
+    facts["compile_again_ms"] = round(Int, 1000 * seconds)
+    facts["compile_ms"] = round(Int, (Base.cumulative_compile_time_ns()[1] - compile_before) / 1e6)
+    facts["stale_found"], facts["stale_compiled"] = again.found, again.compiled
+    add_memory!(facts, "compiled_")
+    target, _ = read_definition(spec)
+    modules = Base.invokelatest(server.changes_modules, Any[Base.moduleroot(target), PACKAGE[]])
+    seconds = @elapsed selection = Base.invokelatest(server.changes_select, modules, before)
+    facts["select_ms"] = round(Int, 1000 * seconds)
+    facts["file_methods"], facts["file_code"], facts["file_names"] = length(selection.methods), length(selection.code), length(selection.names)
+    wrote = Base.invokelatest(server.changes_write!, folder, selection)::Bool
+    facts["wrote"] = wrote ? 1 : 0
+    add_memory!(facts, "selected_")
+    open(io -> write_counts(io, "compiler_child", spec, facts, Dict{String, Int}()), facts_path, "w")
+    println(rpad("compiler_child", 30), spec, ": apply ", facts["apply_ms"], " ms; ", again.found, " stale, ", again.compiled,
+            " compiled again in ", round(facts["compile_again_ms"] / 1000; digits = 1), " s; the file gets ", facts["file_methods"],
+            " methods and ", facts["file_code"], " code instances; the child has alone ", facts["selected_Private_Dirty_kb"], " kB")
+    flush(stdout)
+    wrote && exit(0)   # the exit of Julia writes the package file of the changes
+    return nothing
+end
+
+# Link the objects of the file of changes in `folder` in a new Julia process, which no holder
+# is the parent of in the design. Answers the seconds, or -1.0 when the link failed.
+function link_changes(folder::String)
+    objects = joinpath(folder, "Changes.o.a")
+    isfile(objects) || return 0.0
+    julia = joinpath(Sys.BINDIR, "julia")
+    code = "Base.Linking.link_image(ARGS[1], ARGS[2])"
+    command = string(Base.shell_escape(julia), " --startup-file=no -e ", Base.shell_escape(code), " ",
+                     Base.shell_escape(objects), " ", Base.shell_escape(joinpath(folder, "Changes.so")))
+    seconds = @elapsed status = ccall(:system, Cint, (Cstring,), command)
+    return status == 0 ? seconds : -1.0
+end
+
+# A runner that only loads a file of changes. Its answer has the count of the valid code
+# instances of the file in the place of the passes, and of the others in the place of the fails.
+struct LoadRunner
+    folder::String
+end
+
+function (runner::LoadRunner)()
+    counts = Base.invokelatest(COMPILER_SERVER[].changes_load, runner.folder)
+    counts === nothing && return (Int64(-1), Int64(0), Int64(0), Int64(0), Int64(0), Int64(0))
+    return (Int64(counts.valid), Int64(counts.code - counts.valid), Int64(0), Int64(0), Int64(0), Int64(0))
+end
+
+# Compile the functions of a load in this process, so that a copy that loads compiles less.
+function prepare_load!()
+    server = COMPILER_SERVER[]
+    precompile(Tuple{LoadRunner})
+    precompile(server.changes_load, (String,))
+    precompile(server.changes_restore, (String,))
+    precompile(server.changes_install_restored!, (Core.SimpleVector,))
+    precompile(server.changes_install!, (Module,))
+    return nothing
+end
+
+# A holder B, a copy of the prepared parent A: it loads the file of changes of one edit, it
+# evaluates no definition and compiles nothing, and it measures copies of itself.
+function measure_after_load(path::String, folder::String, spec::String, names::Vector{String},
+                            runners::Vector{Any}, handle::Cint, buffer::Ptr{Int64}, limit::Int)
+    GC.enable(true)
+    facts = add_memory!(Dict{String, Int}(), "before_")
+    Base.cumulative_compile_timing(true)
+    compile_before = Base.cumulative_compile_time_ns()[1]
+    seconds = @elapsed counts = Base.invokelatest(COMPILER_SERVER[].changes_load, folder)
+    counts === nothing && error("the folder ", folder, " has no file of changes")
+    facts["load_us"] = round(Int, seconds * 1e6)
+    facts["load_compile_ms"] = round(Int, (Base.cumulative_compile_time_ns()[1] - compile_before) / 1e6)
+    facts["file_code"], facts["file_code_valid"], facts["file_methods"] = counts.code, counts.valid, counts.methods
+    add_memory!(facts, "loaded_")
+    if FROZEN[]
+        frozen = freeze_parent!()
+        facts["frozen_bytes"], facts["freeze_ms"] = frozen["frozen_bytes"], frozen["freeze_ms"]
+    else
+        collect_parent!()
+    end
+    add_memory!(facts, "after_")
+    label, no_full = FROZEN[] ? ("load_frozen", false) : ("load_collected_no_full", true)
+    open(path, "w") do io
+        write_counts(io, "load", "(holder)", facts, Dict{String, Int}())
+        println(rpad("load", 30), spec, ": the load took ", round(seconds * 1000; digits = 1), " ms, ", counts.valid, " of ",
+                counts.code, " code instances are valid; the holder has alone ", facts["loaded_Private_Dirty_kb"],
+                " kB after the load and ", facts["after_Private_Dirty_kb"], " kB after its freeze")
+        for (name, runner) in zip(names, runners)
+            settle_parent!()
+            counts, fields = measure(runner, no_full, handle, buffer, limit)
+            write_counts(io, label, name, counts, fields)
+            print_alone(label, name, counts)
+        end
+    end
+    return nothing
+end
+
+# For each edit: a compiler child writes the file of changes, a new process links it, a copy
+# that only loads it is measured, and a holder loads it and measures a copy for each part.
+function measure_loads(io::IO, out::String, way::String, setting::String, edits::Vector{String}, names::Vector{String},
+                       runners::Vector{Any}, handle::Cint, buffer::Ptr{Int64}, limit::Int)
+    prepare_load!()
+    for (index, spec) in enumerate(edits)
+        folder = joinpath(out, string("changes-", way, "-", index))
+        rm(folder; force = true, recursive = true)
+        mkpath(folder)
+        settle_parent!()
+        resident = get(self_memory(), "Rss", 0)
+        usage = in_child_with_usage(handle, 3600, string("the compiler child of ", spec)) do
+            write_changes_of_edit!(folder, spec, joinpath(folder, "child.tsv"))
+        end
+        link_seconds = link_changes(folder)
+        facts = Dict{String, Int}("status" => usage.status, "child_ms" => round(Int, usage.seconds * 1000),
+                                  "child_processor_ms" => round(Int, usage.processor_seconds * 1000), "child_peak_kb" => usage.peak_kb,
+                                  "parent_resident_kb" => resident, "link_ms" => round(Int, link_seconds * 1000))
+        for file in ("Changes.ji", "Changes.o.a", "Changes.so")
+            facts[string("bytes_", file)] = isfile(joinpath(folder, file)) ? filesize(joinpath(folder, file)) : 0
+        end
+        write_counts(io, string("load_child_", way), spec, facts, Dict{String, Int}())
+        println(rpad(string("load_child_", way), 30), "the compiler child took ", round(usage.seconds; digits = 1), " s, its largest memory is ",
+                usage.peak_kb, " kB (the parent has ", resident, " kB resident); the link took ", round(link_seconds; digits = 2),
+                " s; the file has ", facts["bytes_Changes.so"], " bytes")
+        flush(stdout)
+        (usage.status == 0 && link_seconds >= 0 && isfile(joinpath(folder, "Changes.ji"))) || continue
+        settle_parent!()
+        counts, fields = measure(LoadRunner(folder), true, handle, buffer, limit)
+        label = string("load_", way, "_", setting)
+        write_counts(io, label, spec, counts, fields)
+        print_alone(label, spec, counts)
+        in_middle_process(handle, length(names) * limit + 3600, string("the holder of ", spec)) do
+            measure_after_load(joinpath(out, string("load-", way, "-", index, ".tsv")), folder, spec, names, runners,
+                               handle, buffer, limit)
+        end
+    end
+    return nothing
+end
+
 # With `--frozen`, the parent of the ways `all_*` and each edit process freeze their heap with
 # `jl_gc_freeze`, a function of a changed Julia: the collector then frees no object that was live
 # at the freeze, and writes none of them. The copies keep the automatic full collection.
@@ -1318,6 +1517,7 @@ function prepare_all_and_measure(out::String, names::Vector{String}, runners::Ve
             end
         end
         precompile(apply_edit!, (String,))
+        LOAD[] && measure_loads(io, out, way, last(settings)[1], edits, names, runners, handle, buffer, limit)
         for (index, spec) in enumerate(edits)
             in_middle_process(handle, length(names) * limit + 3600, string("the edit ", spec)) do
                 measure_after_edit(joinpath(out, string("edit-", way, "-", index, ".tsv")), spec, calls, names, runners,
@@ -1496,6 +1696,8 @@ function main(arguments::Vector{String})
     HOLD[] = "--hold" in arguments
     HOLD[] && (arguments = filter(!=("--hold"), arguments))
     HOLD[] && !FROZEN[] && error("--hold needs --frozen")
+    LOAD[] = "--load" in arguments
+    LOAD[] && (arguments = filter(!=("--load"), arguments))
     cold = nothing
     ways = String[]
     edits = String[]
@@ -1511,6 +1713,11 @@ function main(arguments::Vector{String})
     end
     seconds = @elapsed Core.eval(Main, Expr(:using, Expr(:., Symbol(package))))
     println("the load of ", package, " took ", round(seconds; digits = 1), " s")
+    if LOAD[]
+        seconds = @elapsed Core.eval(Main, :(using CompilerServer))
+        COMPILER_SERVER[] = Base.invokelatest(getglobal, Main, :CompilerServer)::Module
+        println("the load of CompilerServer took ", round(seconds; digits = 1), " s")
+    end
     Base.invokelatest(run_suite_parts, out, package, suite_name, limit, only, skip, warm, cold, ways, edits)
     return nothing
 end

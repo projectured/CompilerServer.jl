@@ -127,7 +127,9 @@ julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all \
 python3 report.py OUT --parts --fields
 
 # one parent for all fast kernel parts, with two edits and a frozen parent (needs a Julia
-# with jl_gc_freeze for --frozen)
+# with jl_gc_freeze for --frozen). `--load` adds a compiler child and a holder for each edit:
+# it needs the package CompilerServer on the load path, and an image of the test package that
+# holds the recorded calls
 julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all \
     copy_writes.jl OUT suite ProjecturedKernelTest test_kernel --skip test_supervised_runs --cold none \
     --ways all_list,all_traced --frozen \
@@ -364,14 +366,14 @@ to 1.8 GB of its own. The copies of E have about the same memory as the copies o
 ### The apply of an edit alone
 
 The run A1: the kernel, the way `all_list`, two parts, the probe Julia. The parent A compiled
-the list in 183 s and has 1.78 GB of its own. For each of the two edits, a copy of A evaluates
+the list in 183 s and has 1.70 GB of its own. For each of the two edits, a copy of A evaluates
 the definition and compiles nothing. The rows are `apply_list_SETTING` in
 `record/kernel-apply/all-list.tsv`.
 
 | | line 912, `Base.show` | line 315, `Base.getindex` |
 |---|---|---|
 | the time of the apply | 17 ms | 39 ms |
-| the copy has alone | 20.6 MB | 58.5 MB |
+| the copy has alone | 20.1 MB | 57.1 MB |
 | of that, pool pages of the parent | 19.8 MB | 44.3 MB |
 | of that, `malloc` pages of the parent | 0.2 MB | 10.9 MB |
 | words: `TypeMapEntry.max_world` | 48,451 | 48,451 |
@@ -379,9 +381,9 @@ the definition and compiles nothing. The rows are `apply_list_SETTING` in
 | words: `MethodInstance.backedges` | 11 | 3,745 |
 | words: elements of a `Memory{Any}` | 15 | 10,163 |
 | then the compile again in the same process | 15.5 s | 94.1 s |
-| that process has alone after the compile | 1.25 GB | 1.62 GB |
+| that process has alone after the compile | 1.19 GB | 1.54 GB |
 
-A frozen parent gives the same numbers: 20.6 and 58.5 MB.
+A frozen parent gives the same numbers: 20.1 and 57.1 MB.
 
 - Each apply ends each entry of the leaf cache of the dispatch, and makes the cache empty:
   `invalidate_leafcache` (`src/gf.c:3151` of Julia) stores the last world into each of its
@@ -395,6 +397,62 @@ A frozen parent gives the same numbers: 20.6 and 58.5 MB.
 
 Not measured: a part in a copy of a process that applied an edit and did not compile. That
 part compiles the ended code that it needs.
+
+### A holder that loads what a compiler child wrote
+
+The run H1: the kernel, 10 parts, the two edits, the probe Julia, the option `--load`. The image
+of the test package holds the recorded calls of its parts (the preference `precompile_calls =
+"recorded"`), so the parent A compiles nothing: the list takes 0.5 s, and A has 251 MB of its
+own. Its freeze of 166 MB takes 113 ms.
+
+For each edit:
+
+1. A compiler child, a copy of A, applies the edit, compiles again each specialization whose
+   code of an image ended, and gives its changes to Julia. Its exit writes a file of changes,
+   with the functions of `src/changes.jl` of this package.
+2. A new process links the file.
+3. A holder B, a copy of A, loads the file. It evaluates no definition and compiles nothing.
+   Then it freezes its heap, and it makes a copy for each part.
+
+| | line 912, `Base.show` | line 315, `Base.getindex` |
+|---|---|---|
+| the compiler child: the apply | 7 ms | 17 ms |
+| specializations that it compiles again | 5, in 13.9 s | 1,898, in 89.5 s |
+| the child, from its start to its end | 28.1 s | 125.9 s |
+| the child has alone before its exit | 1.14 GB | 1.36 GB |
+| its largest resident memory, above the 700 MB of A | 1.24 GB | 2.58 GB |
+| the file: methods, code instances, size of `Changes.so` | 1, 55, 1.3 MB | 1, 4,882, 15.1 MB |
+| the link | 0.08 s | 0.10 s |
+| the load in the holder | 11.3 ms | 44.7 ms |
+| code instances of the file that are valid after the load | 60 of 65 | 4,669 of 4,674 |
+| compile in the holder | 0 ms | 0 ms |
+| the holder has alone after the load | 32.4 MB | 71.7 MB |
+| the holder has alone after its freeze | 41.6 MB | 79.7 MB |
+| for compare: a copy that only applies the edit | 19.9 MB | 37.8 MB |
+| for compare: a process that applies and compiles by itself | 1.08 GB | 1.30 GB |
+
+The 10 parts, each in a copy of a frozen parent:
+
+| the parent | a copy alone: median / mean | the time of the parts: sum | parts that pass |
+|---|---|---|---|
+| A, with no edit | 27.4 / 41.0 MB | 1,481 ms | 10 |
+| the holder B of line 912 | 28.3 / 39.4 MB | 1,516 ms | 10 |
+| the holder B of line 315 | 27.7 / 39.9 MB | 1,553 ms | 10 |
+| the process E of line 912, which compiled by itself | 44.0 / 45.9 MB | 1,639 ms | 10 |
+| the process E of line 315 | 49.8 / 56.7 MB | 1,687 ms | 10 |
+
+- A holder gets the version of an edit by a load of 11 to 45 ms, with no evaluation and no
+  compile. A part of that holder has the memory and the time of a part of A.
+- The load writes more than the apply alone: 32 and 72 MB against 20 and 38 MB. For line 315
+  the pages are 32.7 MB of the pool of the parent, 11.9 MB of its `malloc` heap, 11.7 MB of
+  other memory, and 8.0 MB of the mapped file.
+- The compiler child holds the cost: 1.1 to 1.4 GB of its own, and 28 to 126 s. It compiles
+  the ended code two times: one time when it compiles again, and one time when its exit writes
+  the machine code of the file.
+- With the code in an image, the parent A has 251 MB of its own. The parent of the run A1,
+  which compiled the list by itself, had 1.70 GB.
+- 5 code instances of each file do not pass the check of the load. The run did not examine
+  them. Each part passes.
 
 ### The frozen parent
 
@@ -570,4 +628,5 @@ that makes its workers by `fork`. The probe Julia has them as one call too,
 | `record/kernel/`, `record/platform/` | the rows of the measure of 2026-12-10: `rows.tsv` and `fields.tsv` for the copies that compile, `warm_rows.tsv` and `warm_fields.tsv` for the copies with code in the parent |
 | `record/kernel-each/`, `record/kernel-all/`, `record/kernel-all-frozen/`, `record/platform-each/`, `record/platform-all-frozen/` | the rows of the runs K1, K2, F1, P1 and P2 of 2026-12-11, packed by `report.py --pack` |
 | `record/kernel-malloc/`, `record/kernel-malloc-trim/`, `record/kernel-malloc-hold/` | the rows of the runs M1, M2 and M3 of 2026-12-11; `report.py record/kernel-malloc --malloc` gives the tables |
+| `record/kernel-load/` | the rows of the run H1 of 2026-12-11, as the probe wrote them: `all-list.tsv` with the rows `load_child_list` (the compiler child) and `load_list_frozen` (a copy that only loads), `child-list-K.tsv` (the facts of the compiler child), `load-list-K.tsv` (the holder and its parts) and `edit-list-K.tsv` (the process that compiles by itself) |
 | `record/kernel-apply/` | the rows of the run A1 of 2026-12-11, as the probe wrote them: `all-list.tsv` with the rows `apply_list_SETTING` of a copy that only applies an edit, and `edit-list-K.tsv` for each edit, with the memory of the process after the edit (`applied_`) and after its compile (`after_`) |
