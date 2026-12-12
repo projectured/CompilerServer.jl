@@ -10,7 +10,8 @@
 > done (2026-12-12): with its rule, the tree beats the cycle of today in each measure. The owner
 > said "yes, run the platform sample" on 2026-12-12, and step 4 of H6 is done: with the rule of H7
 > and inference on 16 threads, the tree beats the cycle of today in each measure for a sample of
-> 10 parts of the platform suite.** The owner gave the design and confirmed how the assistant reads it. The owner
+> 10 parts of the platform suite. Each probe of the plan is done, and the owner said "yes, move the
+> plan to done" on 2026-12-12.** The owner gave the design and confirmed how the assistant reads it. The owner
 > asked for the measures on 2026-12-11: "Of course we need to probe things and do measurements
 > for the important characteristics. Time, memory, sharing, etc."
 
