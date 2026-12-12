@@ -31,6 +31,7 @@ half second: the processes of the control group of each job of the way. OUT gets
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -342,18 +343,30 @@ def run_server(config, out):
 
     record.event("start", **cgroup_facts(group))
     log = open(out / "holders.log", "w")
+    (out / "parts.txt").write_text("\n".join(config["parts"]) + "\n")
+    options = ["--parts-file", str(out / "parts.txt")]
+    for key in ("package", "suite", "warm"):
+        if key in config:
+            options += [f"--{key}", config[key]]
     root = subprocess.Popen([config["julia"], "--startup-file=no", "--threads=1", "--gcthreads=1,0", "--project=environment/all",
-                             config["script"], "serve", str(socket_of("R"))] + config.get("serve_args", []),
+                             config["script"], "serve", str(socket_of("R"))] + options + config.get("serve_args", []),
                             stdout=log, stderr=subprocess.STDOUT)
     holders["R"] = root.pid
     record.event("forked", holder="R", pid=root.pid)
-    threads = [threading.Thread(target=make_point, args=(point,)) for point in config["points"]]
-    threads += [threading.Thread(target=run_worktree, args=(w,)) for w in config["worktrees"]]
+    # Daemon threads: when the start of R fails, a thread that waits for R does not hold the driver.
+    threads = [threading.Thread(target=make_point, args=(point,), daemon=True) for point in config["points"]]
+    threads += [threading.Thread(target=run_worktree, args=(w,), daemon=True) for w in config["worktrees"]]
     for thread in threads:
         thread.start()
     try:
         wait_for_socket(socket_of("R"), root)
         record.event("loaded", holder="R", **ask(socket_of("R"), "memory"))
+        if "prepare_root" in config:
+            # R holds no code of the parts: a compiler child of R marks the calls of the records,
+            # and R loads its file.
+            answer = ask(socket_of("R"), "compile", changes / "R", config["prepare_root"], config["prepare_root"])
+            record.event("compiled", holder="R", **answer)
+            record.event("loaded", holder="R", **ask(socket_of("R"), "load", changes / "R"))
         ready["R"].set()
         for thread in threads:
             thread.join()
@@ -420,8 +433,8 @@ def run_stock(config, out):
     sampler.start()
     environment = {key: value for key, value in os.environ.items()
                    if key not in ("CLAUDE_CODE_SESSION_ID", "JULIA_WORKTREE_JULIA", "JULIA_LOAD_PATH", "JULIA_DEPOT_PATH")}
-    only = "r\"^(" + "|".join(config["parts"]) + ")$\""
-    request = ["--only", only, "ProjecturedKernelTest", "test_kernel"]
+    only = "r\"^(" + "|".join(re.sub(r"([\\^$.|?*+()\[\]{}])", r"\\\1", part) for part in config["parts"]) + ")$\""
+    request = ["--only", only, config.get("package", "ProjecturedKernelTest"), config.get("suite", "test_kernel")]
     befores = {}
     edited = threading.Event()
     failures = []

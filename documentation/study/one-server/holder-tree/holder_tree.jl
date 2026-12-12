@@ -3,7 +3,14 @@
 #
 #     julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all holder_tree.jl reach OUT [--jobs N] [--trace PLACES]
 #     julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all holder_tree.jl serve SOCKET [--prepare parts --calls DIR]
-#     julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all holder_tree.jl record OUT
+#     julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all holder_tree.jl record OUT [--jobs N]
+#     julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all holder_tree.jl list OUT
+#
+# Each mode takes the options `--package NAME` (the test package, default ProjecturedKernelTest),
+# `--suite NAME` (its suite, default test_kernel), `--parts-file PATH` (the parts to run, one name
+# on each line, default the ten kernel parts of H1 to H5) and `--warm PART` (the part that the root
+# holder runs before its freeze, default test_inversion). `list` writes the name of each fast part
+# of the suite into OUT, one on each line, in the order of the suite.
 #
 # Both modes need the Julia of the branch `fork-threads`, in a worktree of projectured-julia that
 # `julia-worktree run` gives the neutral path, with an environment on the load path that gives the
@@ -24,7 +31,10 @@
 # With `--prepare parts`, a compiler child does not compile with the JIT (the probe H7). It
 # selects the changes and gives them to Julia first, which sets the mode of a build. Then it
 # marks each call of the records in DIR (`record`) whose method instance has no valid code, and
-# Julia infers and compiles the marked instances one time, when the exit writes the file.
+# Julia infers and compiles the marked instances one time, when the exit writes the file. With
+# `--infer-threads N` too, the child infers the marked instances on N threads before its exit, and
+# the exit only makes their machine code. A compile request whose BASE and TARGET are one folder
+# prepares the code of the parts in a holder that has none: its file holds each call of the records.
 #
 # `serve` makes the root holder: it empties its leaf cache, freezes its heap and waits at the
 # socket SOCKET. Each request is one line of words that tabs separate, and the answer is one line
@@ -58,14 +68,24 @@ const WNOHANG = Cint(1)
 const PR_SET_PDEATHSIG = Cint(1)
 const SIGKILL = Culong(9)
 
-# The ten kernel parts of the runs H1 to H5.
+# The test package, its suite and the parts to run: by default the ten kernel parts of the runs H1
+# to H5. The root holder runs the part `WARM` one time before its freeze.
+const PACKAGE = Ref(:ProjecturedKernelTest)
+const SUITE = Ref(:test_kernel)
 const PARTS = ["test_cell_example", "test_editor_feeds", "test_fault_cascade", "test_frame_guard", "test_gesture_binding",
                "test_introduced_path", "test_inversion", "test_kernel_layering", "test_reference_builder", "test_search_query"]
+const WARM = Ref("test_inversion")
+# With `--infer-threads N`, a compiler child of the way `parts` infers the marked instances on N
+# threads before its exit (C3 of H7).
+const INFER_THREADS = Ref(0)
+# With `--image-threads N`, the exit of a compiler child makes the machine code on N threads.
+const IMAGE_THREADS = Ref(0)
 const FORK_THREADS = (2, 1)
 
 const REINIT = Ref{Ptr{Cvoid}}(C_NULL)
 const ADD_THREADS = Ref{Ptr{Cvoid}}(C_NULL)
 const TESTS = Ref{Module}(Main)
+const DRIVER = Ref{Module}(Main)   # ProjecturedKernelTest: `list_parts` and `run_part`
 const SERVER = Ref{Module}(Main)
 const KERNEL = Ref{Module}(Main)
 const ENTRIES = Dict{String, Any}()
@@ -323,8 +343,8 @@ end
 
 function prepare!()
     find_fork_functions!()
-    seconds = @elapsed Core.eval(Main, :(using ProjecturedKernelTest))
-    println(NAME[], ": the load of ProjecturedKernelTest took ", round(seconds; digits = 1), " s")
+    seconds = @elapsed Core.eval(Main, Expr(:using, Expr(:., PACKAGE[])))
+    println(NAME[], ": the load of ", PACKAGE[], " took ", round(seconds; digits = 1), " s")
     seconds = @elapsed Core.eval(Main, :(using CompilerServer))
     println(NAME[], ": the load of CompilerServer took ", round(seconds; digits = 1), " s")
     Base.invokelatest(prepare_program!)
@@ -332,7 +352,8 @@ function prepare!()
 end
 
 function prepare_program!()
-    TESTS[] = getglobal(Main, :ProjecturedKernelTest)
+    TESTS[] = getglobal(Main, PACKAGE[])
+    DRIVER[] = find_loaded(:ProjecturedKernelTest)
     SERVER[] = getglobal(Main, :CompilerServer)
     KERNEL[] = find_loaded(:ProjecturedKernel)
     if !RECORDING[]
@@ -340,10 +361,10 @@ function prepare_program!()
         seconds = @elapsed resolved = compile_calls!(calls, TESTS[])
         println(NAME[], ": ", length(calls), " recorded calls, ", resolved, " resolve, in ", round(seconds; digits = 1), " s")
     end
-    for entry in TESTS[].list_parts(TESTS[].test_kernel; level = :fast)
+    for entry in DRIVER[].list_parts(getglobal(TESTS[], SUITE[]); level = :fast)
         entry.part.name in PARTS && (ENTRIES[entry.part.name] = entry)
     end
-    length(ENTRIES) == length(PARTS) || error("the kernel suite lacks the parts ", setdiff(PARTS, keys(ENTRIES)))
+    length(ENTRIES) == length(PARTS) || error("the suite ", SUITE[], " lacks the parts ", setdiff(PARTS, keys(ENTRIES)))
     list_kernel_files!(KERNEL[])
     println(NAME[], ": ", length(FILES), " source files of the kernel at ", NEUTRAL[])
     NO_BUFFER[] = find_no_buffer_mode()
@@ -385,6 +406,7 @@ function write_changes!(out::String, base::String, target::String)
     facts["stale_before"] = length(before)
     facts["stale_scan_ms"] = round(Int, seconds * 1000)
     seconds = @elapsed applied = Base.invokelatest(apply_difference!, base, target)
+    base == target && Base.invokelatest(add_marker!)
     facts["apply_ms"] = round(Int, seconds * 1000)
     facts["files"], facts["changed"], facts["removed"] = applied.files, applied.changed, applied.removed
     add_memory!(facts, "applied_")
@@ -421,39 +443,111 @@ function has_valid_code(mi::Core.MethodInstance)
     end
 end
 
-# The way `parts` of a compiler child, after the apply: select the changes and give them to
-# Julia, which sets the mode of a build; then mark each call of the parts whose method instance
-# has no valid code. In the mode of a build, `precompile` only marks: the exit infers the marked
-# instances, makes their machine code and writes them into the file.
+# The way `parts` of a compiler child, after the apply: find each call of the parts whose method
+# instance has no valid code, select the changes, and with `--infer-threads` infer these instances.
+# Then give the changes to Julia, which sets the mode of a build, and mark the calls. In the mode
+# of a build, `precompile` only marks: the exit infers each marked instance that has no inferred
+# source in the cache, makes the machine code and writes them into the file. Outside the mode of a
+# build, inference keeps the source only with the flag `jl_set_type_infer_preserve_ir`. A check
+# with the inference in the mode of a build gave the same time and memory.
 function write_marked_changes!(out::String, facts::Dict{String, Int}, before::Vector{Any})
     server = SERVER[]
+    started = time_ns()
+    world = Base.get_world_counter()
+    seen = Base.IdSet{Any}()
+    stale = Any[]
+    marked = Core.MethodInstance[]
+    for part in PARTS, sig in PART_CALLS[part]
+        sig in seen && continue
+        push!(seen, sig)
+        mi = ccall(:jl_get_compile_hint_specialization, Any, (Any, Csize_t), sig, world)
+        mi isa Core.MethodInstance || continue
+        has_valid_code(mi) && continue
+        push!(stale, sig)
+        push!(marked, mi)
+    end
+    facts["find_ms"] = round(Int, (time_ns() - started) / 1e6)
+    facts["roots"], facts["stale_found"] = length(seen), length(stale)
     modules = Base.invokelatest(server.changes_modules, Any[KERNEL[], TESTS[]])
     seconds = @elapsed selection = Base.invokelatest(server.changes_select, modules, before)
     facts["select_ms"] = round(Int, seconds * 1000)
     facts["file_methods"], facts["file_code"] = length(selection.methods), length(selection.code)
+    if INFER_THREADS[] > 0 && !isempty(marked)
+        started = time_ns()
+        ccall(:jl_set_type_infer_preserve_ir, Cvoid, (Int8,), 1)
+        facts["infer_threads_used"] = Base.invokelatest(infer_marked!, marked, INFER_THREADS[])
+        ccall(:jl_set_type_infer_preserve_ir, Cvoid, (Int8,), 0)
+        facts["infer_ms"] = round(Int, (time_ns() - started) / 1e6)
+        add_memory!(facts, "inferred_")
+    end
+    # The exit makes the machine code on `JULIA_IMAGE_THREADS` threads, by default one for each
+    # core of the job; each thread needs memory of its own.
+    IMAGE_THREADS[] > 0 && (ENV["JULIA_IMAGE_THREADS"] = string(IMAGE_THREADS[]))
     wrote = Base.invokelatest(server.changes_write!, out, selection)::Bool
     facts["wrote"] = wrote ? 1 : 0
     started = time_ns()
-    world = Base.get_world_counter()
-    seen = Base.IdSet{Any}()
-    roots = marked = 0
-    for part in PARTS, sig in PART_CALLS[part]
-        sig in seen && continue
-        push!(seen, sig)
-        roots += 1
-        mi = ccall(:jl_get_compile_hint_specialization, Any, (Any, Csize_t), sig, world)
-        mi isa Core.MethodInstance || continue
-        has_valid_code(mi) && continue
-        wrote && precompile(sig) && (marked += 1)
+    marks = 0
+    for sig in stale
+        wrote && precompile(sig) && (marks += 1)
     end
     facts["mark_ms"] = round(Int, (time_ns() - started) / 1e6)
-    facts["roots"], facts["stale_found"] = roots, marked
+    facts["marked"] = marks
     add_memory!(facts, "selected_")
     write_atomic(joinpath(out, "facts.tsv"), facts_line(facts) * "\n")
     flush(stdout)
     wrote && exit(0)   # the exit of Julia infers the marked instances and writes the file
     ccall(:_exit, Cvoid, (Cint,), 10)
 end
+
+# C3 of the probe H7: infer the marked method instances on `count` threads of this process before
+# its exit. In the mode of a build, inference keeps the source of each instance in the cache, so
+# the exit finds it there and only makes the machine code. Answers the count of the threads that
+# inferred. The work of a thread is a value of `InferWork`, not a closure: the file of a child holds
+# the closures that the child runs, and the load refuses a closure whose source names the type of
+# another closure, because Julia makes that type after the last `require`.
+function infer_marked!(marked::Vector{Core.MethodInstance}, count::Int)
+    answer = ccall(ADD_THREADS[], Cint, (Int16, Int16), count, 0)
+    answer == 0 || error("jl_start_more_threads answers $(answer)")
+    work = InferWork(marked, Threads.Atomic{Int}(1), Threads.Atomic{Int}(0), Base.get_world_counter())
+    tasks = Task[]
+    for _ in 1:count
+        task = Task(work)
+        task.sticky = false
+        schedule(task)
+        push!(tasks, task)
+    end
+    for task in tasks
+        wait(task)
+    end
+    return work.used[]
+end
+
+struct InferWork
+    marked::Vector{Core.MethodInstance}
+    next::Threads.Atomic{Int}
+    used::Threads.Atomic{Int}
+    world::UInt
+end
+
+# One interpreter for each instance, as the JIT has: an interpreter keeps the local results of
+# each inference that it ran.
+function (work::InferWork)()
+    counted = false
+    while true
+        index = Threads.atomic_add!(work.next, 1)
+        index > length(work.marked) && break
+        counted || (Threads.atomic_add!(work.used, 1); counted = true)
+        interpreter = Base.Compiler.NativeInterpreter(work.world)
+        Base.Compiler.typeinf_ext(interpreter, work.marked[index], Base.Compiler.SOURCE_MODE_GET_SOURCE)
+    end
+    return nothing
+end
+
+# A compiler child whose base and target are one folder prepares the code of the parts in its
+# holder: it marks the calls of the records. A file of changes needs one changed method, so the
+# child adds this one to the test package. Its body names no global name: the load of a file
+# refuses a method of the file whose source names a binding that changed after the last `require`.
+add_marker!() = Core.eval(TESTS[], :(holder_tree_prepared() = 0))
 
 # Resolve the calls of the record of each part: the lines `precompile(Tuple{...})` of DIR/PART.jl.
 function read_part_calls!(folder::String)
@@ -494,7 +588,7 @@ function record_part_child(name::String, out::String)
         compile_before = Base.cumulative_compile_time_ns()[1]
         started = time_ns()
         entry = ENTRIES[name]
-        record = TESTS[].run_part(entry.part; suite = entry.suite)
+        record = DRIVER[].run_part(entry.part; suite = entry.suite)
         facts = Dict{String, Int}("part_ms" => round(Int, (time_ns() - started) / 1e6),
                                   "compile_ms" => round(Int, (Base.cumulative_compile_time_ns()[1] - compile_before) / 1e6),
                                   "pass" => record.pass, "fail" => record.fail, "error" => record.error)
@@ -512,13 +606,18 @@ function record_part_child(name::String, out::String)
     ccall(:_exit, Cvoid, (Cint,), code)
 end
 
-function run_record(out::String)
+function run_record(out::String, jobs::Int)
     mkpath(out)
     GC.gc(true)
     GC.enable(false)
     started = time()
     running = Set{Cint}()
+    status = Ref{Cint}(0)
     for name in PARTS
+        while length(running) >= jobs
+            pid = ccall(:waitpid, Cint, (Cint, Ptr{Cint}, Cint), -1, status, 0)
+            pid > 0 && delete!(running, pid)
+        end
         flush(stdout)
         pid = ccall(:fork, Cint, ())
         if pid == 0
@@ -527,7 +626,6 @@ function run_record(out::String)
         end
         push!(running, pid)
     end
-    status = Ref{Cint}(0)
     while !isempty(running)
         pid = ccall(:waitpid, Cint, (Cint, Ptr{Cint}, Cint), -1, status, 0)
         pid > 0 && delete!(running, pid)
@@ -602,7 +700,7 @@ function run_part_child(name::String, result::String, log::String)
         answer == 0 || error("jl_start_more_threads answers $(answer)")
         entry = ENTRIES[name]
         started = time_ns()
-        record = TESTS[].run_part(entry.part; suite = entry.suite)
+        record = DRIVER[].run_part(entry.part; suite = entry.suite)
         ended = time_ns()
         facts = add_memory!(Dict{String, Int}(), "end_")
         facts["pid"] = Int(getpid())
@@ -634,7 +732,7 @@ function warm_output!(name::String)
     Base._redirect_io_global(streams[2], 2)
     try
         entry = ENTRIES[name]
-        TESTS[].run_part(entry.part; suite = entry.suite)
+        DRIVER[].run_part(entry.part; suite = entry.suite)
     finally
         Base._redirect_io_global(before[1], 1)
         Base._redirect_io_global(before[2], 2)
@@ -740,8 +838,8 @@ function serve(socket::String)
     precompile(server.changes_restore, (String,))
     precompile(server.changes_install_restored!, (Core.SimpleVector,))
     precompile(server.changes_install!, (Module,))
-    seconds = @elapsed warm_output!("test_inversion")
-    println(NAME[], ": the holder ran test_inversion with the streams of a fork in ", round(seconds; digits = 2), " s")
+    seconds = @elapsed warm_output!(WARM[])
+    println(NAME[], ": the holder ran ", WARM[], " with the streams of a fork in ", round(seconds; digits = 2), " s")
     facts = add_memory!(Dict{String, Int}(), "before_")
     GC.gc(true)
     freeze!(facts)
@@ -824,7 +922,7 @@ function measure_reach(candidate::Candidate, before::Base.IdSet{Any}, result::St
             counts = [0, 0, 0]
             for name in PARTS
                 entry = ENTRIES[name]
-                record = TESTS[].run_part(entry.part; suite = entry.suite)
+                record = DRIVER[].run_part(entry.part; suite = entry.suite)
                 counts .+= (record.pass, record.fail, record.error)
             end
             parts_ms = round(Int, (time_ns() - started) / 1e6)
@@ -895,25 +993,43 @@ end
 
 # ── the start ───────────────────────────────────────────────────────────────
 
+# The name of each fast part of the suite, in its order.
+function run_list(out::String)
+    names = [entry.part.name for entry in DRIVER[].list_parts(getglobal(TESTS[], SUITE[]); level = :fast)]
+    write_atomic(out, join(names, '\n') * "\n")
+    println(length(names), " fast parts of ", SUITE[], " in ", out)
+    return nothing
+end
+
 function main(arguments::Vector{String})
     mode = arguments[1]
+    option(name) = (at = findfirst(==(name), arguments); at === nothing ? nothing : arguments[at + 1])
     RECORDING[] = mode == "record"
-    at = findfirst(==("--prepare"), arguments)
-    at === nothing || (PREPARE[] = arguments[at + 1])
+    option("--prepare") === nothing || (PREPARE[] = option("--prepare"))
+    option("--package") === nothing || (PACKAGE[] = Symbol(option("--package")))
+    option("--suite") === nothing || (SUITE[] = Symbol(option("--suite")))
+    option("--warm") === nothing || (WARM[] = option("--warm"))
+    option("--infer-threads") === nothing || (INFER_THREADS[] = parse(Int, option("--infer-threads")))
+    option("--image-threads") === nothing || (IMAGE_THREADS[] = parse(Int, option("--image-threads")))
+    if option("--parts-file") !== nothing
+        append!(empty!(PARTS), filter(!isempty, String.(strip.(readlines(option("--parts-file"))))))
+    end
+    mode == "list" && empty!(PARTS)
     prepare!()
     if PREPARE[] == "parts"
-        at = findfirst(==("--calls"), arguments)
-        at === nothing && error("--prepare parts needs --calls DIR")
-        Base.invokelatest(read_part_calls!, arguments[at + 1])
+        option("--calls") === nothing && error("--prepare parts needs --calls DIR")
+        Base.invokelatest(read_part_calls!, option("--calls"))
     end
     if mode == "reach"
-        jobs = (at = findfirst(==("--jobs"), arguments); at === nothing ? 8 : parse(Int, arguments[at + 1]))
+        jobs = something(option("--jobs"), "8")
         places = (at = findfirst(==("--trace"), arguments); at === nothing ? String[] : String.(split(arguments[at + 1], ',')))
-        Base.invokelatest(run_reach, arguments[2], jobs, places)
+        Base.invokelatest(run_reach, arguments[2], parse(Int, jobs), places)
     elseif mode == "serve"
         Base.invokelatest(serve, arguments[2])
     elseif mode == "record"
-        Base.invokelatest(run_record, arguments[2])
+        Base.invokelatest(run_record, arguments[2], parse(Int, something(option("--jobs"), string(length(PARTS)))))
+    elseif mode == "list"
+        Base.invokelatest(run_list, arguments[2])
     else
         error("the mode ", mode, " is not known")
     end

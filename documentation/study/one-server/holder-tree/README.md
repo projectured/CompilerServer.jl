@@ -2,9 +2,9 @@
 
 The probes H6 and H7 of the plan `the-probes-show-whether-a-tree-of-holders-holds.md`. Three worktrees of
 projectured-julia start at three points of the history. At the same time, each gets one change and
-runs the same 10 test parts of the kernel again. The run uses two ways, one after the other: the
-cycle of today (the stock way), and a tree of holders (the server way). A memory number counts
-1,024 kB for 1 MB.
+runs the same 10 test parts of the kernel again. Step 4 of H6 does the same with a sample of 10
+parts of the platform suite. The run uses two ways, one after the other: the cycle of today (the
+stock way), and a tree of holders (the server way). A memory number counts 1,024 kB for 1 MB.
 
 ## The answer
 
@@ -28,6 +28,26 @@ The rule of H7 needs a record of the calls of each part, made once at B0, as the
 calls of a land is made once for a commit of `main`. The record of the 10 parts took 11 s, 40 s
 of processor time and a peak of 2.1 GB. With the record in the setup, the tree still beats the
 cycle of today: about 23 s and 66 to 68 s of processor time, against 41 s and 128 s.
+
+**With the rule of H7 and inference on 16 threads, the tree also beats the cycle of today for a
+sample of the platform suite** (step 4 of H6, the section below). Each cell gives the range of two
+runs of each way. Each of the 240 runs of a part passed, with 2,376 checks in each run.
+
+| measure | stock way | server way |
+| --- | --- | --- |
+| the time from the edit to the last result: small change (W0) | 56.4 to 63.3 s | 8.4 to 8.5 s |
+| the same: medium change (W1) | 26.1 to 56.0 s | 17.9 to 18.0 s |
+| the same: large change (W2) | 113.9 to 119.2 s | 46.3 to 46.9 s |
+| the three worktrees ready, from the start | 284.6 to 285.4 s | 108.2 to 108.3 s |
+| the sum of Pss when the three worktrees are ready and no part runs | 8,585 to 8,625 MB | 773 to 1,174 MB |
+| the peak of the sum of Pss: setup | 8,613 to 8,625 MB | 6,858 to 6,989 MB |
+| the peak of the sum of Pss: after the edit | 12,033 to 12,370 MB | 5,485 to 5,497 MB |
+| the processor time: setup | 946 to 951 s | 468 to 470 s |
+| the processor time: after the edit | 301 to 388 s | 240 to 242 s |
+
+The record of the 10 platform parts took 141 s, 462 s of processor time and a peak of 7.4 GB.
+With the record in the setup, the tree still beats the cycle of today: 249 s against 285 s, and
+932 s of processor time against 946 s.
 
 **The cause of the slow edit in H6** is one rule of the probe:
 a compiler child compiles again all the code that the change makes stale, before any part runs.
@@ -66,6 +86,54 @@ resolve in the holder; they are types that a part makes when it runs.
 
 W0 marks 60 instances for a change that makes 4 stale: 56 calls of the records have no code in
 R. The 10 parts after the edit take 0.56 to 0.65 s.
+
+## The platform sample (step 4 of H6)
+
+The run is the run of H7 with 10 parts of `ProjecturedPlatformTest test_platform` in place of the
+kernel parts. The points, the worktrees and the changes are the same. The platform depends on the
+kernel, so the same changes make more code stale.
+
+**The sample.** The suite has 302 fast parts. With N parts in the order of the suite, the sample
+takes the part at the place round((k − ½) · N / 10) for k = 1 to 10, and the next part if a part
+took more than 30 s in the newest full record of the suite. No part was replaced:
+`test_searching`, `test_primitive`, `test_view_families`, `test_size_range_main_axis`,
+`test_widget_tree`, `test_roster_table`, `test_program_task`, `test_tooltip_note`,
+`test_file_workload` and `test_window_wrap`.
+
+**What differs from the kernel run:**
+
+- The image of ProjecturedPlatformTest holds no recorded calls, also in the main checkout: the list
+  of its fast parts did not build in 20 GB. So R loads the images with no recorded calls, the
+  images of the seed, as a worktree of today does.
+- The 10 parts compile 18,904 calls in their records, 11,391 of them different, in 456 s of
+  compile. One thread can not compile that in R before the freeze in useful time. So R prepares
+  through a compiler child whose base and target are B0, and loads its file. A file needs one
+  changed method, so that child adds `holder_tree_prepared() = 0` to the test package.
+- The exit of a build infers on one thread (`compile_and_emit_native`, `precompile.jl`). So each
+  compiler child infers the marked instances on 16 threads before it gives the changes to Julia
+  (C3 of H7, `--infer-threads 16`), with one interpreter for each instance. Inference outside the
+  mode of a build keeps the source with `jl_set_type_infer_preserve_ir`, and the exit finds it
+  in the cache and only makes the machine code.
+- The exit makes the machine code on 8 threads (`--image-threads 8`, `JULIA_IMAGE_THREADS`), not
+  on one for each of the 18 cores. In two checks, that took the peak of the preparation child of R
+  from 7,508 MB to 6,673 MB, and added 8 s to the edit of W2.
+- The jobs: 7 GB for each session of the stock way, 20 GB for the tree. The peak of a stock job
+  was 3,866 to 5,548 MB, and 13,182 to 13,571 MB for the three; the peak of the tree was 6,823 to
+  7,029 MB.
+
+| the compiler child | R | B1 | B2 | W0 | W1 | W2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| marked method instances | 11,345 | 1,642 | 3,300 | 187 | 1,728 | 6,687 |
+| the child: time; processor time | 56.6 to 56.8 s; 271 to 274 s | 10.5 to 10.7 s; 35 to 37 s | 27.1 to 27.6 s; 123 s | 1.6 to 1.7 s; 2 s | 11.3 to 11.4 s; 35 to 36 s | 39.2 to 39.8 s; 177 to 178 s |
+| of it, the inference on 16 threads | 11.8 to 12.2 s | 1.9 s | 6.3 to 6.4 s | 0.0 s | 1.8 s | 10.8 to 10.9 s |
+| the peak of the child | 6,697 to 6,839 MB | 2,192 to 2,197 MB | 4,188 to 4,319 MB | 789 to 791 MB | 1,786 to 1,788 MB | 5,063 to 5,072 MB |
+| the code instances of the file; the load | 153,960; 488 to 499 ms | 8,234; 39 to 41 ms | 22,784; 144 ms | 1,099; 10 to 12 ms | 9,626; 43 to 48 ms | 49,751; 333 to 341 ms |
+| the holder has alone after the load | 677 to 679 MB | 54 to 55 MB | 160 MB | 17 MB | 50 to 51 MB | 244 MB |
+
+The 10 parts take 6.4 to 6.6 s in the server way, before and after a change. `test_file_workload`
+takes 5.6 to 5.8 s of it, of which 0.4 to 0.5 s is compile of code that its record does not name.
+In the stock way, a session of W0 needs 56 to 63 s after a change of one method:
+`test_file_workload` compiles 37 s again after the edit.
 
 ## The run
 
@@ -211,11 +279,24 @@ peak, nearly all in its compiler child.
   `f(x) =` on a new line can not take the prefix `nothing; `.
 - `test_kernel_layering` reads the source files of the kernel. In the server way it reads the files
   of B0 at the neutral path. The changes add no name, so it gives the same result.
+- The file of a compiler child holds the closures that the child runs, and the load scans the
+  source of each method of the file (`scan_new_method!`, `bindinginvalidations.jl`). It refused a
+  closure whose source names the type of another closure, because Julia makes that type after the
+  last `require`: `AssertionError: !image_backedges_only`. The work of a thread of the inference
+  is a value of a struct with a call method, not a closure.
+- An interpreter keeps the local results of each inference that it ran. With one interpreter for
+  each thread, the preparation child of R held 7,982 MB alone after the inference and peaked at
+  11,638 MB; with one for each instance, 3,959 MB and 7,624 MB.
+- A full collection after the inference gave back almost no memory: 3,773 MB alone before it,
+  3,776 MB after.
+- `bounded-run` keeps 6 GB of the free memory in reserve, and counts the cap of each running job.
+  So the tree can not start from a job of 1 GB when the cap of the tree and that 1 GB pass the free
+  memory less the reserve. The run server-p1 came after stock-p2 for this reason.
 
 ## Not examined
 
-- The platform suite (step 4 of H6).
-- Inference on more than one thread in the compiler child (C3 of H7): H7 beat the bar without it.
+- Inference on more than one thread in the kernel run: H7 beat the bar there without it.
+- The whole platform suite, and the suites of the domains.
 - A choice of the parts that a change reaches, from the records of the parts.
 - Two worktrees with the same change, which can share the file of changes.
 - The cause of the larger cost of the compiler children below B1.
@@ -237,7 +318,17 @@ python3 $S/analyze.py OUT...
 ```
 
 `RECORDED-ENV` is an environment whose preference file sets `precompile_calls = "recorded"` for
-`ProjecturedKernelTest`, as in H1. The folders `/var/tmp/h6/points/B0`, `B1` and `B2` hold
+`ProjecturedKernelTest`, as in H1. The platform sample needs no such environment: its load path is
+`":WORKTREE/environment/build-compiler-server"`, and its config is `config-platform-parts.json`.
+Before its first run, make the sample and the record of its calls in the same sandbox:
+
+```bash
+J="julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all $S/holder_tree.jl"
+O="--package ProjecturedPlatformTest --suite test_platform"
+$J list /var/tmp/h6/platform-parts.txt $O        # then take the sample into platform-sample.txt
+$J record /var/tmp/h6/calls-platform $O --parts-file /var/tmp/h6/platform-sample.txt
+```
+ The folders `/var/tmp/h6/points/B0`, `B1` and `B2` hold
 `package/ProjecturedKernel` and `source/kernel` of each point: a compiler child compares them.
 
 ## The files
@@ -247,6 +338,8 @@ python3 $S/analyze.py OUT...
 - `analyze.py`: the measures of runs.
 - `config-kernel.json`: the points, the worktrees, the changes, the parts and the limits.
   `config-kernel-parts.json` is the same with the rule of H7 for the holders.
+  `config-platform-parts.json` is the platform sample, with the rule of H7 and inference on 16
+  threads.
 - `record/stock-1`, `stock-2`, `server-1`, `server-2`: the rows of each run (`events.tsv`,
   `parts.tsv`, `samples.tsv`, `processes.tsv`, `summary.json`), the facts of each compiler child
   (`facts-*.tsv`), and the logs of the holders or of the sessions.
@@ -256,3 +349,8 @@ python3 $S/analyze.py OUT...
   of the runs of H7, `stock-3`, `h7-server-1`, `stock-4` and `h7-server-2`.
 - `record/calls`: the record of the calls of each part (`PART.jl`), its facts (`PART.tsv`) and
   its log.
+- `record/stock-p1`, `stock-p2`, `server-p1`, `server-p2`: the runs of the platform sample, in
+  the form of the runs above. `record/analysis-platform.md`: their tables.
+- `record/calls-platform`: the facts of the record of each platform part (`PART.tsv`), its log,
+  the list of the fast parts and the sample. The calls themselves (16 MB) are not in the study:
+  `holder_tree.jl record` makes them again.

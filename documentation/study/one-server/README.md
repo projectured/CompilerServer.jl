@@ -81,6 +81,13 @@ measure, and the text names that measure.
   last result takes 2.0 / 7.0 to 7.1 / 7.7 to 8.0 s, where the cycle of today
   needs 14.2 to 14.9 / 14.0 to 14.4 / 12.0 to 16.5 s. The peak of the memory
   is 1.9 to 2.0 GB, where it is 4.8 to 4.9 GB. A section below has the results.
+- **With a sample of 10 parts of the platform suite, the tree also beats the
+  cycle of today in each measure.** Each compiler child infers the marked
+  instances on 16 threads before the exit. The edit to the last result takes
+  8.4 to 8.5 / 17.9 to 18.0 / 46.3 to 46.9 s, where the cycle of today needs
+  56.4 to 63.3 / 26.1 to 56.0 / 113.9 to 119.2 s. The peak of the memory after
+  the edit is 5,485 to 5,497 MB, where it is 12,033 to 12,370 MB. A section
+  below has the results.
 - **The owner proposed a tree of holders,** where a holder only loads from the
   store and forks, and the compiler is a child that writes the store. It
   removes two of the hard parts, and the first probe supports it. A section
@@ -669,10 +676,51 @@ the runs:
 - The smallest margin is the processor time after the edit: 37 to 40 s against
   53 to 58 s.
 
+## The platform sample (step 4 of H6)
+
+**The run of H7 with 10 parts of the platform suite.** The points, the
+worktrees and the changes are those of H6. The platform depends on the kernel,
+so the same changes make more code stale, and the parts call much more code.
+The run needs three more things:
+
+- R prepares the code of the parts through a compiler child whose base and
+  target are B0, and loads its file. The 10 parts compile 11,391 different
+  calls, and one thread can not compile them in R before the freeze.
+- Each compiler child infers the marked instances on 16 threads before it gives
+  the changes to Julia, because the exit of a build infers on one thread. The
+  exit finds the inferred code in the cache and only makes the machine code.
+- The exit makes the machine code on 8 threads, which lowers the peak of the
+  memory.
+
+The probe is in [holder-tree/README.md](holder-tree/README.md). Each of the 240
+runs of a part passed. Each cell gives the range of the two runs of the way:
+
+| measure | stock way | server way |
+| --- | --- | --- |
+| the edit to the last result: small / medium / large change | 56.4 to 63.3 / 26.1 to 56.0 / 113.9 to 119.2 s | 8.4 to 8.5 / 17.9 to 18.0 / 46.3 to 46.9 s |
+| the three worktrees ready | 284.6 to 285.4 s | 108.2 to 108.3 s |
+| the sum of Pss when the worktrees are ready | 8,585 to 8,625 MB | 773 to 1,174 MB |
+| the peak of the sum of Pss: setup / after the edit | 8,613 to 8,625 / 12,033 to 12,370 MB | 6,858 to 6,989 / 5,485 to 5,497 MB |
+| the processor time: setup / after the edit | 946 to 951 / 301 to 388 s | 468 to 470 / 240 to 242 s |
+
+- The preparation child of R makes the largest peak of the tree: 6,697 to
+  6,839 MB for 56.6 to 56.8 s. R holds 677 to 679 MB alone after the load.
+- The record of the 10 parts takes 141 s, 462 s of processor time and a peak of
+  7.4 GB, once for a commit of `main`. With it in the setup, the tree still
+  beats the cycle of today, but with a small margin: 249 s against 285 s, and
+  932 s of processor time against 946 s.
+- The smallest margins after the edit: the processor time, 240 to 242 s against
+  301 s, and the medium change, 17.9 to 18.0 s against 26.1 s.
+- In the cycle of today, a session needs 56 to 63 s after a change of one
+  method, because one part compiles 37 s again.
+- The sample is 10 of 302 fast parts. The server way runs on the Julia of the
+  branch `fork-threads`, and the stock way on the Julia of today.
+
 ## The probes that this study proposes next
 
-- The same run with a sample of the platform suite (step 4 of H6), with the rule
-  of H7.
+- The whole platform suite, and the suites of the domains, in the tree.
+- A choice of the parts that a change reaches, so that a worktree runs only
+  those parts.
 
 ## Not examined
 

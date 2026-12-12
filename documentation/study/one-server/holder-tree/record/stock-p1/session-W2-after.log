@@ -1,0 +1,104 @@
+The workers applied the changes of the files with Revise.
+10 parts to run.
+  part ProjecturedPlatform/test_searching: 9 pass, 0 fail, 0 error, 0 broken, 0.5 s, compile 0.5 s
+The job grew: h6-stock-stock-p1-w2: cap 9.0G -> 11.5G.
+[w2] Precompiling ProjecturedKernelTest...
+  part ProjecturedPlatform/test_primitive: 54 pass, 0 fail, 0 error, 0 broken, 7.4 s, compile 7.3 s
+[w2]   3 dependencies successfully precompiled in 9 seconds. 15 already precompiled.
+[w2] Precompiling ProjecturedPlatformTest...
+  part ProjecturedPlatform/test_size_range_main_axis: 14 pass, 0 fail, 0 error, 0 broken, 13.0 s, compile 13.0 s
+  part ProjecturedPlatform/test_widget_tree: 114 pass, 0 fail, 0 error, 0 broken, 14.3 s, compile 14.1 s
+[w2]   6 dependencies successfully precompiled in 29 seconds. 18 already precompiled.
+[w2]   part ProjecturedPlatform/test_view_families: 11 pass, 0 fail, 0 error, 0 broken, 0.5 s, compile 0.5 s
+[w2] ┌ Error: the start of a task of the group "task" failed
+[w2] │   exception =
+[w2] │    IOError: could not spawn setenv(`ls`,["MEMORY_PRESSURE_WRITE=c29tZSAyMDAwMDAgMjAwMDAwMAA=", "BOUNDED_RUN_CORE_POOL=8-12,14-27", "TERM=xterm-256color", "OPENBLAS_MAIN_FREE=1", "SHELL=/bin/bash", "JULIA_LOAD_PATH=:/home/projectured/.cache/julia-work/projectured-julia/environment/worktree", "JULIA_DEPOT_PATH=/var/tmp/projectured-julia-h6-w2-depot:/var/tmp/projectured-julia-h6-w2-depot/main:/home/projectured/.julia:/home/projectured/workspace/julia-compiler-server-1.14/usr/share/julia", "TMPDIR=/var/tmp/projectured-julia-h6-w2-depot/tmp", "XDG_RUNTIME_DIR=/run/user/1001", "QT_ACCESSIBILITY=1", "PROJECTURED_TEST_RECORDS=/var/tmp/h6/runs/stock-p1/records", "BOUNDED_RUN_TOTAL=48G", "JOURNAL_STREAM=10:170636261", "INVOCATION_ID=f1bc890d58ba4f9f975a4e3fec810191", "SYSTEMD_EXEC_PID=417923", "GPG_AGENT_INFO=/run/user/1001/gnupg/S.gpg-agent:0:1", "USER=projectured", "MEMORY_PRESSURE_WATCH=/sys/fs/cgroup/user.slice/user-1001.slice/user@1001.service/app.slice/bounded-run-h6-stock-stock-p1-w2.service/memory.pressure", "GTK_MODULES=gail:atk-bridge", "MANAGERPIDFDID=50026", "JULIA_PKG_GC_AUTO=false", "DISPLAY=:0", "LANG=en_US.UTF-8", "JULIA_MAX_NUM_PRECOMPILE_FILES=4", "SSH_AUTH_SOCK", "MANAGERPID=22699", "XDG_DATA_DIRS=/home/projectured/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share/:/usr/share/:/var/lib/snapd/desktop", "PATH=/home/projectured/workspace/julia-compiler-server-1.14/usr/bin:/home/projectured/.local/bin:/home/projectured/.local/bin:/home/projectured/.juliaup/bin:/home/projectured/.nix-profile/bin:/nix/var/nix/profiles/default/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin", "BOUNDED_RUN_BIN=/home/projectured/workspace/projectured-julia/tool/bounded-run", "LOGNAME=projectured", "JULIA_NUM_PRECOMPILE_TASKS=2", "PWD", "OPENBLAS_DEFAULT_NUM_THREADS=1", "HOME=/home/projectured", "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus", "BOUNDED_RUN_JOB=h6-stock-stock-p1-w2"]; dir="/no/such/folder"): no such file or directory (ENOENT)
+[w2] │    Stacktrace:
+[w2] │       [1] _spawn_primitive(file::String, cmd::Cmd, stdio::Memory{Union{RawFD, Base.IOServer, Base.SyncCloseFD, IO}})
+[w2] │         @ Base process.jl:148
+[w2] │       [2] _spawn(cmd::Cmd, stdios::Memory{Union{RawFD, Base.IOServer, Base.SyncCloseFD, IO}})
+[w2] │         @ Base process.jl:165 [inlined]
+[w2] │     ┌ [3] _spawn(::Base.CmdRedirect, ::Memory{Union{RawFD, Base.IOServer, Base.SyncCloseFD, IO}})
+[w2] │     │   @ Base process.jl:187
+[w2] │     ╰──── repeated 2 times
+[w2] │       [5] (::Base.var"#_spawn##0#_spawn##1"{Base.CmdRedirect})(stdios::Memory{Union{RawFD, Base.IOServer, Base.SyncCloseFD, IO}})
+[w2] │         @ Base process.jl:157 [inlined]
+[w2] │       [6] setup_stdios(f::Base.var"#_spawn##0#_spawn##1"{Base.CmdRedirect}, stdios::Vector{Union{RawFD, Base.FileRedirect, Base.IOServer, IO}})
+[w2] │         @ Base process.jl:244
+[w2] │       [7] _spawn(cmd::Base.CmdRedirect, stdios::Vector{Union{RawFD, Base.FileRedirect, Base.IOServer, IO}})
+[w2] │         @ Base process.jl:156 [inlined]
+[w2] │       [8] run(::Base.CmdRedirect; wait::Bool)
+[w2] │         @ Base process.jl:528
+[w2] │       [9] macro expansion
+[w2] │         @ ~/.cache/julia-work/projectured-julia/source/platform/task/TaskExecution.jl:507 [inlined]
+[w2] │      [10] start_process_task!(execution::ProjecturedPlatform.TaskModule.MTaskExecution, command::Cmd; read_line::Nothing, finish::ProjecturedPlatform.TaskModule.var"#82#83"{ProjecturedPlatform.TaskModule.MTaskExecution, ProjecturedPlatform.TaskModule.var"#_drive!##0#_drive!##1"{Channel{Int64}, Int64, Nothing}, ProjecturedPlatform.TaskModule.ProgramTask, Base.Threads.Atomic{Bool}, Base.RefValue{Union{Nothing, Timer}}}, on_finish::Function)
+[w2] │         @ ProjecturedPlatform.TaskModule ~/.cache/julia-work/projectured-julia/source/platform/task/TaskExecution.jl:478:1
+[w2] │      [11] macro expansion
+[w2] │         @ ~/.cache/julia-work/projectured-julia/source/platform/task/TaskExecution.jl:499 [inlined]
+[w2] │      [12] macro expansion
+[w2] │         @ ~/.cache/julia-work/projectured-julia/source/platform/task/ProgramTask.jl:121 [inlined]
+[w2] │      [13] start_task(task::ProjecturedPlatform.TaskModule.ProgramTask; on_finish::Function)
+[w2] │         @ ProjecturedPlatform.TaskModule ~/.cache/julia-work/projectured-julia/source/platform/task/ProgramTask.jl:98:1
+[w2] │      [14] macro expansion
+[w2] │         @ ~/.cache/julia-work/projectured-julia/source/platform/task/ProgramTask.jl:105 [inlined]
+[w2] │      [15] _drive!(group::ProjecturedPlatform.TaskModule.MTaskGroup, indices::Vector{Int64}, on_start::Nothing, on_finish::Nothing, on_change::Nothing)
+[w2] │         @ ProjecturedPlatform.TaskModule ~/.cache/julia-work/projectured-julia/source/platform/task/TaskGroup.jl:524:17
+[w2] │      [16] macro expansion
+[w2] │         @ ~/.cache/julia-work/projectured-julia/source/platform/task/TaskGroup.jl:487 [inlined]
+[w2] │      [17] (::ProjecturedPlatform.TaskModule.var"#46#47"{ProjecturedPlatform.TaskModule.MTaskGroup, Vector{Int64}, Nothing, Nothing, Nothing})()
+[w2] │         @ ProjecturedPlatform.TaskModule ~/.cache/julia-work/projectured-julia/source/platform/task/TaskGroup.jl:487:44
+[w2] └ @ ProjecturedPlatform.TaskModule ~/.cache/julia-work/projectured-julia/source/platform/task/TaskGroup.jl:528
+[w2]   part ProjecturedPlatform/test_program_task: 39 pass, 0 fail, 0 error, 0 broken, 4.5 s, compile 3.2 s
+[ Info: [operation] point at .content.rows[2].item‹[2]›
+[ Info: [operation] select .content.rows[2].item
+[ Info: [operation] point at .content.rows[1].item.note.value
+[ Info: [operation] select .content.rows[1].item.note.value{0}
+[ Info: [operation] ReplaceStringRange .content.rows[1].item.note.value{0}
+[ Info: [operation] point at .rows[2].item‹[1]›
+[ Info: [operation] point at .rows[2].item‹[1]›
+[ Info: [operation] point at .rows[3].item‹[2]›
+[ Info: [operation] point at .rows[2].item‹[1]›
+[ Info: [operation] point at .rows[2].item‹[2]›
+[ Info: [operation] compound(3): compound(2): set .scroll_position = Point2D + set .wheel_run = NamedTuple + set .top_row = 20 + set .shown = UnitRange
+[ Info: [operation] compound(3): compound(2): set .scroll_position = Point2D + set .wheel_run = NamedTuple + set .top_row = 100 + set .shown = UnitRange
+[ Info: [operation] compound(3): compound(2): set .scroll_position = Point2D + set .wheel_run = NamedTuple + set .top_row = 172 + set .shown = UnitRange
+[ Info: [operation] compound(3): point at .content.content.content.content.windows[1].content.content… + set .states = Tuple + set the timer gesture_tracking_3
+[ Info: [operation] set .states = Tuple
+[ Info: [operation] select .content.content.content.content.windows[1].content.content…
+[ Info: [operation] compound(3): compound(2): set .scroll_position = Point2D + set .wheel_run = NamedTuple + set .top_row = 20 + set .shown = UnitRange
+[ Info: [operation] compound(3): compound(2): set .scroll_position = Point2D + set .wheel_run = NamedTuple + set .top_row = 100 + set .shown = UnitRange
+[ Info: [operation] compound(5): set .anchor = 372 + set .wheel_run = NamedTuple + set .scroll_position = Point2D + set .top_row = 1 + set .shown = UnitRange
+[ Info: [operation] point at .content.rows[2].item‹[1]›
+[ Info: [operation] select .content.rows[2].item
+[ Info: [operation] point at .rows[2].item‹[1]›
+[ Info: [operation] point at .content.rows[3].item‹[2]›
+[ Info: [operation] select .content.rows[3].item
+  part ProjecturedPlatform/test_roster_table: 63 pass, 0 fail, 0 error, 0 broken, 26.7 s, compile 26.1 s
+┌ Warning: [frame] a frame took 2.24 s, 1.07 s of it in the drain of InboxFeed
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+[w2]   part ProjecturedPlatform/test_tooltip_note: 44 pass, 0 fail, 0 error, 0 broken, 35.0 s, compile 34.7 s
+┌ Warning: [frame] a frame took 1.17 s, 0.69 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+  part ProjecturedPlatform/test_file_workload: 3 pass, 0 fail, 0 error, 0 broken, 27.5 s, compile 24.2 s
+[w2] [ Info: [operation] compound(3): point at .content.content.windows[2].content.elements[2] + set .states = Tuple + set the timer gesture_tracking_3
+[w2] [ Info: [operation] set .states = Tuple
+[w2] [ Info: [operation] compound(3): point at .content.content.windows[2].content.elements[1] + set .states = Tuple + set the timer gesture_tracking_3
+[w2] [ Info: [operation] set .states = Tuple
+[w2] [ Info: [operation] compound(3): point at .content.content.windows[1].content.content.items[2] + set .states = Tuple + set the timer gesture_tracking_3
+[w2] [ Info: [operation] set .states = Tuple
+[w2] [ Info: [operation] compound(2): point at .content.content + set .states = Tuple
+[w2]   part ProjecturedPlatform/ProjecturedPlatform/test_window_wrap: 45 pass, 0 fail, 0 error, 0 broken, 34.8 s, compile 34.4 s
+Summary: 10 parts (10 done); 396 pass, 0 fail, 0 error, 0 broken.
+The 10 slowest parts:
+    35.0 s  ProjecturedPlatform/test_tooltip_note
+    34.8 s  ProjecturedPlatform/ProjecturedPlatform/test_window_wrap
+    27.5 s  ProjecturedPlatform/test_file_workload
+    26.7 s  ProjecturedPlatform/test_roster_table
+    14.3 s  ProjecturedPlatform/test_widget_tree
+    13.0 s  ProjecturedPlatform/test_size_range_main_axis
+     7.4 s  ProjecturedPlatform/test_primitive
+     4.5 s  ProjecturedPlatform/test_program_task
+     0.5 s  ProjecturedPlatform/test_view_families
+     0.5 s  ProjecturedPlatform/test_searching
+Compared with the stored record of main at 8982cf753f0b:
+  no part differs.

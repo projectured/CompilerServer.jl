@@ -7,8 +7,10 @@
 > "yes" to the start of H6 on 2026-12-12, and gave the shape of the run. The kernel run of H6
 > (its step 3) is done. The owner then said on 2026-12-12: "whatever I said before, we need to
 > beat the stock method in every measure, so let's cook for that". That is the start of H7. H7 is
-> done (2026-12-12): with its rule, the tree beats the cycle of today in each measure. Step 4 of
-> H6, the platform suite, is not started.** The owner gave the design and confirmed how the assistant reads it. The owner
+> done (2026-12-12): with its rule, the tree beats the cycle of today in each measure. The owner
+> said "yes, run the platform sample" on 2026-12-12, and step 4 of H6 is done: with the rule of H7
+> and inference on 16 threads, the tree beats the cycle of today in each measure for a sample of
+> 10 parts of the platform suite.** The owner gave the design and confirmed how the assistant reads it. The owner
 > asked for the measures on 2026-12-11: "Of course we need to probe things and do measurements
 > for the important characteristics. Time, memory, sharing, etc."
 
@@ -440,7 +442,7 @@ Facts of the run:
   collector gives a free page back with `MADV_FREE`, and such a page stays resident until the
   kernel needs it. The probe does not record these pages.
 
-### H6 The whole tree (T9) — the kernel run done (2026-12-12); step 4 not started
+### H6 The whole tree (T9) — done (2026-12-12): the kernel run, and the platform sample (step 4)
 
 A root holder, two holders of commits, four holders of worktrees, an edit in each worktree, and
 three test parts for each. First the kernel, then a sample of the platform suite.
@@ -551,8 +553,102 @@ The steps:
    Done, with `analyze.py` for the measures.
 3. ~~The kernel run: the stock way, then the compiler server way, two times each.~~ Done: the
    runs stock-1, server-1, stock-2, server-2, in this order.
-4. The same run with a sample of the platform suite. Not started: see the recommendation below.
-5. ~~The results in the study and in this plan.~~ Done for step 3.
+4. ~~The same run with a sample of the platform suite, with the rule of H7.~~ Done, with the
+   result below. The owner said "yes,
+   run the platform sample" on 2026-12-12, after the result of H7. The design (the decisions of
+   the assistant):
+   - **The parts.** 10 fast parts of `ProjecturedPlatformTest test_platform`: in the list of the
+     fast parts in the order of the suite, with N parts, the part at the place
+     round((k − ½) · N / 10) for k = 1 to 10. If a part of the sample took more than 30 s in the
+     newest full record of the suite in the store of the records, the next part of the list
+     takes its place.
+   - **The images.** The image of ProjecturedPlatformTest holds no recorded calls, also in the
+     main checkout: the list of its fast parts did not build in 20 GB (`compile-ahead.md`,
+     Decision 11). So R loads the images with no recorded calls, which are in the seed, as a
+     worktree of today does. Before its freeze, R compiles each call of the records of the
+     parts of the sample (`--compile-calls`). Its time is in the setup of the server way.
+   - **The record.** The calls of each part of the sample at B0, as in step 1 of H7.
+   - **The points, the worktrees and the changes** are those of the kernel run. The platform
+     depends on the kernel, so the same changes make more code stale.
+   - **The jobs.** Each session of the stock way has a job of 7 GB and 6 cores, and the tree one
+     job of 21 GB and 18 cores. `CLAUDE.md` of projectured-julia says 8 GB for a session after a
+     change in a low package, but `bounded-run` refused a cap of 24 GB: 29.6 GB of the machine
+     was free, and it keeps 6 GB in reserve. A session grows its job when it needs more.
+   - **The runs.** stock-p1, server-p1, stock-p2, server-p2, in this order. Before each run of the
+     stock way, the depots of the worktrees are new copies of the seed.
+
+   The facts of the work:
+   - The suite has 302 fast parts. The sample is `test_searching`, `test_primitive`,
+     `test_view_families`, `test_size_range_main_axis`, `test_widget_tree`, `test_roster_table`,
+     `test_program_task`, `test_tooltip_note`, `test_file_workload` and `test_window_wrap`. No
+     part of it took more than 30 s; `test_window_wrap` is not in the record of the store.
+   - The record took 141 s, 462 s of processor time and a peak of 7.4 GB. Each part passed in its
+     fork, also `test_program_task`, which starts `sh` processes. The parts compile 45 to 8,049
+     calls each, 18,904 in all, in 456 s of compile; 11,391 calls are different.
+   - So R can not compile the calls with the JIT before its freeze: one thread would need minutes.
+     In place of `--compile-calls`, R prepares through a compiler child whose base and target are
+     B0. It marks each call, and R loads its file. A file needs one changed method, so the child
+     adds a method `holder_tree_prepared() = 0` to the test package.
+   - With this many calls, the exit of the child infers on one thread. So C3 of H7 is in this
+     step: the child infers the marked instances on 16 threads before it gives the changes to
+     Julia (`--infer-threads 16`), and the exit only makes the machine code. For R: 11,345
+     instances, inferred in 17 to 18 s; the child takes 54 s and a peak of 11,435 to 11,682 MB.
+   - The load of the first files failed with `AssertionError: !image_backedges_only`. The file of a
+     compiler child holds each closure that the child runs, and the load scans the source of each
+     method of the file. The source of a closure of the inference named the type of another
+     closure, which Julia made after the last `require`. The work of a thread is now a value of a
+     struct with a call method, not a closure.
+   - A check run of the server way passed: each of the 60 runs of a part passed; the worktrees were
+     ready after 103 s; the edit to the last result took 8.3 / 17.6 / 44.1 s; the peak of the sum
+     of Pss was 11,798 MB in the setup and 9,227 MB after the edit. The child of W2 marks 6,687
+     instances and takes 37 s and 8,815 MB.
+   - stock-p1 gave: ready after 285.4 s; the edit to the last result 63.3 / 56.0 / 119.2 s; the
+     peak of the sum of Pss 8,613 MB in the setup and 12,370 MB after the edit; 8,585 MB at rest;
+     946 / 388 s of processor time. Each of its 60 runs of a part passed. So the check lost only
+     the peak of the setup, which the preparation child of R makes.
+   - The threads of the inference kept one interpreter each, and an interpreter keeps the local
+     results of each inference that it ran. With one interpreter for each instance, as the JIT
+     has, the preparation child of R holds 3,959 MB alone after the inference in place of
+     7,982 MB, and peaks at 7,624 MB in place of 11,638 MB.
+   - A full collection after the inference gave back almost nothing (3,773 MB alone before it,
+     3,776 MB after), so it is not in the probe.
+   - The exit makes the machine code on one thread for each core of the job, 18. With 8
+     (`--image-threads 8`, which sets `JULIA_IMAGE_THREADS` in the child), the preparation child
+     of R peaks at 6,673 MB in place of 7,508 MB and takes 56 s in place of 47 s; the edit of W2
+     takes 48.5 s in place of 40.3 s. The runs use 8: then each measure beats stock-p1 by at least 20 %.
+   - The tree has a job of 20 GB in the runs: other programs held more of the memory of the
+     machine, and 26.6 GB was free. The peak of the tree stays far below the cap.
+   - `bounded-run` refused the tree of server-p1 from the job of the series: that job of 1 GB
+     counted against the room for 20 GB. So the order of the runs is stock-p1, stock-p2,
+     server-p1, server-p2.
+
+   **The result of step 4.** Each of the 240 runs of a part passed (2,376 checks in each run).
+   Each cell gives the range of the two runs of the way; the bar is the better stock run:
+
+   | measure | the bar | stock-p1, stock-p2 | server-p1, server-p2 |
+   | --- | --- | --- | --- |
+   | the edit to the last result: W0 / W1 / W2 | 56.4 / 26.1 / 113.9 s | 56.4 to 63.3 / 26.1 to 56.0 / 113.9 to 119.2 s | 8.4 to 8.5 / 17.9 to 18.0 / 46.3 to 46.9 s |
+   | the three worktrees ready | 284.6 s | 284.6 to 285.4 s | 108.2 to 108.3 s |
+   | the peak of the sum of Pss: setup / after the edit | 8,613 / 12,033 MB | 8,613 to 8,625 / 12,033 to 12,370 MB | 6,858 to 6,989 / 5,485 to 5,497 MB |
+   | the sum of Pss when the worktrees are ready | 8,585 MB | 8,585 to 8,625 MB | 773 to 1,174 MB |
+   | the processor time: setup / after the edit | 946 / 301 s | 946 to 951 / 301 to 388 s | 468 to 470 / 240 to 242 s |
+
+   - The preparation child of R marks 11,345 instances and takes 56.6 to 56.8 s, 271 to 274 s of
+     processor time and a peak of 6,697 to 6,839 MB. R holds 677 to 679 MB alone after the load
+     of its file of 153,960 code instances.
+   - The child of W2 marks 6,687 instances and takes 39.2 to 39.8 s and a peak of 5,063 to
+     5,072 MB. The 10 parts take 6.4 to 6.6 s.
+   - The smallest margins: the processor time after the edit, 240 to 242 s against 301 s; the
+     peak of the setup, 6,858 to 6,989 MB against 8,613 MB; the edit of W1, 17.9 to 18.0 s
+     against 26.1 s.
+   - The record of the parts costs 141 s, 462 s of processor time and a peak of 7.4 GB, once for
+     a commit of `main`. With it in the setup, the tree still beats the bar: 249 s against 285 s,
+     and 932 s of processor time against 946 s.
+   - In the stock way, the session of W0 needs 56 to 63 s after a change of one method:
+     `test_file_workload` compiles 37 s again.
+
+   So T9 holds for the platform sample with the rule of H7 and inference on 16 threads.
+5. ~~The results in the study and in this plan.~~ Done for step 3 and for step 4.
 
 **The result of the kernel run (step 3).** Each of the 240 runs of a part passed (2,298 checks
 in each run). Each cell gives the two runs of the way:
