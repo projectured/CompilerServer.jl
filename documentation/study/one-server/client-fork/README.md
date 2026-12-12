@@ -130,6 +130,15 @@ control group that belongs to that user.
    stream must be set to none, so that an output comes at once.
 3. **The code for its output.** The stream type of a fork must be the stream type of the run
    that recorded the calls. If not, each fork compiles the code of its output.
+4. **A copy of the descriptor for each standard stream.** The probe H4 found this. A stream on
+   descriptor 1 itself loses the output after a block `redirect_stdout(devnull) do`: the end of
+   the block can not put the file back. Julia gives its standard streams a copy of the
+   descriptor at its start, and the fork does the same now.
+
+The probe H4 gives a Julia that does the step 1 itself, and that gives the fork an event loop of
+its own: [../fork-threads/README.md](../fork-threads/README.md). With that Julia, the holder
+calls `jl_reinit_forked_child` in each fork, and the option `--threads N,M` starts the threads
+of the fork.
 
 ## Not examined
 
@@ -157,13 +166,16 @@ cc -O2 -o client client.c
 # the holder, in a worktree of projectured-julia, in a job of its own; the environment must
 # give the test package the recorded calls in its image
 julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all \
-    holder.jl SOCKET ProjecturedKernelTest test_kernel [--warm test_inversion]
+    holder.jl SOCKET ProjecturedKernelTest test_kernel [--warm test_inversion] [--threads 2,1]
 
 # the measure, in a second job: 20 clients for each kind and each part
 python3 measure.py ./client SOCKET rows.tsv 20 test_reference_builder test_search_query test_kernel_layering
 
 # the limit: one client in a job with a cap of 1 GB
 ./client SOCKET allocate 3000
+
+# the names of the parts of the suite
+./client SOCKET list
 
 # the end of the holder
 ./client SOCKET stop

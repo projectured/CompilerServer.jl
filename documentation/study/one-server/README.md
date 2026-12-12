@@ -58,6 +58,11 @@ measure, and the text names that measure.
   fork got the terminal, the folder, the arguments, the environment and the
   memory limit of a small client, with no change of Julia. The mechanism takes
   3.5 ms. A section below has the results of H2 and H3.
+- **The probe H4 showed that a fork can start threads.** With a change of Julia
+  of 212 lines, a fork of a process with one thread starts its threads in
+  0.2 ms. 1,000 of 1,000 forks ran tasks on 4 threads, and each of the 90 parts
+  of the kernel suite of projectured-julia passed in a fork with 2 + 1 threads.
+  A section below has the results.
 - **The owner proposed a tree of holders,** where a holder only loads from the
   store and forks, and the compiler is a child that writes the store. It
   removes two of the hard parts, and the first probe supports it. A section
@@ -297,7 +302,8 @@ fork (`rc_in_fork`, `src/replay.jl:1806`).
   at the start. A thread record of the parent stays in the child with its heap,
   and no thread runs it. Julia needs an addition that gives each record a new
   thread, and starts the threads of the collector and the thread for signals
-  again.
+  again. The probe H4 took the other way: the parent has one thread, so the
+  child has no record with no thread, and it starts new threads.
 - **What this package does today.** `rc_fork_handle` (`src/replay.jl:1680`)
   needs one Julia thread. The child opens its own handle to the memory of the
   JIT (`rc_own_jit_memory!`).
@@ -526,10 +532,36 @@ moves into the control group of the client.
 - A fork must have standard streams with no event loop, or an event loop of its
   own. The recorded calls must hold the code for that stream type.
 
+## The probe H4
+
+**A fork that starts threads.** The branch `fork-threads` of our Julia adds two
+functions for a child of `fork`. `jl_reinit_forked_child` gives the child its
+own files for the event loop, a signal listener, its own file for the code of
+the compiler, and new random states. `jl_start_more_threads` then starts the
+threads of the two pools with the stock thread function. The probe is in
+[fork-threads/README.md](fork-threads/README.md).
+
+| | |
+| --- | --- |
+| `jl_reinit_forked_child` in a child, the median | 0.1 to 0.3 ms |
+| `jl_start_more_threads` for 2 + 1, 4 + 1 and 8 + 1 threads, the median | 0.15, 0.18 and 0.29 ms |
+| 1,000 forks, one at a time, each with 4 + 1 threads and 16 tasks | 1,000 pass; 22.3 ms for one, from the `fork` call to its end |
+| 1,000 forks, 8 at a time | 1,000 pass |
+| the memory that a fork has alone after the start of 2 + 1 threads | 1.2 MB, and 0.2 MB with no new thread |
+| each of the 90 parts of the kernel suite in a fork with 2 + 1 threads | 90 pass: 5,607 checks pass, 0 fail, 0 give an error |
+| 8 forks at a time that use the event loop, with the call and without it | 40 of 40 pass, and 10 of 40 pass |
+
+- The parent must have one thread and no thread of the collector. The child
+  starts no thread of the collector, so its collection runs on one thread.
+- The pools of the fork must be those of a usual worker. A worker with
+  `--threads=2` has 2 threads of the default pool and 1 interactive thread.
+- libuv of Julia has no `uv_loop_fork`. The change does that work with two
+  internal functions of libuv.
+- A fork takes the environment of the client. So the client of a test part must
+  run in the environment of its worktree.
+
 ## The probes that this study proposes next
 
-- A fork of a process with one thread, with new threads in the child. It needs
-  a change of Julia on a branch.
 - An apply that does not store into each entry of the leaf cache. It needs a
   change of Julia on a branch. The probe H2 shows a way with no change of
   Julia: a root holder whose leaf cache is empty before its first fork. No

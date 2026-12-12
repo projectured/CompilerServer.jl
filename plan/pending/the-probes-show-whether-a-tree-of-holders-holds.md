@@ -1,8 +1,9 @@
 # The probes show whether a tree of holders holds
 
-> **Status (2026-12-11): approved by the owner ("Yes"). The probes H0, H1, H2 and H3 are done:
-> the probes with no change of Julia. The owner judges their results next. H4 and H5 each start
-> on the word of the owner, and H6 runs last.** The owner gave the design and confirmed how the assistant reads it. The owner
+> **Status (2026-12-12): approved by the owner ("Yes"). The probes H0, H1, H2 and H3 are done:
+> the probes with no change of Julia. The owner then said "Yes" to the start of H4, and H4 is
+> done. The owner judges its result next. H5 starts on the word of the owner, and H6 runs
+> last.** The owner gave the design and confirmed how the assistant reads it. The owner
 > asked for the measures on 2026-12-11: "Of course we need to probe things and do measurements
 > for the important characteristics. Time, memory, sharing, etc."
 
@@ -294,13 +295,76 @@ colors; a part that uses a timer or a file of the event loop; the limits of `uli
 sandbox of `julia-worktree run`, which a fork has from the holder and not from the client; and
 who can ask at the socket.
 
-### H4 Threads in a leaf (T7)
+### H4 Threads in a leaf (T7) — done (2026-12-12)
 
 A change of Julia on a local branch. A fork of a process with one thread starts threads that
 run tasks.
 
 The measures: the time to start the threads; 1,000 forks that each run a workload with
 `Threads.@spawn`; a test part of projectured-julia that uses threads passes in a fork.
+
+**The result.** The owner said "Yes" to the start of H4 on 2026-12-11. The change of Julia is
+the commit `c5bf1d88c4` on the local branch `fork-threads`, on `gc-freeze`, in the worktree
+`julia-fork-threads`: 212 lines in 8 files. Nothing is pushed. The probe is in
+`documentation/study/one-server/fork-threads/`: a holder that makes the forks
+(`fork_threads.jl`), the rows and a document. The holder of H3 has a new option for the threads
+of a fork.
+
+The change adds two functions for a child of `fork`:
+
+- `jl_reinit_forked_child` makes the child a process of its own. The child gets its own files
+  for the event loop, a signal listener, its own file for the code of the compiler, and new
+  random states. This is the step that H3 gave to H4.
+- `jl_start_more_threads(ndefault, ninteractive)` starts the threads of the two pools, with the
+  stock thread function of Julia.
+
+Each time is a median. The job of the holder has 6 cores.
+
+| the measure | the result |
+| --- | --- |
+| `jl_reinit_forked_child` in a child | 0.1 to 0.3 ms |
+| the start of 2 + 1, 4 + 1 and 8 + 1 threads | 0.15, 0.18 and 0.29 ms |
+| 1,000 forks, one at a time: 4 + 1 threads, 16 tasks from `Threads.@spawn`, one collection | 1,000 pass; 22.3 ms from the `fork` call to the end of the child |
+| 1,000 forks, 8 at a time | 1,000 pass; 67.7 ms for one, with 40 threads on 6 cores |
+| the workload in a child, in a usual process with the same threads, in the holder with its one thread | 17.6 ms, 10.9 ms, 27.1 ms |
+| the memory that a child has alone after the start of 2 + 1 threads | 1.2 MB, and 0.2 MB with no new thread |
+| 7 test parts of the kernel that use threads, 5 forks each, 2 + 1 threads | 35 of 35 pass |
+| each of the 90 parts of the kernel suite, one fork each, 2 + 1 threads | 90 pass: 5,607 checks pass, 0 fail, 0 give an error |
+| the holder after 2,210 forks | one thread; it runs the workload, compiles a new function, and its event loop works |
+
+What a child needs of its own, with the call `jl_reinit_forked_child` and without it:
+
+| the check | with | without |
+| --- | --- | --- |
+| the child ends at SIGTERM | 3 of 3 | 0 of 3 |
+| two children get different random values | yes | no |
+| 8 children at a time use the event loop | 40 of 40 pass | 10 of 40 pass |
+
+- **T7 holds.** A leaf has threads: a fork of a holder with one thread starts them in 0.2 ms,
+  and the test parts of the kernel pass in it.
+
+The facts for the design:
+
+- The holder must have one thread and no thread of the collector. A child starts no thread of
+  the collector, so its collection runs on one thread. A usual worker with `--threads=2` has 2
+  such threads.
+- The pools of a fork must be those of a usual worker: 2 threads of the default pool and 1
+  interactive thread for `--threads=2`. With no interactive thread, `test_editor_held_frames`
+  fails one check in 5 of 5 forks.
+- libuv of Julia has no `uv_loop_fork`. The change does that work with two internal functions
+  of libuv.
+- A fork takes the environment of the client. The part `test_supervised_runs` starts Julia
+  processes of its own, so the client must run in the environment of its worktree.
+- The standard stream of a fork must have a copy of its descriptor. The holder of H3 did not
+  do that, and the output after a block `redirect_stdout(devnull) do` was lost. The holder
+  does it now.
+- The first run of the workload in a child takes 5 to 7 ms more than a later run.
+- The static analysis of Julia passes for the five changed files with code.
+
+Not examined: a child that ends with `exit` runs the exit hooks of the holder; the worker
+threads of libuv in a child; a process handle of the parent in a child; the profiler in a
+child; a stop signal that comes when the main thread is not in a wait; the memory of a child
+after its work; the time of a part against a usual worker.
 
 ### H5 A load that does not pay the leaf cache (T2)
 
@@ -326,7 +390,7 @@ The measures, against the cycle of today with an open test session:
 
 1. H1, H2 and H3 need no change of Julia. They run first, one after the other.
 2. The owner judges their results.
-3. H4 and H5 need a change of Julia. Each starts on the word of the owner.
+3. H4 and H5 need a change of Julia. Each starts on the word of the owner. H4 is done.
 4. H6 runs last.
 
 ## 6. Not in this plan

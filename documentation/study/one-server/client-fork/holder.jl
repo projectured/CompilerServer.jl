@@ -1,6 +1,6 @@
 # A holder that makes a fork for each client that asks, and the fork belongs to the client.
 #
-#     julia --startup-file=no --threads=1 --gcthreads=1,0 --project=ENV holder.jl SOCKET PACKAGE SUITE [--warm PART]
+#     julia --startup-file=no --threads=1 --gcthreads=1,0 --project=ENV holder.jl SOCKET PACKAGE SUITE [--warm PART] [--threads N[,M]]
 #
 # The holder loads the test package PACKAGE and compiles the recorded calls of its lists, as the
 # parent A of `copy_writes.jl` does. Then it waits at the socket SOCKET for the clients
@@ -12,6 +12,7 @@
 # arguments ask:
 #
 #     show            print what the fork got, one `key=value` line for each fact
+#     list            print the name of each part of the suite SUITE
 #     part NAME       run the test part NAME of the suite SUITE
 #     exit CODE       end with the exit code CODE
 #     allocate MB     take MB megabytes of memory and write each page
@@ -23,6 +24,13 @@
 # the event loop. So a fork compiles the code of its output. With `--warm PART`, the holder runs
 # `show` and the part PART one time before it waits, with streams of the type of a fork that
 # write to no file. Then the holder has that code, and a fork does not compile it.
+#
+# With a Julia that has `jl_reinit_forked_child` (the branch `fork-threads`), a fork calls it
+# first: the fork then has its own event loop, signal listener, compiler file and random
+# states. With `--threads N,M`, the fork then starts its threads with `jl_start_more_threads`,
+# after it took the set of cores of the client: N threads of the default pool and M of the
+# interactive pool, as the option `--threads=N,M` of Julia gives. The holder keeps its one
+# thread.
 #
 # The holder and each fork use no event loop for this work: the socket, the copy and the
 # standard files of the fork go through the system calls. The holder writes one line for each
@@ -37,6 +45,22 @@ const O_WRONLY = Cint(1)
 const O_RDWR = Cint(2)
 const O_SYNC = Cint(0o4010000)
 const O_CLOEXEC = Cint(0o2000000)
+const F_DUPFD_CLOEXEC = Cint(1030)
+
+# The counts of threads of a fork (the default pool, the interactive pool), and the two functions
+# of a Julia that can start a fork: null when this Julia does not have them.
+const FORK_THREADS = Ref{Tuple{Int, Int}}((1, 0))
+const REINIT = Ref{Ptr{Cvoid}}(C_NULL)
+const ADD_THREADS = Ref{Ptr{Cvoid}}(C_NULL)
+
+function find_fork_functions!()
+    library = Base.Libc.Libdl.dlopen("libjulia-internal")
+    for (place, name) in ((REINIT, :jl_reinit_forked_child), (ADD_THREADS, :jl_start_more_threads))
+        found = Base.Libc.Libdl.dlsym(library, name; throw_error = false)
+        place[] = found === nothing ? C_NULL : found
+    end
+    return REINIT[] != C_NULL && ADD_THREADS[] != C_NULL
+end
 
 const PACKAGE = Ref{Module}(Main)
 const SUITE = Ref{Any}(nothing)
@@ -166,9 +190,13 @@ function find_no_buffer_mode()
 end
 
 # A stream of Julia for the standard file `fd` that writes each output at once with a system
-# call, and uses no event loop.
+# call, and uses no event loop. The stream has a copy of the descriptor, as the standard
+# streams of Julia have from the start: a block of `redirect_stdout` puts another file at `fd`,
+# and its end puts the file of the stream back there.
 function open_standard(fd::Integer)
-    stream = fdio(fd)
+    copy = @ccall fcntl(fd::Cint, F_DUPFD_CLOEXEC::Cint; 3::Cint)::Cint
+    copy >= 0 || error("the fork can not copy its standard file $(fd)")
+    stream = fdio(copy, true)
     ccall(:ios_bufmode, Cint, (Ptr{Cvoid}, Cint), stream.ios, NO_BUFFER[])
     return stream
 end
@@ -226,7 +254,7 @@ function show_facts()
     println("cgroup=", replace(first_line("/proc/self/cgroup"), r"^0::" => ""))
     println("cores=", match(r"Cpus_allowed_list:\s*(\S+)", read("/proc/self/status", String))[1])
     println("oom_score=", first_line("/proc/self/oom_score_adj"))
-    println("threads=", Threads.nthreads())
+    println("threads=", Threads.nthreads(), ",", Threads.nthreads(:interactive))
     return Cint(0)
 end
 
@@ -278,6 +306,7 @@ end
 function run_request(arguments::Vector{String})
     isempty(arguments) && return Cint(0)
     arguments[1] == "show" && return show_facts()
+    arguments[1] == "list" && return (foreach(entry -> println(entry.part.name), SUITE[]); Cint(0))
     arguments[1] == "part" && return run_named_part(arguments[2])
     arguments[1] == "exit" && return parse(Cint, arguments[2])
     arguments[1] == "allocate" && return allocate(parse(Int, arguments[2]))
@@ -289,7 +318,12 @@ end
 function run_fork(request::Request, connection::Cint, listener::Cint, parent::Cint, code_file::Cint)
     code = Cint(1)
     try
-        take_code_file!(code_file)
+        if REINIT[] == C_NULL
+            take_code_file!(code_file)
+        else
+            answer = ccall(REINIT[], Cint, ())
+            answer == 0 || error("jl_reinit_forked_child answers $(answer)")
+        end
         ccall(:close, Cint, (Cint,), connection)
         ccall(:close, Cint, (Cint,), listener)
         # The fork ends when the holder ends.
@@ -298,6 +332,10 @@ function run_fork(request::Request, connection::Cint, listener::Cint, parent::Ci
         faults = take_request!(request)
         foreach(fault -> println(stderr, fault), faults)
         ccall(:jl_gc_enable, Cint, (Cint,), 1)
+        if FORK_THREADS[] != (1, 0)
+            answer = ccall(ADD_THREADS[], Cint, (Int16, Int16), FORK_THREADS[][1], FORK_THREADS[][2])
+            answer == 0 || error("jl_start_more_threads answers $(answer)")
+        end
         code = Base.invokelatest(run_request, request.arguments)::Cint
     catch failure
         text = try
@@ -354,7 +392,11 @@ function main(arguments::Vector{String})
     tests = Base.invokelatest(getglobal, Main, Symbol(package))::Module
     PACKAGE[] = tests
     println("the load of ", package, " took ", round(seconds; digits = 1), " s")
-    warm = length(arguments) >= 5 && arguments[4] == "--warm" ? arguments[5] : ""
+    warm_at = findfirst(==("--warm"), arguments)
+    warm = warm_at === nothing ? "" : arguments[warm_at + 1]
+    threads_at = findfirst(==("--threads"), arguments)
+    counts = threads_at === nothing ? [1] : parse.(Int, split(arguments[threads_at + 1], ','))
+    FORK_THREADS[] = (counts[1], length(counts) > 1 ? counts[2] : 0)
     Base.invokelatest(prepare_and_serve, path, tests, suite_name, warm)
     return nothing
 end
@@ -372,6 +414,10 @@ function prepare_and_serve(path::String, tests::Module, suite_name::String, warm
         precompile(signature)
     end
     NO_BUFFER[] = find_no_buffer_mode()
+    has_fork_functions = find_fork_functions!()
+    has_fork_functions || FORK_THREADS[] == (1, 0) || error("this Julia can not start threads in a fork")
+    println("a fork ", has_fork_functions ? "calls jl_reinit_forked_child" : "takes its compiler file", " and runs with ",
+            FORK_THREADS[][1], " thread(s) of the default pool and ", FORK_THREADS[][2], " of the interactive pool")
     if !isempty(warm)
         seconds = @elapsed warm_output!(warm)
         println("the holder ran `show` and the part ", warm, " in ", round(seconds; digits = 2), " s")

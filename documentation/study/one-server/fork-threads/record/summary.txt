@@ -1,0 +1,51 @@
+a process with --threads=2: default 2, interactive 1, gc 2
+plain workload, 4 threads: 1000 of 1000 ok; us median/90%/max: start 0/0/0, reinit 0/0/0, threads 0/0/0, work 10909/12390/22382, total 10909/12390/22382, fork 0/0/0; threads used 4 to 4
+holder: a child gets 4 threads of the default pool and 1 of the interactive pool
+holder: workload with 1 thread and no fork: 27090 us for each run; true
+holder: jl_gc_freeze answers 58466816
+alone, 1 + 0 threads: 5 of 5 ok; the child has 224 kB alone (median), most 232 kB
+alone, 2 + 1 threads: 5 of 5 ok; the child has 1240 kB alone (median), most 1368 kB
+alone, 4 + 1 threads: 5 of 5 ok; the child has 1676 kB alone (median), most 1684 kB
+alone, 8 + 1 threads: 5 of 5 ok; the child has 2568 kB alone (median), most 2580 kB
+each_thread, 2 threads: 20 of 20 ok; us median/90%/max: start 995/1051/1259, reinit 96/106/120, threads 150/165/188, work 75/90/152, total 2475/2668/2828, fork 983/1048/2153; threads used 2 to 2
+each_thread, 4 threads: 20 of 20 ok; us median/90%/max: start 1039/1074/1095, reinit 89/102/111, threads 174/191/232, work 108/118/248, total 1482/1565/1626, fork 1023/1060/1080; threads used 4 to 4
+each_thread, 8 threads: 20 of 20 ok; us median/90%/max: start 1024/1094/1118, reinit 98/108/114, threads 282/542/1253, work 271/353/1203, total 1781/2756/8007, fork 1000/1078/1100; threads used 8 to 8
+signal, with: 3 of 3 ok; us median/90%/max: start 1405/1458/1458, reinit 224/245/245, threads 251/328/328, work 1/1/1, total 349568/349814/349814, fork 1355/1405/1405; threads used 1 to 1
+signal, without: 0 of 3 ok; us median/90%/max: start 1493/1606/1606, reinit 67/82/82, threads 293/418/418, work 0/1/1, total 3208137/3208490/3208490, fork 1467/1554/1554; threads used 1 to 1
+random, with: 14721330376044221098 6334118321510923504 jl_N4BQLUlgvC | 14803125802339849106 4571977072926627484 jl_leVSrOr6hW; equal in the two children: none
+random, without: 8760113541899009156 12661841449263066964 jl_BE9WnK9g3o | 8760113541899009156 12661841449263066964 jl_BE9WnK9g3o; equal in the two children: task, runtime, file
+exit, 4 threads: 5 of 5 ok; us median/90%/max: start 1688/1790/1790, reinit 198/257/257, threads 272/289/289, work 16415/17203/17203, total 126833/127159/127159, fork 1636/1739/1739; threads used 4 to 4
+collect, 4 threads: 5 of 5 ok; us median/90%/max: start 4310/4715/4715, reinit 198/220/220, threads 195/242/242, work 19447/23573/23573, total 24474/29020/29020, fork 4270/4675/4675; threads used 4 to 4
+compile, 4 threads: 5 of 5 ok; us median/90%/max: start 1975/6405/6405, reinit 284/292/292, threads 308/345/345, work 166929/173527/173527, total 177918/188397/188397, fork 1909/6380/6380; threads used 4 to 4
+loop, 4 threads, one child: 5 of 5 ok; us median/90%/max: start 1685/3063/3063, reinit 231/285/285, threads 316/331/331, work 469654/482556/482556, total 477315/491923/491923, fork 1616/3027/3027; threads used 1 to 3
+loop, 4 threads, 8 children at a time, with: 40 of 40 ok; us median/90%/max: start 1032/1137/1453, reinit 95/149/277, threads 171/214/396, work 445897/448807/452328, total 451116/453227/455007, fork 1014/1110/1399; threads used 1 to 4
+loop, 4 threads, 8 children at a time, without: 10 of 40 ok; us median/90%/max: start 0/1137/1258, reinit 0/32/36, threads 0/210/225, work 0/470094/531882, total 5225666/30002533/30006528, fork 1072/1205/1961; threads used 0 to 4
+workload two times, 4 threads: 20 of 20 ok; us median/90%/max: start 1634/4652/4777, reinit 206/229/278, threads 203/255/309, work 30593/32215/34511, total 37909/40582/45113, fork 1590/4615/4721; threads used 4 to 4
+  the second run of the workload in a child: median 12490 us, most 13437 us
+workload, 4 threads, one child at a time: 1000 of 1000 ok; us median/90%/max: start 4234/4610/9470, reinit 199/220/538, threads 187/205/1007, work 17592/20212/25013, total 22349/25048/34932, fork 4202/4575/9447; threads used 4 to 4
+workload, 4 threads, 8 children at a time: 1000 of 1000 ok; us median/90%/max: start 1367/9717/19804, reinit 160/264/4210, threads 747/4055/10064, work 51919/63281/73259, total 67699/73423/81432, fork 1248/10007/28066; threads used 4 to 4
+holder after the children: workload true, a new compile true, loop true timer=true process=true text=true total=20100, threads 1
+
+ten test parts, 5 runs each, in forks with 2 + 1 threads:
+show   show                         run  1  first     21.3 ms  closed     29.6 ms  exit   0  ok
+show   show                         run  2  first     14.5 ms  closed     17.2 ms  exit   0  ok
+show   show                         run  3  first      3.1 ms  closed      5.6 ms  exit   0  ok
+show   show                         run  4  first      2.7 ms  closed      8.5 ms  exit   0  ok
+show   show                         run  5  first      6.4 ms  closed      9.1 ms  exit   0  ok
+exit   exit 0                       run  1  first     -1.0 ms  closed      4.8 ms  exit   0  ok
+exit   exit 7                       run  1  first     -1.0 ms  closed      4.9 ms  exit   7  ok
+exit   exit 41                      run  1  first     -1.0 ms  closed      4.5 ms  exit  41  ok
+show                           5 runs  first: median      6.4 ms  closed: median      9.1 ms, least      5.6, most     29.6  ok 5 of 5
+exit 0                         1 runs  first: median     -1.0 ms  closed: median      4.8 ms, least      4.8, most      4.8  ok 1 of 1
+exit 7                         1 runs  first: median     -1.0 ms  closed: median      4.9 ms, least      4.9, most      4.9  ok 1 of 1
+exit 41                        1 runs  first: median     -1.0 ms  closed: median      4.5 ms, least      4.5, most      4.5  ok 1 of 1
+test_editor_held_frames        5 runs  first: median   1940.3 ms  closed: median   5050.3 ms, least   5022.4, most   5080.1  ok 5 of 5
+test_kernel_frame_guards       5 runs  first: median    584.6 ms  closed: median  12926.8 ms, least  12893.4, most  12956.9  ok 5 of 5
+test_agent_connection_event    5 runs  first: median      6.4 ms  closed: median     11.5 ms, least      6.8, most     34.2  ok 5 of 5
+test_editor_timer              5 runs  first: median     35.9 ms  closed: median   1551.6 ms, least   1528.5, most   1648.3  ok 5 of 5
+test_build_editor              5 runs  first: median     34.8 ms  closed: median     44.4 ms, least     39.3, most     47.1  ok 5 of 5
+test_editor_fault_barriers     5 runs  first: median     30.2 ms  closed: median    215.5 ms, least    206.1, most    218.3  ok 5 of 5
+test_editor_inbox              5 runs  first: median    953.2 ms  closed: median    962.5 ms, least    961.3, most    965.5  ok 5 of 5
+test_reference_builder         5 runs  first: median     32.3 ms  closed: median     37.6 ms, least     29.5, most     45.6  ok 5 of 5
+test_search_query              5 runs  first: median    113.8 ms  closed: median    235.9 ms, least    228.2, most    240.0  ok 5 of 5
+test_kernel_layering           5 runs  first: median    528.3 ms  closed: median    543.8 ms, least    527.3, most    564.4  ok 5 of 5

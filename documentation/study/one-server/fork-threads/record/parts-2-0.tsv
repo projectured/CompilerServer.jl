@@ -1,0 +1,44 @@
+kind	name	run	first_ms	closed_ms	exit_code	bytes	ok
+show	show	1	24.30	32.05	0	372	1
+show	show	2	18.37	22.31	0	372	1
+show	show	3	3.18	5.58	0	372	1
+show	show	4	2.90	5.35	0	372	1
+show	show	5	2.46	7.84	0	372	1
+exit	exit 0	1	-1.00	7.55	0	0	1
+exit	exit 7	1	-1.00	4.80	7	0	1
+exit	exit 41	1	-1.00	3.97	41	0	1
+part	test_editor_held_frames	1	1915.92	5638.73	1	5698	0
+part	test_editor_held_frames	2	1951.36	5750.32	1	5698	0
+part	test_editor_held_frames	3	1931.13	5652.50	1	5697	0
+part	test_editor_held_frames	4	1935.48	5678.06	1	5697	0
+part	test_editor_held_frames	5	1939.22	5657.42	1	5698	0
+part	test_kernel_frame_guards	1	587.50	12958.82	0	746	1
+part	test_kernel_frame_guards	2	596.32	13165.02	0	746	1
+part	test_kernel_frame_guards	3	596.41	13002.81	0	746	1
+part	test_kernel_frame_guards	4	617.56	13212.36	0	746	1
+part	test_kernel_frame_guards	5	625.62	13224.95	0	746	1
+part	test_agent_connection_event	1	16.76	20.83	0	207	1
+part	test_agent_connection_event	2	3.93	5.78	0	207	1
+part	test_agent_connection_event	3	3.54	5.48	0	207	1
+part	test_agent_connection_event	4	3.72	8.53	0	207	1
+part	test_agent_connection_event	5	6.40	11.36	0	207	1
+part	test_editor_timer	1	12.37	1624.35	0	328	1
+part	test_editor_timer	2	27.85	1541.89	0	328	1
+part	test_editor_timer	3	16.37	1533.54	0	328	1
+part	test_editor_timer	4	33.06	1550.21	0	328	1
+part	test_editor_timer	5	21.05	1534.51	0	328	1
+part	test_build_editor	1	61.03	70.15	0	177	1
+part	test_build_editor	2	33.06	39.47	0	177	1
+part	test_build_editor	3	28.51	34.48	0	177	1
+part	test_build_editor	4	35.44	38.94	0	177	1
+part	test_build_editor	5	29.05	32.64	0	177	1
+part	test_editor_fault_barriers	1	21.20	216.97	0	392	1
+part	test_editor_fault_barriers	2	26.82	210.71	0	392	1
+part	test_editor_fault_barriers	3	26.47	232.52	0	392	1
+part	test_editor_fault_barriers	4	27.15	209.00	0	392	1
+part	test_editor_fault_barriers	5	20.54	204.32	0	392	1
+part	test_editor_inbox	1	946.71	955.07	0	177	1
+part	test_editor_inbox	2	945.44	953.70	0	177	1
+part	test_editor_inbox	3	950.23	958.34	0	177	1
+part	test_editor_inbox	4	945.70	953.07	0	177	1
+part	test_editor_inbox	5	951.49	959.35	0	177	1
