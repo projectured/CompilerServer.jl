@@ -107,6 +107,27 @@ def summarize(run):
                                      - int(facts.get("compile_again_ms", 0)) - int(facts.get("mark_ms", 0))
                                      - int(facts.get("stale_scan_ms", 0))) / 1000, 1)
             entry["compile_child_peak_mb"] = mb(int(facts["child_peak_kb"]))
+    # the compiler children and the loads of the holders
+    summary["holders"] = {}
+    number = lambda facts, key: int(facts[key]) if key in facts else ""
+    seconds = lambda facts, key: round(int(facts[key]) / 1000, 1) if key in facts else ""
+    for t, what, facts in events:
+        holder = facts.get("holder")
+        if what == "compiled":
+            entry = summary["holders"].setdefault(holder, {})
+            entry.update({"child_s": seconds(facts, "child_ms"), "child_cpu_s": seconds(facts, "child_cpu_ms"),
+                          "child_peak_mb": mb(int(facts["child_peak_kb"])), "marked": number(facts, "marked"),
+                          "infer_s": seconds(facts, "infer_ms"), "infer_gc_s": seconds(facts, "infer_gc_ms"),
+                          "lacking_before": number(facts, "lacking_before"),
+                          "reached_parts": number(facts, "reached_parts"), "ended": number(facts, "ended"),
+                          "ended_direct": number(facts, "ended_direct"), "ended_inlined": number(facts, "ended_inlined")})
+        if what == "loaded" and "load_us" in facts:
+            entry = summary["holders"].setdefault(holder, {})
+            entry.update({"load_ms": round(int(facts["load_us"]) / 1000), "file_code": number(facts, "file_code"),
+                          "alone_mb": mb(int(facts["after_alone_kb"])), "stored": number(facts, "stored")})
+    for t, what, facts in events:
+        if what in ("ready", "done") and facts.get("worktree") and "parts_ms" in facts:
+            summary["worktrees"][facts["worktree"]]["parts_before_s" if what == "ready" else "parts_after_s"] = seconds(facts, "parts_ms")
     for name, entry in summary["worktrees"].items():
         after = [float(p["seen_ms"]) - edit for p in parts if p["worktree"] == name and p["phase"] == "after"]
         if after:
@@ -184,6 +205,16 @@ def print_run(s):
         print(f"| {name} | {e.get('ready_s', '')} | {e.get('edit_to_first_s', '')} | {e.get('edit_to_median_s', '')} | {e.get('edit_to_last_s', '')} "
               f"| {e.get('compile_child_s', '')} | {e.get('exit_s', '')} | {e.get('stale', '')} | {e.get('roots', '')} | {e.get('compile_child_peak_mb', '')} | {e['parts_after']} | {e['parts_failed']} |")
     print()
+    if s.get("holders"):
+        print("| holder | compiler child (s) | its processor time (s) | its peak (MB) | marked | of them, with no code before the change | inference (s) | of it, the collector (s) | reached parts | ended instances | of a changed method | with inlined code of one | load (ms) | code instances of the file | alone after the load (MB) | from the store |")
+        print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+        for name, e in s["holders"].items():
+            keys = ("child_s", "child_cpu_s", "child_peak_mb", "marked", "lacking_before", "infer_s", "infer_gc_s", "reached_parts", "ended", "ended_direct",
+                    "ended_inlined", "load_ms", "file_code", "alone_mb", "stored")
+            print(f"| {name} | " + " | ".join(str(e.get(key, "")) for key in keys) + " |")
+        print()
+        print("The parts of each worktree, before / after its change (s): "
+              + ", ".join(f"{name} {e.get('parts_before_s', '')} / {e.get('parts_after_s', '')}" for name, e in sorted(s["worktrees"].items())) + ".\n")
     print("| phase | peak of the sum of Pss (MB) | peak of the sum alone (MB) | peak of Pss by label (MB) |")
     print("| --- | --- | --- | --- |")
     for phase, m in s["memory"].items():
@@ -207,7 +238,8 @@ def print_all(summaries):
     for s in summaries:
         w = s["worktrees"]
         last = " / ".join(str(w.get(n, {}).get("edit_to_last_s", "")) for n in sorted(w))
-        print(f"| {s['run']} | {s['way']} | {s['edit_s']} | {last} | {s['memory']['setup']['peak_pss_mb']} / {s['memory']['edit']['peak_pss_mb']} "
+        ready = max((e.get("ready_s", 0) for e in w.values()), default="")
+        print(f"| {s['run']} | {s['way']} | {ready} | {last} | {s['memory']['setup']['peak_pss_mb']} / {s['memory']['edit']['peak_pss_mb']} "
               f"| {s['memory']['rest_ready']['pss_mb']} | {s['cpu_setup_s']} / {s['cpu_edit_s']} |")
     print()
 

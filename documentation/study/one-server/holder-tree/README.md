@@ -3,7 +3,8 @@
 The probes H6 and H7 of the plan `the-probes-show-whether-a-tree-of-holders-holds.md`. Three worktrees of
 projectured-julia start at three points of the history. At the same time, each gets one change and
 runs the same 10 test parts of the kernel again. Step 4 of H6 does the same with a sample of 10
-parts of the platform suite. The run uses two ways, one after the other: the cycle of today (the
+parts of the platform suite, and the plan `the-tree-of-holders-needs-less-time-and-memory.md`
+tries seven improvements of that run. The run uses two ways, one after the other: the cycle of today (the
 stock way), and a tree of holders (the server way). A memory number counts 1,024 kB for 1 MB.
 
 ## The answer
@@ -48,6 +49,16 @@ runs of each way. Each of the 240 runs of a part passed, with 2,376 checks in ea
 The record of the 10 platform parts took 141 s, 462 s of processor time and a peak of 7.4 GB.
 With the record in the setup, the tree still beats the cycle of today: 249 s against 285 s, and
 932 s of processor time against 946 s.
+
+**Five improvements together make the tree better than that result.** The files of the holders
+stay on disk, only the parts that a change reaches run, a compiler child makes its machine code
+with the level 1 of optimization and on each core, and the parts of a worktree run at one time.
+Then the edit to the last result takes 2.0 to 2.1 / 17.5 to 18.0 / 34.6 to 35.1 s, where step 4
+has 8.4 to 8.5 / 17.9 to 18.0 / 46.3 to 46.9 s. A later setup takes 12.5 to 13.2 s and 23 s of
+processor time, where step 4 has 108 s and 468 to 470 s. The peak after the edit is 2 to 5 %
+higher. A count shows that a stop of a change at an equal summary, which needs a change of Julia,
+would leave 87 method instances to compile for the large change, in place of 13,514. A section
+below has the results.
 
 **The cause of the slow edit in H6** is one rule of the probe:
 a compiler child compiles again all the code that the change makes stale, before any part runs.
@@ -134,6 +145,84 @@ The 10 parts take 6.4 to 6.6 s in the server way, before and after a change. `te
 takes 5.6 to 5.8 s of it, of which 0.4 to 0.5 s is compile of code that its record does not name.
 In the stock way, a session of W0 needs 56 to 63 s after a change of one method:
 `test_file_workload` compiles 37 s again after the edit.
+
+## The improvements of the platform sample
+
+The plan `plan/done/the-tree-of-holders-needs-less-time-and-memory.md` tries seven improvements of
+the platform sample, each with one probe. Each run is the server way of the platform sample
+(`config-platform-folders.json`): the same points, changes and parts, on the same machine, with
+the Julia of `fork-threads`. Only the server way runs, so each worktree is a plain folder with
+the kernel sources of its point. The bar of the stock way is the pair `stock-p1`, `stock-p2`.
+The base is the run with no improvement (`base-1`, `store-1`); it repeats step 4.
+
+**With the improvements together, the tree is better than the base in the time of each change,
+in the setup and in the processor time, for 2 to 5 % more peak memory.** Each cell gives the
+range of its runs (1 MB = 1,024 kB):
+
+| measure | the bar (stock way) | the base | together, the first setup after a commit (`all-1`) | together, a later setup (`all-2`, `timings-1`) |
+| --- | --- | --- | --- | --- |
+| the edit to the last result: W0 / W1 / W2 | 56.4 / 26.1 / 113.9 s | 8.7 / 17.9 to 18.0 / 46.5 to 47.6 s | 2.0 / 18.0 / 35.1 s | 2.0 to 2.1 / 17.5 to 17.7 / 34.6 to 35.0 s |
+| the three worktrees ready | 284.6 s | 108.3 to 108.7 s | 84.5 s | 12.5 to 13.2 s |
+| the peak of the sum of Pss: setup / after the edit | 8,613 / 12,033 MB | 6,833 to 7,007 / 5,518 to 5,550 MB | 7,165 / 5,633 MB | 3,047 to 3,273 / 5,730 to 5,846 MB |
+| the processor time: setup / after the edit | 946 / 301 s | 464 to 467 / 240 to 242 s | 384 / 203 s | 23 / 199 to 202 s |
+| the sum of Pss 2 s after the last worktree is ready | 8,585 MB | not sampled so | 904 MB | 907 to 929 MB |
+
+The runs together have the improvements 1, 2, 3, 4 and 6 of the table below. The medium change
+(W1) gains nothing: one piece of the work of LLVM bounds its compiler child (a fact below).
+
+| improvement | its run | the result against the base |
+| --- | --- | --- |
+| 1. The files of the holders stay on disk (`store`) | `store-2` | A new process R loads the files that the children of another run wrote: R in 430 ms, B1 in 41 ms, B2 in 153 ms. The setup takes 13.1 s (108.3 to 108.7 s), 22 s of processor time (464 to 467 s) and a peak of 2,944 MB (6,833 to 7,007 MB). The three files have 349 MB on disk. The measures after the edit stay. |
+| 2. Only the reached parts run (`only_reached`) | `reached-1` | The change of W0 reaches 0 of the 10 parts, that of W1 6, that of W2 10. The last result of W0 comes after 2.1 s (8.4 to 8.7 s), that of W1 after 17.3 s (17.7 to 18.0 s). No part outside a list compiles more after the change than before it. |
+| 3. The level 1 of optimization (`--opt-level 1`) | `opt1-1` | The child of R takes 46.5 s (55.4 to 56.1 s), that of B2 24.0 s (27.8 s), that of W2 34.0 s (39.5 to 40.5 s). The edit to the last result of W2 takes 41.1 s. The processor time is 351 s in the setup and 192 s after the edit. The children of B1 and of W1 gain nothing. The peaks and the time of the parts (6.3 to 6.5 s) stay. |
+| 4. All the cores for the machine code (no `--image-threads`) | `cores-1` | The child of W2 takes 32.1 s (39.1 s with 8 threads), and its last result comes after 38.9 s (46.0 s). The peak after the edit is 5,846 MB (5,344 MB), and the processor time after the edit 260 s (237 s). The child of W1 gains nothing. |
+| 5. Inference with the collector off (`--infer-gc off`) | `gcoff-1` | Not usable. The collector takes about half of the inference: 6.1 of 12.3 s in the child of R, 4.9 to 6.0 of 10.0 to 11.2 s in the child of W2. With the collector off, the child of W1 infers in 1.1 s (1.4 s) and its peak is 3,391 MB (1,895 MB). The child of W2 had 12.9 GB after 7 s, and the limit of the job (14 GB) stopped it. |
+| 6. All the parts of a worktree at one time (`parts_at_a_time` = 10) | `parts10-1` | The parts of a worktree take 5.7 to 5.8 s (6.2 to 6.5 s). The peak is 3,096 MB in the setup (2,944 MB) and 5,530 MB after the edit (5,344 MB). |
+| 7. The stop of a change at an equal summary | the count in each run | Not made: it needs a change of Julia. The count is in the table below. |
+
+**The count for the stop at an equal summary.** A change of a method ends the code of each caller
+through the back edges, also when the result type and the effects of the method stay. With a
+stop, only the instances of the changed methods and the instances that hold inlined code of one
+need new code. The child counts them after the apply, from the debug information of each ended
+code instance:
+
+| the change of | ended instances | of a changed method | with inlined code of a changed method | code instances that the child writes today |
+| --- | --- | --- | --- | --- |
+| B1 (3 methods) | 2,949 | 3 | 0 | 8,234 |
+| B2 (3 methods) | 6,784 | 316 | 69 | 22,785 |
+| W1 (3 methods) | 3,502 | 28 | 4 | 9,626 |
+| W2 (5 methods) | 13,514 | 85 | 2 | 49,755 |
+
+Of the ended instances, 88 % hold inlined code of some method (11,946 of 13,514 for W2), so the
+debug information is there. The count is a lower limit: it does not find a caller that got a
+result from the body of a changed method by constant arguments.
+
+**The facts found in this work:**
+
+- 187 calls of the records never get an entry point. Their method instance has a valid code
+  instance in an image of the seed, with no machine code, and a file of changes does not give
+  machine code to a code instance of another image. Each compiler child marks them again: the
+  child of W0 works 1.8 s and writes 1,099 code instances, and its change ended no code of the
+  parts. Each process that calls one compiles it with the JIT (`record/less-time-and-memory/lacking.txt`).
+- The file of each child also holds the 829 code instances that R compiled with the JIT before
+  its freeze: the selection takes each valid code instance that no image holds.
+- Julia refuses a package file whose level of optimization is not the level of the process
+  ("Pkgimage flags mismatch"). For the probe, a holder sets the level of the file for the time of
+  the load. A product needs one level for each process and each file of a tree.
+- The work of LLVM is not even (`timings-1`, `JULIA_IMAGE_TIMINGS`). The child of W1 has 18 pieces
+  with 24.8 s of processor time, and one piece takes 6.8 s of the 7.3 s. The child of W2 has 36
+  pieces with 100 s, and the longest takes 7.3 s of the 9.5 s. Half of a long piece is the
+  optimization, half the write of the object file. So the child of W1 (11.7 s) does not get
+  faster with more cores or a lower level.
+- The child of W2 with the improvements (28.4 s): the apply and the scans 1.4 s, inference
+  10.3 s, LLVM 9.5 s, and about 7 s for the rest of the exit, which makes the LLVM code of
+  49,755 code instances and writes the file.
+- A compiler child has one collector thread, and the collector takes about half of the inference
+  on 16 threads.
+- The sum of Pss at the moment when the last parts end is not the memory at rest: a process that
+  ends still shares pages, and the sampler does not see it. The runs of this plan wait 2 s
+  (`rest_seconds`) and give 903 to 929 MB. The 773 to 1,174 MB of step 4 came from a sample
+  at that moment.
 
 ## The run
 
@@ -297,7 +386,12 @@ peak, nearly all in its compiler child.
 
 - Inference on more than one thread in the kernel run: H7 beat the bar there without it.
 - The whole platform suite, and the suites of the domains.
-- A choice of the parts that a change reaches, from the records of the parts.
+- What the long piece of the work of LLVM holds, and a split of it.
+- Collector threads in a compiler child: they need a change of Julia.
+- A compiler child that does not mark the 187 calls with no entry point again, and a selection
+  that leaves out the code that R compiled with the JIT.
+- The level 0 of optimization.
+- The change of Julia for the stop at an equal summary.
 - Two worktrees with the same change, which can share the file of changes.
 - The cause of the larger cost of the compiler children below B1.
 
@@ -331,6 +425,18 @@ $J record /var/tmp/h6/calls-platform $O --parts-file /var/tmp/h6/platform-sample
  The folders `/var/tmp/h6/points/B0`, `B1` and `B2` hold
 `package/ProjecturedKernel` and `source/kernel` of each point: a compiler child compares them.
 
+The runs of the improvements use plain folders in place of worktrees, and options of the driver:
+
+```bash
+# the folders of the points and of the worktrees, from the commits of the points
+for n in 0 1 2; do git -C projectured-julia archive COMMIT-B$n package/ProjecturedKernel source/kernel | tar -x -C /var/tmp/h8/points/B$n; done
+for n in 0 1 2; do cp -a /var/tmp/h8/points/B$n /var/tmp/h8/work/W$n; done
+# one run; each --set gives one key of the config
+... python3 $S/drive.py server $S/config-platform-folders.json OUT \
+  --set 'store="/var/tmp/h8/store"' --set 'only_reached=true' --set 'parts_at_a_time=10' --set 'rest_seconds=2' \
+  --set 'serve_args=["--prepare","parts","--calls","/var/tmp/h8/calls-platform","--infer-threads","16","--opt-level","1"]'
+```
+
 ## The files
 
 - `holder_tree.jl`: the holder, the compiler child, the part, and the trial of the reach.
@@ -351,6 +457,12 @@ $J record /var/tmp/h6/calls-platform $O --parts-file /var/tmp/h6/platform-sample
   its log.
 - `record/stock-p1`, `stock-p2`, `server-p1`, `server-p2`: the runs of the platform sample, in
   the form of the runs above. `record/analysis-platform.md`: their tables.
+- `config-platform-folders.json`: the platform sample with plain folders for the worktrees, for
+  the runs of the improvements.
+- `record/less-time-and-memory`: the runs of the improvements, in the form of the runs above,
+  with the reached parts of each worktree (`reached-*.tsv`), the calls with no entry point
+  (`lacking.txt`), the facts of the new record of the calls, and the tables of the runs
+  (`analysis.md`).
 - `record/calls-platform`: the facts of the record of each platform part (`PART.tsv`), its log,
   the list of the fast parts and the sample. The calls themselves (16 MB) are not in the study:
   `holder_tree.jl record` makes them again.

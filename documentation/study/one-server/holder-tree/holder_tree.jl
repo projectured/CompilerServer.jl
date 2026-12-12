@@ -35,6 +35,10 @@
 # `--infer-threads N` too, the child infers the marked instances on N threads before its exit, and
 # the exit only makes their machine code. A compile request whose BASE and TARGET are one folder
 # prepares the code of the parts in a holder that has none: its file holds each call of the records.
+# `--opt-level N` makes the machine code of a child with the level N of Julia, `--infer-gc off`
+# infers with the collector off, and `--image-timings` prints the times of the steps of LLVM. A child of the way `parts` also writes OUT/reached.tsv: for each
+# part, the count of its recorded calls whose code the change ended. A part with the count 0 has
+# the code that it had before the change.
 #
 # `serve` makes the root holder: it empties its leaf cache, freezes its heap and waits at the
 # socket SOCKET. Each request is one line of words that tabs separate, and the answer is one line
@@ -80,6 +84,15 @@ const WARM = Ref("test_inversion")
 const INFER_THREADS = Ref(0)
 # With `--image-threads N`, the exit of a compiler child makes the machine code on N threads.
 const IMAGE_THREADS = Ref(0)
+# With `--opt-level N`, the exit of a compiler child makes the machine code with the level N of
+# Julia; by default with the level of the process.
+const OPT_LEVEL = Ref(-1)
+# With `--infer-gc off`, a compiler child infers with the collector off, and collects one time
+# after the inference.
+const INFER_GC = Ref(true)
+# With `--image-timings`, the exit of a compiler child prints the times of the steps of LLVM
+# (`JULIA_IMAGE_TIMINGS`) into the log of the holders.
+const IMAGE_TIMINGS = Ref(false)
 const FORK_THREADS = (2, 1)
 
 const REINIT = Ref{Ptr{Cvoid}}(C_NULL)
@@ -405,12 +418,14 @@ function write_changes!(out::String, base::String, target::String)
     seconds = @elapsed before = server.changes_stale()
     facts["stale_before"] = length(before)
     facts["stale_scan_ms"] = round(Int, seconds * 1000)
+    replaced = PREPARE[] == "parts" ? Base.invokelatest(find_replaced) : Base.IdSet{Any}()
+    lacking = PREPARE[] == "parts" ? Base.invokelatest(find_lacking!, facts, out) : Base.IdSet{Any}()
     seconds = @elapsed applied = Base.invokelatest(apply_difference!, base, target)
     base == target && Base.invokelatest(add_marker!)
     facts["apply_ms"] = round(Int, seconds * 1000)
     facts["files"], facts["changed"], facts["removed"] = applied.files, applied.changed, applied.removed
     add_memory!(facts, "applied_")
-    PREPARE[] == "parts" && return write_marked_changes!(out, facts, before)
+    PREPARE[] == "parts" && return write_marked_changes!(out, facts, before, replaced, lacking)
     Base.cumulative_compile_timing(true)
     compile_before = Base.cumulative_compile_time_ns()[1]
     seconds = @elapsed again = Base.invokelatest(server.changes_compile_again!, before)
@@ -429,6 +444,41 @@ function write_changes!(out::String, base::String, target::String)
     flush(stdout)
     wrote && exit(0)   # the exit of Julia writes the package file of the changes
     ccall(:_exit, Cvoid, (Cint,), 10)
+end
+
+# The calls of the records whose method instance has no valid code now: before the apply, the
+# calls that the holder has no code for. The facts say why: the instance has no code instance
+# (`lacking_no_code`), a valid one with no entry point (`lacking_no_entry`), or only ended ones
+# (`lacking_ended`). OUT/lacking.txt lists the calls of the second kind.
+function find_lacking!(facts::Dict{String, Int}, out::String)
+    world = Base.get_world_counter()
+    seen = Base.IdSet{Any}()
+    lacking = Base.IdSet{Any}()
+    no_entry = String[]
+    facts["lacking_no_code"] = facts["lacking_no_entry"] = facts["lacking_ended"] = 0
+    for part in PARTS, sig in PART_CALLS[part]
+        sig in seen && continue
+        push!(seen, sig)
+        mi = ccall(:jl_get_compile_hint_specialization, Any, (Any, Csize_t), sig, world)
+        (mi isa Core.MethodInstance && !has_valid_code(mi)) || continue
+        push!(lacking, sig)
+        if !isdefined(mi, :cache)
+            facts["lacking_no_code"] += 1
+            continue
+        end
+        ci = mi.cache
+        valid = false
+        while true
+            ci.owner === nothing && ci.max_world == typemax(UInt) && (valid = true)
+            isdefined(ci, :next) || break
+            ci = ci.next
+        end
+        facts[valid ? "lacking_no_entry" : "lacking_ended"] += 1
+        valid && push!(no_entry, string(mi.def.module, '\t', mi.def.name, '\t', sig))
+    end
+    write_atomic(joinpath(out, "lacking.txt"), join(no_entry, '\n') * "\n")
+    facts["lacking_before"] = length(lacking)
+    return lacking
 end
 
 # Whether the method instance `mi` has valid code: a code instance of the native compiler for
@@ -450,39 +500,61 @@ end
 # source in the cache, makes the machine code and writes them into the file. Outside the mode of a
 # build, inference keeps the source only with the flag `jl_set_type_infer_preserve_ir`. A check
 # with the inference in the mode of a build gave the same time and memory.
-function write_marked_changes!(out::String, facts::Dict{String, Int}, before::Vector{Any})
+function write_marked_changes!(out::String, facts::Dict{String, Int}, before::Vector{Any}, replaced::Base.IdSet{Any},
+                               lacking::Base.IdSet{Any})
     server = SERVER[]
     started = time_ns()
     world = Base.get_world_counter()
-    seen = Base.IdSet{Any}()
+    lost = Base.IdDict{Any, Bool}()   # each call of the records: whether its instance has no valid code
     stale = Any[]
     marked = Core.MethodInstance[]
-    for part in PARTS, sig in PART_CALLS[part]
-        sig in seen && continue
-        push!(seen, sig)
-        mi = ccall(:jl_get_compile_hint_specialization, Any, (Any, Csize_t), sig, world)
-        mi isa Core.MethodInstance || continue
-        has_valid_code(mi) && continue
-        push!(stale, sig)
-        push!(marked, mi)
+    reached = String[]
+    facts["reached_parts"] = 0
+    for part in PARTS
+        count = 0
+        for sig in PART_CALLS[part]
+            state = get(lost, sig, nothing)
+            if state === nothing
+                mi = ccall(:jl_get_compile_hint_specialization, Any, (Any, Csize_t), sig, world)
+                state = mi isa Core.MethodInstance && !has_valid_code(mi)
+                lost[sig] = state
+                state && (push!(stale, sig); push!(marked, mi))
+            end
+            state && !(sig in lacking) && (count += 1)   # the change ended the code of this call
+        end
+        push!(reached, string(part, '\t', count, '\t', length(PART_CALLS[part])))
+        count > 0 && (facts["reached_parts"] += 1)
     end
+    write_atomic(joinpath(out, "reached.tsv"), join(reached, '\n') * "\n")
     facts["find_ms"] = round(Int, (time_ns() - started) / 1e6)
-    facts["roots"], facts["stale_found"] = length(seen), length(stale)
+    facts["roots"], facts["stale_found"] = length(lost), length(stale)
+    facts["count_ms"] = round(Int, 1000 * @elapsed Base.invokelatest(count_ended!, facts, before, replaced))
     modules = Base.invokelatest(server.changes_modules, Any[KERNEL[], TESTS[]])
     seconds = @elapsed selection = Base.invokelatest(server.changes_select, modules, before)
     facts["select_ms"] = round(Int, seconds * 1000)
     facts["file_methods"], facts["file_code"] = length(selection.methods), length(selection.code)
     if INFER_THREADS[] > 0 && !isempty(marked)
+        collector = Base.gc_num()
+        INFER_GC[] || GC.enable(false)
         started = time_ns()
         ccall(:jl_set_type_infer_preserve_ir, Cvoid, (Int8,), 1)
         facts["infer_threads_used"] = Base.invokelatest(infer_marked!, marked, INFER_THREADS[])
         ccall(:jl_set_type_infer_preserve_ir, Cvoid, (Int8,), 0)
         facts["infer_ms"] = round(Int, (time_ns() - started) / 1e6)
+        if !INFER_GC[]
+            add_memory!(facts, "uncollected_")
+            GC.enable(true)
+            facts["infer_collect_ms"] = round(Int, 1000 * @elapsed GC.gc())
+        end
+        facts["infer_gc_ms"] = round(Int, (Base.gc_num().total_time - collector.total_time) / 1e6)
+        facts["infer_gc_pauses"] = Base.gc_num().pause - collector.pause
         add_memory!(facts, "inferred_")
     end
+    OPT_LEVEL[] >= 0 && server.changes_set_option!(:opt_level, OPT_LEVEL[])
     # The exit makes the machine code on `JULIA_IMAGE_THREADS` threads, by default one for each
     # core of the job; each thread needs memory of its own.
     IMAGE_THREADS[] > 0 && (ENV["JULIA_IMAGE_THREADS"] = string(IMAGE_THREADS[]))
+    IMAGE_TIMINGS[] && (ENV["JULIA_IMAGE_TIMINGS"] = "1")
     wrote = Base.invokelatest(server.changes_write!, out, selection)::Bool
     facts["wrote"] = wrote ? 1 : 0
     started = time_ns()
@@ -497,6 +569,87 @@ function write_marked_changes!(out::String, facts::Dict{String, Int}, before::Ve
     flush(stdout)
     wrote && exit(0)   # the exit of Julia infers the marked instances and writes the file
     ccall(:_exit, Cvoid, (Cint,), 10)
+end
+
+# The methods that an edit replaced: dispatch finds another method with the same signature.
+function find_replaced()
+    found = Base.IdSet{Any}()
+    state = SERVER[].changes_method_state
+    Base.visit(Core.methodtable) do m
+        state(m) === :replaced && push!(found, m)
+    end
+    return found
+end
+
+# The count for a stop of a change at an equal summary: of the method instances whose code the
+# apply ended, those of a changed method (`ended_direct`) and those whose ended code holds inlined
+# code of a changed method (`ended_inlined`). With a stop, a change that keeps the result type and
+# the effects of its methods leaves only these to compile. The count is a lower limit: it does not
+# find a caller that got a result from the body of a changed method by constant arguments.
+function count_ended!(facts::Dict{String, Int}, before::Vector{Any}, replaced::Base.IdSet{Any})
+    known = Base.IdSet{Any}(before)
+    changed = Base.IdSet{Any}()
+    for m in find_replaced()
+        m in replaced || push!(changed, m)
+    end
+    named = Base.IdDict{Any, Bool}()
+    ended = direct = inlined = with_inlined = 0
+    for mi in SERVER[].changes_stale()
+        mi in known && continue
+        ended += 1
+        has_inlined(mi) && (with_inlined += 1)
+        if mi.def in changed
+            direct += 1
+        elseif holds_inlined(mi, changed, named)
+            inlined += 1
+        end
+    end
+    facts["changed_methods"] = length(changed)
+    facts["ended"], facts["ended_direct"], facts["ended_inlined"] = ended, direct, inlined
+    facts["ended_with_inlined_code"] = with_inlined   # the instances whose ended code holds inlined code of any method
+    return nothing
+end
+
+# Whether an ended code instance of `mi` holds inlined code of any method.
+function has_inlined(mi::Core.MethodInstance)
+    isdefined(mi, :cache) || return false
+    ci = mi.cache
+    while true
+        ci.owner === nothing && ci.max_world != typemax(UInt) && isdefined(ci, :debuginfo) && !isempty(ci.debuginfo.edges) && return true
+        isdefined(ci, :next) || return false
+        ci = ci.next
+    end
+end
+
+# Whether an ended code instance of `mi` holds inlined code of a method of `changed`.
+function holds_inlined(mi::Core.MethodInstance, changed::Base.IdSet{Any}, named::Base.IdDict{Any, Bool})
+    isdefined(mi, :cache) || return false
+    ci = mi.cache
+    while true
+        ci.owner === nothing && ci.max_world != typemax(UInt) && isdefined(ci, :debuginfo) &&
+            names_method(ci.debuginfo, changed, named) && return true
+        isdefined(ci, :next) || return false
+        ci = ci.next
+    end
+end
+
+# Whether the debug information `info`, or that of code inlined into it, is of a method of
+# `changed`. `named` keeps the answer for each object: inlined code shares its debug information.
+function names_method(info::Core.DebugInfo, changed::Base.IdSet{Any}, named::Base.IdDict{Any, Bool})
+    known = get(named, info, nothing)
+    known === nothing || return known
+    named[info] = false   # a cycle ends here
+    def = info.def
+    def isa Core.MethodInstance && (def = def.def)
+    found = def in changed
+    found || (info.linetable isa Core.DebugInfo && (found = names_method(info.linetable, changed, named)))
+    if !found
+        for edge in info.edges
+            edge isa Core.DebugInfo && names_method(edge, changed, named) && (found = true; break)
+        end
+    end
+    named[info] = found
+    return found
 end
 
 # C3 of the probe H7: infer the marked method instances on `count` threads of this process before
@@ -669,7 +822,15 @@ function load_changes!(out::String)
     Base.cumulative_compile_timing(true)
     compile_before = Base.cumulative_compile_time_ns()[1]
     started = time_ns()
-    restored = Base.invokelatest(server.changes_restore, out)
+    # Julia refuses a package file whose level of optimization is not the level of the process. A
+    # file that a child made with `--opt-level` loads with that level set for the time of the load.
+    level = Int(Base.JLOptions().opt_level)
+    OPT_LEVEL[] >= 0 && server.changes_set_option!(:opt_level, OPT_LEVEL[])
+    restored = try
+        Base.invokelatest(server.changes_restore, out)
+    finally
+        OPT_LEVEL[] >= 0 && server.changes_set_option!(:opt_level, level)
+    end
     restored === nothing && error("the folder ", out, " has no file of changes")
     counts = Base.invokelatest(server.changes_install_restored!, restored)
     facts["load_us"] = round(Int, (time_ns() - started) / 1000)
@@ -830,7 +991,9 @@ function serve(socket::String)
                       Tuple{typeof(register_changes_module!), Module}, Tuple{typeof(link_changes), String},
                       Tuple{typeof(empty_leaf_cache!)}, Tuple{typeof(count_leaf_entries)},
                       Tuple{typeof(reap_children!)}, Tuple{typeof(answer_compile!), Cint, Cint, Vector{Int}},
-                      Tuple{typeof(write_marked_changes!), String, Dict{String, Int}, Vector{Any}},
+                      Tuple{typeof(write_marked_changes!), String, Dict{String, Int}, Vector{Any}, Base.IdSet{Any}, Base.IdSet{Any}},
+                      Tuple{typeof(find_lacking!), Dict{String, Int}, String},
+                      Tuple{typeof(count_ended!), Dict{String, Int}, Vector{Any}, Base.IdSet{Any}}, Tuple{typeof(find_replaced)},
                       Tuple{typeof(has_valid_code), Core.MethodInstance})
         precompile(signature)
     end
@@ -1011,6 +1174,9 @@ function main(arguments::Vector{String})
     option("--warm") === nothing || (WARM[] = option("--warm"))
     option("--infer-threads") === nothing || (INFER_THREADS[] = parse(Int, option("--infer-threads")))
     option("--image-threads") === nothing || (IMAGE_THREADS[] = parse(Int, option("--image-threads")))
+    option("--opt-level") === nothing || (OPT_LEVEL[] = parse(Int, option("--opt-level")))
+    option("--infer-gc") === nothing || (INFER_GC[] = option("--infer-gc") != "off")
+    IMAGE_TIMINGS[] = "--image-timings" in arguments
     if option("--parts-file") !== nothing
         append!(empty!(PARTS), filter(!isempty, String.(strip.(readlines(option("--parts-file"))))))
     end

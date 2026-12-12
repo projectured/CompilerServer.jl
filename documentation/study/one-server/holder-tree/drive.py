@@ -5,7 +5,8 @@ projectured-julia, each with one change at the same time, in one of two ways.
     python3 drive.py stock CONFIG OUT     the cycle of today: a test session for each worktree
     python3 drive.py server CONFIG OUT    the tree of holders of holder_tree.jl
 
-CONFIG is a JSON file (see config-kernel.json). The two ways do the same work:
+CONFIG is a JSON file (see config-kernel.json). Each `--set KEY=JSON` after OUT sets one key of
+the config for this run. The two ways do the same work:
 
 1. The setup: each worktree gets ready to test at its point, and runs the parts one time.
 2. When the three worktrees are ready, the driver writes the change of each worktree into its
@@ -14,6 +15,13 @@ CONFIG is a JSON file (see config-kernel.json). The two ways do the same work:
 A change prefixes the first statement of the body of each named method with `nothing; `: the
 method does the same work, and the runtime ends its code as for any edit. The driver writes the
 files back at the end.
+
+The server way has two more keys. With `store`, a folder, the file of changes of the root holder
+and of each point stays there: a run loads the file of a holder when the store has it, and makes
+the file and copies it there when the store does not. With `only_reached`, a worktree runs after
+its change only the parts that its compiler child lists as reached (`reached.tsv`). With
+`rest_seconds`, the driver waits that time between the ready of the last worktree and the write
+of the changes, so that a sample shows the tree at rest.
 
 `stock` runs outside a sandbox. It starts the session of each worktree as a job of bounded-run
 (`tool/run-tests.jl --stay`, in `julia-worktree run`), and writes the request files of a session
@@ -268,6 +276,7 @@ def run_server(config, out):
     befores = {}
 
     def write_all_changes():
+        time.sleep(config.get("rest_seconds", 0))
         for w in config["worktrees"]:
             befores.update(write_change(w["folder"], w["change"]))
         record.event("changes_written", **cgroup_facts(group))
@@ -275,8 +284,27 @@ def run_server(config, out):
 
     barrier = threading.Barrier(len(config["worktrees"]), action=write_all_changes)
 
-    def run_parts(name, phase):
-        queue = list(config["parts"])
+    store = Path(config["store"]) if config.get("store") else None
+    if store is not None:
+        store.mkdir(parents=True, exist_ok=True)
+
+    def find_stored(name):
+        """The folder of the file of changes of the holder `name` in the store, or None."""
+        return store / name if store is not None and (store / name / "Changes.ji").exists() else None
+
+    def keep(name):
+        if store is not None:
+            subprocess.run(["cp", "-a", str(changes / name), str(store / name)], check=True)
+
+    def read_reached(name):
+        """The parts that the compiler child of the worktree `name` lists with a count above 0."""
+        rows = [line.split("\t") for line in (changes / name / "reached.tsv").read_text().splitlines() if line]
+        record.event("reached", worktree=name, parts=sum(1 for row in rows if int(row[1]) > 0),
+                     **{row[0]: f"{row[1]}/{row[2]}" for row in rows})
+        return [row[0] for row in rows if int(row[1]) > 0]
+
+    def run_parts(name, phase, only=None):
+        queue = [part for part in config["parts"] if only is None or part in only]
         running = {}
         started = time.monotonic_ns()
         while queue or running:
@@ -303,14 +331,17 @@ def run_server(config, out):
         try:
             ready[point["parent"]].wait()
             parent = socket_of(point["parent"])
-            answer = ask(parent, "compile", changes / point["name"], point["base"], point["folder"])
-            record.event("compiled", holder=point["name"], **answer)
+            stored = find_stored(point["name"])
+            if stored is None:
+                answer = ask(parent, "compile", changes / point["name"], point["base"], point["folder"])
+                record.event("compiled", holder=point["name"], **answer)
             answer = ask(parent, "holder", socket_of(point["name"]), point["name"])
             holders[point["name"]] = int(answer["pid"])
             record.event("forked", holder=point["name"], pid=answer["pid"])
             wait_for_socket(socket_of(point["name"]), None)
-            answer = ask(socket_of(point["name"]), "load", changes / point["name"])
-            record.event("loaded", holder=point["name"], **answer)
+            answer = ask(socket_of(point["name"]), "load", stored or changes / point["name"])
+            record.event("loaded", holder=point["name"], stored=int(stored is not None), **answer)
+            stored is None and keep(point["name"])
             ready[point["name"]].set()
         except Exception as failure:
             failures.append(f"{point['name']}: {failure}")
@@ -334,7 +365,8 @@ def run_server(config, out):
             record.event("compiled", holder=name, **answer)
             answer = ask(socket_of(name), "load", changes / name)
             record.event("loaded", holder=name, **answer)
-            milliseconds = run_parts(name, "after")
+            reached = read_reached(name)
+            milliseconds = run_parts(name, "after", reached if config.get("only_reached") else None)
             record.event("done", worktree=name, parts_ms=round(milliseconds), **cgroup_facts(group))
         except Exception as failure:
             failures.append(f"{name}: {failure}")
@@ -364,9 +396,12 @@ def run_server(config, out):
         if "prepare_root" in config:
             # R holds no code of the parts: a compiler child of R marks the calls of the records,
             # and R loads its file.
-            answer = ask(socket_of("R"), "compile", changes / "R", config["prepare_root"], config["prepare_root"])
-            record.event("compiled", holder="R", **answer)
-            record.event("loaded", holder="R", **ask(socket_of("R"), "load", changes / "R"))
+            stored = find_stored("R")
+            if stored is None:
+                answer = ask(socket_of("R"), "compile", changes / "R", config["prepare_root"], config["prepare_root"])
+                record.event("compiled", holder="R", **answer)
+            record.event("loaded", holder="R", stored=int(stored is not None), **ask(socket_of("R"), "load", stored or changes / "R"))
+            stored is None and keep("R")
         ready["R"].set()
         for thread in threads:
             thread.join()
@@ -508,6 +543,10 @@ def run_stock(config, out):
 def main(arguments):
     way, config_path, out = arguments[0], Path(arguments[1]), Path(arguments[2])
     config = json.loads(config_path.read_text())
+    for at, word in enumerate(arguments):
+        if word == "--set":
+            key, _, value = arguments[at + 1].partition("=")
+            config[key] = json.loads(value)
     out.mkdir(parents=True, exist_ok=False)
     (out / "config.json").write_text(json.dumps(config, indent=1))
     if way == "stock":

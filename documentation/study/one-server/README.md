@@ -88,6 +88,11 @@ measure, and the text names that measure.
   56.4 to 63.3 / 26.1 to 56.0 / 113.9 to 119.2 s. The peak of the memory after
   the edit is 5,485 to 5,497 MB, where it is 12,033 to 12,370 MB. A section
   below has the results.
+- **Five improvements together make the tree better than that.** The edit to
+  the last result takes 2.0 to 2.1 / 17.5 to 18.0 / 34.6 to 35.1 s, and a setup
+  after the first takes 13 s. A count shows that a stop of a change at an equal
+  summary would leave 87 method instances to compile for the large change, in
+  place of 13,514. A section below has the results.
 - **The owner proposed a tree of holders,** where a holder only loads from the
   store and forks, and the compiler is a child that writes the store. It
   removes two of the hard parts, and the first probe supports it. A section
@@ -716,11 +721,51 @@ runs of a part passed. Each cell gives the range of the two runs of the way:
 - The sample is 10 of 302 fast parts. The server way runs on the Julia of the
   branch `fork-threads`, and the stock way on the Julia of today.
 
+## The improvements of the platform sample
+
+**Seven improvements of the run of step 4, each with one probe.** The plan is
+`the-tree-of-holders-needs-less-time-and-memory.md`, and the probes are in
+[holder-tree/README.md](holder-tree/README.md). Each run is the tree of step 4
+with plain folders for the worktrees. Each cell gives the range of its runs:
+
+| measure | stock way (step 4) | the tree with no improvement | the tree with five improvements, a later setup |
+| --- | --- | --- | --- |
+| the edit to the last result: small / medium / large change | 56.4 to 63.3 / 26.1 to 56.0 / 113.9 to 119.2 s | 8.7 / 17.9 to 18.0 / 46.5 to 47.6 s | 2.0 to 2.1 / 17.5 to 17.7 / 34.6 to 35.0 s |
+| the three worktrees ready | 284.6 to 285.4 s | 108.3 to 108.7 s | 12.5 to 13.2 s |
+| the peak of the sum of Pss: setup / after the edit | 8,613 to 8,625 / 12,033 to 12,370 MB | 6,833 to 7,007 / 5,518 to 5,550 MB | 3,047 to 3,273 / 5,730 to 5,846 MB |
+| the processor time: setup / after the edit | 946 to 951 / 301 to 388 s | 464 to 467 / 240 to 242 s | 23 / 199 to 202 s |
+
+- **The files of the holders stay on disk.** A new root process loads the files
+  that the compiler children of another run wrote, in 0.4 s for the root. So a
+  setup after the first takes 13 s in place of 108 s. The first setup after a
+  commit takes 84.5 s with the improvements.
+- **Only the reached parts run.** A compiler child lists the parts with a
+  recorded call whose code the change ended. The small change reaches none of
+  the 10 parts, the medium one 6, the large one 10.
+- **The level 1 of optimization, and each core for the machine code,** take the
+  compiler child of the large change from 39.5 to 40.5 s to 28.4 to 28.8 s. The
+  parts run as fast as before.
+- **All the parts of a worktree at one time** take 5.7 s in place of 6.3 s.
+- **Inference with the collector off is not usable:** the child of the large
+  change took 12.9 GB after 7 s. The collector has one thread in a child and
+  takes about half of the inference time.
+- **The medium change gains nothing.** One piece of the work of LLVM takes 6.8 s
+  of its child, and the build of an image does not split it.
+- **The count for the stop at an equal summary:** the large change ends the code
+  of 13,514 method instances. 85 are instances of the changed methods, and 2
+  hold inlined code of one. A stop would leave these 87 to compile, where the
+  child writes 49,755 code instances today. The count is a lower limit.
+- The sum of Pss at rest, 2 s after the last worktree is ready, is 904 to
+  929 MB.
+
 ## The probes that this study proposes next
 
+- The change of Julia for the stop of a change at an equal summary.
+- Collector threads in a compiler child, which need a change of Julia.
+- What the long piece of the work of LLVM holds, and a split of it.
+- A compiler child that does not mark again the 187 calls that no file gives an
+  entry point, and that leaves out the code that the root compiled with the JIT.
 - The whole platform suite, and the suites of the domains, in the tree.
-- A choice of the parts that a change reaches, so that a worktree runs only
-  those parts.
 
 ## Not examined
 

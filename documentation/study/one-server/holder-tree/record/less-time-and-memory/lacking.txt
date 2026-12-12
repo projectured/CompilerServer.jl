@@ -1,0 +1,187 @@
+ProjecturedKernel.DocumentModule	get_stored_value	Tuple{typeof(ProjecturedKernel.DocumentModule.get_stored_value), Int64}
+ProjecturedKernel.DocumentModule	get_stored_value	Tuple{typeof(ProjecturedKernel.DocumentModule.get_stored_value), Bool}
+ProjecturedKernel.DocumentModule	get_stored_value	Tuple{typeof(ProjecturedKernel.DocumentModule.get_stored_value), Float64}
+ProjecturedKernel.DocumentModule	get_stored_value	Tuple{typeof(ProjecturedKernel.DocumentModule.get_stored_value), ProjecturedPlatform.StyleModule.ACStyleColor{ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Nothing}}}
+ProjecturedKernel.EventModule	KeyPress	Tuple{typeof(Core.kwcall), @NamedTuple{time::Float64}, Core.TypeEgal{ProjecturedKernel.EventModule.KeyPress}, Char}
+ProjecturedKernel.EventModule	#KeyPress#kw_body#5	Tuple{ProjecturedKernel.EventModule.var"##KeyPress#kw_body#5", Float64, Core.TypeEgal{ProjecturedKernel.EventModule.KeyPress}, Char}
+Base	string	Tuple{typeof(string), Char}
+ProjecturedKernel.EventModule	KeyPress	Tuple{Core.TypeEgal{ProjecturedKernel.EventModule.KeyPress}, Char, String, ProjecturedKernel.EventModule.ModifierKeys, Float64}
+ProjecturedKernel.DocumentModule	get_stored_value	Tuple{typeof(ProjecturedKernel.DocumentModule.get_stored_value), ProjecturedPlatform.StyleModule.ACStyleFont{ProjecturedKernel.CellModule.ImmutableCell{String}, ProjecturedKernel.CellModule.ImmutableCell{Int64}, ProjecturedKernel.CellModule.ImmutableCell{Int16}, ProjecturedKernel.CellModule.ImmutableCell{Bool}, ProjecturedKernel.CellModule.ImmutableCell{Nothing}}}
+ProjecturedKernel.DocumentModule	get_document	Tuple{typeof(ProjecturedKernel.DocumentModule.get_document), ProjecturedPlatform.StyleModule.ACStyleFont{ProjecturedKernel.CellModule.ImmutableCell{String}, ProjecturedKernel.CellModule.ImmutableCell{Int64}, ProjecturedKernel.CellModule.ImmutableCell{Int16}, ProjecturedKernel.CellModule.ImmutableCell{Bool}, ProjecturedKernel.CellModule.ImmutableCell{Nothing}}}
+ProjecturedKernel.CellModule	ImmutableCell	Tuple{Core.TypeEgal{ProjecturedKernel.CellModule.ImmutableCell{ProjecturedPlatform.StyleModule.ACStyleFont{ProjecturedKernel.CellModule.ImmutableCell{String}, ProjecturedKernel.CellModule.ImmutableCell{Int64}, ProjecturedKernel.CellModule.ImmutableCell{Int16}, ProjecturedKernel.CellModule.ImmutableCell{Bool}, ProjecturedKernel.CellModule.ImmutableCell{Nothing}}}}, ProjecturedPlatform.StyleModule.ACStyleFont{ProjecturedKernel.CellModule.ImmutableCell{String}, ProjecturedKernel.CellModule.ImmutableCell{Int64}, ProjecturedKernel.CellModule.ImmutableCell{Int16}, ProjecturedKernel.CellModule.ImmutableCell{Bool}, ProjecturedKernel.CellModule.ImmutableCell{Nothing}}}
+ProjecturedKernel.CellModule	ImmutableCell	Tuple{Core.TypeEgal{ProjecturedKernel.CellModule.ImmutableCell{ProjecturedPlatform.StyleModule.ACStyleColor{ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Nothing}}}}, ProjecturedPlatform.StyleModule.ACStyleColor{ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Nothing}}}
+ProjecturedKernel.EventModule	KeyDown	Tuple{typeof(Core.kwcall), @NamedTuple{time::Float64}, Core.TypeEgal{ProjecturedKernel.EventModule.KeyDown}, Symbol, ProjecturedKernel.EventModule.ModifierKeys}
+Base	getindex	Tuple{typeof(getindex), Vector{Char}, Int64}
+Base	isempty	Tuple{typeof(isempty), Vector{ProjecturedKernel.CellModule.ReactiveCell}}
+Base	string	Tuple{typeof(string), Int64}
+Base	getindex	Tuple{typeof(getindex), Dict{Symbol, Any}, Symbol}
+Base	∉	Tuple{typeof(∉), Symbol, Set{Symbol}}
+Base	lastindex	Tuple{typeof(lastindex), Vector{ProjecturedKernel.CellModule.ReactiveCell}}
+Base	getindex	Tuple{typeof(getindex), Vector{ProjecturedKernel.CellModule.ReactiveCell}, Int64}
+Base	getproperty	Tuple{typeof(getproperty), ProjecturedKernel.CellModule.Cell, Symbol}
+ProjecturedPlatform.StyleModule	getproperty	Tuple{typeof(getproperty), ProjecturedPlatform.StyleModule.ACStyleColor{ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Nothing}}, Symbol}
+Base	length	Tuple{typeof(length), Vector{NamedTuple}}
+Base	add_sum	Tuple{typeof(Base.add_sum), Int64, Int64}
+Base	occursin	Tuple{typeof(occursin), Char, String}
+Base.Iterators	iterate	Tuple{typeof(iterate), Base.Iterators.Enumerate{Vector{Any}}, Tuple{Int64}}
+Base	length	Tuple{typeof(length), Vector{Char}}
+Base	>	Tuple{typeof(>), Float64, Int64}
+Base.Iterators	only	Tuple{typeof(only), Vector{Int64}}
+Base	any	Tuple{typeof(any), Vector{Bool}}
+Base	round	Tuple{typeof(round), Core.TypeEgal{Int64}, Float64}
+Base	isempty	Tuple{typeof(isempty), Vector{Tuple{Int64, Int64, Int64}}}
+Base	getindex	Tuple{typeof(getindex), Vector{Tuple{Int64, Int64, Int64}}, Int64}
+ProjecturedKernel.EventModule	MouseMove	Tuple{typeof(Core.kwcall), @NamedTuple{time::Float64}, Core.TypeEgal{ProjecturedKernel.EventModule.MouseMove}, Int64, Int64}
+Base	clamp	Tuple{typeof(clamp), Int64, Int64, Int64}
+ProjecturedKernel.EventModule	MouseScroll	Tuple{typeof(Core.kwcall), @NamedTuple{time::Float64}, Core.TypeEgal{ProjecturedKernel.EventModule.MouseScroll}, Vararg{Int64, 4}}
+Base	+	Tuple{typeof(+), Vararg{Int64, 4}}
+ProjecturedKernel.CellModule	getindex	Tuple{typeof(getindex), ProjecturedKernel.CellModule.UntrackedCell{ProjecturedPlatform.StyleModule.ACStyleColor{ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Nothing}}}}
+Base	+	Tuple{typeof(+), Vararg{Int64, 6}}
+Base	length	Tuple{typeof(length), Vector{Float64}}
+Base	getindex	Tuple{typeof(getindex), Vector{Float64}, Int64}
+Base	>=	Tuple{typeof(>=), Int64, Int32}
+Base	Returns	Tuple{Returns{Bool}, ProjecturedKernel.OperationModule.ReplaceSelectionOperation}
+Base	getindex	Tuple{typeof(getindex), Vector{Int64}, UnitRange{Int64}}
+Base	fld	Tuple{typeof(fld), Int64, Int64}
+ProjecturedPlatform.ProjectionAlgebraModule	getproperty	Tuple{typeof(getproperty), ProjecturedPlatform.ProjectionAlgebraModule.FaultCatchingIoMap, Symbol}
+ProjecturedPlatform.StyleModule	#StyleFont#kw_body#32	Tuple{ProjecturedPlatform.StyleModule.var"##StyleFont#kw_body#32", Int64, Bool, Core.TypeEgal{ProjecturedPlatform.StyleModule.ACStyleFont{ProjecturedKernel.CellModule.ImmutableCell{String}, ProjecturedKernel.CellModule.ImmutableCell{Int64}, ProjecturedKernel.CellModule.ImmutableCell{Int16}, ProjecturedKernel.CellModule.ImmutableCell{Bool}, ProjecturedKernel.CellModule.ImmutableCell{Nothing}}}, String, Int64}
+ProjecturedPlatform.StyleModule	ACStyleFont	Tuple{Core.TypeEgal{ProjecturedPlatform.StyleModule.ACStyleFont{ProjecturedKernel.CellModule.ImmutableCell{String}, ProjecturedKernel.CellModule.ImmutableCell{Int64}, ProjecturedKernel.CellModule.ImmutableCell{Int16}, ProjecturedKernel.CellModule.ImmutableCell{Bool}, ProjecturedKernel.CellModule.ImmutableCell{Nothing}}}, String, Int64, Int16, Bool}
+ProjecturedPlatform.StyleModule	ACStyleFont	Tuple{Core.TypeEgal{ProjecturedPlatform.StyleModule.ACStyleFont}, String, Int64, Int16, Bool}
+ProjecturedPlatform.StyleModule	ACStyleFont	Tuple{Core.TypeEgal{ProjecturedPlatform.StyleModule.ACStyleFont}, String, Int64, Int16, Bool, Nothing}
+ProjecturedKernel.CellModule	ImmutableCell	Tuple{Core.TypeEgal{ProjecturedKernel.CellModule.ImmutableCell{String}}, String}
+ProjecturedKernel.CellModule	ImmutableCell	Tuple{Core.TypeEgal{ProjecturedKernel.CellModule.ImmutableCell{Int64}}, Int64}
+ProjecturedKernel.DocumentModule	get_stored_value	Tuple{typeof(ProjecturedKernel.DocumentModule.get_stored_value), Int16}
+ProjecturedKernel.CellModule	ImmutableCell	Tuple{Core.TypeEgal{ProjecturedKernel.CellModule.ImmutableCell{Int16}}, Int16}
+ProjecturedKernel.CellModule	ImmutableCell	Tuple{Core.TypeEgal{ProjecturedKernel.CellModule.ImmutableCell{Bool}}, Bool}
+Base	first	Tuple{typeof(first), NTuple{4, Symbol}}
+Base	first	Tuple{typeof(first), Tuple{Symbol, Symbol, Symbol}}
+Base	tail	Tuple{typeof(Base.tail), Tuple{Symbol, Symbol, Symbol}}
+Base	first	Tuple{typeof(first), Tuple{Symbol, Symbol}}
+Base	tail	Tuple{typeof(Base.tail), Tuple{Symbol, Symbol}}
+Base	first	Tuple{typeof(first), Tuple{Symbol}}
+Base	tail	Tuple{typeof(Base.tail), Tuple{Tuple{Symbol, Symbol}, Tuple{Symbol, Symbol}}}
+Base	last	Tuple{typeof(last), Tuple{Symbol, Int64}}
+ProjecturedPlatform.StyleModule	ACStyleText	Tuple{Core.TypeEgal{ProjecturedPlatform.StyleModule.ACStyleText}, ProjecturedPlatform.StyleModule.ACStyleFont{ProjecturedKernel.CellModule.ImmutableCell{String}, ProjecturedKernel.CellModule.ImmutableCell{Int64}, ProjecturedKernel.CellModule.ImmutableCell{Int16}, ProjecturedKernel.CellModule.ImmutableCell{Bool}, ProjecturedKernel.CellModule.ImmutableCell{Nothing}}, ProjecturedPlatform.StyleModule.ACStyleColor{ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Nothing}}}
+ProjecturedPlatform.StyleModule	ACStyleText	Tuple{Core.TypeEgal{ProjecturedPlatform.StyleModule.ACStyleText}, ProjecturedPlatform.StyleModule.ACStyleFont{ProjecturedKernel.CellModule.ImmutableCell{String}, ProjecturedKernel.CellModule.ImmutableCell{Int64}, ProjecturedKernel.CellModule.ImmutableCell{Int16}, ProjecturedKernel.CellModule.ImmutableCell{Bool}, ProjecturedKernel.CellModule.ImmutableCell{Nothing}}, ProjecturedPlatform.StyleModule.ACStyleColor{ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Float64}, ProjecturedKernel.CellModule.ImmutableCell{Nothing}}, Nothing}
+Base.Iterators	enumerate	Tuple{typeof(enumerate), Vector{String}}
+Base.Iterators	iterate	Tuple{typeof(iterate), Base.Iterators.Enumerate{Vector{String}}, Tuple{Int64}}
+Base.Iterators	iterate	Tuple{typeof(iterate), Base.Iterators.Enumerate{Vector{String}}, Tuple{Int64, Int64}}
+Base	iterate	Tuple{typeof(iterate), Vector{Pair{String, String}}}
+Base	first	Tuple{typeof(first), Pair{String, String}}
+Base	iterate	Tuple{typeof(iterate), Vector{Pair{String, String}}, Int64}
+Base	_array_for	Tuple{typeof(Base._array_for), Core.TypeEgal{Symbol}, UnitRange{Int64}, Base.HasShape{1}}
+Base	LinearIndices	Tuple{Core.TypeEgal{LinearIndices}, Vector{Symbol}}
+Base	setindex!	Tuple{typeof(setindex!), Vector{Symbol}, Symbol, Int64}
+Base	findlast	Tuple{typeof(findlast), Char, String}
+Base	length	Tuple{typeof(length), Vector{NTuple{4, Int64}}}
+Base	Returns	Tuple{Returns{Bool}, ProjecturedKernel.OperationModule.ReplaceMouseTargetOperation}
+Base.Broadcast	broadcast_shape	Tuple{typeof(Base.Broadcast.broadcast_shape), Tuple{Base.OneTo{Int64}}, Tuple{}}
+Base	write	Tuple{typeof(write), IOStream, Vector{UInt8}}
+Base	indexed_iterate	Tuple{typeof(Base.indexed_iterate), NTuple{4, Int64}, Int64}
+Base	indexed_iterate	Tuple{typeof(Base.indexed_iterate), NTuple{4, Int64}, Int64, Int64}
+Base	split	Tuple{typeof(split), String, Char}
+Base	getindex	Tuple{typeof(getindex), Vector{SubString{String}}, Int64}
+Base	checkbounds	Tuple{typeof(checkbounds), Core.TypeEgal{Bool}, String, Int64}
+Base	between	Tuple{typeof(Base.between), Int64, Int64, Int64}
+Base	_thisind_str	Tuple{typeof(Base._thisind_str), String, Int64}
+Core	Pair	Tuple{Core.TypeEgal{Pair}, Symbol, Vector{String}}
+Core	Pair	Tuple{Core.TypeEgal{Pair}, Symbol, Vector{Any}}
+Base	==	Tuple{typeof(==), Vector{String}, Vector{String}}
+Base	>	Tuple{typeof(>), Int64}
+Base	push!	Tuple{typeof(push!), Set{String}, String}
+Base	in	Tuple{typeof(in), String, Set{String}}
+Base	print	Tuple{typeof(print), Base.AnnotatedIOBuffer, String}
+Base	string	Tuple{typeof(string), Int64, String}
+Base	getproperty	Tuple{typeof(getproperty), Pair{Symbol, Nothing}, Symbol}
+Base	last	Tuple{typeof(last), Vector{Int64}}
+Base	indexed_iterate	Tuple{typeof(Base.indexed_iterate), Pair{Symbol, String}, Int64}
+Base	indexed_iterate	Tuple{typeof(Base.indexed_iterate), Pair{Symbol, String}, Int64, Int64}
+Base	get	Tuple{typeof(get), Dict{Symbol, String}, Symbol, String}
+ProjecturedKernel.CellModule	peek	Tuple{typeof(peek), ProjecturedKernel.CellModule.Cell}
+Base	+	Tuple{typeof(+), Vararg{Int64, 5}}
+Base	in	Tuple{typeof(in), String, Tuple{String, String, String}}
+Base	indexed_iterate	Tuple{typeof(Base.indexed_iterate), Pair{String, String}, Int64}
+Base	indexed_iterate	Tuple{typeof(Base.indexed_iterate), Pair{String, String}, Int64, Int64}
+Core	NamedTuple	Tuple{Core.TypeEgal{NamedTuple{(:dir,)}}, Tuple{String}}
+Core	NamedTuple	Tuple{Core.TypeEgal{NamedTuple{(:force, :recursive)}}, Tuple{Bool, Bool}}
+Base.Iterators	pairs	Tuple{typeof(pairs), @NamedTuple{keep::Bool}}
+Base	merge	Tuple{typeof(merge), @NamedTuple{}, Base.Pairs{Symbol, Bool, Nothing, @NamedTuple{keep::Bool}}}
+Base	_	Tuple{Base.var"#_#743#744", Bool, Nothing, String, Nothing, Nothing, Nothing, Bool, Bool, Bool, Core.TypeEgal{Cmd}, Cmd}
+Base.Filesystem	mkpath	Tuple{typeof(mkpath), String}
+Base	setindex!	Tuple{typeof(setindex!), Base.RefValue{Union{Nothing, String}}, String}
+Base	setindex!	Tuple{typeof(setindex!), Vector{String}, String, Int64}
+Base	isempty	Tuple{typeof(isempty), Dict{String, String}}
+Base	#show##7	Tuple{Base.var"#show##7#show##8"{String}, IOContext{IOBuffer}}
+Base	printstyled	Tuple{typeof(Core.kwcall), @NamedTuple{color::Symbol, bold::Bool}, typeof(printstyled), IOContext{IOBuffer}, String, Core.TypeEgal{Base.var"#_spawn##0#_spawn##1"{Base.CmdRedirect}}, String}
+Base	#printstyled#938	Tuple{Base.var"##printstyled#938", Bool, Bool, Bool, Bool, Bool, Bool, Symbol, typeof(printstyled), IOContext{IOBuffer}, String, Core.TypeEgal{Base.var"#_spawn##0#_spawn##1"{Base.CmdRedirect}}, String}
+Base	string	Tuple{typeof(string), Module}
+Base	*	Tuple{typeof(*), String, SubString{String}}
+Base	*	Tuple{typeof(*), Vararg{String, 5}}
+Base	between	Tuple{typeof(Base.between), UInt8, UInt8, UInt8}
+Base	reinterpret	Tuple{typeof(reinterpret), Core.TypeEgal{Char}, UInt32}
+Base	_nthbyte	Tuple{typeof(Base._nthbyte), Base.CodeUnits{UInt8, String}, Int64}
+Base	isequal	Tuple{typeof(isequal), UInt8}
+Base.Broadcast	broadcast_shape	Tuple{typeof(Base.Broadcast.broadcast_shape), Tuple{}, Tuple{Base.OneTo{Int64}}}
+Base.Order	lt	Tuple{typeof(Base.Order.lt), Base.Order.ForwardOrdering, String, String}
+Base	>	Tuple{typeof(>), String, String}
+Base	iterate	Tuple{typeof(iterate), IdDict{Any, Any}}
+Base	iterate	Tuple{typeof(iterate), IdDict{Any, Any}, Int64}
+Base	show	Tuple{typeof(show), IOContext{Base.AnnotatedIOBuffer}, Int64}
+Base	print	Tuple{typeof(print), Base.AnnotatedIOBuffer, Char}
+Base	getproperty	Tuple{typeof(getproperty), Base.Docs.Binding, Symbol}
+Base	iterate	Tuple{typeof(iterate), Vector{Type}}
+Base	getproperty	Tuple{typeof(getproperty), Base.Docs.DocStr, Symbol}
+Core	Array	Tuple{Core.TypeEgal{Vector{String}}, UndefInitializer, Tuple{Int64}}
+Base	join	Tuple{typeof(join), Vector{String}}
+Base	iterate	Tuple{typeof(iterate), Vector{Type}, Int64}
+Base	length	Tuple{typeof(length), Vector{ProjecturedKernel.CellModule.ReactiveCell}}
+Base	LinearIndices	Tuple{Core.TypeEgal{LinearIndices}, Vector{Float64}}
+Base	setindex!	Tuple{typeof(setindex!), Vector{Float64}, Float64, Int64}
+Base	first	Tuple{typeof(first), Vector{String}}
+Base	strip	Tuple{typeof(strip), String}
+Base	isempty	Tuple{typeof(isempty), IdDict{Any, Any}}
+Base	replace	Tuple{typeof(replace), String, Pair{Regex, String}}
+Base	first	Tuple{typeof(first), Pair{Regex, String}}
+Base	getproperty	Tuple{typeof(getproperty), Pair{Regex, String}, Symbol}
+Base	map	Tuple{typeof(map), typeof(last), Tuple{Pair{Regex, String}}}
+Base	last	Tuple{typeof(last), Pair{Regex, String}}
+Base	_array_for_inner	Tuple{typeof(Base._array_for_inner), Core.TypeEgal{String}, Base.HasLength, Int64}
+Base	maximum	Tuple{typeof(maximum), Vector{Int64}}
+Base	eachindex	Tuple{typeof(eachindex), Vector{String}}
+Base	indexed_iterate	Tuple{typeof(Base.indexed_iterate), Tuple{String, Int64}, Int64}
+Base	indexed_iterate	Tuple{typeof(Base.indexed_iterate), Tuple{String, Int64}, Int64, Int64}
+Base	clamp	Tuple{typeof(clamp), Float64, Float64, Float64}
+Base	isempty	Tuple{typeof(isempty), IdDict{Any, Nothing}}
+Base	<=	Tuple{typeof(<=), Int64, UInt8}
+Base	<=	Tuple{typeof(<=), UInt8, Int64}
+Base	cconvert	Tuple{typeof(Base.cconvert), Core.TypeEgal{UInt64}, UInt32}
+Base	>=	Tuple{typeof(>=), Float64, Float64}
+Base	map	Tuple{typeof(map), Base.var"#_replace_init##0#_replace_init##1", Tuple{Pair{String, String}}}
+Base	#_replace_init##0	Tuple{Base.var"#_replace_init##0#_replace_init##1", Pair{String, String}}
+Base	getproperty	Tuple{typeof(getproperty), Pair{String, String}, Symbol}
+Base	_pat_replacer	Tuple{typeof(Base._pat_replacer), String}
+Base	map	Tuple{typeof(map), typeof(last), Tuple{Pair{String, String}}}
+Base	last	Tuple{typeof(last), Pair{String, String}}
+Base	lastindex	Tuple{typeof(lastindex), Base.CodeUnits{UInt8, String}}
+Base	cconvert	Tuple{typeof(Base.cconvert), Core.TypeEgal{Ptr{UInt8}}, Base.CodeUnits{UInt8, String}}
+Base	getproperty	Tuple{typeof(getproperty), Base.CodeUnits{UInt8, String}, Symbol}
+Base.Iterators	reverse	Tuple{typeof(Base.Iterators.reverse), Vector{Any}}
+Base.Iterators	iterate	Tuple{typeof(iterate), Base.Iterators.Reverse{Vector{Any}}}
+Base	in	Tuple{typeof(in), Symbol, NTuple{7, Symbol}}
+Base.Iterators	iterate	Tuple{typeof(iterate), Base.Iterators.Reverse{Vector{Any}}, Tuple{StepRange{Int64, Int64}, Int64}}
+Base.Iterators	Zip	Tuple{Core.TypeEgal{Base.Iterators.Zip}, Tuple{Vector{Any}, Vector{Any}}}
+Base.Iterators	_zip_iterate_all	Tuple{typeof(Base.Iterators._zip_iterate_all), Tuple{Vector{Any}, Vector{Any}}, Tuple{Tuple{}, Tuple{}}}
+Base.Iterators	_zip_iterate_all	Tuple{typeof(Base.Iterators._zip_iterate_all), Tuple{Vector{Any}, Vector{Any}}, Tuple{Tuple{Int64}, Tuple{Int64}}}
+Base	show	Tuple{typeof(show), IOContext{IOBuffer}, String}
+Base	keys	Tuple{typeof(keys), IdDict{Any, Nothing}}
+Base	round	Tuple{typeof(round), Float64}
+Base.Filesystem	basename	Tuple{typeof(basename), String}
+Base	!=	Tuple{typeof(!=), Tuple{Float64, Int64}, Tuple{Float64, Int64}}
+Base	convert	Tuple{typeof(convert), Core.TypeEgal{Char}, Char}
+Base	haskey	Tuple{typeof(haskey), Dict{Symbol, Any}, Symbol}
+Base	push!	Tuple{typeof(push!), Set{Int64}, Int64}
+Base	in	Tuple{typeof(in), Int64, Set{Int64}}
+Base	isempty	Tuple{typeof(isempty), Dict{Symbol, Float64}}
+Core	Array	Tuple{Core.TypeEgal{Vector{Type}}, UndefInitializer, Int64}
+Base	setindex!	Tuple{typeof(setindex!), Vector{Type}, Core.TypeEgal{ProjecturedKernel.DocumentModule.Document}, Int64}
+Base	getindex	Tuple{typeof(getindex), Vector{Type}, Int64}
