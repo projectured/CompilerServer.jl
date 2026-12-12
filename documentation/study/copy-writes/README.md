@@ -42,6 +42,10 @@ runs them.
 - A parent that also takes each free chunk of its heap of `malloc` before the copies
   takes the rest of the heap away from them: the median copy falls from 11.7 to 4.6
   MB alone, and the sum over the 89 copies from 3.46 to 2.00 GB.
+- A parent that empties the leaf cache of the dispatch before its freeze removes
+  the largest cost of an apply and of a load in a copy: the apply of a small edit
+  then writes 0.5 MB in place of 20.0 MB. It needs no change of Julia: one stock
+  insert of a method does it, in 1.8 ms.
 
 ## The method
 
@@ -137,6 +141,8 @@ julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all \
     --edit "ProjecturedKernel.CellModule@source/kernel/cell/ReactiveCell.jl:912"
 python3 report.py OUT --settings all_traced_collected,all_traced_frozen --malloc
 ```
+
+`--empty-leaf` (needs `--frozen`) makes A empty the leaf cache of the dispatch before its freeze.
 
 Run it in a job with a memory limit. The kernel run needs 1.3 GB and 14 minutes.
 A platform part can need more than 2 GB in one copy. `--cold SETTING` runs one
@@ -629,6 +635,100 @@ pages, where it takes less room. The rest of the heap of `malloc` is the C and C
 cells of pool pages of the parent (a mean of 7.4 MB), probably pages that the parent got after
 its freeze, because the freeze takes the pages that it freezes out of the lists of the allocator.
 
+## The measure of 2026-12-12: a parent that empties the leaf cache
+
+The probe H5 of the plan `the-probes-show-whether-a-tree-of-holders-holds.md` of the branch
+`one-server`. The run H2 showed that a load in a holder ends each entry of the leaf cache of the
+dispatch, and that this writes about 20 MB of pages in each holder. The entries are small and
+lie in many pages. Julia ends them at each insert of a method that shadows a cached method
+instance, and then it empties the cache (`invalidate_leafcache` in `src/gf.c`).
+
+With the option `--empty-leaf`, the parent A empties the cache before its freeze, with the
+stock insert of a method: a new method shadows a cached method instance of a method that only
+this step defines. Then each later insert in a copy of A finds an empty cache.
+
+Three runs, each the run H2 with no chain: one run with no empty step (`base`), and two runs
+with it (`empty-1`, `empty-2`). Each run takes 5 minutes. A number of `empty-2` is in
+parentheses where it differs from `empty-1`.
+
+**The parent A.**
+
+| | base | with the empty step |
+|---|---|---|
+| entries of the leaf cache before the step, after it | 8,210 | 8,210, 0 |
+| the time of the step | | 1.8 ms (1.7 ms) |
+| the memory of its own that the step adds | | 24 kB |
+| the freeze: the bytes of the pages that hold a live object | 173 MB | 130 MB |
+| A has of its own after the freeze | 277.6 MB | 237.4 MB (236.2 MB) |
+| the live bytes after the freeze | 43.4 MB | 42.7 MB |
+
+**A copy of A that only applies an edit, or only loads its file.**
+
+| | line 912, base | line 912, empty | line 315, base | line 315, empty |
+|---|---|---|---|---|
+| the apply alone: the copy has alone | 20.0 MB | 0.5 MB | 37.3 MB | 18.8 MB (18.6 MB) |
+| the apply alone: words `TypeMapEntry.max_world` that it stores | 8,210 | 30 (31) | 8,210 | 30 (31) |
+| the load alone: the copy has alone | 29.9 MB | 11.0 MB (11.2 MB) | 68.1 MB | 49.7 MB (49.4 MB) |
+| the load alone: words `TypeMapEntry.max_world` that it stores | 8,218 | 47 (48) | 8,218 | 47 (48) |
+
+The rest of the apply of line 315, 18.8 MB, is 8.2 MB of other memory, 6.8 MB of the heap of
+`malloc`, 3.4 MB of the pool and 0.4 MB of the images. The edit makes the code of 1,898
+method instances stale, and the apply ends that code.
+
+**The compiler child and the holder B.**
+
+| | line 912, base | line 912, empty | line 315, base | line 315, empty |
+|---|---|---|---|---|
+| the compiler child: the apply | 7 ms | 1 ms | 17 ms | 11 ms |
+| the compiler child: the compile | 14.1 s | 14.1 s | 89.3 s | 88.6 s (91.0 s) |
+| the compiler child has alone before its exit | 1.13 GB | 1.11 GB | 1.18 GB | 1.29 GB (1.37 GB) |
+| the load in the holder | 11.0 ms | 4.4 ms | 41.2 ms | 35.0 ms (35.2 ms) |
+| entries of the leaf cache before the load | 8,218 | 47 (48) | 8,218 | 47 (48) |
+| the holder has alone after the load | 31.6 MB | 12.8 MB (12.9 MB) | 71.3 MB | 52.9 MB (52.5 MB) |
+| the holder has alone after its freeze | 39.3 MB | 19.9 MB (20.0 MB) | 79.2 MB | 60.8 MB (60.4 MB) |
+| code instances of the file that are valid | 60 of 65 | 60 of 65 | 4,669 of 4,674 | 4,669 of 4,674 |
+
+The memory of the compiler child varies between the runs: the runs H1 and H2 gave 1.14 to 1.36
+GB for the same child. So the empty step does not change it.
+
+**The 10 parts, each in a copy of a frozen parent.**
+
+| the parent | base: alone, median / mean; time | empty-1 | empty-2 |
+|---|---|---|---|
+| A | 28.6 / 40.9 MB; 1,526 ms | 29.6 / 36.4 MB; 1,493 ms | 29.7 / 36.3 MB; 1,528 ms |
+| the holder of line 912 | 29.1 / 39.3 MB; 1,507 ms | 28.9 / 37.4 MB; 1,547 ms | 29.2 / 37.4 MB; 1,539 ms |
+| the holder of line 315 | 28.5 / 39.7 MB; 1,528 ms | 28.4 / 38.1 MB; 1,527 ms | 28.5 / 38.0 MB; 1,576 ms |
+
+Each part passes in each run.
+
+- A small part has 0.4 to 0.9 MB more alone in a copy of a parent with the empty cache. The
+  copy fills its own leaf cache.
+- `test_cell_example` inserts a method. In a copy of A of the base run it ends the 8,210
+  entries and has 68.3 MB alone; with the empty step it has 49.6 MB alone.
+- `test_kernel_layering` and `test_search_query` have 10 to 18 MB less alone with the empty
+  step, and they end no entry. They collect more often in these copies: `test_search_query`
+  collects 1 time in place of 0, and `test_kernel_layering` 12 times in place of 9.
+- The time of the 10 parts changes by less than 3 %.
+
+**Two copies of A that each load a file.** The pages that each has alone at the same address,
+with equal content:
+
+| the two files | base | empty-1 | empty-2 |
+|---|---|---|---|
+| line 912 and line 912 | 29.9 MB | 10.9 MB | 11.1 MB |
+| line 912 and line 315 | 22.5 MB | 3.3 MB | 3.5 MB |
+| line 315 and line 315 | 58.5 MB | 40.0 MB | 39.7 MB |
+
+- The empty step removes the end of the leaf cache from each apply and each load: 19 MB in
+  each copy. What stays grows with the edit: 0.5 MB for the apply of an edit that makes the
+  code of 5 method instances stale, and 18.8 MB for one that makes 1,898 stale.
+- Two holders with different files now share 3.3 MB of equal pages, in place of 22.5 MB.
+- The empty step also frees pages of A. After the freeze, A has 0.7 MB fewer live bytes and
+  42 MB fewer pages that hold a live object. The likely cause: many entries of the leaf cache
+  were the only live objects of their pages. The probe did not examine each page.
+- A holder empties its cache again by its load. The code that it runs after the load adds 47
+  entries before its next copy.
+
 ## What can be avoided
 
 | Write of a copy | Share | Way to avoid it | Needs a change of Julia |
@@ -641,6 +741,7 @@ its freeze, because the freeze takes the pages that it freezes out of the lists 
 | Fields of old objects, image objects | 0.6 % of the rest | nothing to gain | |
 | The heap of `malloc`: links and new data in the free chunks of the parent | 20 % to 38 % of the rest; with a frozen parent, the largest part | the parent trims its heap of `malloc` and takes each free chunk before a copy (`--hold`, 135 ms) | no |
 | The heap of `malloc`: C and C++ data in use | a median of 2.4 MB of a copy | not examined | |
+| The end of each entry of the leaf cache of the dispatch, at an apply or a load | 19 MB of each copy that inserts a method | the parent empties the cache before its freeze (`--empty-leaf`, 1.8 ms) | no |
 
 CPython has the two changes of Julia as one call, `gc.freeze()`, for a server
 that makes its workers by `fork`. The probe Julia has them as one call too,
@@ -667,6 +768,12 @@ that makes its workers by `fork`. The probe Julia has them as one call too,
   the heap in these runs.
 - In the way `traced`, a middle process for each kernel part gives a median copy
   about 10 MB more than the way `ran`, mostly in the `malloc` pages of the parent.
+- In the two runs with the empty step, the resident memory of A is 45 MB more than in
+  the base run, before the step and with the same memory of its own. The collector of
+  Julia gives a free page back with `MADV_FREE`, and such a page stays resident until the
+  kernel needs it. The probe does not record these pages.
+- A copy of a parent with the empty cache collects more often in two large parts. The
+  probe did not examine the rule of the collector that decides it.
 
 ## Not measured
 
@@ -687,4 +794,5 @@ that makes its workers by `fork`. The probe Julia has them as one call too,
 | `record/kernel-malloc/`, `record/kernel-malloc-trim/`, `record/kernel-malloc-hold/` | the rows of the runs M1, M2 and M3 of 2026-12-11; `report.py record/kernel-malloc --malloc` gives the tables |
 | `record/kernel-load/` | the rows of the run H1 of 2026-12-11, as the probe wrote them: `all-list.tsv` with the rows `load_child_list` (the compiler child) and `load_list_frozen` (a copy that only loads), `child-list-K.tsv` (the facts of the compiler child), `load-list-K.tsv` (the holder and its parts) and `edit-list-K.tsv` (the process that compiles by itself) |
 | `record/kernel-chain/` | the rows of the run H2 of 2026-12-11, as the probe wrote them: the files of `record/kernel-load/` again, with the rows `pair_list_frozen` in `all-list.tsv` (two copies that each load a file; the name `1+2` gives the two edits), the rows `chain_child_list` and `chain_list_frozen` in `load-list-1.tsv` (the compiler child of the holder, and a copy of the holder that only loads), `child-chain-list-1.tsv` (the facts of that compiler child) and `chain-list-1.tsv` (the holder C and its parts) |
+| `record/kernel-empty-leaf/` | the rows of the three runs of 2026-12-12 for the probe H5, as the probe wrote them: `base/` with no empty step, `empty-1/` and `empty-2/` with it. Each folder has the files of `record/kernel-load/`; `all-list.tsv` has the row `all_list_empty_leaf` of the step, and `load-list-K.tsv` the count `leaf_entries_before` of the holder |
 | `record/kernel-apply/` | the rows of the run A1 of 2026-12-11, as the probe wrote them: `all-list.tsv` with the rows `apply_list_SETTING` of a copy that only applies an edit, and `edit-list-K.tsv` for each edit, with the memory of the process after the edit (`applied_`) and after its compile (`after_`) |

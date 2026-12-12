@@ -1,0 +1,1646 @@
+edit	(middle process)	edit_ms	23
+edit	(middle process)	applied_Private_Dirty_kb	39272
+edit	(middle process)	applied_Pss_kb	318877
+edit	(middle process)	prepare_ms	88479
+edit	(middle process)	before_Swap_kb	0
+edit	(middle process)	after_Rss_kb	1915048
+edit	(middle process)	before_heap_Size_kb	64368
+edit	(middle process)	after_Anonymous_kb	1759196
+edit	(middle process)	applied_Shared_Dirty_kb	449204
+edit	(middle process)	calls	5175
+edit	(middle process)	applied_heap_Size_kb	64368
+edit	(middle process)	frozen_bytes	153390976
+edit	(middle process)	before_Pss_kb	282763
+edit	(middle process)	after_live_bytes	62281720
+edit	(middle process)	after_Pss_kb	1634806
+edit	(middle process)	before_Anonymous_kb	583812
+edit	(middle process)	applied_heap_Private_Dirty_kb	5636
+edit	(middle process)	after_Private_Dirty_kb	1418304
+edit	(middle process)	after_heap_Size_kb	1171220
+edit	(middle process)	after_heap_Rss_kb	1166200
+edit	(middle process)	before_Shared_Dirty_kb	488344
+edit	(middle process)	freeze_ms	74
+edit	(middle process)	before_Rss_kb	652200
+edit	(middle process)	applied_Anonymous_kb	583832
+edit	(middle process)	calls_resolved	4935
+edit	(middle process)	prepare_compile_ms	88083
+edit	(middle process)	after_Swap_kb	0
+edit	(middle process)	after_heap_Private_Dirty_kb	1157576
+edit	(middle process)	before_heap_Rss_kb	41272
+edit	(middle process)	applied_Swap_kb	0
+edit	(middle process)	before_Private_Dirty_kb	108
+edit	(middle process)	applied_live_bytes	49185128
+edit	(middle process)	applied_Rss_kb	699172
+edit	(middle process)	before_live_bytes	47505360
+edit	(middle process)	applied_heap_Rss_kb	41292
+edit	(middle process)	before_heap_Private_Dirty_kb	44
+edit	(middle process)	after_Shared_Dirty_kb	307724
+edit_frozen	(one quick collection)	rollup_kb_Swap	0
+edit_frozen	(one quick collection)	pages_malloc_kind_array	11
+edit_frozen	(one quick collection)	pages_data_stack	12
+edit_frozen	(one quick collection)	pages_data_pool	52
+edit_frozen	(one quick collection)	parent_malloc_free_kb	1070886
+edit_frozen	(one quick collection)	rollup_kb_Rss	1883164
+edit_frozen	(one quick collection)	pages_bits_only_malloc	2
+edit_frozen	(one quick collection)	pages_malloc_kind_free_links	1158
+edit_frozen	(one quick collection)	rollup_kb_Shared_Clean	157136
+edit_frozen	(one quick collection)	rollup_kb_Pss	588901
+edit_frozen	(one quick collection)	pages_malloc_kind_free_body	635
+edit_frozen	(one quick collection)	rollup_kb_AnonHugePages	0
+edit_frozen	(one quick collection)	words_pool_free_cells	9392
+edit_frozen	(one quick collection)	pages_copied_anon	39
+edit_frozen	(one quick collection)	malloc_heap_kb	1171220
+edit_frozen	(one quick collection)	malloc_heap_walked_kb	1171220
+edit_frozen	(one quick collection)	pages_copied_library	6
+edit_frozen	(one quick collection)	pages_copied_pool	74
+edit_frozen	(one quick collection)	allocated_bytes	86560
+edit_frozen	(one quick collection)	pages_data_malloc	2357
+edit_frozen	(one quick collection)	pool_2m_ranges_copied_whole	0
+edit_frozen	(one quick collection)	collections	1
+edit_frozen	(one quick collection)	rollup_kb_Shared_Dirty	1714928
+edit_frozen	(one quick collection)	broken	0
+edit_frozen	(one quick collection)	pages_malloc_kind_big	2
+edit_frozen	(one quick collection)	rollup_kb_Private_Dirty	11100
+edit_frozen	(one quick collection)	pages_data_anon	27
+edit_frozen	(one quick collection)	malloc_system_bytes	0
+edit_frozen	(one quick collection)	words_malloc_kind_size	725
+edit_frozen	(one quick collection)	ended	1
+edit_frozen	(one quick collection)	pages_data_library	6
+edit_frozen	(one quick collection)	malloc_heap_arrays	1218
+edit_frozen	(one quick collection)	words_malloc_kind_big	2
+edit_frozen	(one quick collection)	pass	0
+edit_frozen	(one quick collection)	words_data_jit	50
+edit_frozen	(one quick collection)	parent_malloc_heap_kb	1172976
+edit_frozen	(one quick collection)	words_pool_new_in_free_cell	868
+edit_frozen	(one quick collection)	error	0
+edit_frozen	(one quick collection)	parent_malloc_fast_chunks	0
+edit_frozen	(one quick collection)	words_malloc_kind_other	9516
+edit_frozen	(one quick collection)	pages_pool_class_free_space	41
+edit_frozen	(one quick collection)	words_pool_old_object	15
+edit_frozen	(one quick collection)	pages_copied_image	13
+edit_frozen	(one quick collection)	pages_equal_anon	11
+edit_frozen	(one quick collection)	words_data_library	80
+edit_frozen	(one quick collection)	full_collections	0
+edit_frozen	(one quick collection)	words_bits_anon	39
+edit_frozen	(one quick collection)	pages_copied_stack	12
+edit_frozen	(one quick collection)	pages_equal_pool	18
+edit_frozen	(one quick collection)	pages_copied_malloc	2630
+edit_frozen	(one quick collection)	malloc_used_bytes	18752
+edit_frozen	(one quick collection)	pages_pool_class_old_field	8
+edit_frozen	(one quick collection)	pages_bits_only_pool	4
+edit_frozen	(one quick collection)	jit_bytes	2940
+edit_frozen	(one quick collection)	words_data_malloc	57305
+edit_frozen	(one quick collection)	pages_data_jit	1
+edit_frozen	(one quick collection)	words_bits_library	1
+edit_frozen	(one quick collection)	malloc_arrays_checked	1218
+edit_frozen	(one quick collection)	pages_equal_image	7
+edit_frozen	(one quick collection)	pages_copied_jit	1
+edit_frozen	(one quick collection)	pages_data_image	2
+edit_frozen	(one quick collection)	compile_ms	4
+edit_frozen	(one quick collection)	pages_malloc_kind_other	543
+edit_frozen	(one quick collection)	words_bits_image	6
+edit_frozen	(one quick collection)	words_malloc_kind_array	17
+edit_frozen	(one quick collection)	words_pool_header_bits	16
+edit_frozen	(one quick collection)	words_malloc_kind_free_links	4646
+edit_frozen	(one quick collection)	rollup_kb_Private_Clean	0
+edit_frozen	(one quick collection)	words_data_stack	5100
+edit_frozen	(one quick collection)	pages_malloc_kind_size	10
+edit_frozen	(one quick collection)	fail	0
+edit_frozen	(one quick collection)	malloc_heap_regions	13
+edit_frozen	(one quick collection)	words_image_header	1
+edit_frozen	(one quick collection)	words_bits_jit	0
+edit_frozen	(one quick collection)	malloc_heap_chunks	91339
+edit_frozen	(one quick collection)	words_pool_object_freed	28
+edit_frozen	(one quick collection)	words_data_image	3
+edit_frozen	(one quick collection)	malloc_heap_free_chunks	23345
+edit_frozen	(one quick collection)	pages_pool_class_header	7
+edit_frozen	(one quick collection)	pages_equal_malloc	271
+edit_frozen	(one quick collection)	words_malloc_kind_free_body	45734
+edit_frozen	(one quick collection)	words_data_anon	1579
+edit_frozen	(one quick collection)	time_ns	20412108
+edit_frozen	(one quick collection)	parent_malloc_free_chunks	23351
+edit_frozen	(one quick collection)	words_bits_stack	110
+edit_frozen	(one quick collection)	words_bits_malloc	3335
+edit_frozen	(one quick collection)	pages_bits_only_image	4
+edit_frozen	(one quick collection)	pages_bits_only_anon	1
+edit_frozen	(one quick collection)	live_bytes	7248
+edit_frozen	(one quick collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	84
+edit_frozen	(one quick collection)	field:malloc other: >1 MB	106
+edit_frozen	(one quick collection)	field:malloc big object: SimpleVector[elements]	1
+edit_frozen	(one quick collection)	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+edit_frozen	(one quick collection)	field:malloc array: Memory{UInt16}[elements] <=64 KB	7
+edit_frozen	(one quick collection)	field:malloc: the size words of a chunk	725
+edit_frozen	(one quick collection)	field:Memory{Any}[elements]	5
+edit_frozen	(one quick collection)	field:Core.Array.ref	2
+edit_frozen	(one quick collection)	field:malloc other: <=4 KB	5558
+edit_frozen	(one quick collection)	field:malloc other: <=1 MB	228
+edit_frozen	(one quick collection)	field:malloc big object: Core.SimpleVector.(header)	1
+edit_frozen	(one quick collection)	field:Core.Array.size	4
+edit_frozen	(one quick collection)	field:image: Core.Array.ref	2
+edit_frozen	(one quick collection)	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	8
+edit_frozen	(one quick collection)	field:malloc: free chunk, its links	4646
+edit_frozen	(one quick collection)	field:malloc other: <=256 B	2021
+edit_frozen	(one quick collection)	field:Core.Method.isva	2
+edit_frozen	(one quick collection)	field:malloc other: first word into libc.so.6, <=4 KB	2
+edit_frozen	(one quick collection)	field:malloc: free chunk, the rest	45734
+edit_frozen	(one quick collection)	field:image: Core.Array.(header)	1
+edit_frozen	(one quick collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	5
+edit_frozen	(one quick collection)	field:image: Base.IdDict.ndel	1
+edit_frozen	(one quick collection)	field:malloc array: Memory{Any}[elements] <=1 MB	8
+edit_frozen	(one quick collection)	field:malloc other: first word into sys.so, <=1 MB	17
+edit_frozen	(one quick collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	175
+edit_frozen	(one quick collection)	field:image: Core.Array.size	5
+edit_frozen	(one quick collection)	field:malloc array: Memory{Any}[elements] <=64 KB	2
+edit_frozen	(one quick collection)	field:Core.Method.specializations	2
+edit_frozen	(one quick collection)	field:malloc other: <=64 KB	1311
+edit_frozen	(one full collection)	rollup_kb_Swap	0
+edit_frozen	(one full collection)	pages_malloc_kind_array	11
+edit_frozen	(one full collection)	pages_data_stack	12
+edit_frozen	(one full collection)	pages_data_pool	57
+edit_frozen	(one full collection)	parent_malloc_free_kb	1070882
+edit_frozen	(one full collection)	rollup_kb_Rss	1883168
+edit_frozen	(one full collection)	pages_bits_only_malloc	2
+edit_frozen	(one full collection)	pages_malloc_kind_free_links	1279
+edit_frozen	(one full collection)	rollup_kb_Shared_Clean	157140
+edit_frozen	(one full collection)	rollup_kb_Pss	589712
+edit_frozen	(one full collection)	pages_malloc_kind_free_body	638
+edit_frozen	(one full collection)	rollup_kb_AnonHugePages	0
+edit_frozen	(one full collection)	words_pool_free_cells	9404
+edit_frozen	(one full collection)	pages_copied_anon	170
+edit_frozen	(one full collection)	malloc_heap_kb	1171220
+edit_frozen	(one full collection)	malloc_heap_walked_kb	1171220
+edit_frozen	(one full collection)	pages_copied_library	6
+edit_frozen	(one full collection)	pages_copied_pool	159
+edit_frozen	(one full collection)	allocated_bytes	86608
+edit_frozen	(one full collection)	pages_data_malloc	2496
+edit_frozen	(one full collection)	pool_2m_ranges_copied_whole	0
+edit_frozen	(one full collection)	collections	1
+edit_frozen	(one full collection)	rollup_kb_Shared_Dirty	1713524
+edit_frozen	(one full collection)	broken	0
+edit_frozen	(one full collection)	pages_malloc_kind_big	1
+edit_frozen	(one full collection)	rollup_kb_Private_Dirty	12504
+edit_frozen	(one full collection)	pages_data_anon	156
+edit_frozen	(one full collection)	malloc_system_bytes	0
+edit_frozen	(one full collection)	words_malloc_kind_size	718
+edit_frozen	(one full collection)	ended	1
+edit_frozen	(one full collection)	pages_data_library	6
+edit_frozen	(one full collection)	malloc_heap_arrays	1220
+edit_frozen	(one full collection)	words_malloc_kind_big	1
+edit_frozen	(one full collection)	pass	0
+edit_frozen	(one full collection)	words_data_jit	50
+edit_frozen	(one full collection)	parent_malloc_heap_kb	1172976
+edit_frozen	(one full collection)	words_pool_new_in_free_cell	796
+edit_frozen	(one full collection)	error	0
+edit_frozen	(one full collection)	parent_malloc_fast_chunks	0
+edit_frozen	(one full collection)	words_malloc_kind_other	9559
+edit_frozen	(one full collection)	pages_pool_class_free_space	46
+edit_frozen	(one full collection)	words_pool_old_object	15
+edit_frozen	(one full collection)	pages_copied_image	13
+edit_frozen	(one full collection)	pages_equal_anon	13
+edit_frozen	(one full collection)	words_data_library	81
+edit_frozen	(one full collection)	full_collections	1
+edit_frozen	(one full collection)	words_bits_anon	39
+edit_frozen	(one full collection)	pages_copied_stack	12
+edit_frozen	(one full collection)	pages_equal_pool	101
+edit_frozen	(one full collection)	pages_copied_malloc	2765
+edit_frozen	(one full collection)	malloc_used_bytes	18816
+edit_frozen	(one full collection)	pages_pool_class_old_field	8
+edit_frozen	(one full collection)	pages_bits_only_pool	1
+edit_frozen	(one full collection)	jit_bytes	2936
+edit_frozen	(one full collection)	words_data_malloc	57587
+edit_frozen	(one full collection)	pages_data_jit	1
+edit_frozen	(one full collection)	words_bits_library	1
+edit_frozen	(one full collection)	malloc_arrays_checked	1220
+edit_frozen	(one full collection)	pages_equal_image	7
+edit_frozen	(one full collection)	pages_copied_jit	1
+edit_frozen	(one full collection)	pages_data_image	2
+edit_frozen	(one full collection)	compile_ms	4
+edit_frozen	(one full collection)	pages_malloc_kind_other	559
+edit_frozen	(one full collection)	words_bits_image	6
+edit_frozen	(one full collection)	words_malloc_kind_array	17
+edit_frozen	(one full collection)	words_pool_header_bits	13
+edit_frozen	(one full collection)	words_malloc_kind_free_links	4873
+edit_frozen	(one full collection)	rollup_kb_Private_Clean	0
+edit_frozen	(one full collection)	words_data_stack	5130
+edit_frozen	(one full collection)	pages_malloc_kind_size	10
+edit_frozen	(one full collection)	fail	0
+edit_frozen	(one full collection)	malloc_heap_regions	13
+edit_frozen	(one full collection)	words_image_header	1
+edit_frozen	(one full collection)	words_bits_jit	0
+edit_frozen	(one full collection)	malloc_heap_chunks	91341
+edit_frozen	(one full collection)	words_pool_object_freed	8
+edit_frozen	(one full collection)	words_data_image	4
+edit_frozen	(one full collection)	malloc_heap_free_chunks	23345
+edit_frozen	(one full collection)	pages_pool_class_header	4
+edit_frozen	(one full collection)	pages_equal_malloc	267
+edit_frozen	(one full collection)	words_malloc_kind_free_body	45766
+edit_frozen	(one full collection)	words_data_anon	68601
+edit_frozen	(one full collection)	time_ns	43362634
+edit_frozen	(one full collection)	parent_malloc_free_chunks	23351
+edit_frozen	(one full collection)	words_bits_stack	108
+edit_frozen	(one full collection)	words_bits_malloc	3347
+edit_frozen	(one full collection)	pages_bits_only_image	4
+edit_frozen	(one full collection)	pages_bits_only_anon	1
+edit_frozen	(one full collection)	live_bytes	7488
+edit_frozen	(one full collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	84
+edit_frozen	(one full collection)	field:malloc other: >1 MB	106
+edit_frozen	(one full collection)	field:malloc big object: SimpleVector[elements]	1
+edit_frozen	(one full collection)	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+edit_frozen	(one full collection)	field:malloc array: Memory{UInt16}[elements] <=64 KB	7
+edit_frozen	(one full collection)	field:malloc: the size words of a chunk	718
+edit_frozen	(one full collection)	field:Memory{Any}[elements]	5
+edit_frozen	(one full collection)	field:Core.Array.ref	2
+edit_frozen	(one full collection)	field:malloc other: <=4 KB	5552
+edit_frozen	(one full collection)	field:malloc other: <=1 MB	275
+edit_frozen	(one full collection)	field:Core.Array.size	4
+edit_frozen	(one full collection)	field:image: Core.Array.ref	2
+edit_frozen	(one full collection)	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	8
+edit_frozen	(one full collection)	field:malloc: free chunk, its links	4873
+edit_frozen	(one full collection)	field:malloc other: <=256 B	2022
+edit_frozen	(one full collection)	field:Core.Method.isva	2
+edit_frozen	(one full collection)	field:image: Base.IdDict.(header)	1
+edit_frozen	(one full collection)	field:malloc other: first word into libc.so.6, <=4 KB	2
+edit_frozen	(one full collection)	field:malloc: free chunk, the rest	45766
+edit_frozen	(one full collection)	field:image: Base.IdDict.ht	1
+edit_frozen	(one full collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	5
+edit_frozen	(one full collection)	field:image: Base.IdDict.ndel	1
+edit_frozen	(one full collection)	field:malloc array: Memory{Any}[elements] <=1 MB	8
+edit_frozen	(one full collection)	field:malloc other: first word into sys.so, <=1 MB	17
+edit_frozen	(one full collection)	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	175
+edit_frozen	(one full collection)	field:image: Core.Array.size	5
+edit_frozen	(one full collection)	field:malloc array: Memory{Any}[elements] <=64 KB	2
+edit_frozen	(one full collection)	field:Core.Method.specializations	2
+edit_frozen	(one full collection)	field:malloc other: <=64 KB	1312
+edit_frozen	test_kernel_layering	rollup_kb_Swap	0
+edit_frozen	test_kernel_layering	pages_malloc_kind_array	48
+edit_frozen	test_kernel_layering	pages_data_stack	22
+edit_frozen	test_kernel_layering	pages_data_pool	7928
+edit_frozen	test_kernel_layering	parent_malloc_free_kb	1070877
+edit_frozen	test_kernel_layering	rollup_kb_Rss	1918820
+edit_frozen	test_kernel_layering	pages_bits_only_malloc	22
+edit_frozen	test_kernel_layering	pages_malloc_kind_free_links	1086
+edit_frozen	test_kernel_layering	rollup_kb_Shared_Clean	142676
+edit_frozen	test_kernel_layering	rollup_kb_Pss	684090
+edit_frozen	test_kernel_layering	pages_malloc_kind_free_body	7934
+edit_frozen	test_kernel_layering	rollup_kb_AnonHugePages	0
+edit_frozen	test_kernel_layering	words_pool_free_cells	95322
+edit_frozen	test_kernel_layering	pages_copied_anon	10860
+edit_frozen	test_kernel_layering	pages_new_pool	136
+edit_frozen	test_kernel_layering	malloc_heap_kb	1171220
+edit_frozen	test_kernel_layering	malloc_heap_walked_kb	1171220
+edit_frozen	test_kernel_layering	pages_copied_library	7
+edit_frozen	test_kernel_layering	pages_copied_pool	7966
+edit_frozen	test_kernel_layering	allocated_bytes	426251312
+edit_frozen	test_kernel_layering	pages_data_malloc	10472
+edit_frozen	test_kernel_layering	pool_2m_ranges_copied_whole	0
+edit_frozen	test_kernel_layering	collections	9
+edit_frozen	test_kernel_layering	rollup_kb_Shared_Dirty	1638888
+edit_frozen	test_kernel_layering	broken	0
+edit_frozen	test_kernel_layering	pages_new_jit	4
+edit_frozen	test_kernel_layering	pages_malloc_kind_big	26
+edit_frozen	test_kernel_layering	rollup_kb_Private_Dirty	101232
+edit_frozen	test_kernel_layering	pages_data_anon	10839
+edit_frozen	test_kernel_layering	malloc_system_bytes	0
+edit_frozen	test_kernel_layering	words_malloc_kind_size	3300
+edit_frozen	test_kernel_layering	ended	1
+edit_frozen	test_kernel_layering	pages_data_library	7
+edit_frozen	test_kernel_layering	malloc_heap_arrays	1222
+edit_frozen	test_kernel_layering	words_malloc_kind_big	34
+edit_frozen	test_kernel_layering	pass	13
+edit_frozen	test_kernel_layering	words_data_jit	526
+edit_frozen	test_kernel_layering	parent_malloc_heap_kb	1172976
+edit_frozen	test_kernel_layering	words_pool_new_in_free_cell	3818323
+edit_frozen	test_kernel_layering	error	0
+edit_frozen	test_kernel_layering	parent_malloc_fast_chunks	0
+edit_frozen	test_kernel_layering	words_malloc_kind_other	65357
+edit_frozen	test_kernel_layering	pages_pool_class_free_space	7863
+edit_frozen	test_kernel_layering	words_pool_old_object	158
+edit_frozen	test_kernel_layering	pages_copied_image	133
+edit_frozen	test_kernel_layering	pages_new_anon	3890
+edit_frozen	test_kernel_layering	pages_equal_anon	21
+edit_frozen	test_kernel_layering	words_data_library	162
+edit_frozen	test_kernel_layering	full_collections	0
+edit_frozen	test_kernel_layering	words_bits_anon	118290
+edit_frozen	test_kernel_layering	pages_copied_stack	22
+edit_frozen	test_kernel_layering	pages_equal_pool	21
+edit_frozen	test_kernel_layering	pages_copied_malloc	11087
+edit_frozen	test_kernel_layering	malloc_used_bytes	5206080
+edit_frozen	test_kernel_layering	pages_pool_class_old_field	62
+edit_frozen	test_kernel_layering	pages_bits_only_pool	17
+edit_frozen	test_kernel_layering	jit_bytes	43857
+edit_frozen	test_kernel_layering	words_data_malloc	2235539
+edit_frozen	test_kernel_layering	pages_data_jit	3
+edit_frozen	test_kernel_layering	words_bits_library	2
+edit_frozen	test_kernel_layering	malloc_arrays_checked	1222
+edit_frozen	test_kernel_layering	pages_equal_image	43
+edit_frozen	test_kernel_layering	pages_copied_jit	3
+edit_frozen	test_kernel_layering	pages_data_image	59
+edit_frozen	test_kernel_layering	compile_ms	119
+edit_frozen	test_kernel_layering	pages_malloc_kind_other	1368
+edit_frozen	test_kernel_layering	words_bits_image	42
+edit_frozen	test_kernel_layering	words_malloc_kind_array	200
+edit_frozen	test_kernel_layering	words_pool_header_bits	84
+edit_frozen	test_kernel_layering	words_malloc_kind_free_links	17077
+edit_frozen	test_kernel_layering	words_pool_cell_used_again	43
+edit_frozen	test_kernel_layering	rollup_kb_Private_Clean	36024
+edit_frozen	test_kernel_layering	words_data_stack	9993
+edit_frozen	test_kernel_layering	pages_malloc_kind_size	32
+edit_frozen	test_kernel_layering	fail	0
+edit_frozen	test_kernel_layering	malloc_heap_regions	13
+edit_frozen	test_kernel_layering	words_image_header	3
+edit_frozen	test_kernel_layering	words_bits_jit	0
+edit_frozen	test_kernel_layering	malloc_heap_chunks	91343
+edit_frozen	test_kernel_layering	words_data_image	81
+edit_frozen	test_kernel_layering	malloc_heap_free_chunks	23345
+edit_frozen	test_kernel_layering	pages_pool_class_header	20
+edit_frozen	test_kernel_layering	pages_equal_malloc	593
+edit_frozen	test_kernel_layering	words_malloc_kind_free_body	2171138
+edit_frozen	test_kernel_layering	words_data_anon	5021614
+edit_frozen	test_kernel_layering	time_ns	496798369
+edit_frozen	test_kernel_layering	parent_malloc_free_chunks	23351
+edit_frozen	test_kernel_layering	words_bits_stack	195
+edit_frozen	test_kernel_layering	words_bits_malloc	21567
+edit_frozen	test_kernel_layering	pages_bits_only_image	31
+edit_frozen	test_kernel_layering	live_bytes	36696648
+edit_frozen	test_kernel_layering	field:malloc other: >1 MB	3510
+edit_frozen	test_kernel_layering	field:image: Core.UnionAll.(header)	1
+edit_frozen	test_kernel_layering	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+edit_frozen	test_kernel_layering	field:malloc other: <=1 MB	21206
+edit_frozen	test_kernel_layering	field:malloc: free chunk, its links	17077
+edit_frozen	test_kernel_layering	field:malloc array: Memory{UInt16}[elements] <=1 MB	2
+edit_frozen	test_kernel_layering	field:malloc other: first word into libc.so.6, <=4 KB	2
+edit_frozen	test_kernel_layering	field:image: (no header found)	18
+edit_frozen	test_kernel_layering	field:malloc array: Memory{Any}[elements] <=64 KB	42
+edit_frozen	test_kernel_layering	field:Core.Method.specializations	1
+edit_frozen	test_kernel_layering	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	94
+edit_frozen	test_kernel_layering	field:malloc array: Memory{UInt16}[elements] <=4 KB	7
+edit_frozen	test_kernel_layering	field:malloc big object: SimpleVector[elements]	32
+edit_frozen	test_kernel_layering	field:Core.Array.ref	20
+edit_frozen	test_kernel_layering	field:Core.Array.size	25
+edit_frozen	test_kernel_layering	field:image: Base.IdDict.(header)	1
+edit_frozen	test_kernel_layering	field:malloc other: first word into libc.so.6, <=64 KB	2121
+edit_frozen	test_kernel_layering	field:malloc array: Memory{Any}[elements] <=4 KB	17
+edit_frozen	test_kernel_layering	field:image: Base.IdDict.ndel	1
+edit_frozen	test_kernel_layering	field:malloc other: first word into sys.so, <=1 MB	199
+edit_frozen	test_kernel_layering	field:image: Core.Array.size	80
+edit_frozen	test_kernel_layering	field:image: Memory{Any}[elements]	3
+edit_frozen	test_kernel_layering	field:Memory{Any}[elements]	105
+edit_frozen	test_kernel_layering	field:malloc: the size words of a chunk	3300
+edit_frozen	test_kernel_layering	field:malloc big object: Core.SimpleVector.(header)	2
+edit_frozen	test_kernel_layering	field:Core.MethodInstance.cache_with_orig	1
+edit_frozen	test_kernel_layering	field:SimpleVector[elements]	2
+edit_frozen	test_kernel_layering	field:malloc other: <=256 B	3610
+edit_frozen	test_kernel_layering	field:Core.TypeMapEntry.func	1
+edit_frozen	test_kernel_layering	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	6
+edit_frozen	test_kernel_layering	field:malloc array: Memory{Any}[elements] <=1 MB	77
+edit_frozen	test_kernel_layering	field:Memory{UInt8}[elements]	2
+edit_frozen	test_kernel_layering	field:image: Core.TypeofBottom.(header)	1
+edit_frozen	test_kernel_layering	field:malloc array: Memory{UInt16}[elements] <=64 KB	55
+edit_frozen	test_kernel_layering	field:malloc other: <=4 KB	22050
+edit_frozen	test_kernel_layering	field:image: Core.Array.ref	16
+edit_frozen	test_kernel_layering	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	8
+edit_frozen	test_kernel_layering	field:Core.Method.isva	1
+edit_frozen	test_kernel_layering	field:malloc: free chunk, the rest	2171138
+edit_frozen	test_kernel_layering	field:malloc other: first word into libc.so.6, <=1 MB	216
+edit_frozen	test_kernel_layering	field:image: Base.IdDict.ht	1
+edit_frozen	test_kernel_layering	field:image: Core.TypeName.flags	1
+edit_frozen	test_kernel_layering	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	250
+edit_frozen	test_kernel_layering	field:malloc other: <=64 KB	12084
+edit_frozen	test_fault_cascade	rollup_kb_Swap	0
+edit_frozen	test_fault_cascade	pages_malloc_kind_array	12
+edit_frozen	test_fault_cascade	pages_data_stack	13
+edit_frozen	test_fault_cascade	pages_data_pool	75
+edit_frozen	test_fault_cascade	parent_malloc_free_kb	1070709
+edit_frozen	test_fault_cascade	rollup_kb_Rss	1936396
+edit_frozen	test_fault_cascade	pages_bits_only_malloc	15
+edit_frozen	test_fault_cascade	pages_malloc_kind_free_links	909
+edit_frozen	test_fault_cascade	rollup_kb_Shared_Clean	146484
+edit_frozen	test_fault_cascade	rollup_kb_Pss	606816
+edit_frozen	test_fault_cascade	pages_malloc_kind_free_body	489
+edit_frozen	test_fault_cascade	rollup_kb_AnonHugePages	0
+edit_frozen	test_fault_cascade	words_pool_free_cells	58
+edit_frozen	test_fault_cascade	pages_copied_anon	42
+edit_frozen	test_fault_cascade	malloc_heap_kb	1171220
+edit_frozen	test_fault_cascade	malloc_heap_walked_kb	1171220
+edit_frozen	test_fault_cascade	pages_copied_library	6
+edit_frozen	test_fault_cascade	pages_copied_pool	82
+edit_frozen	test_fault_cascade	allocated_bytes	89552
+edit_frozen	test_fault_cascade	pages_data_malloc	1954
+edit_frozen	test_fault_cascade	pool_2m_ranges_copied_whole	0
+edit_frozen	test_fault_cascade	collections	0
+edit_frozen	test_fault_cascade	rollup_kb_Shared_Dirty	1779260
+edit_frozen	test_fault_cascade	broken	0
+edit_frozen	test_fault_cascade	pages_malloc_kind_big	10
+edit_frozen	test_fault_cascade	rollup_kb_Private_Dirty	9508
+edit_frozen	test_fault_cascade	pages_data_anon	30
+edit_frozen	test_fault_cascade	malloc_system_bytes	0
+edit_frozen	test_fault_cascade	words_malloc_kind_size	518
+edit_frozen	test_fault_cascade	ended	1
+edit_frozen	test_fault_cascade	pages_data_library	5
+edit_frozen	test_fault_cascade	malloc_heap_arrays	1226
+edit_frozen	test_fault_cascade	words_malloc_kind_big	10
+edit_frozen	test_fault_cascade	pass	24
+edit_frozen	test_fault_cascade	words_pool_new_in_free_cell	20797
+edit_frozen	test_fault_cascade	parent_malloc_heap_kb	1172976
+edit_frozen	test_fault_cascade	words_data_jit	26
+edit_frozen	test_fault_cascade	pages_bits_only_library	1
+edit_frozen	test_fault_cascade	error	0
+edit_frozen	test_fault_cascade	parent_malloc_fast_chunks	0
+edit_frozen	test_fault_cascade	words_malloc_kind_other	9276
+edit_frozen	test_fault_cascade	pages_pool_class_free_space	65
+edit_frozen	test_fault_cascade	words_pool_old_object	13
+edit_frozen	test_fault_cascade	pages_copied_image	20
+edit_frozen	test_fault_cascade	pages_equal_anon	12
+edit_frozen	test_fault_cascade	words_data_library	70
+edit_frozen	test_fault_cascade	full_collections	0
+edit_frozen	test_fault_cascade	words_bits_anon	15
+edit_frozen	test_fault_cascade	pages_copied_stack	13
+edit_frozen	test_fault_cascade	pages_equal_pool	5
+edit_frozen	test_fault_cascade	pages_copied_malloc	2213
+edit_frozen	test_fault_cascade	malloc_used_bytes	11456
+edit_frozen	test_fault_cascade	pages_pool_class_old_field	10
+edit_frozen	test_fault_cascade	pages_bits_only_pool	2
+edit_frozen	test_fault_cascade	jit_bytes	1380
+edit_frozen	test_fault_cascade	words_data_malloc	36707
+edit_frozen	test_fault_cascade	pages_data_jit	1
+edit_frozen	test_fault_cascade	words_bits_library	2
+edit_frozen	test_fault_cascade	malloc_arrays_checked	1226
+edit_frozen	test_fault_cascade	pages_equal_image	4
+edit_frozen	test_fault_cascade	pages_copied_jit	1
+edit_frozen	test_fault_cascade	pages_data_image	14
+edit_frozen	test_fault_cascade	compile_ms	0
+edit_frozen	test_fault_cascade	pages_malloc_kind_other	538
+edit_frozen	test_fault_cascade	words_bits_image	2
+edit_frozen	test_fault_cascade	words_malloc_kind_array	29
+edit_frozen	test_fault_cascade	words_pool_header_bits	7
+edit_frozen	test_fault_cascade	words_malloc_kind_free_links	3448
+edit_frozen	test_fault_cascade	words_pool_cell_used_again	99
+edit_frozen	test_fault_cascade	rollup_kb_Private_Clean	1144
+edit_frozen	test_fault_cascade	words_data_stack	4819
+edit_frozen	test_fault_cascade	pages_malloc_kind_size	11
+edit_frozen	test_fault_cascade	fail	0
+edit_frozen	test_fault_cascade	malloc_heap_regions	13
+edit_frozen	test_fault_cascade	words_image_header	2
+edit_frozen	test_fault_cascade	words_bits_jit	0
+edit_frozen	test_fault_cascade	malloc_heap_chunks	91348
+edit_frozen	test_fault_cascade	words_data_image	25
+edit_frozen	test_fault_cascade	malloc_heap_free_chunks	23345
+edit_frozen	test_fault_cascade	pages_pool_class_header	2
+edit_frozen	test_fault_cascade	pages_equal_malloc	244
+edit_frozen	test_fault_cascade	words_malloc_kind_free_body	26760
+edit_frozen	test_fault_cascade	words_data_anon	290
+edit_frozen	test_fault_cascade	time_ns	12154735
+edit_frozen	test_fault_cascade	parent_malloc_free_chunks	23351
+edit_frozen	test_fault_cascade	words_bits_stack	72
+edit_frozen	test_fault_cascade	words_bits_malloc	3334
+edit_frozen	test_fault_cascade	pages_bits_only_image	2
+edit_frozen	test_fault_cascade	live_bytes	193856
+edit_frozen	test_fault_cascade	field:image: Memory{Any}[elements]	3
+edit_frozen	test_fault_cascade	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	86
+edit_frozen	test_fault_cascade	field:malloc other: >1 MB	114
+edit_frozen	test_fault_cascade	field:malloc big object: SimpleVector[elements]	8
+edit_frozen	test_fault_cascade	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+edit_frozen	test_fault_cascade	field:malloc array: Memory{UInt16}[elements] <=64 KB	13
+edit_frozen	test_fault_cascade	field:malloc: the size words of a chunk	518
+edit_frozen	test_fault_cascade	field:Memory{Any}[elements]	2
+edit_frozen	test_fault_cascade	field:Core.Array.ref	2
+edit_frozen	test_fault_cascade	field:malloc other: <=4 KB	5079
+edit_frozen	test_fault_cascade	field:malloc other: <=1 MB	212
+edit_frozen	test_fault_cascade	field:malloc big object: Core.SimpleVector.(header)	2
+edit_frozen	test_fault_cascade	field:Core.Array.size	3
+edit_frozen	test_fault_cascade	field:Core.MethodInstance.cache_with_orig	1
+edit_frozen	test_fault_cascade	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	7
+edit_frozen	test_fault_cascade	field:malloc: free chunk, its links	3448
+edit_frozen	test_fault_cascade	field:SimpleVector[elements]	1
+edit_frozen	test_fault_cascade	field:malloc other: <=256 B	1761
+edit_frozen	test_fault_cascade	field:image: Core.GenericMemory.(header)	2
+edit_frozen	test_fault_cascade	field:malloc array: Memory{UInt16}[elements] <=1 MB	1
+edit_frozen	test_fault_cascade	field:Core.TypeMapEntry.func	1
+edit_frozen	test_fault_cascade	field:Core.Method.isva	1
+edit_frozen	test_fault_cascade	field:malloc other: first word into libc.so.6, <=4 KB	2
+edit_frozen	test_fault_cascade	field:malloc: free chunk, the rest	26760
+edit_frozen	test_fault_cascade	field:image: (no header found)	19
+edit_frozen	test_fault_cascade	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	6
+edit_frozen	test_fault_cascade	field:image: Base.IdDict.ndel	1
+edit_frozen	test_fault_cascade	field:malloc array: Memory{Any}[elements] <=1 MB	15
+edit_frozen	test_fault_cascade	field:malloc other: first word into sys.so, <=1 MB	16
+edit_frozen	test_fault_cascade	field:image: Core.TypeName.flags	1
+edit_frozen	test_fault_cascade	field:Memory{UInt8}[elements]	1
+edit_frozen	test_fault_cascade	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	157
+edit_frozen	test_fault_cascade	field:image: Core.Array.size	1
+edit_frozen	test_fault_cascade	field:Core.Method.specializations	1
+edit_frozen	test_fault_cascade	field:malloc other: <=64 KB	1835
+edit_frozen	test_cell_example	rollup_kb_Swap	0
+edit_frozen	test_cell_example	pages_malloc_kind_array	121
+edit_frozen	test_cell_example	pages_data_stack	16
+edit_frozen	test_cell_example	pages_data_pool	9825
+edit_frozen	test_cell_example	parent_malloc_free_kb	1070705
+edit_frozen	test_cell_example	rollup_kb_Rss	1951012
+edit_frozen	test_cell_example	pages_bits_only_malloc	18
+edit_frozen	test_cell_example	pages_malloc_kind_free_links	1017
+edit_frozen	test_cell_example	rollup_kb_Shared_Clean	161400
+edit_frozen	test_cell_example	rollup_kb_Pss	663662
+edit_frozen	test_cell_example	pages_malloc_kind_free_body	5805
+edit_frozen	test_cell_example	rollup_kb_AnonHugePages	0
+edit_frozen	test_cell_example	words_pool_free_cells	224
+edit_frozen	test_cell_example	pages_copied_anon	102
+edit_frozen	test_cell_example	malloc_heap_kb	1171220
+edit_frozen	test_cell_example	malloc_heap_walked_kb	1171220
+edit_frozen	test_cell_example	pages_copied_library	6
+edit_frozen	test_cell_example	pages_copied_pool	9896
+edit_frozen	test_cell_example	allocated_bytes	28988352
+edit_frozen	test_cell_example	pages_data_malloc	8728
+edit_frozen	test_cell_example	pool_2m_ranges_copied_whole	0
+edit_frozen	test_cell_example	collections	0
+edit_frozen	test_cell_example	rollup_kb_Shared_Dirty	1710560
+edit_frozen	test_cell_example	broken	0
+edit_frozen	test_cell_example	pages_new_jit	10
+edit_frozen	test_cell_example	pages_malloc_kind_big	142
+edit_frozen	test_cell_example	rollup_kb_Private_Dirty	78256
+edit_frozen	test_cell_example	pages_data_anon	78
+edit_frozen	test_cell_example	malloc_system_bytes	0
+edit_frozen	test_cell_example	words_malloc_kind_size	4614
+edit_frozen	test_cell_example	ended	1
+edit_frozen	test_cell_example	pages_data_library	6
+edit_frozen	test_cell_example	malloc_heap_arrays	1228
+edit_frozen	test_cell_example	words_malloc_kind_big	191
+edit_frozen	test_cell_example	pass	2
+edit_frozen	test_cell_example	words_pool_new_in_free_cell	2978513
+edit_frozen	test_cell_example	parent_malloc_heap_kb	1172976
+edit_frozen	test_cell_example	words_data_jit	173
+edit_frozen	test_cell_example	error	0
+edit_frozen	test_cell_example	parent_malloc_fast_chunks	0
+edit_frozen	test_cell_example	words_malloc_kind_other	69164
+edit_frozen	test_cell_example	pages_pool_class_free_space	6387
+edit_frozen	test_cell_example	words_pool_old_object	14263
+edit_frozen	test_cell_example	pages_copied_image	198
+edit_frozen	test_cell_example	pages_new_anon	2
+edit_frozen	test_cell_example	pages_equal_anon	24
+edit_frozen	test_cell_example	words_data_library	168
+edit_frozen	test_cell_example	full_collections	0
+edit_frozen	test_cell_example	words_bits_anon	34
+edit_frozen	test_cell_example	pages_copied_stack	16
+edit_frozen	test_cell_example	pages_equal_pool	3
+edit_frozen	test_cell_example	pages_copied_malloc	9333
+edit_frozen	test_cell_example	malloc_used_bytes	3480640
+edit_frozen	test_cell_example	pages_bits_only_pool	68
+edit_frozen	test_cell_example	pages_pool_class_old_field	3438
+edit_frozen	test_cell_example	jit_bytes	121064
+edit_frozen	test_cell_example	words_data_malloc	1187903
+edit_frozen	test_cell_example	pages_data_jit	1
+edit_frozen	test_cell_example	words_bits_library	2
+edit_frozen	test_cell_example	malloc_arrays_checked	1228
+edit_frozen	test_cell_example	pages_equal_image	69
+edit_frozen	test_cell_example	pages_copied_jit	1
+edit_frozen	test_cell_example	pages_data_image	104
+edit_frozen	test_cell_example	compile_ms	271
+edit_frozen	test_cell_example	pages_malloc_kind_other	1633
+edit_frozen	test_cell_example	words_bits_image	59
+edit_frozen	test_cell_example	words_malloc_kind_array	505
+edit_frozen	test_cell_example	words_pool_header_bits	172
+edit_frozen	test_cell_example	words_malloc_kind_free_links	18296
+edit_frozen	test_cell_example	rollup_kb_Private_Clean	796
+edit_frozen	test_cell_example	words_data_stack	7294
+edit_frozen	test_cell_example	pages_malloc_kind_size	28
+edit_frozen	test_cell_example	fail	0
+edit_frozen	test_cell_example	malloc_heap_regions	13
+edit_frozen	test_cell_example	words_image_header	41
+edit_frozen	test_cell_example	words_bits_jit	0
+edit_frozen	test_cell_example	malloc_heap_chunks	91350
+edit_frozen	test_cell_example	words_data_image	196
+edit_frozen	test_cell_example	malloc_heap_free_chunks	23345
+edit_frozen	test_cell_example	pages_pool_class_header	68
+edit_frozen	test_cell_example	pages_equal_malloc	587
+edit_frozen	test_cell_example	words_malloc_kind_free_body	1145063
+edit_frozen	test_cell_example	words_data_anon	2333
+edit_frozen	test_cell_example	time_ns	304248954
+edit_frozen	test_cell_example	parent_malloc_free_chunks	23351
+edit_frozen	test_cell_example	words_bits_stack	153
+edit_frozen	test_cell_example	words_bits_malloc	49930
+edit_frozen	test_cell_example	pages_bits_only_image	25
+edit_frozen	test_cell_example	live_bytes	29091296
+edit_frozen	test_cell_example	field:malloc other: >1 MB	7486
+edit_frozen	test_cell_example	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+edit_frozen	test_cell_example	field:malloc other: <=1 MB	15517
+edit_frozen	test_cell_example	field:malloc: free chunk, its links	18296
+edit_frozen	test_cell_example	field:malloc array: Memory{UInt16}[elements] <=1 MB	2
+edit_frozen	test_cell_example	field:Memory{UInt64}[elements]	4
+edit_frozen	test_cell_example	field:malloc other: first word into libc.so.6, <=4 KB	2
+edit_frozen	test_cell_example	field:image: (no header found)	39
+edit_frozen	test_cell_example	field:Memory{UInt16}[elements]	4
+edit_frozen	test_cell_example	field:malloc array: Memory{Any}[elements] <=64 KB	184
+edit_frozen	test_cell_example	field:image: Base.IdDict.count	1
+edit_frozen	test_cell_example	field:Core.Method.specializations	1
+edit_frozen	test_cell_example	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	92
+edit_frozen	test_cell_example	field:malloc array: Memory{UInt16}[elements] <=4 KB	2
+edit_frozen	test_cell_example	field:malloc big object: SimpleVector[elements]	182
+edit_frozen	test_cell_example	field:Core.Array.ref	36
+edit_frozen	test_cell_example	field:Core.Array.size	43
+edit_frozen	test_cell_example	field:image: Core.GenericMemory.(header)	4
+edit_frozen	test_cell_example	field:image: Core.GotoNode.(header)	1
+edit_frozen	test_cell_example	field:image: Base.IdDict.(header)	1
+edit_frozen	test_cell_example	field:malloc other: first word into libc.so.6, <=64 KB	3561
+edit_frozen	test_cell_example	field:image: Core.MethodCache.(header)	1
+edit_frozen	test_cell_example	field:malloc array: Memory{Any}[elements] <=4 KB	18
+edit_frozen	test_cell_example	field:image: Base.IdDict.ndel	1
+edit_frozen	test_cell_example	field:malloc other: first word into sys.so, <=1 MB	385
+edit_frozen	test_cell_example	field:Core.TypeMapEntry.max_world	13911
+edit_frozen	test_cell_example	field:Core.MethodInstance.cache	1
+edit_frozen	test_cell_example	field:Core.MethodInstance.backedges	3
+edit_frozen	test_cell_example	field:image: Core.Array.size	104
+edit_frozen	test_cell_example	field:image: Core.Method.specializations	3
+edit_frozen	test_cell_example	field:image: Memory{Any}[elements]	14
+edit_frozen	test_cell_example	field:image: Core.MethodCache.leafcache	1
+edit_frozen	test_cell_example	field:Memory{Any}[elements]	167
+edit_frozen	test_cell_example	field:image: Core.TypeEgal.(header)	1
+edit_frozen	test_cell_example	field:malloc: the size words of a chunk	4614
+edit_frozen	test_cell_example	field:image: Core.SimpleVector.(header)	2
+edit_frozen	test_cell_example	field:malloc big object: Core.SimpleVector.(header)	9
+edit_frozen	test_cell_example	field:Core.MethodInstance.cache_with_orig	3
+edit_frozen	test_cell_example	field:SimpleVector[elements]	47
+edit_frozen	test_cell_example	field:malloc other: <=256 B	3662
+edit_frozen	test_cell_example	field:Core.TypeMapEntry.func	2
+edit_frozen	test_cell_example	field:image: Core.Array.(header)	20
+edit_frozen	test_cell_example	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	18
+edit_frozen	test_cell_example	field:malloc array: Memory{Any}[elements] <=1 MB	224
+edit_frozen	test_cell_example	field:Memory{UInt8}[elements]	36
+edit_frozen	test_cell_example	field:image: SimpleVector[elements]	3
+edit_frozen	test_cell_example	field:image: Core.TypeMapEntry.(header)	1
+edit_frozen	test_cell_example	field:image: Core.Method.(header)	9
+edit_frozen	test_cell_example	field:Core.Task.invoked	1
+edit_frozen	test_cell_example	field:image: Core.TypeMapEntry.next	1
+edit_frozen	test_cell_example	field:malloc array: Memory{UInt16}[elements] <=64 KB	75
+edit_frozen	test_cell_example	field:malloc other: <=4 KB	23183
+edit_frozen	test_cell_example	field:image: Core.Array.ref	40
+edit_frozen	test_cell_example	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	8
+edit_frozen	test_cell_example	field:Core.CodeInstance.max_world	3
+edit_frozen	test_cell_example	field:image: Core.Method.speckeyset	4
+edit_frozen	test_cell_example	field:Core.Method.isva	1
+edit_frozen	test_cell_example	field:image: Core.Union.(header)	1
+edit_frozen	test_cell_example	field:malloc: free chunk, the rest	1145063
+edit_frozen	test_cell_example	field:malloc other: first word into libc.so.6, <=1 MB	360
+edit_frozen	test_cell_example	field:image: Base.IdDict.ht	1
+edit_frozen	test_cell_example	field:image: Core.TypeName.flags	2
+edit_frozen	test_cell_example	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	268
+edit_frozen	test_cell_example	field:malloc other: <=64 KB	14621
+edit_frozen	test_introduced_path	rollup_kb_Swap	0
+edit_frozen	test_introduced_path	pages_malloc_kind_array	9
+edit_frozen	test_introduced_path	pages_data_stack	14
+edit_frozen	test_introduced_path	pages_data_pool	52
+edit_frozen	test_introduced_path	parent_malloc_free_kb	1070697
+edit_frozen	test_introduced_path	rollup_kb_Rss	1932292
+edit_frozen	test_introduced_path	pages_bits_only_malloc	8
+edit_frozen	test_introduced_path	pages_malloc_kind_free_links	1216
+edit_frozen	test_introduced_path	rollup_kb_Shared_Clean	143492
+edit_frozen	test_introduced_path	rollup_kb_Pss	606060
+edit_frozen	test_introduced_path	pages_malloc_kind_free_body	655
+edit_frozen	test_introduced_path	rollup_kb_AnonHugePages	0
+edit_frozen	test_introduced_path	pages_copied_anon	35
+edit_frozen	test_introduced_path	malloc_heap_kb	1171220
+edit_frozen	test_introduced_path	malloc_heap_walked_kb	1171220
+edit_frozen	test_introduced_path	pages_copied_library	6
+edit_frozen	test_introduced_path	pages_copied_pool	60
+edit_frozen	test_introduced_path	allocated_bytes	22352
+edit_frozen	test_introduced_path	pages_data_malloc	2444
+edit_frozen	test_introduced_path	pool_2m_ranges_copied_whole	0
+edit_frozen	test_introduced_path	collections	0
+edit_frozen	test_introduced_path	rollup_kb_Shared_Dirty	1777412
+edit_frozen	test_introduced_path	broken	0
+edit_frozen	test_introduced_path	pages_malloc_kind_big	2
+edit_frozen	test_introduced_path	rollup_kb_Private_Dirty	11324
+edit_frozen	test_introduced_path	pages_data_anon	22
+edit_frozen	test_introduced_path	malloc_system_bytes	0
+edit_frozen	test_introduced_path	words_malloc_kind_size	648
+edit_frozen	test_introduced_path	ended	1
+edit_frozen	test_introduced_path	pages_data_library	6
+edit_frozen	test_introduced_path	malloc_heap_arrays	1232
+edit_frozen	test_introduced_path	words_malloc_kind_big	2
+edit_frozen	test_introduced_path	pass	12
+edit_frozen	test_introduced_path	words_pool_new_in_free_cell	14114
+edit_frozen	test_introduced_path	parent_malloc_heap_kb	1172976
+edit_frozen	test_introduced_path	words_data_jit	46
+edit_frozen	test_introduced_path	error	0
+edit_frozen	test_introduced_path	parent_malloc_fast_chunks	0
+edit_frozen	test_introduced_path	words_malloc_kind_other	10810
+edit_frozen	test_introduced_path	pages_pool_class_free_space	44
+edit_frozen	test_introduced_path	words_pool_old_object	13
+edit_frozen	test_introduced_path	pages_copied_image	13
+edit_frozen	test_introduced_path	pages_equal_anon	12
+edit_frozen	test_introduced_path	words_data_library	75
+edit_frozen	test_introduced_path	full_collections	0
+edit_frozen	test_introduced_path	words_bits_anon	5
+edit_frozen	test_introduced_path	pages_copied_stack	14
+edit_frozen	test_introduced_path	pages_equal_pool	5
+edit_frozen	test_introduced_path	pages_copied_malloc	2702
+edit_frozen	test_introduced_path	malloc_used_bytes	16144
+edit_frozen	test_introduced_path	pages_bits_only_pool	3
+edit_frozen	test_introduced_path	pages_pool_class_old_field	8
+edit_frozen	test_introduced_path	jit_bytes	2783
+edit_frozen	test_introduced_path	words_data_malloc	55307
+edit_frozen	test_introduced_path	pages_data_jit	1
+edit_frozen	test_introduced_path	words_bits_library	1
+edit_frozen	test_introduced_path	malloc_arrays_checked	1232
+edit_frozen	test_introduced_path	pages_equal_image	4
+edit_frozen	test_introduced_path	pages_copied_jit	1
+edit_frozen	test_introduced_path	pages_data_image	8
+edit_frozen	test_introduced_path	compile_ms	3
+edit_frozen	test_introduced_path	pages_malloc_kind_other	559
+edit_frozen	test_introduced_path	words_bits_image	3
+edit_frozen	test_introduced_path	words_malloc_kind_array	19
+edit_frozen	test_introduced_path	words_pool_header_bits	7
+edit_frozen	test_introduced_path	words_malloc_kind_free_links	4801
+edit_frozen	test_introduced_path	rollup_kb_Private_Clean	64
+edit_frozen	test_introduced_path	words_data_stack	6252
+edit_frozen	test_introduced_path	pages_malloc_kind_size	11
+edit_frozen	test_introduced_path	fail	0
+edit_frozen	test_introduced_path	malloc_heap_regions	13
+edit_frozen	test_introduced_path	words_image_header	1
+edit_frozen	test_introduced_path	words_bits_jit	0
+edit_frozen	test_introduced_path	malloc_heap_chunks	91354
+edit_frozen	test_introduced_path	words_data_image	10
+edit_frozen	test_introduced_path	malloc_heap_free_chunks	23345
+edit_frozen	test_introduced_path	pages_pool_class_header	3
+edit_frozen	test_introduced_path	pages_equal_malloc	250
+edit_frozen	test_introduced_path	words_malloc_kind_free_body	42526
+edit_frozen	test_introduced_path	words_data_anon	147
+edit_frozen	test_introduced_path	time_ns	15423288
+edit_frozen	test_introduced_path	parent_malloc_free_chunks	23351
+edit_frozen	test_introduced_path	words_bits_stack	122
+edit_frozen	test_introduced_path	words_bits_malloc	3499
+edit_frozen	test_introduced_path	pages_bits_only_image	1
+edit_frozen	test_introduced_path	pages_bits_only_anon	1
+edit_frozen	test_introduced_path	live_bytes	124784
+edit_frozen	test_introduced_path	field:image: Memory{Any}[elements]	2
+edit_frozen	test_introduced_path	field:Core.CodeInstance.specptr	1
+edit_frozen	test_introduced_path	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	87
+edit_frozen	test_introduced_path	field:malloc other: >1 MB	134
+edit_frozen	test_introduced_path	field:malloc big object: SimpleVector[elements]	1
+edit_frozen	test_introduced_path	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+edit_frozen	test_introduced_path	field:malloc array: Memory{UInt16}[elements] <=64 KB	9
+edit_frozen	test_introduced_path	field:malloc: the size words of a chunk	648
+edit_frozen	test_introduced_path	field:Memory{Any}[elements]	2
+edit_frozen	test_introduced_path	field:Core.Array.ref	2
+edit_frozen	test_introduced_path	field:malloc other: <=4 KB	6410
+edit_frozen	test_introduced_path	field:malloc other: <=1 MB	247
+edit_frozen	test_introduced_path	field:malloc big object: Core.SimpleVector.(header)	1
+edit_frozen	test_introduced_path	field:Core.CodeInstance.invoke	1
+edit_frozen	test_introduced_path	field:Core.Array.size	3
+edit_frozen	test_introduced_path	field:Core.MethodInstance.cache_with_orig	1
+edit_frozen	test_introduced_path	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	7
+edit_frozen	test_introduced_path	field:malloc: free chunk, its links	4801
+edit_frozen	test_introduced_path	field:malloc other: <=256 B	1870
+edit_frozen	test_introduced_path	field:image: Core.GenericMemory.(header)	1
+edit_frozen	test_introduced_path	field:Core.Method.isva	1
+edit_frozen	test_introduced_path	field:malloc other: first word into libc.so.6, <=4 KB	2
+edit_frozen	test_introduced_path	field:malloc: free chunk, the rest	42526
+edit_frozen	test_introduced_path	field:malloc other: first word into libc.so.6, <=64 KB	24
+edit_frozen	test_introduced_path	field:malloc other: first word into libc.so.6, <=1 MB	24
+edit_frozen	test_introduced_path	field:image: (no header found)	7
+edit_frozen	test_introduced_path	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	6
+edit_frozen	test_introduced_path	field:image: Base.IdDict.ndel	1
+edit_frozen	test_introduced_path	field:malloc array: Memory{Any}[elements] <=1 MB	10
+edit_frozen	test_introduced_path	field:malloc other: first word into sys.so, <=1 MB	17
+edit_frozen	test_introduced_path	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	186
+edit_frozen	test_introduced_path	field:image: Core.Array.size	1
+edit_frozen	test_introduced_path	field:Core.CodeInstance.time_infer_self	1
+edit_frozen	test_introduced_path	field:image: Base.IdDict.count	1
+edit_frozen	test_introduced_path	field:Core.Method.specializations	1
+edit_frozen	test_introduced_path	field:malloc other: <=64 KB	1795
+edit_frozen	test_reference_builder	rollup_kb_Swap	0
+edit_frozen	test_reference_builder	pages_malloc_kind_array	22
+edit_frozen	test_reference_builder	pages_data_stack	25
+edit_frozen	test_reference_builder	pages_data_pool	297
+edit_frozen	test_reference_builder	parent_malloc_free_kb	1070693
+edit_frozen	test_reference_builder	rollup_kb_Rss	1937196
+edit_frozen	test_reference_builder	pages_bits_only_malloc	15
+edit_frozen	test_reference_builder	pages_malloc_kind_free_links	885
+edit_frozen	test_reference_builder	rollup_kb_Shared_Clean	148012
+edit_frozen	test_reference_builder	rollup_kb_Pss	607321
+edit_frozen	test_reference_builder	pages_malloc_kind_free_body	493
+edit_frozen	test_reference_builder	rollup_kb_AnonHugePages	0
+edit_frozen	test_reference_builder	words_pool_free_cells	49
+edit_frozen	test_reference_builder	pages_copied_anon	44
+edit_frozen	test_reference_builder	malloc_heap_kb	1171220
+edit_frozen	test_reference_builder	malloc_heap_walked_kb	1171220
+edit_frozen	test_reference_builder	pages_copied_library	6
+edit_frozen	test_reference_builder	pages_copied_pool	310
+edit_frozen	test_reference_builder	allocated_bytes	842832
+edit_frozen	test_reference_builder	pages_data_malloc	1980
+edit_frozen	test_reference_builder	pool_2m_ranges_copied_whole	0
+edit_frozen	test_reference_builder	collections	0
+edit_frozen	test_reference_builder	rollup_kb_Shared_Dirty	1778020
+edit_frozen	test_reference_builder	broken	0
+edit_frozen	test_reference_builder	pages_malloc_kind_big	18
+edit_frozen	test_reference_builder	rollup_kb_Private_Dirty	10720
+edit_frozen	test_reference_builder	pages_data_anon	35
+edit_frozen	test_reference_builder	malloc_system_bytes	0
+edit_frozen	test_reference_builder	words_malloc_kind_size	515
+edit_frozen	test_reference_builder	ended	1
+edit_frozen	test_reference_builder	pages_data_library	5
+edit_frozen	test_reference_builder	malloc_heap_arrays	1234
+edit_frozen	test_reference_builder	words_malloc_kind_big	24
+edit_frozen	test_reference_builder	pass	61
+edit_frozen	test_reference_builder	words_pool_new_in_free_cell	106541
+edit_frozen	test_reference_builder	parent_malloc_heap_kb	1172976
+edit_frozen	test_reference_builder	words_data_jit	26
+edit_frozen	test_reference_builder	pages_bits_only_library	1
+edit_frozen	test_reference_builder	error	0
+edit_frozen	test_reference_builder	parent_malloc_fast_chunks	0
+edit_frozen	test_reference_builder	words_malloc_kind_other	9359
+edit_frozen	test_reference_builder	pages_pool_class_free_space	254
+edit_frozen	test_reference_builder	words_pool_old_object	51
+edit_frozen	test_reference_builder	pages_copied_image	54
+edit_frozen	test_reference_builder	pages_new_anon	1
+edit_frozen	test_reference_builder	pages_equal_anon	9
+edit_frozen	test_reference_builder	words_data_library	69
+edit_frozen	test_reference_builder	full_collections	0
+edit_frozen	test_reference_builder	words_bits_anon	27
+edit_frozen	test_reference_builder	pages_copied_stack	25
+edit_frozen	test_reference_builder	pages_equal_pool	5
+edit_frozen	test_reference_builder	pages_copied_malloc	2239
+edit_frozen	test_reference_builder	malloc_used_bytes	11456
+edit_frozen	test_reference_builder	pages_pool_class_old_field	43
+edit_frozen	test_reference_builder	pages_bits_only_pool	8
+edit_frozen	test_reference_builder	jit_bytes	1380
+edit_frozen	test_reference_builder	words_data_malloc	36859
+edit_frozen	test_reference_builder	pages_data_jit	1
+edit_frozen	test_reference_builder	words_bits_library	2
+edit_frozen	test_reference_builder	malloc_arrays_checked	1234
+edit_frozen	test_reference_builder	pages_equal_image	16
+edit_frozen	test_reference_builder	pages_copied_jit	1
+edit_frozen	test_reference_builder	pages_data_image	26
+edit_frozen	test_reference_builder	compile_ms	2
+edit_frozen	test_reference_builder	pages_malloc_kind_other	566
+edit_frozen	test_reference_builder	words_bits_image	19
+edit_frozen	test_reference_builder	words_malloc_kind_array	66
+edit_frozen	test_reference_builder	words_pool_header_bits	35
+edit_frozen	test_reference_builder	words_malloc_kind_free_links	3410
+edit_frozen	test_reference_builder	rollup_kb_Private_Clean	444
+edit_frozen	test_reference_builder	words_data_stack	11750
+edit_frozen	test_reference_builder	pages_malloc_kind_size	11
+edit_frozen	test_reference_builder	fail	0
+edit_frozen	test_reference_builder	malloc_heap_regions	13
+edit_frozen	test_reference_builder	words_image_header	6
+edit_frozen	test_reference_builder	words_bits_jit	0
+edit_frozen	test_reference_builder	malloc_heap_chunks	91356
+edit_frozen	test_reference_builder	words_data_image	43
+edit_frozen	test_reference_builder	malloc_heap_free_chunks	23345
+edit_frozen	test_reference_builder	pages_pool_class_header	8
+edit_frozen	test_reference_builder	pages_equal_malloc	244
+edit_frozen	test_reference_builder	words_malloc_kind_free_body	26830
+edit_frozen	test_reference_builder	words_data_anon	436
+edit_frozen	test_reference_builder	time_ns	14012428
+edit_frozen	test_reference_builder	parent_malloc_free_chunks	23351
+edit_frozen	test_reference_builder	words_bits_stack	101
+edit_frozen	test_reference_builder	words_bits_malloc	3345
+edit_frozen	test_reference_builder	pages_bits_only_image	12
+edit_frozen	test_reference_builder	live_bytes	945056
+edit_frozen	test_reference_builder	field:malloc other: >1 MB	114
+edit_frozen	test_reference_builder	field:image: Core.UnionAll.(header)	1
+edit_frozen	test_reference_builder	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+edit_frozen	test_reference_builder	field:malloc other: <=1 MB	402
+edit_frozen	test_reference_builder	field:malloc: free chunk, its links	3410
+edit_frozen	test_reference_builder	field:malloc array: Memory{UInt16}[elements] <=1 MB	1
+edit_frozen	test_reference_builder	field:malloc other: first word into libc.so.6, <=4 KB	2
+edit_frozen	test_reference_builder	field:image: (no header found)	17
+edit_frozen	test_reference_builder	field:malloc array: Memory{Any}[elements] <=64 KB	7
+edit_frozen	test_reference_builder	field:image: Base.IdDict.count	1
+edit_frozen	test_reference_builder	field:Core.Method.specializations	1
+edit_frozen	test_reference_builder	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	86
+edit_frozen	test_reference_builder	field:malloc array: Memory{UInt16}[elements] <=4 KB	7
+edit_frozen	test_reference_builder	field:malloc big object: SimpleVector[elements]	20
+edit_frozen	test_reference_builder	field:Core.Array.ref	2
+edit_frozen	test_reference_builder	field:Core.Array.size	3
+edit_frozen	test_reference_builder	field:image: Core.GenericMemory.(header)	3
+edit_frozen	test_reference_builder	field:image: Base.IdDict.ndel	1
+edit_frozen	test_reference_builder	field:malloc other: first word into sys.so, <=1 MB	32
+edit_frozen	test_reference_builder	field:image: Core.Array.size	20
+edit_frozen	test_reference_builder	field:image: Memory{Any}[elements]	13
+edit_frozen	test_reference_builder	field:Memory{Any}[elements]	22
+edit_frozen	test_reference_builder	field:malloc: the size words of a chunk	515
+edit_frozen	test_reference_builder	field:malloc big object: Core.SimpleVector.(header)	4
+edit_frozen	test_reference_builder	field:Core.MethodInstance.cache_with_orig	8
+edit_frozen	test_reference_builder	field:SimpleVector[elements]	3
+edit_frozen	test_reference_builder	field:malloc other: <=256 B	1764
+edit_frozen	test_reference_builder	field:Core.TypeMapEntry.func	8
+edit_frozen	test_reference_builder	field:image: Core.Array.(header)	1
+edit_frozen	test_reference_builder	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	6
+edit_frozen	test_reference_builder	field:malloc array: Memory{Any}[elements] <=1 MB	27
+edit_frozen	test_reference_builder	field:Memory{UInt8}[elements]	3
+edit_frozen	test_reference_builder	field:image: Core.TypeofBottom.(header)	1
+edit_frozen	test_reference_builder	field:malloc array: Memory{UInt16}[elements] <=64 KB	24
+edit_frozen	test_reference_builder	field:malloc other: <=4 KB	5088
+edit_frozen	test_reference_builder	field:image: Core.Array.ref	2
+edit_frozen	test_reference_builder	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	7
+edit_frozen	test_reference_builder	field:Core.Method.isva	1
+edit_frozen	test_reference_builder	field:malloc: free chunk, the rest	26830
+edit_frozen	test_reference_builder	field:image: Core.TypeName.flags	2
+edit_frozen	test_reference_builder	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	157
+edit_frozen	test_reference_builder	field:malloc other: <=64 KB	1700
+edit_frozen	test_inversion	rollup_kb_Swap	0
+edit_frozen	test_inversion	pages_malloc_kind_array	21
+edit_frozen	test_inversion	pages_data_stack	23
+edit_frozen	test_inversion	pages_data_pool	262
+edit_frozen	test_inversion	parent_malloc_free_kb	1070685
+edit_frozen	test_inversion	rollup_kb_Rss	1938684
+edit_frozen	test_inversion	pages_bits_only_malloc	15
+edit_frozen	test_inversion	pages_malloc_kind_free_links	877
+edit_frozen	test_inversion	rollup_kb_Shared_Clean	149380
+edit_frozen	test_inversion	rollup_kb_Pss	608966
+edit_frozen	test_inversion	pages_malloc_kind_free_body	686
+edit_frozen	test_inversion	rollup_kb_AnonHugePages	0
+edit_frozen	test_inversion	words_pool_free_cells	19
+edit_frozen	test_inversion	pages_copied_anon	57
+edit_frozen	test_inversion	malloc_heap_kb	1171220
+edit_frozen	test_inversion	malloc_heap_walked_kb	1171220
+edit_frozen	test_inversion	pages_copied_library	6
+edit_frozen	test_inversion	pages_copied_pool	273
+edit_frozen	test_inversion	allocated_bytes	795232
+edit_frozen	test_inversion	pages_data_malloc	2228
+edit_frozen	test_inversion	pool_2m_ranges_copied_whole	0
+edit_frozen	test_inversion	collections	0
+edit_frozen	test_inversion	rollup_kb_Shared_Dirty	1777116
+edit_frozen	test_inversion	broken	0
+edit_frozen	test_inversion	pages_malloc_kind_big	42
+edit_frozen	test_inversion	rollup_kb_Private_Dirty	11624
+edit_frozen	test_inversion	pages_data_anon	44
+edit_frozen	test_inversion	malloc_system_bytes	0
+edit_frozen	test_inversion	words_malloc_kind_size	587
+edit_frozen	test_inversion	ended	1
+edit_frozen	test_inversion	pages_data_library	6
+edit_frozen	test_inversion	malloc_heap_arrays	1238
+edit_frozen	test_inversion	words_malloc_kind_big	45
+edit_frozen	test_inversion	pass	74
+edit_frozen	test_inversion	words_pool_new_in_free_cell	94955
+edit_frozen	test_inversion	parent_malloc_heap_kb	1172976
+edit_frozen	test_inversion	words_data_jit	140
+edit_frozen	test_inversion	error	0
+edit_frozen	test_inversion	parent_malloc_fast_chunks	0
+edit_frozen	test_inversion	words_malloc_kind_other	10330
+edit_frozen	test_inversion	pages_pool_class_free_space	229
+edit_frozen	test_inversion	words_pool_old_object	58
+edit_frozen	test_inversion	pages_copied_image	23
+edit_frozen	test_inversion	pages_new_anon	1
+edit_frozen	test_inversion	pages_equal_anon	13
+edit_frozen	test_inversion	words_data_library	73
+edit_frozen	test_inversion	full_collections	0
+edit_frozen	test_inversion	words_bits_anon	38
+edit_frozen	test_inversion	pages_copied_stack	23
+edit_frozen	test_inversion	pages_equal_pool	5
+edit_frozen	test_inversion	pages_copied_malloc	2522
+edit_frozen	test_inversion	malloc_used_bytes	69104
+edit_frozen	test_inversion	pages_pool_class_old_field	33
+edit_frozen	test_inversion	pages_bits_only_pool	6
+edit_frozen	test_inversion	jit_bytes	4178
+edit_frozen	test_inversion	words_data_malloc	50164
+edit_frozen	test_inversion	pages_data_jit	1
+edit_frozen	test_inversion	words_bits_library	3
+edit_frozen	test_inversion	malloc_arrays_checked	1238
+edit_frozen	test_inversion	pages_equal_image	4
+edit_frozen	test_inversion	pages_copied_jit	1
+edit_frozen	test_inversion	pages_data_image	17
+edit_frozen	test_inversion	compile_ms	2
+edit_frozen	test_inversion	pages_malloc_kind_other	603
+edit_frozen	test_inversion	words_bits_image	6
+edit_frozen	test_inversion	words_malloc_kind_array	109
+edit_frozen	test_inversion	words_pool_header_bits	19
+edit_frozen	test_inversion	words_malloc_kind_free_links	3823
+edit_frozen	test_inversion	words_pool_cell_used_again	20
+edit_frozen	test_inversion	rollup_kb_Private_Clean	564
+edit_frozen	test_inversion	words_data_stack	10364
+edit_frozen	test_inversion	pages_malloc_kind_size	14
+edit_frozen	test_inversion	fail	0
+edit_frozen	test_inversion	malloc_heap_regions	13
+edit_frozen	test_inversion	words_image_header	4
+edit_frozen	test_inversion	words_bits_jit	0
+edit_frozen	test_inversion	malloc_heap_chunks	91360
+edit_frozen	test_inversion	words_data_image	28
+edit_frozen	test_inversion	malloc_heap_free_chunks	23345
+edit_frozen	test_inversion	pages_pool_class_header	6
+edit_frozen	test_inversion	pages_equal_malloc	279
+edit_frozen	test_inversion	words_malloc_kind_free_body	38729
+edit_frozen	test_inversion	words_data_anon	777
+edit_frozen	test_inversion	time_ns	17044066
+edit_frozen	test_inversion	parent_malloc_free_chunks	23351
+edit_frozen	test_inversion	words_bits_stack	148
+edit_frozen	test_inversion	words_bits_malloc	3459
+edit_frozen	test_inversion	pages_bits_only_image	2
+edit_frozen	test_inversion	live_bytes	902448
+edit_frozen	test_inversion	field:image: Memory{Any}[elements]	9
+edit_frozen	test_inversion	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	86
+edit_frozen	test_inversion	field:malloc other: >1 MB	138
+edit_frozen	test_inversion	field:malloc big object: SimpleVector[elements]	43
+edit_frozen	test_inversion	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+edit_frozen	test_inversion	field:malloc array: Memory{UInt16}[elements] <=64 KB	51
+edit_frozen	test_inversion	field:malloc: the size words of a chunk	587
+edit_frozen	test_inversion	field:Memory{Any}[elements]	4
+edit_frozen	test_inversion	field:Core.Array.ref	2
+edit_frozen	test_inversion	field:malloc other: <=4 KB	5831
+edit_frozen	test_inversion	field:malloc other: <=1 MB	428
+edit_frozen	test_inversion	field:malloc big object: Core.SimpleVector.(header)	2
+edit_frozen	test_inversion	field:Core.Array.size	6
+edit_frozen	test_inversion	field:Core.MethodInstance.cache_with_orig	6
+edit_frozen	test_inversion	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	7
+edit_frozen	test_inversion	field:malloc: free chunk, its links	3823
+edit_frozen	test_inversion	field:SimpleVector[elements]	10
+edit_frozen	test_inversion	field:malloc other: <=256 B	1869
+edit_frozen	test_inversion	field:image: Core.GenericMemory.(header)	3
+edit_frozen	test_inversion	field:malloc array: Memory{UInt16}[elements] <=1 MB	1
+edit_frozen	test_inversion	field:Core.TypeMapEntry.func	5
+edit_frozen	test_inversion	field:Core.Method.isva	1
+edit_frozen	test_inversion	field:malloc other: first word into libc.so.6, <=4 KB	2
+edit_frozen	test_inversion	field:malloc: free chunk, the rest	38729
+edit_frozen	test_inversion	field:image: Base.IdDict.(header)	1
+edit_frozen	test_inversion	field:image: (no header found)	15
+edit_frozen	test_inversion	field:malloc array: Memory{Any}[elements] <=4 KB	1
+edit_frozen	test_inversion	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	6
+edit_frozen	test_inversion	field:image: Base.IdDict.ht	1
+edit_frozen	test_inversion	field:image: Base.IdDict.ndel	1
+edit_frozen	test_inversion	field:malloc array: Memory{Any}[elements] <=1 MB	56
+edit_frozen	test_inversion	field:malloc other: first word into sys.so, <=1 MB	31
+edit_frozen	test_inversion	field:image: Core.TypeName.flags	1
+edit_frozen	test_inversion	field:Memory{UInt8}[elements]	23
+edit_frozen	test_inversion	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	157
+edit_frozen	test_inversion	field:image: Core.Array.size	2
+edit_frozen	test_inversion	field:image: Base.IdDict.count	1
+edit_frozen	test_inversion	field:Core.Method.specializations	1
+edit_frozen	test_inversion	field:malloc other: <=64 KB	1774
+edit_frozen	test_gesture_binding	rollup_kb_Swap	0
+edit_frozen	test_gesture_binding	pages_malloc_kind_array	48
+edit_frozen	test_gesture_binding	pages_data_stack	29
+edit_frozen	test_gesture_binding	pages_data_pool	1897
+edit_frozen	test_gesture_binding	parent_malloc_free_kb	1070681
+edit_frozen	test_gesture_binding	rollup_kb_Rss	1948796
+edit_frozen	test_gesture_binding	pages_bits_only_malloc	19
+edit_frozen	test_gesture_binding	pages_malloc_kind_free_links	1217
+edit_frozen	test_gesture_binding	rollup_kb_Shared_Clean	158844
+edit_frozen	test_gesture_binding	rollup_kb_Pss	627501
+edit_frozen	test_gesture_binding	pages_malloc_kind_free_body	2511
+edit_frozen	test_gesture_binding	rollup_kb_AnonHugePages	0
+edit_frozen	test_gesture_binding	words_pool_free_cells	72
+edit_frozen	test_gesture_binding	pages_copied_anon	138
+edit_frozen	test_gesture_binding	malloc_heap_kb	1171220
+edit_frozen	test_gesture_binding	malloc_heap_walked_kb	1171220
+edit_frozen	test_gesture_binding	pages_copied_library	6
+edit_frozen	test_gesture_binding	pages_copied_pool	1927
+edit_frozen	test_gesture_binding	allocated_bytes	7300304
+edit_frozen	test_gesture_binding	pages_data_malloc	5154
+edit_frozen	test_gesture_binding	pool_2m_ranges_copied_whole	0
+edit_frozen	test_gesture_binding	collections	0
+edit_frozen	test_gesture_binding	rollup_kb_Shared_Dirty	1757724
+edit_frozen	test_gesture_binding	broken	0
+edit_frozen	test_gesture_binding	pages_new_jit	2
+edit_frozen	test_gesture_binding	pages_malloc_kind_big	129
+edit_frozen	test_gesture_binding	rollup_kb_Private_Dirty	31028
+edit_frozen	test_gesture_binding	pages_data_anon	116
+edit_frozen	test_gesture_binding	malloc_system_bytes	0
+edit_frozen	test_gesture_binding	words_malloc_kind_size	1946
+edit_frozen	test_gesture_binding	ended	1
+edit_frozen	test_gesture_binding	pages_data_library	6
+edit_frozen	test_gesture_binding	malloc_heap_arrays	1240
+edit_frozen	test_gesture_binding	words_malloc_kind_big	157
+edit_frozen	test_gesture_binding	pass	99
+edit_frozen	test_gesture_binding	words_pool_new_in_free_cell	834816
+edit_frozen	test_gesture_binding	parent_malloc_heap_kb	1172976
+edit_frozen	test_gesture_binding	words_data_jit	169
+edit_frozen	test_gesture_binding	error	0
+edit_frozen	test_gesture_binding	parent_malloc_fast_chunks	0
+edit_frozen	test_gesture_binding	words_malloc_kind_other	34223
+edit_frozen	test_gesture_binding	pages_pool_class_free_space	1839
+edit_frozen	test_gesture_binding	words_pool_old_object	277
+edit_frozen	test_gesture_binding	pages_copied_image	89
+edit_frozen	test_gesture_binding	pages_new_anon	1
+edit_frozen	test_gesture_binding	pages_equal_anon	22
+edit_frozen	test_gesture_binding	words_data_library	125
+edit_frozen	test_gesture_binding	full_collections	0
+edit_frozen	test_gesture_binding	words_bits_anon	49
+edit_frozen	test_gesture_binding	pages_copied_stack	29
+edit_frozen	test_gesture_binding	pages_equal_pool	6
+edit_frozen	test_gesture_binding	pages_copied_malloc	5564
+edit_frozen	test_gesture_binding	malloc_used_bytes	105824
+edit_frozen	test_gesture_binding	pages_pool_class_old_field	58
+edit_frozen	test_gesture_binding	pages_bits_only_pool	24
+edit_frozen	test_gesture_binding	jit_bytes	24776
+edit_frozen	test_gesture_binding	words_data_malloc	311786
+edit_frozen	test_gesture_binding	pages_data_jit	1
+edit_frozen	test_gesture_binding	words_bits_library	2
+edit_frozen	test_gesture_binding	malloc_arrays_checked	1240
+edit_frozen	test_gesture_binding	pages_equal_image	33
+edit_frozen	test_gesture_binding	pages_copied_jit	1
+edit_frozen	test_gesture_binding	pages_data_image	49
+edit_frozen	test_gesture_binding	compile_ms	44
+edit_frozen	test_gesture_binding	pages_malloc_kind_other	1242
+edit_frozen	test_gesture_binding	words_bits_image	18
+edit_frozen	test_gesture_binding	words_malloc_kind_array	618
+edit_frozen	test_gesture_binding	words_pool_header_bits	65
+edit_frozen	test_gesture_binding	words_malloc_kind_free_links	11349
+edit_frozen	test_gesture_binding	rollup_kb_Private_Clean	1200
+edit_frozen	test_gesture_binding	words_data_stack	13105
+edit_frozen	test_gesture_binding	pages_malloc_kind_size	26
+edit_frozen	test_gesture_binding	fail	0
+edit_frozen	test_gesture_binding	malloc_heap_regions	13
+edit_frozen	test_gesture_binding	words_image_header	8
+edit_frozen	test_gesture_binding	words_bits_jit	0
+edit_frozen	test_gesture_binding	malloc_heap_chunks	91362
+edit_frozen	test_gesture_binding	words_data_image	72
+edit_frozen	test_gesture_binding	malloc_heap_free_chunks	23345
+edit_frozen	test_gesture_binding	pages_pool_class_header	24
+edit_frozen	test_gesture_binding	pages_equal_malloc	391
+edit_frozen	test_gesture_binding	words_malloc_kind_free_body	271664
+edit_frozen	test_gesture_binding	words_data_anon	1751
+edit_frozen	test_gesture_binding	time_ns	59968723
+edit_frozen	test_gesture_binding	parent_malloc_free_chunks	23351
+edit_frozen	test_gesture_binding	words_bits_stack	208
+edit_frozen	test_gesture_binding	words_bits_malloc	8171
+edit_frozen	test_gesture_binding	pages_bits_only_image	7
+edit_frozen	test_gesture_binding	live_bytes	7407728
+edit_frozen	test_gesture_binding	field:malloc other: >1 MB	2933
+edit_frozen	test_gesture_binding	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+edit_frozen	test_gesture_binding	field:malloc other: <=1 MB	5277
+edit_frozen	test_gesture_binding	field:malloc: free chunk, its links	11349
+edit_frozen	test_gesture_binding	field:malloc array: Memory{UInt16}[elements] <=1 MB	8
+edit_frozen	test_gesture_binding	field:malloc other: first word into libc.so.6, <=4 KB	2
+edit_frozen	test_gesture_binding	field:image: (no header found)	24
+edit_frozen	test_gesture_binding	field:malloc array: Memory{Any}[elements] <=64 KB	137
+edit_frozen	test_gesture_binding	field:image: Base.IdDict.count	1
+edit_frozen	test_gesture_binding	field:Core.Method.specializations	1
+edit_frozen	test_gesture_binding	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	91
+edit_frozen	test_gesture_binding	field:malloc array: Memory{UInt16}[elements] <=4 KB	36
+edit_frozen	test_gesture_binding	field:malloc big object: SimpleVector[elements]	152
+edit_frozen	test_gesture_binding	field:Core.Array.ref	8
+edit_frozen	test_gesture_binding	field:Core.Array.size	13
+edit_frozen	test_gesture_binding	field:image: Core.GenericMemory.(header)	2
+edit_frozen	test_gesture_binding	field:malloc other: first word into libc.so.6, <=64 KB	2111
+edit_frozen	test_gesture_binding	field:malloc array: Memory{Any}[elements] <=4 KB	26
+edit_frozen	test_gesture_binding	field:image: Base.IdDict.ndel	1
+edit_frozen	test_gesture_binding	field:malloc other: first word into sys.so, <=1 MB	246
+edit_frozen	test_gesture_binding	field:image: Core.Array.size	28
+edit_frozen	test_gesture_binding	field:image: Core.Method.specializations	3
+edit_frozen	test_gesture_binding	field:image: Memory{Any}[elements]	11
+edit_frozen	test_gesture_binding	field:Memory{Any}[elements]	46
+edit_frozen	test_gesture_binding	field:malloc: the size words of a chunk	1946
+edit_frozen	test_gesture_binding	field:malloc big object: Core.SimpleVector.(header)	5
+edit_frozen	test_gesture_binding	field:Core.MethodInstance.cache_with_orig	3
+edit_frozen	test_gesture_binding	field:SimpleVector[elements]	118
+edit_frozen	test_gesture_binding	field:malloc other: <=256 B	3089
+edit_frozen	test_gesture_binding	field:Core.TypeMapEntry.func	5
+edit_frozen	test_gesture_binding	field:image: Core.Array.(header)	2
+edit_frozen	test_gesture_binding	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	6
+edit_frozen	test_gesture_binding	field:malloc array: Memory{Any}[elements] <=1 MB	258
+edit_frozen	test_gesture_binding	field:Memory{UInt8}[elements]	82
+edit_frozen	test_gesture_binding	field:image: Core.Method.(header)	4
+edit_frozen	test_gesture_binding	field:image: Core.TypeMapEntry.next	5
+edit_frozen	test_gesture_binding	field:malloc array: Memory{UInt16}[elements] <=64 KB	153
+edit_frozen	test_gesture_binding	field:malloc other: <=4 KB	13626
+edit_frozen	test_gesture_binding	field:image: Core.Array.ref	4
+edit_frozen	test_gesture_binding	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	7
+edit_frozen	test_gesture_binding	field:image: Core.Method.speckeyset	2
+edit_frozen	test_gesture_binding	field:Core.Method.isva	1
+edit_frozen	test_gesture_binding	field:malloc: free chunk, the rest	271664
+edit_frozen	test_gesture_binding	field:malloc other: first word into libc.so.6, <=1 MB	214
+edit_frozen	test_gesture_binding	field:image: Core.TypeName.flags	3
+edit_frozen	test_gesture_binding	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	228
+edit_frozen	test_gesture_binding	field:malloc other: <=64 KB	6392
+edit_frozen	test_editor_feeds	rollup_kb_Swap	0
+edit_frozen	test_editor_feeds	pages_malloc_kind_array	21
+edit_frozen	test_editor_feeds	pages_data_stack	20
+edit_frozen	test_editor_feeds	pages_data_pool	669
+edit_frozen	test_editor_feeds	parent_malloc_free_kb	1070673
+edit_frozen	test_editor_feeds	rollup_kb_Rss	1962164
+edit_frozen	test_editor_feeds	pages_bits_only_malloc	16
+edit_frozen	test_editor_feeds	pages_malloc_kind_free_links	746
+edit_frozen	test_editor_feeds	rollup_kb_Shared_Clean	157660
+edit_frozen	test_editor_feeds	rollup_kb_Pss	683350
+edit_frozen	test_editor_feeds	pages_malloc_kind_free_body	14612
+edit_frozen	test_editor_feeds	rollup_kb_AnonHugePages	0
+edit_frozen	test_editor_feeds	words_pool_free_cells	63
+edit_frozen	test_editor_feeds	pages_copied_anon	100
+edit_frozen	test_editor_feeds	malloc_heap_kb	1171220
+edit_frozen	test_editor_feeds	malloc_heap_walked_kb	1171220
+edit_frozen	test_editor_feeds	pages_copied_library	8
+edit_frozen	test_editor_feeds	pages_copied_pool	685
+edit_frozen	test_editor_feeds	allocated_bytes	6267048
+edit_frozen	test_editor_feeds	pages_data_malloc	16070
+edit_frozen	test_editor_feeds	pool_2m_ranges_copied_whole	0
+edit_frozen	test_editor_feeds	collections	0
+edit_frozen	test_editor_feeds	rollup_kb_Shared_Dirty	1719840
+edit_frozen	test_editor_feeds	broken	0
+edit_frozen	test_editor_feeds	pages_new_jit	1
+edit_frozen	test_editor_feeds	pages_malloc_kind_big	15
+edit_frozen	test_editor_feeds	rollup_kb_Private_Dirty	68904
+edit_frozen	test_editor_feeds	pages_data_anon	91
+edit_frozen	test_editor_feeds	malloc_system_bytes	0
+edit_frozen	test_editor_feeds	words_malloc_kind_size	15810
+edit_frozen	test_editor_feeds	ended	1
+edit_frozen	test_editor_feeds	pages_data_library	8
+edit_frozen	test_editor_feeds	malloc_heap_arrays	1244
+edit_frozen	test_editor_feeds	words_malloc_kind_big	31
+edit_frozen	test_editor_feeds	pass	21
+edit_frozen	test_editor_feeds	words_pool_new_in_free_cell	272257
+edit_frozen	test_editor_feeds	parent_malloc_heap_kb	1172976
+edit_frozen	test_editor_feeds	words_data_jit	235
+edit_frozen	test_editor_feeds	error	0
+edit_frozen	test_editor_feeds	parent_malloc_fast_chunks	0
+edit_frozen	test_editor_feeds	words_malloc_kind_other	26642
+edit_frozen	test_editor_feeds	pages_pool_class_free_space	639
+edit_frozen	test_editor_feeds	words_pool_old_object	42
+edit_frozen	test_editor_feeds	pages_copied_image	75
+edit_frozen	test_editor_feeds	pages_new_anon	1
+edit_frozen	test_editor_feeds	pages_equal_anon	9
+edit_frozen	test_editor_feeds	words_data_library	217
+edit_frozen	test_editor_feeds	full_collections	0
+edit_frozen	test_editor_feeds	words_bits_anon	16
+edit_frozen	test_editor_feeds	pages_copied_stack	20
+edit_frozen	test_editor_feeds	pages_equal_pool	5
+edit_frozen	test_editor_feeds	pages_copied_malloc	16333
+edit_frozen	test_editor_feeds	malloc_used_bytes	54301440
+edit_frozen	test_editor_feeds	pages_pool_class_old_field	30
+edit_frozen	test_editor_feeds	pages_bits_only_pool	11
+edit_frozen	test_editor_feeds	jit_bytes	5816
+edit_frozen	test_editor_feeds	words_data_malloc	5423503
+edit_frozen	test_editor_feeds	pages_data_jit	3
+edit_frozen	test_editor_feeds	words_bits_library	3
+edit_frozen	test_editor_feeds	malloc_arrays_checked	1244
+edit_frozen	test_editor_feeds	pages_equal_image	23
+edit_frozen	test_editor_feeds	pages_copied_jit	3
+edit_frozen	test_editor_feeds	pages_data_image	42
+edit_frozen	test_editor_feeds	compile_ms	13
+edit_frozen	test_editor_feeds	pages_malloc_kind_other	598
+edit_frozen	test_editor_feeds	words_bits_image	16
+edit_frozen	test_editor_feeds	words_malloc_kind_array	77
+edit_frozen	test_editor_feeds	words_pool_header_bits	26
+edit_frozen	test_editor_feeds	words_malloc_kind_free_links	25090
+edit_frozen	test_editor_feeds	rollup_kb_Private_Clean	15760
+edit_frozen	test_editor_feeds	words_data_stack	9189
+edit_frozen	test_editor_feeds	pages_malloc_kind_size	94
+edit_frozen	test_editor_feeds	fail	0
+edit_frozen	test_editor_feeds	malloc_heap_regions	13
+edit_frozen	test_editor_feeds	words_image_header	11
+edit_frozen	test_editor_feeds	words_bits_jit	0
+edit_frozen	test_editor_feeds	malloc_heap_chunks	91366
+edit_frozen	test_editor_feeds	words_data_image	70
+edit_frozen	test_editor_feeds	malloc_heap_free_chunks	23345
+edit_frozen	test_editor_feeds	pages_pool_class_header	11
+edit_frozen	test_editor_feeds	pages_equal_malloc	247
+edit_frozen	test_editor_feeds	words_malloc_kind_free_body	5376812
+edit_frozen	test_editor_feeds	words_data_anon	867
+edit_frozen	test_editor_feeds	time_ns	101864631
+edit_frozen	test_editor_feeds	parent_malloc_free_chunks	23351
+edit_frozen	test_editor_feeds	words_bits_stack	162
+edit_frozen	test_editor_feeds	words_bits_malloc	20959
+edit_frozen	test_editor_feeds	pages_bits_only_image	10
+edit_frozen	test_editor_feeds	live_bytes	6371352
+edit_frozen	test_editor_feeds	field:malloc other: >1 MB	1294
+edit_frozen	test_editor_feeds	field:image: Core.UnionAll.(header)	1
+edit_frozen	test_editor_feeds	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+edit_frozen	test_editor_feeds	field:malloc other: <=1 MB	2662
+edit_frozen	test_editor_feeds	field:image: Base.ReentrantLock.(header)	1
+edit_frozen	test_editor_feeds	field:malloc: free chunk, its links	25090
+edit_frozen	test_editor_feeds	field:malloc other: first word into libc.so.6, <=4 KB	6
+edit_frozen	test_editor_feeds	field:image: (no header found)	36
+edit_frozen	test_editor_feeds	field:image: Core.SSAValue.(header)	1
+edit_frozen	test_editor_feeds	field:malloc array: Memory{Any}[elements] <=64 KB	6
+edit_frozen	test_editor_feeds	field:image: Base.IdDict.count	1
+edit_frozen	test_editor_feeds	field:Core.Method.specializations	1
+edit_frozen	test_editor_feeds	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	83
+edit_frozen	test_editor_feeds	field:malloc array: Memory{UInt16}[elements] <=4 KB	12
+edit_frozen	test_editor_feeds	field:malloc big object: SimpleVector[elements]	26
+edit_frozen	test_editor_feeds	field:Core.Array.ref	2
+edit_frozen	test_editor_feeds	field:image: Base.Iterators.Stateful.(header)	1
+edit_frozen	test_editor_feeds	field:Core.Array.size	4
+edit_frozen	test_editor_feeds	field:image: Core.GenericMemory.(header)	1
+edit_frozen	test_editor_feeds	field:image: Base.IdDict.(header)	1
+edit_frozen	test_editor_feeds	field:malloc other: first word into libc.so.6, <=64 KB	672
+edit_frozen	test_editor_feeds	field:malloc array: Memory{Any}[elements] <=4 KB	1
+edit_frozen	test_editor_feeds	field:image: Base.IdDict.ndel	1
+edit_frozen	test_editor_feeds	field:malloc other: first word into sys.so, <=1 MB	46
+edit_frozen	test_editor_feeds	field:image: Core.Array.size	13
+edit_frozen	test_editor_feeds	field:image: Core.Method.specializations	1
+edit_frozen	test_editor_feeds	field:image: Base.Regex.regex	1
+edit_frozen	test_editor_feeds	field:image: Memory{Any}[elements]	11
+edit_frozen	test_editor_feeds	field:image: Core.Binding.(header)	1
+edit_frozen	test_editor_feeds	field:Memory{Any}[elements]	18
+edit_frozen	test_editor_feeds	field:malloc: the size words of a chunk	15810
+edit_frozen	test_editor_feeds	field:image: Core.SimpleVector.(header)	2
+edit_frozen	test_editor_feeds	field:malloc big object: Core.SimpleVector.(header)	5
+edit_frozen	test_editor_feeds	field:Core.MethodInstance.cache_with_orig	6
+edit_frozen	test_editor_feeds	field:SimpleVector[elements]	3
+edit_frozen	test_editor_feeds	field:malloc other: <=256 B	3263
+edit_frozen	test_editor_feeds	field:Core.TypeMapEntry.func	5
+edit_frozen	test_editor_feeds	field:image: Core.Array.(header)	1
+edit_frozen	test_editor_feeds	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	5
+edit_frozen	test_editor_feeds	field:malloc array: Memory{Any}[elements] <=1 MB	30
+edit_frozen	test_editor_feeds	field:Memory{UInt8}[elements]	2
+edit_frozen	test_editor_feeds	field:image: SimpleVector[elements]	4
+edit_frozen	test_editor_feeds	field:image: Core.Method.(header)	1
+edit_frozen	test_editor_feeds	field:malloc array: Memory{UInt16}[elements] <=64 KB	28
+edit_frozen	test_editor_feeds	field:malloc other: <=4 KB	14004
+edit_frozen	test_editor_feeds	field:image: Core.Array.ref	2
+edit_frozen	test_editor_feeds	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	8
+edit_frozen	test_editor_feeds	field:Core.Method.isva	1
+edit_frozen	test_editor_feeds	field:image: Core.Binding.partitions	1
+edit_frozen	test_editor_feeds	field:malloc: free chunk, the rest	5376812
+edit_frozen	test_editor_feeds	field:image: Base.Iterators.Stateful.nextvalstate	1
+edit_frozen	test_editor_feeds	field:malloc other: first word into libc.so.6, <=1 MB	96
+edit_frozen	test_editor_feeds	field:image: Base.IdDict.ht	1
+edit_frozen	test_editor_feeds	field:image: Core.TypeName.flags	2
+edit_frozen	test_editor_feeds	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	210
+edit_frozen	test_editor_feeds	field:malloc other: <=64 KB	4292
+edit_frozen	test_frame_guard	rollup_kb_Swap	0
+edit_frozen	test_frame_guard	pages_malloc_kind_array	60
+edit_frozen	test_frame_guard	pages_data_stack	20
+edit_frozen	test_frame_guard	pages_data_pool	824
+edit_frozen	test_frame_guard	parent_malloc_free_kb	1070185
+edit_frozen	test_frame_guard	rollup_kb_Rss	1145412
+edit_frozen	test_frame_guard	pages_bits_only_malloc	11
+edit_frozen	test_frame_guard	pages_malloc_kind_free_links	1358
+edit_frozen	test_frame_guard	rollup_kb_Shared_Clean	306232
+edit_frozen	test_frame_guard	rollup_kb_Pss	428620
+edit_frozen	test_frame_guard	pages_malloc_kind_free_body	13372
+edit_frozen	test_frame_guard	rollup_kb_AnonHugePages	0
+edit_frozen	test_frame_guard	words_pool_free_cells	205257
+edit_frozen	test_frame_guard	pages_copied_anon	3855
+edit_frozen	test_frame_guard	malloc_heap_kb	1171220
+edit_frozen	test_frame_guard	malloc_heap_walked_kb	1171220
+edit_frozen	test_frame_guard	pages_copied_library	6
+edit_frozen	test_frame_guard	pages_copied_pool	1239
+edit_frozen	test_frame_guard	allocated_bytes	122224320
+edit_frozen	test_frame_guard	pages_data_malloc	15813
+edit_frozen	test_frame_guard	pool_2m_ranges_copied_whole	0
+edit_frozen	test_frame_guard	collections	17
+edit_frozen	test_frame_guard	rollup_kb_Shared_Dirty	751920
+edit_frozen	test_frame_guard	broken	0
+edit_frozen	test_frame_guard	pages_new_jit	1
+edit_frozen	test_frame_guard	pages_malloc_kind_big	56
+edit_frozen	test_frame_guard	rollup_kb_Private_Dirty	83612
+edit_frozen	test_frame_guard	pages_data_anon	3836
+edit_frozen	test_frame_guard	malloc_system_bytes	-15237120
+edit_frozen	test_frame_guard	words_malloc_kind_size	1629
+edit_frozen	test_frame_guard	ended	1
+edit_frozen	test_frame_guard	pages_data_library	6
+edit_frozen	test_frame_guard	malloc_heap_arrays	1248
+edit_frozen	test_frame_guard	words_malloc_kind_big	69
+edit_frozen	test_frame_guard	pass	16
+edit_frozen	test_frame_guard	words_pool_new_in_free_cell	10921
+edit_frozen	test_frame_guard	parent_malloc_heap_kb	1172976
+edit_frozen	test_frame_guard	words_data_jit	173
+edit_frozen	test_frame_guard	error	0
+edit_frozen	test_frame_guard	parent_malloc_fast_chunks	0
+edit_frozen	test_frame_guard	words_malloc_kind_other	23969
+edit_frozen	test_frame_guard	pages_pool_class_free_space	764
+edit_frozen	test_frame_guard	words_pool_old_object	105
+edit_frozen	test_frame_guard	pages_copied_image	101
+edit_frozen	test_frame_guard	pages_equal_anon	19
+edit_frozen	test_frame_guard	words_data_library	131
+edit_frozen	test_frame_guard	full_collections	17
+edit_frozen	test_frame_guard	words_bits_anon	879
+edit_frozen	test_frame_guard	pages_copied_stack	20
+edit_frozen	test_frame_guard	pages_equal_pool	404
+edit_frozen	test_frame_guard	pages_copied_malloc	16362
+edit_frozen	test_frame_guard	malloc_used_bytes	108368
+edit_frozen	test_frame_guard	pages_bits_only_pool	11
+edit_frozen	test_frame_guard	pages_pool_class_old_field	57
+edit_frozen	test_frame_guard	jit_bytes	19684
+edit_frozen	test_frame_guard	words_data_malloc	6021945
+edit_frozen	test_frame_guard	pages_data_jit	1
+edit_frozen	test_frame_guard	words_bits_library	1
+edit_frozen	test_frame_guard	malloc_arrays_checked	1248
+edit_frozen	test_frame_guard	pages_equal_image	48
+edit_frozen	test_frame_guard	pages_copied_jit	1
+edit_frozen	test_frame_guard	pages_data_image	41
+edit_frozen	test_frame_guard	compile_ms	51
+edit_frozen	test_frame_guard	pages_malloc_kind_other	967
+edit_frozen	test_frame_guard	words_bits_image	16
+edit_frozen	test_frame_guard	words_malloc_kind_array	845
+edit_frozen	test_frame_guard	words_pool_header_bits	50
+edit_frozen	test_frame_guard	words_malloc_kind_free_links	9318
+edit_frozen	test_frame_guard	words_pool_cell_used_again	343
+edit_frozen	test_frame_guard	rollup_kb_Private_Clean	3648
+edit_frozen	test_frame_guard	words_data_stack	9103
+edit_frozen	test_frame_guard	pages_malloc_kind_size	11
+edit_frozen	test_frame_guard	fail	0
+edit_frozen	test_frame_guard	malloc_heap_regions	13
+edit_frozen	test_frame_guard	words_image_header	6
+edit_frozen	test_frame_guard	words_bits_jit	0
+edit_frozen	test_frame_guard	malloc_heap_chunks	91373
+edit_frozen	test_frame_guard	words_pool_object_freed	2604
+edit_frozen	test_frame_guard	words_data_image	66
+edit_frozen	test_frame_guard	malloc_heap_free_chunks	23345
+edit_frozen	test_frame_guard	pages_pool_class_header	14
+edit_frozen	test_frame_guard	pages_equal_malloc	538
+edit_frozen	test_frame_guard	words_malloc_kind_free_body	5997789
+edit_frozen	test_frame_guard	words_data_anon	1875996
+edit_frozen	test_frame_guard	time_ns	514523759
+edit_frozen	test_frame_guard	parent_malloc_free_chunks	23351
+edit_frozen	test_frame_guard	words_bits_stack	143
+edit_frozen	test_frame_guard	words_bits_malloc	11674
+edit_frozen	test_frame_guard	pages_bits_only_image	12
+edit_frozen	test_frame_guard	live_bytes	99408
+edit_frozen	test_frame_guard	field:malloc other: >1 MB	694
+edit_frozen	test_frame_guard	field:image: Core.Task.(header)	1
+edit_frozen	test_frame_guard	field:image: Core.UnionAll.(header)	1
+edit_frozen	test_frame_guard	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+edit_frozen	test_frame_guard	field:malloc other: <=1 MB	4050
+edit_frozen	test_frame_guard	field:malloc: free chunk, its links	9318
+edit_frozen	test_frame_guard	field:malloc array: Memory{UInt16}[elements] <=1 MB	1
+edit_frozen	test_frame_guard	field:malloc other: first word into libc.so.6, <=4 KB	2
+edit_frozen	test_frame_guard	field:image: Core.TypeMapLevel.arg1	1
+edit_frozen	test_frame_guard	field:image: (no header found)	26
+edit_frozen	test_frame_guard	field:malloc big object: Core.TypeofBottom+1376	1
+edit_frozen	test_frame_guard	field:malloc array: Memory{Any}[elements] <=64 KB	36
+edit_frozen	test_frame_guard	field:image: Base.IdDict.count	1
+edit_frozen	test_frame_guard	field:Core.Method.specializations	1
+edit_frozen	test_frame_guard	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	93
+edit_frozen	test_frame_guard	field:malloc array: Memory{UInt16}[elements] <=4 KB	13
+edit_frozen	test_frame_guard	field:malloc big object: SimpleVector[elements]	55
+edit_frozen	test_frame_guard	field:Core.Array.ref	4
+edit_frozen	test_frame_guard	field:Core.Array.size	13
+edit_frozen	test_frame_guard	field:image: Base.IdDict.(header)	1
+edit_frozen	test_frame_guard	field:malloc other: first word into libc.so.6, <=64 KB	72
+edit_frozen	test_frame_guard	field:malloc array: Memory{Any}[elements] <=4 KB	3
+edit_frozen	test_frame_guard	field:image: Base.IdDict.ndel	1
+edit_frozen	test_frame_guard	field:malloc other: first word into sys.so, <=1 MB	172
+edit_frozen	test_frame_guard	field:image: Core.Array.size	26
+edit_frozen	test_frame_guard	field:malloc array: Memory{String}[elements] <=4 KB	531
+edit_frozen	test_frame_guard	field:image: Memory{Any}[elements]	5
+edit_frozen	test_frame_guard	field:image: Core.TypeMapLevel.(header)	1
+edit_frozen	test_frame_guard	field:Memory{Any}[elements]	40
+edit_frozen	test_frame_guard	field:malloc: the size words of a chunk	1629
+edit_frozen	test_frame_guard	field:malloc big object: Core.SimpleVector.(header)	13
+edit_frozen	test_frame_guard	field:Core.MethodInstance.cache_with_orig	14
+edit_frozen	test_frame_guard	field:SimpleVector[elements]	9
+edit_frozen	test_frame_guard	field:malloc other: <=256 B	2973
+edit_frozen	test_frame_guard	field:malloc array: Memory{Int64}[elements] <=4 KB	146
+edit_frozen	test_frame_guard	field:Core.TypeMapEntry.func	14
+edit_frozen	test_frame_guard	field:image: Core.Array.(header)	2
+edit_frozen	test_frame_guard	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	6
+edit_frozen	test_frame_guard	field:malloc array: Memory{Any}[elements] <=1 MB	61
+edit_frozen	test_frame_guard	field:Memory{UInt8}[elements]	9
+edit_frozen	test_frame_guard	field:image: Core.TypeMapEntry.next	5
+edit_frozen	test_frame_guard	field:malloc array: Memory{UInt16}[elements] <=64 KB	54
+edit_frozen	test_frame_guard	field:malloc other: <=4 KB	11070
+edit_frozen	test_frame_guard	field:image: Core.Array.ref	8
+edit_frozen	test_frame_guard	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	7
+edit_frozen	test_frame_guard	field:Core.Method.isva	1
+edit_frozen	test_frame_guard	field:malloc: free chunk, the rest	5997789
+edit_frozen	test_frame_guard	field:malloc other: first word into libc.so.6, <=1 MB	72
+edit_frozen	test_frame_guard	field:image: Base.IdDict.ht	1
+edit_frozen	test_frame_guard	field:image: Core.TypeName.flags	2
+edit_frozen	test_frame_guard	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	244
+edit_frozen	test_frame_guard	field:malloc other: <=64 KB	4513
+edit_frozen	test_search_query	rollup_kb_Swap	0
+edit_frozen	test_search_query	pages_malloc_kind_array	212
+edit_frozen	test_search_query	pages_data_stack	36
+edit_frozen	test_search_query	pages_data_pool	15579
+edit_frozen	test_search_query	parent_malloc_free_kb	1070177
+edit_frozen	test_search_query	rollup_kb_Rss	2172024
+edit_frozen	test_search_query	pages_bits_only_malloc	13
+edit_frozen	test_search_query	pages_malloc_kind_free_links	1063
+edit_frozen	test_search_query	rollup_kb_Shared_Clean	380528
+edit_frozen	test_search_query	rollup_kb_Pss	779466
+edit_frozen	test_search_query	pages_malloc_kind_free_body	11541
+edit_frozen	test_search_query	rollup_kb_AnonHugePages	0
+edit_frozen	test_search_query	words_pool_free_cells	169
+edit_frozen	test_search_query	pages_copied_anon	183
+edit_frozen	test_search_query	malloc_heap_kb	1171220
+edit_frozen	test_search_query	malloc_heap_walked_kb	1171220
+edit_frozen	test_search_query	pages_copied_library	7
+edit_frozen	test_search_query	pages_copied_pool	15720
+edit_frozen	test_search_query	allocated_bytes	87193232
+edit_frozen	test_search_query	pages_data_malloc	14338
+edit_frozen	test_search_query	pool_2m_ranges_copied_whole	18
+edit_frozen	test_search_query	collections	0
+edit_frozen	test_search_query	rollup_kb_Shared_Dirty	1663272
+edit_frozen	test_search_query	broken	0
+edit_frozen	test_search_query	pages_new_jit	6
+edit_frozen	test_search_query	pages_malloc_kind_big	215
+edit_frozen	test_search_query	rollup_kb_Private_Dirty	125504
+edit_frozen	test_search_query	pages_data_anon	143
+edit_frozen	test_search_query	malloc_system_bytes	0
+edit_frozen	test_search_query	words_malloc_kind_size	11061
+edit_frozen	test_search_query	ended	1
+edit_frozen	test_search_query	pages_data_library	7
+edit_frozen	test_search_query	malloc_heap_arrays	1252
+edit_frozen	test_search_query	words_malloc_kind_big	369
+edit_frozen	test_search_query	pass	61
+edit_frozen	test_search_query	words_pool_new_in_free_cell	6869321
+edit_frozen	test_search_query	parent_malloc_heap_kb	1172976
+edit_frozen	test_search_query	words_data_jit	580
+edit_frozen	test_search_query	error	0
+edit_frozen	test_search_query	parent_malloc_fast_chunks	0
+edit_frozen	test_search_query	words_malloc_kind_other	53201
+edit_frozen	test_search_query	pages_pool_class_free_space	15074
+edit_frozen	test_search_query	words_pool_old_object	1447
+edit_frozen	test_search_query	pages_copied_image	815
+edit_frozen	test_search_query	pages_new_anon	7
+edit_frozen	test_search_query	pages_equal_anon	40
+edit_frozen	test_search_query	words_data_library	187
+edit_frozen	test_search_query	full_collections	0
+edit_frozen	test_search_query	words_bits_anon	51
+edit_frozen	test_search_query	pages_copied_stack	36
+edit_frozen	test_search_query	pages_equal_pool	2
+edit_frozen	test_search_query	pages_copied_malloc	14599
+edit_frozen	test_search_query	malloc_used_bytes	26173552
+edit_frozen	test_search_query	pages_bits_only_pool	139
+edit_frozen	test_search_query	pages_pool_class_old_field	505
+edit_frozen	test_search_query	jit_bytes	24185
+edit_frozen	test_search_query	words_data_malloc	2921714
+edit_frozen	test_search_query	pages_data_jit	3
+edit_frozen	test_search_query	words_bits_library	1
+edit_frozen	test_search_query	malloc_arrays_checked	1252
+edit_frozen	test_search_query	pages_equal_image	339
+edit_frozen	test_search_query	pages_copied_jit	3
+edit_frozen	test_search_query	pages_data_image	333
+edit_frozen	test_search_query	compile_ms	128
+edit_frozen	test_search_query	pages_malloc_kind_other	1127
+edit_frozen	test_search_query	words_bits_image	263
+edit_frozen	test_search_query	words_malloc_kind_array	1384
+edit_frozen	test_search_query	words_pool_header_bits	754
+edit_frozen	test_search_query	words_malloc_kind_free_links	26634
+edit_frozen	test_search_query	words_pool_cell_used_again	626
+edit_frozen	test_search_query	rollup_kb_Private_Clean	2720
+edit_frozen	test_search_query	words_data_stack	16718
+edit_frozen	test_search_query	pages_malloc_kind_size	193
+edit_frozen	test_search_query	fail	0
+edit_frozen	test_search_query	malloc_heap_regions	13
+edit_frozen	test_search_query	words_image_header	109
+edit_frozen	test_search_query	words_bits_jit	0
+edit_frozen	test_search_query	malloc_heap_chunks	91377
+edit_frozen	test_search_query	words_data_image	542
+edit_frozen	test_search_query	malloc_heap_free_chunks	23345
+edit_frozen	test_search_query	pages_pool_class_header	139
+edit_frozen	test_search_query	pages_equal_malloc	248
+edit_frozen	test_search_query	words_malloc_kind_free_body	2879511
+edit_frozen	test_search_query	words_data_anon	1532
+edit_frozen	test_search_query	time_ns	186696236
+edit_frozen	test_search_query	parent_malloc_free_chunks	23351
+edit_frozen	test_search_query	words_bits_stack	301
+edit_frozen	test_search_query	words_bits_malloc	50446
+edit_frozen	test_search_query	pages_bits_only_image	143
+edit_frozen	test_search_query	live_bytes	87298032
+edit_frozen	test_search_query	field:malloc other: >1 MB	2621
+edit_frozen	test_search_query	field:image: Core.UnionAll.(header)	1
+edit_frozen	test_search_query	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=256 B	1
+edit_frozen	test_search_query	field:malloc other: <=1 MB	18320
+edit_frozen	test_search_query	field:malloc: free chunk, its links	26634
+edit_frozen	test_search_query	field:image: Core.MethodInstance.cache_with_orig	1
+edit_frozen	test_search_query	field:Memory{UInt64}[elements]	8
+edit_frozen	test_search_query	field:malloc other: first word into libc.so.6, <=4 KB	2
+edit_frozen	test_search_query	field:image: (no header found)	125
+edit_frozen	test_search_query	field:Memory{UInt16}[elements]	1
+edit_frozen	test_search_query	field:malloc array: Memory{Any}[elements] <=64 KB	284
+edit_frozen	test_search_query	field:Core.Method.specializations	1
+edit_frozen	test_search_query	field:malloc other: first word into libLLVM.so.23.1jl, <=256 B	93
+edit_frozen	test_search_query	field:malloc array: Memory{UInt16}[elements] <=4 KB	67
+edit_frozen	test_search_query	field:malloc big object: SimpleVector[elements]	318
+edit_frozen	test_search_query	field:Core.Array.ref	136
+edit_frozen	test_search_query	field:image: Core.Int32+0	1
+edit_frozen	test_search_query	field:Core.Array.size	257
+edit_frozen	test_search_query	field:image: Core.GenericMemory.(header)	14
+edit_frozen	test_search_query	field:image: Core.GotoNode.(header)	1
+edit_frozen	test_search_query	field:image: Base.IdDict.(header)	1
+edit_frozen	test_search_query	field:malloc other: first word into libc.so.6, <=64 KB	1217
+edit_frozen	test_search_query	field:image: Core.TypeVar.(header)	1
+edit_frozen	test_search_query	field:image: Core.String.(header)	1
+edit_frozen	test_search_query	field:malloc array: Memory{Any}[elements] <=4 KB	109
+edit_frozen	test_search_query	field:image: Core.ReturnNode.(header)	1
+edit_frozen	test_search_query	field:image: Base.IdDict.ndel	1
+edit_frozen	test_search_query	field:malloc other: first word into sys.so, <=1 MB	766
+edit_frozen	test_search_query	field:image: Core.EnterNode.(header)	1
+edit_frozen	test_search_query	field:image: Core.Task.invoked	1
+edit_frozen	test_search_query	field:image: Core.Array.size	378
+edit_frozen	test_search_query	field:image: Core.Method.specializations	11
+edit_frozen	test_search_query	field:image: Memory{Any}[elements]	45
+edit_frozen	test_search_query	field:Memory{Any}[elements]	697
+edit_frozen	test_search_query	field:image: Core.TypeEgal.(header)	1
+edit_frozen	test_search_query	field:malloc: the size words of a chunk	11061
+edit_frozen	test_search_query	field:image: Core.SimpleVector.(header)	12
+edit_frozen	test_search_query	field:malloc big object: Core.SimpleVector.(header)	50
+edit_frozen	test_search_query	field:Core.MethodInstance.cache_with_orig	6
+edit_frozen	test_search_query	field:SimpleVector[elements]	194
+edit_frozen	test_search_query	field:malloc other: <=256 B	3578
+edit_frozen	test_search_query	field:Core.TypeMapEntry.func	2
+edit_frozen	test_search_query	field:image: Core.SlotNumber.(header)	1
+edit_frozen	test_search_query	field:image: Core.Array.(header)	53
+edit_frozen	test_search_query	field:malloc other: first word into libLLVM.so.23.1jl, <=64 KB	6
+edit_frozen	test_search_query	field:malloc array: Memory{Any}[elements] <=1 MB	535
+edit_frozen	test_search_query	field:Memory{UInt8}[elements]	143
+edit_frozen	test_search_query	field:image: SimpleVector[elements]	12
+edit_frozen	test_search_query	field:malloc big object: (its links)	1
+edit_frozen	test_search_query	field:image: Core.TypeofBottom.(header)	6
+edit_frozen	test_search_query	field:image: Core.Method.(header)	13
+edit_frozen	test_search_query	field:Core.Task.invoked	1
+edit_frozen	test_search_query	field:malloc array: Memory{UInt16}[elements] <=64 KB	389
+edit_frozen	test_search_query	field:image: Core.TypeEq.(header)	1
+edit_frozen	test_search_query	field:malloc other: <=4 KB	16646
+edit_frozen	test_search_query	field:image: Core.Array.ref	106
+edit_frozen	test_search_query	field:malloc other: first word into libjulia-codegen.so.1.14.0, <=4 KB	8
+edit_frozen	test_search_query	field:image: Core.Method.speckeyset	5
+edit_frozen	test_search_query	field:Core.Method.isva	1
+edit_frozen	test_search_query	field:image: Core.Union.(header)	1
+edit_frozen	test_search_query	field:malloc: free chunk, the rest	2879511
+edit_frozen	test_search_query	field:malloc other: first word into libc.so.6, <=1 MB	95
+edit_frozen	test_search_query	field:image: Base.IdDict.ht	1
+edit_frozen	test_search_query	field:image: Core.TypeName.flags	9
+edit_frozen	test_search_query	field:malloc other: first word into libLLVM.so.23.1jl, <=4 KB	267
+edit_frozen	test_search_query	field:malloc other: <=64 KB	9581

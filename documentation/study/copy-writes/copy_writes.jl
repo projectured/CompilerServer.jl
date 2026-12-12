@@ -4,7 +4,7 @@
 #     julia --startup-file=no --threads=1 --gcthreads=1,0 --project=ENV copy_writes.jl OUT suite PACKAGE SUITE
 #           [--limit N] [--only REGEX] [--skip REGEX] [--cold SETTING|none] [--warm]
 #           [--ways WAY,...] [--edit Module.Path@file:line]... [--frozen [--trim] [--hold]]
-#           [--load [--chain] [--pairs]]
+#           [--load [--chain] [--pairs]] [--empty-leaf]
 #
 # The parent process P loads the program. For each part and each setting, P makes two copies
 # of itself, one after the other:
@@ -46,6 +46,8 @@
 # copy of itself for each part (`chain-WAY-K.tsv`). `--pairs` makes A measure two copies of itself
 # that each load a file of changes, as two holders with one parent: the rows `pair_WAY_SETTING`
 # give the pages that each has alone, with equal content and with other content.
+# `--empty-leaf` needs `--frozen`: A empties the leaf cache of the dispatch before its freeze, so
+# a copy of A that inserts a method finds an empty cache.
 # `--cold none` measures no copy that compiles. `--frozen` needs a Julia with `jl_gc_freeze`: A then also
 # freezes its heap and measures a copy of itself for each part again, and each E freezes its heap
 # after its compile. `--trim` then gives the free pages of the heap of `malloc` of A back to the
@@ -1373,6 +1375,7 @@ function prepare_load!()
     precompile(server.changes_install_restored!, (Core.SimpleVector,))
     precompile(server.changes_install!, (Module,))
     precompile(register_changes_module!, (Module,))
+    precompile(count_leaf_entries, ())
     return nothing
 end
 
@@ -1403,6 +1406,7 @@ function measure_after_load(path::String, folder::String, spec::String, names::V
     server = COMPILER_SERVER[]
     GC.enable(true)
     facts = add_memory!(Dict{String, Int}(), "before_")
+    facts["leaf_entries_before"] = count_leaf_entries()
     Base.cumulative_compile_timing(true)
     compile_before = Base.cumulative_compile_time_ns()[1]
     started = time_ns()
@@ -1427,7 +1431,8 @@ function measure_after_load(path::String, folder::String, spec::String, names::V
         write_counts(io, "load", "(holder)", facts, Dict{String, Int}())
         println(rpad("load", 30), spec, ": the load took ", round(seconds * 1000; digits = 1), " ms, ", counts.valid, " of ",
                 counts.code, " code instances are valid; the holder has alone ", facts["loaded_Private_Dirty_kb"],
-                " kB after the load and ", facts["after_Private_Dirty_kb"], " kB after its freeze")
+                " kB after the load and ", facts["after_Private_Dirty_kb"], " kB after its freeze; the leaf cache had ",
+                facts["leaf_entries_before"], " entries before the load")
         for (name, runner) in zip(names, runners)
             settle_parent!()
             counts, fields = measure(runner, no_full, handle, buffer, limit)
@@ -1516,6 +1521,39 @@ end
 # `jl_gc_freeze`, a function of a changed Julia: the collector then frees no object that was live
 # at the freeze, and writes none of them. The copies keep the automatic full collection.
 const FROZEN = Ref(false)
+const EMPTY_LEAF = Ref(false)
+
+# The count of entries in the leaf cache of the dispatch. The cache is a `Memory{Any}`: its
+# first slot is the index, and each other slot is a list of entries.
+function count_leaf_entries()
+    memory = getfield(getfield(Core.methodtable, :cache), :leafcache, :monotonic)::Memory{Any}
+    count = 0
+    for index in 2:length(memory)
+        isassigned(memory, index) || continue
+        entry = memory[index]
+        while entry isa Core.TypeMapEntry
+            count += 1
+            entry = getfield(entry, :next, :monotonic)
+        end
+    end
+    return count
+end
+
+# Empty the leaf cache of the dispatch with the stock insert of a method: the new method shadows
+# a cached method instance of a method that only this function defines, so Julia ends each entry
+# of the cache and empties it.
+function empty_leaf_cache!()
+    facts = add_memory!(Dict{String, Int}(), "before_")
+    facts["leaf_entries_before"] = count_leaf_entries()
+    space = Module(:LeafCacheEmptier)
+    Core.eval(space, :(probe(value) = 1))
+    Base.invokelatest(Core.eval(space, :probe), 1)
+    seconds = @elapsed Core.eval(space, :(probe(value::Int) = 2))
+    facts["leaf_entries_after"] = count_leaf_entries()
+    facts["empty_us"] = round(Int, seconds * 1e6)
+    add_memory!(facts, "after_")
+    return facts
+end
 
 function freeze_parent!()
     GC.enable(true)
@@ -1641,6 +1679,14 @@ function prepare_all_and_measure(out::String, names::Vector{String}, runners::Ve
         FROZEN[] && HOLD[] && push!(settings, ("frozen_held", false))
         for (setting, no_full) in settings
             if setting == "frozen"
+                if EMPTY_LEAF[]
+                    emptied = empty_leaf_cache!()
+                    write_counts(io, string("all_", way, "_empty_leaf"), "(parent)", emptied, Dict{String, Int}())
+                    println(rpad(string("all_", way, "_empty_leaf"), 30), "the leaf cache went from ", emptied["leaf_entries_before"],
+                            " to ", emptied["leaf_entries_after"], " entries in ", emptied["empty_us"], " us; the parent has ",
+                            emptied["before_Private_Dirty_kb"], " -> ", emptied["after_Private_Dirty_kb"], " kB of its own")
+                    flush(stdout)
+                end
                 frozen = freeze_parent!()
                 write_counts(io, string("all_", way, "_freeze"), "(parent)", frozen, Dict{String, Int}())
                 println(rpad(string("all_", way, "_freeze"), 30), "froze ", frozen["frozen_bytes"] >> 20, " MB in ",
@@ -1877,6 +1923,9 @@ function main(arguments::Vector{String})
     PAIRS[] = "--pairs" in arguments
     PAIRS[] && (arguments = filter(!=("--pairs"), arguments))
     PAIRS[] && !LOAD[] && error("--pairs needs --load")
+    EMPTY_LEAF[] = "--empty-leaf" in arguments
+    EMPTY_LEAF[] && (arguments = filter(!=("--empty-leaf"), arguments))
+    EMPTY_LEAF[] && !FROZEN[] && error("--empty-leaf needs --frozen")
     cold = nothing
     ways = String[]
     edits = String[]
