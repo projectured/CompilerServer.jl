@@ -1,0 +1,759 @@
+# The probe H6 of the plan `the-probes-show-whether-a-tree-of-holders-holds.md`: a tree of holders
+# for worktrees of projectured-julia that start at different points of its history.
+#
+#     julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all holder_tree.jl reach OUT [--jobs N] [--trace PLACES]
+#     julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all holder_tree.jl serve SOCKET
+#
+# Both modes need the Julia of the branch `fork-threads`, in a worktree of projectured-julia that
+# `julia-worktree run` gives the neutral path, with an environment on the load path that gives the
+# kernel test package its recorded calls (the runs H1 to H5 have the same). The process loads the
+# kernel test package and CompilerServer.jl, and compiles the recorded calls of the test package.
+#
+# `reach` measures, for each method definition of the kernel, the code that an edit of it makes
+# stale. A copy of the process evaluates the definition again, with the same text, and counts the
+# specializations whose code in an image is stale then (`changes_stale` of CompilerServer.jl).
+# `--jobs N` runs N copies at a time. With `--trace PLACES`, a list `file:line,file:line`, the copy
+# evaluates only those definitions, and then runs the parts of `PARTS` with a trace of the
+# compile: the count of the compiled calls is the code that the parts need again.
+#
+# `serve` makes the root holder: it empties its leaf cache, freezes its heap and waits at the
+# socket SOCKET. Each request is one line of words that tabs separate, and the answer is one line
+# of `key=value` words:
+#
+#     holder SOCKET NAME          fork a holder that waits at SOCKET
+#     compile OUT BASE TARGET     fork a compiler child: it evaluates each top-level expression
+#                                 of the kernel that differs between the folders BASE and
+#                                 TARGET, compiles again the code that this ends, and writes a
+#                                 file of changes into OUT; then link the file
+#     load OUT                    load the file of changes of OUT in this holder, empty the leaf
+#                                 cache and freeze
+#     run PART RESULT LOG         fork a part with 2 + 1 threads; its output goes to LOG, its
+#                                 record to RESULT
+#     memory                      the memory of this holder
+#     stop                        end this holder
+#
+# A compiler child reads the text of BASE and TARGET at their folders, and evaluates each changed
+# expression with the place of the file at the neutral path: the code of each holder names the
+# files there.
+
+const AF_UNIX = Cint(1)
+const SOCK_STREAM = Cint(1)
+const SOCK_CLOEXEC = Cint(0o2000000)
+const O_WRONLY = Cint(1)
+const O_CREAT = Cint(0o100)
+const O_TRUNC = Cint(0o1000)
+const O_CLOEXEC = Cint(0o2000000)
+const F_DUPFD_CLOEXEC = Cint(1030)
+const WNOHANG = Cint(1)
+const PR_SET_PDEATHSIG = Cint(1)
+const SIGKILL = Culong(9)
+
+# The ten kernel parts of the runs H1 to H5.
+const PARTS = ["test_cell_example", "test_editor_feeds", "test_fault_cascade", "test_frame_guard", "test_gesture_binding",
+               "test_introduced_path", "test_inversion", "test_kernel_layering", "test_reference_builder", "test_search_query"]
+const FORK_THREADS = (2, 1)
+
+const REINIT = Ref{Ptr{Cvoid}}(C_NULL)
+const ADD_THREADS = Ref{Ptr{Cvoid}}(C_NULL)
+const TESTS = Ref{Module}(Main)
+const SERVER = Ref{Module}(Main)
+const KERNEL = Ref{Module}(Main)
+const ENTRIES = Dict{String, Any}()
+const NAME = Ref("R")
+const NEUTRAL = Ref("")
+const NO_BUFFER = Ref{Cint}(-1)
+const TRACE_FIELD = findfirst(==(:trace_compile), fieldnames(Base.JLOptions))
+# The compile requests whose child runs, by the pid of the child: the connection that waits for
+# the answer, the start, and the folder of the file of changes. The holder serves other requests
+# while a compiler child runs.
+const PENDING = Dict{Cint, Tuple{Cint, UInt64, String}}()
+
+struct TrackedFile
+    path::String              # from the folder of the repository
+    modpath::Vector{Symbol}   # the module that includes the file, from the kernel down
+    top::Bool                 # the package file: its entries name the kernel module first
+end
+
+const FILES = TrackedFile[]
+
+find_loaded(name::Symbol) = first(m for m in values(Base.loaded_modules) if nameof(m) === name)
+
+# ── the system ──────────────────────────────────────────────────────────────
+
+function find_fork_functions!()
+    library = Base.Libc.Libdl.dlopen("libjulia-internal")
+    for (place, name) in ((REINIT, :jl_reinit_forked_child), (ADD_THREADS, :jl_start_more_threads))
+        found = Base.Libc.Libdl.dlsym(library, name; throw_error = false)
+        place[] = found === nothing ? C_NULL : found
+    end
+    (REINIT[] != C_NULL && ADD_THREADS[] != C_NULL) || error("this Julia can not start a fork: use the branch fork-threads")
+    return nothing
+end
+
+# The first work of each fork: it becomes a process of its own, and it ends when its parent ends.
+function start_fork!(closed::Cint...)
+    answer = ccall(REINIT[], Cint, ())
+    answer == 0 || ccall(:_exit, Cvoid, (Cint,), 3)
+    @ccall prctl(PR_SET_PDEATHSIG::Cint; SIGKILL::Culong)::Cint
+    for fd in closed
+        fd >= 0 && ccall(:close, Cint, (Cint,), fd)
+    end
+    for (connection, _, _) in values(PENDING)
+        ccall(:close, Cint, (Cint,), connection)
+    end
+    empty!(PENDING)
+    return nothing
+end
+
+function listen_at(path::String)
+    ncodeunits(path) < 108 || error("the path of the socket is too long: ", path)
+    listener = ccall(:socket, Cint, (Cint, Cint, Cint), AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0)
+    address = zeros(UInt8, 110)   # `struct sockaddr_un`: the family in two bytes, then the path
+    address[1] = UInt8(AF_UNIX)
+    copyto!(address, 3, codeunits(path), 1, ncodeunits(path))
+    rm(path; force = true)
+    (listener >= 0 && ccall(:bind, Cint, (Cint, Ptr{UInt8}, Cuint), listener, address, 110) == 0 &&
+     ccall(:listen, Cint, (Cint, Cint), listener, 16) == 0) || error("the holder can not listen at ", path)
+    return listener
+end
+
+# Wait at most `milliseconds` until `fd` can be read.
+function wait_readable(fd::Cint, milliseconds::Integer)
+    poll = Int32[fd, 1]   # `struct pollfd`: the file, then the events POLLIN and the answer in two half words
+    return ccall(:poll, Cint, (Ptr{Int32}, Culong, Cint), poll, 1, milliseconds) > 0
+end
+
+function read_line(fd::Cint)
+    bytes = UInt8[]
+    byte = Ref{UInt8}(0)
+    while ccall(:read, Cssize_t, (Cint, Ptr{UInt8}, Csize_t), fd, byte, 1) == 1
+        byte[] == UInt8('\n') && break
+        push!(bytes, byte[])
+    end
+    return String(bytes)
+end
+
+function write_text(fd::Cint, text::String)
+    ccall(:write, Cssize_t, (Cint, Cstring, Csize_t), fd, text, ncodeunits(text))
+    return nothing
+end
+
+find_no_buffer_mode() = (stream = fdio(2); GC.@preserve stream unsafe_load(Ptr{Cint}(pointer(stream.ios) + 16)))
+
+# A stream of Julia for the standard file `fd` that writes each output at once with a system call,
+# and uses no event loop, on a copy of the descriptor (the probe H4 found why).
+function open_standard(fd::Integer)
+    copy = @ccall fcntl(fd::Cint, F_DUPFD_CLOEXEC::Cint; 3::Cint)::Cint
+    copy >= 0 || error("the fork can not copy its standard file $(fd)")
+    stream = fdio(copy, true)
+    ccall(:ios_bufmode, Cint, (Ptr{Cvoid}, Cint), stream.ios, NO_BUFFER[])
+    return stream
+end
+
+# The memory of this process from the system, in kB, by the names of `/proc/self/smaps_rollup`.
+function self_memory()
+    found = Dict{String, Int}()
+    for line in eachline("/proc/self/smaps_rollup")
+        words = split(line)
+        (length(words) == 3 && words[3] == "kB") || continue
+        found[String(rstrip(words[1], ':'))] = parse(Int, words[2])
+    end
+    return found
+end
+
+function add_memory!(facts::Dict{String, Int}, prefix::String)
+    memory = self_memory()
+    for key in ("Rss", "Pss", "Private_Clean", "Private_Dirty", "Shared_Clean", "Shared_Dirty", "Anonymous")
+        facts[prefix * key * "_kb"] = get(memory, key, 0)
+    end
+    facts[prefix * "alone_kb"] = get(memory, "Private_Clean", 0) + get(memory, "Private_Dirty", 0)
+    return facts
+end
+
+facts_line(facts::Dict) = join((string(key, "=", facts[key]) for key in sort!(collect(keys(facts)))), '\t')
+
+function write_atomic(path::String, text::String)
+    write(path * ".tmp", text)
+    mv(path * ".tmp", path; force = true)
+    return nothing
+end
+
+# Reap each child that ended. A compiler child gets the answer of its request: its status, and
+# from the rusage words (two times of two words, then the largest resident memory in kB) its
+# processor time and its peak.
+function reap_children!()
+    status = Ref{Cint}(0)
+    usage = zeros(Int, 18)
+    while true
+        pid = ccall(:wait4, Cint, (Cint, Ptr{Cint}, Cint, Ptr{Int}), -1, status, WNOHANG, usage)
+        pid > 0 || break
+        haskey(PENDING, pid) && Base.invokelatest(answer_compile!, pid, status[], usage)
+    end
+    return nothing
+end
+
+function answer_compile!(pid::Cint, status::Cint, usage::Vector{Int})
+    connection, started, out = pop!(PENDING, pid)
+    child_ms = round(Int, (time_ns() - started) / 1e6)
+    link = link_changes(out)
+    facts = isfile(joinpath(out, "facts.tsv")) ? strip(read(joinpath(out, "facts.tsv"), String)) : ""
+    answer = string("status=", status == 0 ? "ok" : "failed", "\tchild_status=", status, "\tchild_pid=", pid, "\tchild_ms=", child_ms,
+                    "\tchild_peak_kb=", usage[5], "\tchild_cpu_ms=", round(Int, 1000 * (usage[1] + usage[3]) + (usage[2] + usage[4]) / 1000),
+                    "\tlink_ms=", round(Int, link * 1000), isempty(facts) ? "" : "\t" * facts)
+    write_text(connection, answer * "\n")
+    ccall(:close, Cint, (Cint,), connection)
+    println(NAME[], ": compile ", out, " -> ", first(answer, 300))
+    flush(stdout)
+    return nothing
+end
+
+# ── the heap ────────────────────────────────────────────────────────────────
+
+function count_leaf_entries()
+    memory = getfield(getfield(Core.methodtable, :cache), :leafcache, :monotonic)::Memory{Any}
+    count = 0
+    for index in 2:length(memory)
+        isassigned(memory, index) || continue
+        entry = memory[index]
+        while entry isa Core.TypeMapEntry
+            count += 1
+            entry = getfield(entry, :next, :monotonic)
+        end
+    end
+    return count
+end
+
+# The stock way to empty the leaf cache of the dispatch (probe H5): a new method that shadows a
+# cached method instance ends each entry and empties the cache.
+function empty_leaf_cache!()
+    space = Module(:LeafCacheEmptier)
+    Core.eval(space, :(probe(value) = 1))
+    Base.invokelatest(Core.eval(space, :probe), 1)
+    Core.eval(space, :(probe(value::Int) = 2))
+    return nothing
+end
+
+function freeze!(facts::Dict{String, Int})
+    facts["leaf_entries_before_empty"] = count_leaf_entries()
+    facts["empty_us"] = round(Int, 1e6 * @elapsed Base.invokelatest(empty_leaf_cache!))
+    GC.enable(true)
+    seconds = @elapsed bytes = ccall(:jl_gc_freeze, Csize_t, ())
+    GC.enable(false)
+    facts["frozen_bytes"] = Int(bytes)
+    facts["freeze_ms"] = round(Int, seconds * 1000)
+    return facts
+end
+
+# ── the program ─────────────────────────────────────────────────────────────
+
+# The calls of the recorded lists of the test package (`precompile/*.txt` in its folder).
+function list_calls(package::Module)
+    tool = find_loaded(:ProjecturedPrecompile)
+    lists = joinpath(pkgdir(package), "precompile")
+    calls = String[]
+    isdir(lists) || return calls
+    for file in sort!(readdir(lists; join = true))
+        endswith(file, ".txt") && append!(calls, tool.read_recorded_calls(file))
+    end
+    return calls
+end
+
+function compile_calls!(calls::Vector{String}, package::Module)
+    tool = find_loaded(:ProjecturedPrecompile).PrecompileModule
+    modules = Dict{Symbol, Module}(nameof(loaded) => loaded for loaded in values(Base.loaded_modules))
+    modules[nameof(package)] = package
+    resolved = 0
+    for call in calls
+        tool._compile_recorded_call(package, modules, call) && (resolved += 1)
+    end
+    return resolved
+end
+
+# The source files of the kernel, from the header of its package file: each with the module that
+# includes it.
+function list_kernel_files!(kernel::Module)
+    origin = Base.pkgorigins[Base.PkgId(kernel)]
+    cachepath = origin.cachepath::String
+    header = Base.parse_cache_header(cachepath)
+    repository = dirname(dirname(pkgdir(kernel)))
+    NEUTRAL[] = repository
+    empty!(FILES)
+    for include in header[2][1]
+        file = include.filename
+        (endswith(file, ".jl") && startswith(file, repository)) || continue
+        # The module path counts from the module of `id`: the package file has no module.
+        if isempty(include.id.name)
+            push!(FILES, TrackedFile(relpath(file, repository), Symbol[], true))
+        elseif include.id.name == String(nameof(kernel))
+            push!(FILES, TrackedFile(relpath(file, repository), Symbol.(include.modpath), false))
+        end
+    end
+    unique!(file -> file.path, FILES)
+    return FILES
+end
+
+module_of(modpath) = foldl((m, name) -> getglobal(m, name), modpath; init = KERNEL[])
+
+# The module of an entry of the differ: its module path counts from the module that includes the
+# file, and in the package file from the top, where the first name is the kernel.
+function module_of_entry(file::TrackedFile, module_path::Vector{Symbol})
+    if file.top
+        (!isempty(module_path) && first(module_path) === nameof(KERNEL[])) || error("an entry of ", file.path, " outside the kernel module")
+        return module_of(module_path[2:end])
+    end
+    return module_of(vcat(file.modpath, module_path))
+end
+
+function prepare!()
+    find_fork_functions!()
+    seconds = @elapsed Core.eval(Main, :(using ProjecturedKernelTest))
+    println(NAME[], ": the load of ProjecturedKernelTest took ", round(seconds; digits = 1), " s")
+    seconds = @elapsed Core.eval(Main, :(using CompilerServer))
+    println(NAME[], ": the load of CompilerServer took ", round(seconds; digits = 1), " s")
+    Base.invokelatest(prepare_program!)
+    return nothing
+end
+
+function prepare_program!()
+    TESTS[] = getglobal(Main, :ProjecturedKernelTest)
+    SERVER[] = getglobal(Main, :CompilerServer)
+    KERNEL[] = find_loaded(:ProjecturedKernel)
+    calls = list_calls(TESTS[])
+    seconds = @elapsed resolved = compile_calls!(calls, TESTS[])
+    println(NAME[], ": ", length(calls), " recorded calls, ", resolved, " resolve, in ", round(seconds; digits = 1), " s")
+    for entry in TESTS[].list_parts(TESTS[].test_kernel; level = :fast)
+        entry.part.name in PARTS && (ENTRIES[entry.part.name] = entry)
+    end
+    length(ENTRIES) == length(PARTS) || error("the kernel suite lacks the parts ", setdiff(PARTS, keys(ENTRIES)))
+    list_kernel_files!(KERNEL[])
+    println(NAME[], ": ", length(FILES), " source files of the kernel at ", NEUTRAL[])
+    NO_BUFFER[] = find_no_buffer_mode()
+    flush(stdout)
+    return nothing
+end
+
+# ── the apply of a difference ───────────────────────────────────────────────
+
+# Evaluate each top-level expression of the kernel that differs between the folders `base` and
+# `target`, in its module, with the place of its file at the neutral path. Answers the counts.
+function apply_difference!(base::String, target::String)
+    differ = SERVER[].SourceDiff
+    files = changed = removed = 0
+    for file in FILES
+        old = read(joinpath(base, file.path), String)
+        new = read(joinpath(target, file.path), String)
+        old == new && continue
+        files += 1
+        found = differ.changed_expressions(old, new, joinpath(NEUTRAL[], file.path))
+        removed += length(found.removed)
+        for (module_path, expression) in found.changed
+            Core.eval(module_of_entry(file, module_path), expression)
+            changed += 1
+        end
+    end
+    return (files = files, changed = changed, removed = removed)
+end
+
+# The work of a compiler child: apply the difference, compile again the code that it ended, select
+# the changes of the session and give them to Julia. Its exit writes the file of changes into
+# `out`. It writes its facts to `out/facts.tsv` first.
+function write_changes!(out::String, base::String, target::String)
+    server = SERVER[]
+    GC.enable(true)
+    facts = add_memory!(Dict{String, Int}(), "before_")
+    server.changes_begin!(out)
+    before = server.changes_stale()
+    facts["stale_before"] = length(before)
+    seconds = @elapsed applied = Base.invokelatest(apply_difference!, base, target)
+    facts["apply_ms"] = round(Int, seconds * 1000)
+    facts["files"], facts["changed"], facts["removed"] = applied.files, applied.changed, applied.removed
+    add_memory!(facts, "applied_")
+    Base.cumulative_compile_timing(true)
+    compile_before = Base.cumulative_compile_time_ns()[1]
+    seconds = @elapsed again = Base.invokelatest(server.changes_compile_again!, before)
+    facts["compile_again_ms"] = round(Int, seconds * 1000)
+    facts["compile_ms"] = round(Int, (Base.cumulative_compile_time_ns()[1] - compile_before) / 1e6)
+    facts["stale_found"], facts["stale_compiled"] = again.found, again.compiled
+    add_memory!(facts, "compiled_")
+    modules = Base.invokelatest(server.changes_modules, Any[KERNEL[], TESTS[]])
+    seconds = @elapsed selection = Base.invokelatest(server.changes_select, modules, before)
+    facts["select_ms"] = round(Int, seconds * 1000)
+    facts["file_methods"], facts["file_code"] = length(selection.methods), length(selection.code)
+    wrote = Base.invokelatest(server.changes_write!, out, selection)::Bool
+    facts["wrote"] = wrote ? 1 : 0
+    add_memory!(facts, "selected_")
+    write_atomic(joinpath(out, "facts.tsv"), facts_line(facts) * "\n")
+    flush(stdout)
+    wrote && exit(0)   # the exit of Julia writes the package file of the changes
+    ccall(:_exit, Cvoid, (Cint,), 10)
+end
+
+# Link the objects of the file of changes in `out` in a new Julia process. Answers the seconds.
+function link_changes(out::String)
+    objects = joinpath(out, "Changes.o.a")
+    isfile(objects) || return 0.0
+    julia = joinpath(Sys.BINDIR, "julia")
+    code = "Base.Linking.link_image(ARGS[1], ARGS[2])"
+    command = string(Base.shell_escape(julia), " --startup-file=no -e ", Base.shell_escape(code), " ",
+                     Base.shell_escape(objects), " ", Base.shell_escape(joinpath(out, "Changes.so")))
+    seconds = @elapsed status = ccall(:system, Cint, (Cstring,), command)
+    return status == 0 ? seconds : -1.0
+end
+
+# The stock loader puts the root module of each package file that it restores into the list of the
+# loaded modules, so a later package file can name it as a requirement. A holder does it for the
+# file of changes that it loads (the run H2).
+function register_changes_module!(mod::Module)
+    key = Base.PkgId(mod, String(nameof(mod)))
+    @lock Base.require_lock begin
+        push!(Base.loaded_modules_order, mod)
+        push!(get!(Vector{Module}, Base.loaded_precompiles, key), mod)
+    end
+    return nothing
+end
+
+function load_changes!(out::String)
+    server = SERVER[]
+    GC.enable(true)
+    facts = add_memory!(Dict{String, Int}(), "before_")
+    Base.cumulative_compile_timing(true)
+    compile_before = Base.cumulative_compile_time_ns()[1]
+    started = time_ns()
+    restored = Base.invokelatest(server.changes_restore, out)
+    restored === nothing && error("the folder ", out, " has no file of changes")
+    counts = Base.invokelatest(server.changes_install_restored!, restored)
+    facts["load_us"] = round(Int, (time_ns() - started) / 1000)
+    register_changes_module!((restored[1]::Vector{Any})[end]::Module)
+    facts["load_compile_ms"] = round(Int, (Base.cumulative_compile_time_ns()[1] - compile_before) / 1e6)
+    facts["file_code"], facts["file_code_valid"], facts["file_methods"] = counts.code, counts.valid, counts.methods
+    add_memory!(facts, "loaded_")
+    freeze!(facts)
+    add_memory!(facts, "after_")
+    return facts
+end
+
+# ── a part ──────────────────────────────────────────────────────────────────
+
+# The work of the fork of a part. It does not return.
+function run_part_child(name::String, result::String, log::String)
+    code = Cint(1)
+    try
+        fd = @ccall open(log::Cstring, (O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC)::Cint; 0o644::Cint)::Cint
+        fd >= 0 || error("the part can not open ", log)
+        ccall(:dup2, Cint, (Cint, Cint), fd, 1)
+        ccall(:dup2, Cint, (Cint, Cint), fd, 2)
+        ccall(:close, Cint, (Cint,), fd)
+        redirect_stdout(open_standard(1))
+        redirect_stderr(open_standard(2))
+        ccall(:jl_gc_enable, Cint, (Cint,), 1)
+        answer = ccall(ADD_THREADS[], Cint, (Int16, Int16), FORK_THREADS[1], FORK_THREADS[2])
+        answer == 0 || error("jl_start_more_threads answers $(answer)")
+        entry = ENTRIES[name]
+        started = time_ns()
+        record = TESTS[].run_part(entry.part; suite = entry.suite)
+        ended = time_ns()
+        facts = add_memory!(Dict{String, Int}(), "end_")
+        facts["pid"] = Int(getpid())
+        facts["started_ns"], facts["ended_ns"] = Int(started), Int(ended)
+        facts["pass"], facts["fail"], facts["error"], facts["broken"] = record.pass, record.fail, record.error, record.broken
+        facts["compile_ms"] = round(Int, record.compile_seconds * 1000)
+        facts["gc_ms"] = round(Int, record.gc_seconds * 1000)
+        facts["seconds_ms"] = round(Int, record.seconds * 1000)
+        facts["peak_bytes"] = record.peak_bytes
+        write_atomic(result, string("part=", name, "\tholder=", NAME[], "\tresult=", record.result, "\t", facts_line(facts), "\n"))
+        code = Cint(0)
+    catch failure
+        text = string("the part failed: ", sprint(showerror, failure, catch_backtrace()), "\n")
+        ccall(:write, Cssize_t, (Cint, Cstring, Csize_t), 2, text, ncodeunits(text))
+        try
+            write_atomic(result, string("part=", name, "\tholder=", NAME[], "\tresult=failed\n"))
+        catch
+        end
+    end
+    ccall(:_exit, Cvoid, (Cint,), code)
+end
+
+# Run the part `name` one time in this process, with standard streams of the type that a fork
+# has, so that this process has the code of the output of a fork (the probe H3).
+function warm_output!(name::String)
+    streams = (open("/dev/null", "w"), open("/dev/null", "w"))
+    before = (stdout, stderr)
+    Base._redirect_io_global(streams[1], 1)
+    Base._redirect_io_global(streams[2], 2)
+    try
+        entry = ENTRIES[name]
+        TESTS[].run_part(entry.part; suite = entry.suite)
+    finally
+        Base._redirect_io_global(before[1], 1)
+        Base._redirect_io_global(before[2], 2)
+        foreach(close, streams)
+    end
+    return nothing
+end
+
+# ── the holder ──────────────────────────────────────────────────────────────
+
+function handle_request(words::Vector{String}, listener::Cint, connection::Cint)
+    kind = words[1]
+    if kind == "holder"
+        socket, name = words[2], words[3]
+        below = listen_at(socket)
+        flush(stdout)
+        pid = ccall(:fork, Cint, ())
+        if pid == 0
+            start_fork!(listener, connection)
+            NAME[] = name
+            serve_requests(below)
+            ccall(:_exit, Cvoid, (Cint,), 0)
+        end
+        ccall(:close, Cint, (Cint,), below)
+        return string("status=ok\tpid=", pid)
+    elseif kind == "compile"
+        out, base, target = words[2], words[3], words[4]
+        mkpath(out)
+        flush(stdout)
+        started = time_ns()
+        pid = ccall(:fork, Cint, ())
+        if pid == 0
+            start_fork!(listener, connection)
+            try
+                write_changes!(out, base, target)
+            catch failure
+                println("compiler child of ", NAME[], " failed: ", sprint(showerror, failure, catch_backtrace()))
+                flush(stdout)
+            end
+            ccall(:_exit, Cvoid, (Cint,), 1)
+        end
+        PENDING[pid] = (connection, started, out)
+        return ""                                    # the answer comes when the child ends
+    elseif kind == "load"
+        facts = Base.invokelatest(load_changes!, words[2])
+        return string("status=ok\t", facts_line(facts))
+    elseif kind == "run"
+        name, result, log = words[2], words[3], words[4]
+        haskey(ENTRIES, name) || return string("status=failed\treason=no part ", name)
+        flush(stdout)
+        pid = ccall(:fork, Cint, ())
+        if pid == 0
+            start_fork!(listener, connection)
+            run_part_child(name, result, log)
+        end
+        return string("status=ok\tpid=", pid)
+    elseif kind == "memory"
+        return string("status=ok\tpid=", getpid(), "\t", facts_line(add_memory!(Dict{String, Int}(), "")))
+    elseif kind == "stop"
+        return "status=ok"
+    end
+    return string("status=failed\treason=the request ", kind, " is not known")
+end
+
+function serve_requests(listener::Cint)
+    println(NAME[], ": the holder ", getpid(), " waits")
+    flush(stdout)
+    while true
+        reap_children!()
+        wait_readable(listener, isempty(PENDING) ? 200 : 10) || continue
+        connection = ccall(:accept4, Cint, (Cint, Ptr{Cvoid}, Ptr{Cvoid}, Cint), listener, C_NULL, C_NULL, SOCK_CLOEXEC)
+        connection < 0 && continue
+        words = String.(split(read_line(connection), '\t'))
+        answer = try
+            Base.invokelatest(handle_request, words, listener, connection)::String
+        catch failure
+            string("status=failed\treason=", replace(sprint(showerror, failure), r"\s+" => " "))
+        end
+        isempty(answer) && continue                  # a compiler child runs: its end answers
+        write_text(connection, answer * "\n")
+        ccall(:close, Cint, (Cint,), connection)
+        println(NAME[], ": ", join(words, ' '), " -> ", first(answer, 300))
+        flush(stdout)
+        words[1] == "stop" && break
+    end
+    return nothing
+end
+
+function serve(socket::String)
+    for signature in (Tuple{typeof(run_part_child), String, String, String}, Tuple{typeof(handle_request), Vector{String}, Cint, Cint},
+                      Tuple{typeof(serve_requests), Cint}, Tuple{typeof(load_changes!), String},
+                      Tuple{typeof(write_changes!), String, String, String}, Tuple{typeof(apply_difference!), String, String},
+                      Tuple{typeof(start_fork!), Cint, Cint}, Tuple{typeof(open_standard), Int}, Tuple{typeof(add_memory!), Dict{String, Int}, String},
+                      Tuple{typeof(facts_line), Dict{String, Int}}, Tuple{typeof(write_atomic), String, String},
+                      Tuple{typeof(register_changes_module!), Module}, Tuple{typeof(link_changes), String},
+                      Tuple{typeof(empty_leaf_cache!)}, Tuple{typeof(count_leaf_entries)},
+                      Tuple{typeof(reap_children!)}, Tuple{typeof(answer_compile!), Cint, Cint, Vector{Int}})
+        precompile(signature)
+    end
+    server = SERVER[]
+    precompile(server.changes_restore, (String,))
+    precompile(server.changes_install_restored!, (Core.SimpleVector,))
+    precompile(server.changes_install!, (Module,))
+    seconds = @elapsed warm_output!("test_inversion")
+    println(NAME[], ": the holder ran test_inversion with the streams of a fork in ", round(seconds; digits = 2), " s")
+    facts = add_memory!(Dict{String, Int}(), "before_")
+    GC.gc(true)
+    freeze!(facts)
+    add_memory!(facts, "after_")
+    println(NAME[], ": ", facts_line(facts))
+    listener = listen_at(socket)
+    serve_requests(listener)
+    return nothing
+end
+
+# ── the trial of the reach ──────────────────────────────────────────────────
+
+struct Candidate
+    file::Int
+    lines::UnitRange{Int}
+    module_path::Vector{Symbol}
+    name::String
+    body_line::Int          # the line of the first statement of the body, or 0
+    body_head::String       # the head of that statement
+    expression::Any
+end
+
+function list_candidates()
+    differ = SERVER[].SourceDiff
+    found = Candidate[]
+    for (index, file) in enumerate(FILES)
+        place = joinpath(NEUTRAL[], file.path)
+        for entry in differ.file_entries(read(place, String), place)
+            differ.entry_kind(entry.expr) === :method || continue
+            file.top && (isempty(entry.module_path) || first(entry.module_path) !== nameof(KERNEL[])) && continue
+            definition = differ.definition(entry.expr)
+            body_line, body_head = 0, ""
+            if definition isa Expr && definition.head in (:function, :(=)) && length(definition.args) >= 2 &&
+               definition.args[2] isa Expr && definition.args[2].head === :block
+                # The body starts with the line of the signature: the first statement has the last
+                # line node before it.
+                body = definition.args[2].args
+                at = findfirst(a -> !(a isa LineNumberNode), body)
+                if at !== nothing && at > 1 && body[at - 1] isa LineNumberNode
+                    body_line = body[at - 1].line
+                    statement = body[at]
+                    body_head = statement isa Expr ? string(statement.head) : string(typeof(statement))
+                end
+            end
+            name = something(differ.defined_name(entry.expr), Symbol("?"))
+            push!(found, Candidate(index, entry.lines, entry.module_path, string(name), body_line, body_head, entry.expr))
+        end
+    end
+    return found
+end
+
+function start_trace!(path::String)
+    text = Ptr{UInt8}(Libc.malloc(sizeof(path) + 1))
+    unsafe_copyto!(text, pointer(path), sizeof(path))
+    unsafe_store!(text + sizeof(path), 0x00)
+    unsafe_store!(Ptr{Ptr{UInt8}}(Ptr{UInt8}(cglobal(:jl_options)) + fieldoffset(Base.JLOptions, TRACE_FIELD)), text)
+    return nothing
+end
+
+# The work of the copy for one candidate. It does not return.
+function measure_reach(candidate::Candidate, before::Base.IdSet{Any}, result::String, trace::String)
+    code = Cint(1)
+    try
+        file = FILES[candidate.file]
+        # The candidate `none` evaluates nothing: the base of the trace.
+        eval_us = candidate.name == "none" ? 0 :
+                  round(Int, 1e6 * @elapsed Core.eval(module_of_entry(file, candidate.module_path), candidate.expression))
+        stale = count(mi -> !(mi in before), Base.invokelatest(SERVER[].changes_stale))
+        text = string(file.path, "\t", first(candidate.lines), "\t", last(candidate.lines), "\t", join(vcat(file.modpath, candidate.module_path), '.'),
+                      "\t", candidate.name, "\t", candidate.body_line, "\t", candidate.body_head, "\t", stale, "\t", eval_us)
+        if !isempty(trace)
+            ccall(:jl_gc_enable, Cint, (Cint,), 1)
+            ccall(ADD_THREADS[], Cint, (Int16, Int16), FORK_THREADS[1], FORK_THREADS[2])
+            redirect_stdout(open("/dev/null", "w"))
+            redirect_stderr(open("/dev/null", "w"))
+            start_trace!(trace)
+            Base.cumulative_compile_timing(true)
+            compile_before = Base.cumulative_compile_time_ns()[1]
+            started = time_ns()
+            counts = [0, 0, 0]
+            for name in PARTS
+                entry = ENTRIES[name]
+                record = TESTS[].run_part(entry.part; suite = entry.suite)
+                counts .+= (record.pass, record.fail, record.error)
+            end
+            parts_ms = round(Int, (time_ns() - started) / 1e6)
+            compile_ms = round(Int, (Base.cumulative_compile_time_ns()[1] - compile_before) / 1e6)
+            traced = isfile(trace) ? count(line -> startswith(line, "precompile("), eachline(trace)) : -1
+            text = string(text, "\t", counts[1], "\t", counts[2], "\t", counts[3], "\t", traced, "\t", compile_ms, "\t", parts_ms)
+        end
+        write_atomic(result, text * "\n")
+        code = Cint(0)
+    catch failure
+        try
+            write_atomic(result, string(FILES[candidate.file].path, "\t", first(candidate.lines), "\tfailed\t",
+                                        replace(sprint(showerror, failure), r"\s+" => " "), "\n"))
+        catch
+        end
+    end
+    ccall(:_exit, Cvoid, (Cint,), code)
+end
+
+function run_reach(out::String, jobs::Int, places::Vector{String})
+    mkpath(out)
+    candidates = list_candidates()
+    if !isempty(places)
+        wanted = Set(places)
+        filter!(c -> string(FILES[c.file].path, ":", first(c.lines)) in wanted, candidates)
+        "none" in wanted && pushfirst!(candidates, Candidate(1, 0:0, Symbol[], "none", 0, "", nothing))
+    end
+    println(length(candidates), " method definitions")
+    before = Base.IdSet{Any}(SERVER[].changes_stale())
+    println(length(before), " specializations are stale before the trial")
+    GC.gc(true)
+    GC.enable(false)
+    trace = !isempty(places)
+    running = Dict{Cint, Int}()
+    next = 1
+    done = 0
+    started = time()
+    flush(stdout)
+    while next <= length(candidates) || !isempty(running)
+        while next <= length(candidates) && length(running) < jobs
+            result = joinpath(out, string("candidate-", next, ".tsv"))
+            trace_path = trace ? joinpath(out, string("trace-", next, ".jl")) : ""
+            pid = ccall(:fork, Cint, ())
+            if pid == 0
+                start_fork!()
+                measure_reach(candidates[next], before, result, trace_path)
+            end
+            running[pid] = next
+            next += 1
+        end
+        status = Ref{Cint}(0)
+        pid = ccall(:waitpid, Cint, (Cint, Ptr{Cint}, Cint), -1, status, 0)
+        pid > 0 && pop!(running, pid, 0)
+        done += 1
+        done % 100 == 0 && (println(done, " done in ", round(Int, time() - started), " s"); flush(stdout))
+    end
+    open(joinpath(out, trace ? "trace.tsv" : "reach.tsv"), "w") do io
+        println(io, "file\tfirst\tlast\tmodule\tname\tbody_line\tbody_head\tstale\teval_us",
+                trace ? "\tpass\tfail\terror\ttraced\tcompile_ms\tparts_ms" : "")
+        for index in eachindex(candidates)
+            path = joinpath(out, string("candidate-", index, ".tsv"))
+            isfile(path) && (write(io, read(path, String)); rm(path))
+        end
+    end
+    println("the trial took ", round(Int, time() - started), " s")
+    return nothing
+end
+
+# ── the start ───────────────────────────────────────────────────────────────
+
+function main(arguments::Vector{String})
+    mode = arguments[1]
+    prepare!()
+    if mode == "reach"
+        jobs = (at = findfirst(==("--jobs"), arguments); at === nothing ? 8 : parse(Int, arguments[at + 1]))
+        places = (at = findfirst(==("--trace"), arguments); at === nothing ? String[] : String.(split(arguments[at + 1], ',')))
+        Base.invokelatest(run_reach, arguments[2], jobs, places)
+    elseif mode == "serve"
+        Base.invokelatest(serve, arguments[2])
+    else
+        error("the mode ", mode, " is not known")
+    end
+    return nothing
+end
+
+main(ARGS)

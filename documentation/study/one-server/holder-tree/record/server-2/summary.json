@@ -1,0 +1,137 @@
+{
+ "run": "server-2",
+ "way": "server",
+ "edit_s": 152.5,
+ "end_s": 290.0,
+ "worktrees": {
+  "W0": {
+   "ready_s": 2.2,
+   "compile_child_s": 1.2,
+   "stale": 4,
+   "compile_child_peak_mb": 465,
+   "edit_to_last_s": 2.1,
+   "edit_to_first_s": 1.3,
+   "edit_to_median_s": 1.6,
+   "parts_after": 10,
+   "parts_failed": 0
+  },
+  "W1": {
+   "ready_s": 51.6,
+   "compile_child_s": 59.9,
+   "stale": 529,
+   "compile_child_peak_mb": 2391,
+   "edit_to_last_s": 60.8,
+   "edit_to_first_s": 60.1,
+   "edit_to_median_s": 60.3,
+   "parts_after": 10,
+   "parts_failed": 0
+  },
+  "W2": {
+   "ready_s": 152.5,
+   "compile_child_s": 136.4,
+   "stale": 2618,
+   "compile_child_peak_mb": 3948,
+   "edit_to_last_s": 137.4,
+   "edit_to_first_s": 136.7,
+   "edit_to_median_s": 137.0,
+   "parts_after": 10,
+   "parts_failed": 0
+  }
+ },
+ "memory": {
+  "setup": {
+   "peak_pss_mb": 3856,
+   "peak_alone_mb": 3368,
+   "label_peak_pss_mb": {
+    "B1": 3535,
+    "B2": 116,
+    "R": 2037,
+    "W0": 302,
+    "W1": 238,
+    "W2": 305,
+    "driver": 9
+   },
+   "label_peak_alone_mb": {
+    "B1": 3338,
+    "B2": 41,
+    "R": 1741,
+    "W0": 57,
+    "W1": 72,
+    "W2": 120,
+    "driver": 8
+   }
+  },
+  "edit": {
+   "peak_pss_mb": 4177,
+   "peak_alone_mb": 3664,
+   "label_peak_pss_mb": {
+    "B1": 89,
+    "B2": 93,
+    "R": 113,
+    "W0": 213,
+    "W1": 2126,
+    "W2": 3717,
+    "driver": 10
+   },
+   "label_peak_alone_mb": {
+    "B1": 13,
+    "B2": 35,
+    "R": 35,
+    "W0": 69,
+    "W1": 2004,
+    "W2": 3580,
+    "driver": 9
+   }
+  },
+  "rest_ready": {
+   "pss_mb": 683,
+   "alone_mb": 155,
+   "label_pss_mb": {
+    "B1": 81,
+    "B2": 61,
+    "R": 104,
+    "W0": 63,
+    "W1": 61,
+    "W2": 305,
+    "driver": 9
+   },
+   "label_alone_mb": {
+    "B1": 1,
+    "B2": 1,
+    "R": 23,
+    "W0": 1,
+    "W1": 0,
+    "W2": 120,
+    "driver": 8
+   }
+  },
+  "rest_end": {
+   "pss_mb": 583,
+   "alone_mb": 141,
+   "label_pss_mb": {
+    "B1": 87,
+    "B2": 93,
+    "R": 113,
+    "W0": 87,
+    "W1": 85,
+    "W2": 108,
+    "driver": 9
+   },
+   "label_alone_mb": {
+    "B1": 13,
+    "B2": 35,
+    "R": 34,
+    "W0": 10,
+    "W1": 25,
+    "W2": 16,
+    "driver": 9
+   }
+  }
+ },
+ "cpu_setup_s": 292,
+ "cpu_edit_s": 374,
+ "group_peak_mb": {
+  "server": 4197
+ },
+ "group_peak_sum_mb": 4197
+}

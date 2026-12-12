@@ -1,0 +1,104 @@
+R: the load of ProjecturedKernelTest took 0.4 s
+R: the load of CompilerServer took 0.0 s
+R: 5175 recorded calls, 4935 resolve, in 0.4 s
+R: 160 source files of the kernel at /home/projectured/.cache/julia-work/projectured-julia
+R: the holder ran test_inversion with the streams of a fork in 0.05 s
+R: after_Anonymous_kb=318712	after_Private_Clean_kb=178372	after_Private_Dirty_kb=315984	after_Pss_kb=494665	after_Rss_kb=498800	after_Shared_Clean_kb=4444	after_Shared_Dirty_kb=0	after_alone_kb=494356	before_Anonymous_kb=321932	before_Private_Clean_kb=175220	before_Private_Dirty_kb=322356	before_Pss_kb=497885	before_Rss_kb=502020	before_Shared_Clean_kb=4444	before_Shared_Dirty_kb=0	before_alone_kb=497576	empty_us=527	freeze_ms=68	frozen_bytes=70878912	leaf_entries_before_empty=6592
+R: the holder 214470 waits
+R: memory -> status=ok	pid=214470	Anonymous_kb=318812	Private_Clean_kb=178372	Private_Dirty_kb=316084	Pss_kb=494765	Rss_kb=498900	Shared_Clean_kb=4444	Shared_Dirty_kb=0	alone_kb=494456
+R: memory -> status=ok	pid=214470	Anonymous_kb=318812	Private_Clean_kb=178372	Private_Dirty_kb=316084	Pss_kb=494765	Rss_kb=498900	Shared_Clean_kb=4444	Shared_Dirty_kb=0	alone_kb=494456
+R: holder /var/tmp/h6/s/server-1/W0 W0 -> status=ok	pid=214480
+W0: the holder 214480 waits
+W0: memory -> status=ok	pid=214480	Anonymous_kb=318820	Private_Clean_kb=28	Private_Dirty_kb=240	Pss_kb=142698	Rss_kb=392840	Shared_Clean_kb=77136	Shared_Dirty_kb=315436	alone_kb=268
+W0: run test_cell_example /var/tmp/h6/runs/server-1/parts/W0-before-test_cell_example.result /var/tmp/h6/runs/server-1/parts/W0-before-test_cell_example.log -> status=ok	pid=214486
+W0: run test_editor_feeds /var/tmp/h6/runs/server-1/parts/W0-before-test_editor_feeds.result /var/tmp/h6/runs/server-1/parts/W0-before-test_editor_feeds.log -> status=ok	pid=214491
+W0: run test_fault_cascade /var/tmp/h6/runs/server-1/parts/W0-before-test_fault_cascade.result /var/tmp/h6/runs/server-1/parts/W0-before-test_fault_cascade.log -> status=ok	pid=214496
+W0: run test_frame_guard /var/tmp/h6/runs/server-1/parts/W0-before-test_frame_guard.result /var/tmp/h6/runs/server-1/parts/W0-before-test_frame_guard.log -> status=ok	pid=214501
+W0: run test_gesture_binding /var/tmp/h6/runs/server-1/parts/W0-before-test_gesture_binding.result /var/tmp/h6/runs/server-1/parts/W0-before-test_gesture_binding.log -> status=ok	pid=214506
+W0: run test_introduced_path /var/tmp/h6/runs/server-1/parts/W0-before-test_introduced_path.result /var/tmp/h6/runs/server-1/parts/W0-before-test_introduced_path.log -> status=ok	pid=214511
+W0: run test_inversion /var/tmp/h6/runs/server-1/parts/W0-before-test_inversion.result /var/tmp/h6/runs/server-1/parts/W0-before-test_inversion.log -> status=ok	pid=214516
+W0: run test_kernel_layering /var/tmp/h6/runs/server-1/parts/W0-before-test_kernel_layering.result /var/tmp/h6/runs/server-1/parts/W0-before-test_kernel_layering.log -> status=ok	pid=214521
+W0: run test_reference_builder /var/tmp/h6/runs/server-1/parts/W0-before-test_reference_builder.result /var/tmp/h6/runs/server-1/parts/W0-before-test_reference_builder.log -> status=ok	pid=214526
+W0: run test_search_query /var/tmp/h6/runs/server-1/parts/W0-before-test_search_query.result /var/tmp/h6/runs/server-1/parts/W0-before-test_search_query.log -> status=ok	pid=214531
+R: compile /var/tmp/h6/runs/server-1/changes/B1 -> status=ok	child_status=0	child_pid=214483	child_ms=49628	child_peak_kb=2026960	child_cpu_ms=89800	link_ms=95	applied_Anonymous_kb=323420	applied_Private_Clean_kb=1004	applied_Private_Dirty_kb=69200	applied_Pss_kb=157756	applied_Rss_kb=466244	applied_Shared_Clean_kb=144804	applied_Shared_Dirty_kb=251
+R: holder /var/tmp/h6/s/server-1/B1 B1 -> status=ok	pid=215350
+B1: the holder 215350 waits
+B1: memory -> status=ok	pid=215350	Anonymous_kb=318820	Private_Clean_kb=28	Private_Dirty_kb=204	Pss_kb=130778	Rss_kb=392712	Shared_Clean_kb=77008	Shared_Dirty_kb=315472	alone_kb=232
+B1: load /var/tmp/h6/runs/server-1/changes/B1 -> status=ok	after_Anonymous_kb=320668	after_Private_Clean_kb=64	after_Private_Dirty_kb=31372	after_Pss_kb=181667	after_Rss_kb=456388	after_Shared_Clean_kb=137312	after_Shared_Dirty_kb=287640	after_alone_kb=31436	before_Anonymous_kb=318820	before_Private_Clean_kb=28	before_Private_Dirty_kb=264	before_P
+B1: holder /var/tmp/h6/s/server-1/W1 W1 -> status=ok	pid=215356
+W1: the holder 215356 waits
+W1: memory -> status=ok	pid=215356	Anonymous_kb=320676	Private_Clean_kb=28	Private_Dirty_kb=572	Pss_kb=83606	Rss_kb=395620	Shared_Clean_kb=76844	Shared_Dirty_kb=318176	alone_kb=600
+W1: run test_cell_example /var/tmp/h6/runs/server-1/parts/W1-before-test_cell_example.result /var/tmp/h6/runs/server-1/parts/W1-before-test_cell_example.log -> status=ok	pid=215359
+W1: run test_editor_feeds /var/tmp/h6/runs/server-1/parts/W1-before-test_editor_feeds.result /var/tmp/h6/runs/server-1/parts/W1-before-test_editor_feeds.log -> status=ok	pid=215364
+W1: run test_fault_cascade /var/tmp/h6/runs/server-1/parts/W1-before-test_fault_cascade.result /var/tmp/h6/runs/server-1/parts/W1-before-test_fault_cascade.log -> status=ok	pid=215369
+W1: run test_frame_guard /var/tmp/h6/runs/server-1/parts/W1-before-test_frame_guard.result /var/tmp/h6/runs/server-1/parts/W1-before-test_frame_guard.log -> status=ok	pid=215374
+W1: run test_gesture_binding /var/tmp/h6/runs/server-1/parts/W1-before-test_gesture_binding.result /var/tmp/h6/runs/server-1/parts/W1-before-test_gesture_binding.log -> status=ok	pid=215379
+W1: run test_introduced_path /var/tmp/h6/runs/server-1/parts/W1-before-test_introduced_path.result /var/tmp/h6/runs/server-1/parts/W1-before-test_introduced_path.log -> status=ok	pid=215384
+W1: run test_inversion /var/tmp/h6/runs/server-1/parts/W1-before-test_inversion.result /var/tmp/h6/runs/server-1/parts/W1-before-test_inversion.log -> status=ok	pid=215389
+W1: run test_kernel_layering /var/tmp/h6/runs/server-1/parts/W1-before-test_kernel_layering.result /var/tmp/h6/runs/server-1/parts/W1-before-test_kernel_layering.log -> status=ok	pid=215394
+W1: run test_reference_builder /var/tmp/h6/runs/server-1/parts/W1-before-test_reference_builder.result /var/tmp/h6/runs/server-1/parts/W1-before-test_reference_builder.log -> status=ok	pid=215399
+W1: run test_search_query /var/tmp/h6/runs/server-1/parts/W1-before-test_search_query.result /var/tmp/h6/runs/server-1/parts/W1-before-test_search_query.log -> status=ok	pid=215404
+B1: compile /var/tmp/h6/runs/server-1/changes/B2 -> status=ok	child_status=0	child_pid=215353	child_ms=101883	child_peak_kb=3755120	child_cpu_ms=186936	link_ms=98	applied_Anonymous_kb=325284	applied_Private_Clean_kb=936	applied_Private_Dirty_kb=73712	applied_Pss_kb=130892	applied_Rss_kb=469808	applied_Shared_Clean_kb=145192	applied_Shared_Dirty_kb=24
+B1: holder /var/tmp/h6/s/server-1/B2 B2 -> status=ok	pid=217089
+B2: the holder 217089 waits
+B2: memory -> status=ok	pid=217089	Anonymous_kb=320676	Private_Clean_kb=28	Private_Dirty_kb=204	Pss_kb=83919	Rss_kb=395620	Shared_Clean_kb=78060	Shared_Dirty_kb=317328	alone_kb=232
+B2: load /var/tmp/h6/runs/server-1/changes/B2 -> status=ok	after_Anonymous_kb=325640	after_Private_Clean_kb=96	after_Private_Dirty_kb=43032	after_Pss_kb=120796	after_Rss_kb=416240	after_Shared_Clean_kb=92988	after_Shared_Dirty_kb=280124	after_alone_kb=43128	before_Anonymous_kb=320676	before_Private_Clean_kb=28	before_Private_Dirty_kb=256	before_Ps
+B2: holder /var/tmp/h6/s/server-1/W2 W2 -> status=ok	pid=217092
+W2: the holder 217092 waits
+W2: memory -> status=ok	pid=217092	Anonymous_kb=325648	Private_Clean_kb=28	Private_Dirty_kb=224	Pss_kb=82290	Rss_kb=400952	Shared_Clean_kb=78052	Shared_Dirty_kb=322648	alone_kb=252
+W2: run test_cell_example /var/tmp/h6/runs/server-1/parts/W2-before-test_cell_example.result /var/tmp/h6/runs/server-1/parts/W2-before-test_cell_example.log -> status=ok	pid=217095
+W2: run test_editor_feeds /var/tmp/h6/runs/server-1/parts/W2-before-test_editor_feeds.result /var/tmp/h6/runs/server-1/parts/W2-before-test_editor_feeds.log -> status=ok	pid=217100
+W2: run test_fault_cascade /var/tmp/h6/runs/server-1/parts/W2-before-test_fault_cascade.result /var/tmp/h6/runs/server-1/parts/W2-before-test_fault_cascade.log -> status=ok	pid=217105
+W2: run test_frame_guard /var/tmp/h6/runs/server-1/parts/W2-before-test_frame_guard.result /var/tmp/h6/runs/server-1/parts/W2-before-test_frame_guard.log -> status=ok	pid=217111
+W2: run test_gesture_binding /var/tmp/h6/runs/server-1/parts/W2-before-test_gesture_binding.result /var/tmp/h6/runs/server-1/parts/W2-before-test_gesture_binding.log -> status=ok	pid=217123
+W2: run test_introduced_path /var/tmp/h6/runs/server-1/parts/W2-before-test_introduced_path.result /var/tmp/h6/runs/server-1/parts/W2-before-test_introduced_path.log -> status=ok	pid=217128
+W2: run test_inversion /var/tmp/h6/runs/server-1/parts/W2-before-test_inversion.result /var/tmp/h6/runs/server-1/parts/W2-before-test_inversion.log -> status=ok	pid=217133
+W2: run test_kernel_layering /var/tmp/h6/runs/server-1/parts/W2-before-test_kernel_layering.result /var/tmp/h6/runs/server-1/parts/W2-before-test_kernel_layering.log -> status=ok	pid=217138
+W2: run test_reference_builder /var/tmp/h6/runs/server-1/parts/W2-before-test_reference_builder.result /var/tmp/h6/runs/server-1/parts/W2-before-test_reference_builder.log -> status=ok	pid=217143
+W2: run test_search_query /var/tmp/h6/runs/server-1/parts/W2-before-test_search_query.result /var/tmp/h6/runs/server-1/parts/W2-before-test_search_query.log -> status=ok	pid=217148
+W0: compile /var/tmp/h6/runs/server-1/changes/W0 -> status=ok	child_status=0	child_pid=217221	child_ms=1182	child_peak_kb=476752	child_cpu_ms=1075	link_ms=74	applied_Anonymous_kb=322760	applied_Private_Clean_kb=28	applied_Private_Dirty_kb=62288	applied_Pss_kb=117452	applied_Rss_kb=465460	applied_Shared_Clean_kb=145812	applied_Shared_Dirty_kb=257332	a
+W0: load /var/tmp/h6/runs/server-1/changes/W0 -> status=ok	after_Anonymous_kb=318944	after_Private_Clean_kb=28	after_Private_Dirty_kb=9008	after_Pss_kb=79938	after_Rss_kb=453696	after_Shared_Clean_kb=137800	after_Shared_Dirty_kb=306860	after_alone_kb=9036	before_Anonymous_kb=318820	before_Private_Clean_kb=28	before_Private_Dirty_kb=1484	before_Pss
+W0: run test_cell_example /var/tmp/h6/runs/server-1/parts/W0-after-test_cell_example.result /var/tmp/h6/runs/server-1/parts/W0-after-test_cell_example.log -> status=ok	pid=217359
+W0: run test_editor_feeds /var/tmp/h6/runs/server-1/parts/W0-after-test_editor_feeds.result /var/tmp/h6/runs/server-1/parts/W0-after-test_editor_feeds.log -> status=ok	pid=217364
+W0: run test_fault_cascade /var/tmp/h6/runs/server-1/parts/W0-after-test_fault_cascade.result /var/tmp/h6/runs/server-1/parts/W0-after-test_fault_cascade.log -> status=ok	pid=217369
+W0: run test_frame_guard /var/tmp/h6/runs/server-1/parts/W0-after-test_frame_guard.result /var/tmp/h6/runs/server-1/parts/W0-after-test_frame_guard.log -> status=ok	pid=217374
+W0: run test_gesture_binding /var/tmp/h6/runs/server-1/parts/W0-after-test_gesture_binding.result /var/tmp/h6/runs/server-1/parts/W0-after-test_gesture_binding.log -> status=ok	pid=217380
+W0: run test_introduced_path /var/tmp/h6/runs/server-1/parts/W0-after-test_introduced_path.result /var/tmp/h6/runs/server-1/parts/W0-after-test_introduced_path.log -> status=ok	pid=217386
+W0: run test_inversion /var/tmp/h6/runs/server-1/parts/W0-after-test_inversion.result /var/tmp/h6/runs/server-1/parts/W0-after-test_inversion.log -> status=ok	pid=217391
+W0: run test_kernel_layering /var/tmp/h6/runs/server-1/parts/W0-after-test_kernel_layering.result /var/tmp/h6/runs/server-1/parts/W0-after-test_kernel_layering.log -> status=ok	pid=217396
+W0: run test_reference_builder /var/tmp/h6/runs/server-1/parts/W0-after-test_reference_builder.result /var/tmp/h6/runs/server-1/parts/W0-after-test_reference_builder.log -> status=ok	pid=217401
+W0: run test_search_query /var/tmp/h6/runs/server-1/parts/W0-after-test_search_query.result /var/tmp/h6/runs/server-1/parts/W0-after-test_search_query.log -> status=ok	pid=217406
+W1: compile /var/tmp/h6/runs/server-1/changes/W1 -> status=ok	child_status=0	child_pid=217224	child_ms=60624	child_peak_kb=2328628	child_cpu_ms=105716	link_ms=96	applied_Anonymous_kb=325492	applied_Private_Clean_kb=28	applied_Private_Dirty_kb=65196	applied_Pss_kb=119872	applied_Rss_kb=469108	applied_Shared_Clean_kb=146728	applied_Shared_Dirty_kb=2571
+W1: load /var/tmp/h6/runs/server-1/changes/W1 -> status=ok	after_Anonymous_kb=322052	after_Private_Clean_kb=28	after_Private_Dirty_kb=25520	after_Pss_kb=87209	after_Rss_kb=412620	after_Shared_Clean_kb=93128	after_Shared_Dirty_kb=293944	after_alone_kb=25548	before_Anonymous_kb=320676	before_Private_Clean_kb=28	before_Private_Dirty_kb=2072	before_Ps
+W1: run test_cell_example /var/tmp/h6/runs/server-1/parts/W1-after-test_cell_example.result /var/tmp/h6/runs/server-1/parts/W1-after-test_cell_example.log -> status=ok	pid=218279
+W1: run test_editor_feeds /var/tmp/h6/runs/server-1/parts/W1-after-test_editor_feeds.result /var/tmp/h6/runs/server-1/parts/W1-after-test_editor_feeds.log -> status=ok	pid=218285
+W1: run test_fault_cascade /var/tmp/h6/runs/server-1/parts/W1-after-test_fault_cascade.result /var/tmp/h6/runs/server-1/parts/W1-after-test_fault_cascade.log -> status=ok	pid=218294
+W1: run test_frame_guard /var/tmp/h6/runs/server-1/parts/W1-after-test_frame_guard.result /var/tmp/h6/runs/server-1/parts/W1-after-test_frame_guard.log -> status=ok	pid=218304
+W1: run test_gesture_binding /var/tmp/h6/runs/server-1/parts/W1-after-test_gesture_binding.result /var/tmp/h6/runs/server-1/parts/W1-after-test_gesture_binding.log -> status=ok	pid=218312
+W1: run test_introduced_path /var/tmp/h6/runs/server-1/parts/W1-after-test_introduced_path.result /var/tmp/h6/runs/server-1/parts/W1-after-test_introduced_path.log -> status=ok	pid=218333
+W1: run test_inversion /var/tmp/h6/runs/server-1/parts/W1-after-test_inversion.result /var/tmp/h6/runs/server-1/parts/W1-after-test_inversion.log -> status=ok	pid=218338
+W1: run test_kernel_layering /var/tmp/h6/runs/server-1/parts/W1-after-test_kernel_layering.result /var/tmp/h6/runs/server-1/parts/W1-after-test_kernel_layering.log -> status=ok	pid=218344
+W1: run test_reference_builder /var/tmp/h6/runs/server-1/parts/W1-after-test_reference_builder.result /var/tmp/h6/runs/server-1/parts/W1-after-test_reference_builder.log -> status=ok	pid=218384
+W1: run test_search_query /var/tmp/h6/runs/server-1/parts/W1-after-test_search_query.result /var/tmp/h6/runs/server-1/parts/W1-after-test_search_query.log -> status=ok	pid=218389
+┌ Warning: Replacing docs for `ProjecturedKernel.FaultModule.make_fault_record :: Tuple{Symbol}` in module `ProjecturedKernel.FaultModule`
+└ @ Base.Docs docs/Docs.jl:256
+┌ Warning: Replacing docs for `Base.setindex! :: Tuple{ProjecturedKernel.CellModule.ReactiveCell{T}, Any} where T` in module `ProjecturedKernel.CellModule`
+└ @ Base.Docs docs/Docs.jl:256
+W2: compile /var/tmp/h6/runs/server-1/changes/W2 -> status=ok	child_status=0	child_pid=217218	child_ms=136253	child_peak_kb=4509172	child_cpu_ms=248287	link_ms=117	applied_Anonymous_kb=332876	applied_Private_Clean_kb=540	applied_Private_Dirty_kb=85232	applied_Pss_kb=140622	applied_Rss_kb=479072	applied_Shared_Clean_kb=148300	applied_Shared_Dirty_kb=2
+W2: load /var/tmp/h6/runs/server-1/changes/W2 -> status=ok	after_Anonymous_kb=338620	after_Private_Clean_kb=72	after_Private_Dirty_kb=77256	after_Pss_kb=151769	after_Rss_kb=479760	after_Shared_Clean_kb=142576	after_Shared_Dirty_kb=259856	after_alone_kb=77328	before_Anonymous_kb=325648	before_Private_Clean_kb=28	before_Private_Dirty_kb=3160	before_
+W2: run test_cell_example /var/tmp/h6/runs/server-1/parts/W2-after-test_cell_example.result /var/tmp/h6/runs/server-1/parts/W2-after-test_cell_example.log -> status=ok	pid=219724
+W2: run test_editor_feeds /var/tmp/h6/runs/server-1/parts/W2-after-test_editor_feeds.result /var/tmp/h6/runs/server-1/parts/W2-after-test_editor_feeds.log -> status=ok	pid=219729
+W2: run test_fault_cascade /var/tmp/h6/runs/server-1/parts/W2-after-test_fault_cascade.result /var/tmp/h6/runs/server-1/parts/W2-after-test_fault_cascade.log -> status=ok	pid=219734
+W2: run test_frame_guard /var/tmp/h6/runs/server-1/parts/W2-after-test_frame_guard.result /var/tmp/h6/runs/server-1/parts/W2-after-test_frame_guard.log -> status=ok	pid=219739
+W2: run test_gesture_binding /var/tmp/h6/runs/server-1/parts/W2-after-test_gesture_binding.result /var/tmp/h6/runs/server-1/parts/W2-after-test_gesture_binding.log -> status=ok	pid=219744
+W2: run test_introduced_path /var/tmp/h6/runs/server-1/parts/W2-after-test_introduced_path.result /var/tmp/h6/runs/server-1/parts/W2-after-test_introduced_path.log -> status=ok	pid=219749
+W2: run test_inversion /var/tmp/h6/runs/server-1/parts/W2-after-test_inversion.result /var/tmp/h6/runs/server-1/parts/W2-after-test_inversion.log -> status=ok	pid=219754
+W2: run test_kernel_layering /var/tmp/h6/runs/server-1/parts/W2-after-test_kernel_layering.result /var/tmp/h6/runs/server-1/parts/W2-after-test_kernel_layering.log -> status=ok	pid=219760
+W2: run test_reference_builder /var/tmp/h6/runs/server-1/parts/W2-after-test_reference_builder.result /var/tmp/h6/runs/server-1/parts/W2-after-test_reference_builder.log -> status=ok	pid=219765
+W2: run test_search_query /var/tmp/h6/runs/server-1/parts/W2-after-test_search_query.result /var/tmp/h6/runs/server-1/parts/W2-after-test_search_query.log -> status=ok	pid=219770
+W2: stop -> status=ok
+W1: stop -> status=ok
+W0: stop -> status=ok
+B2: stop -> status=ok
+B1: stop -> status=ok
+R: stop -> status=ok

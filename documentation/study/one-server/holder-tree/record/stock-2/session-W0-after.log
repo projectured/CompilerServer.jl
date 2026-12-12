@@ -1,0 +1,37 @@
+The workers applied the changes of the files with Revise.
+10 parts to run.
+The job grew: h6-stock-stock-2-w0: cap 9.0G -> 10.5G.
+[w2] Precompiling ProjecturedKernelTest...
+  part ProjecturedKernel/test_kernel_layering: 13 pass, 0 fail, 0 error, 0 broken, 0.4 s, compile 0.0 s
+  part ProjecturedKernel/test_cell_example: 2 pass, 0 fail, 0 error, 0 broken, 0.1 s, compile 0.0 s
+  part ProjecturedKernel/test_introduced_path: 12 pass, 0 fail, 0 error, 0 broken, 0.0 s, compile 0.0 s
+  part ProjecturedKernel/test_reference_builder: 61 pass, 0 fail, 0 error, 0 broken, 0.0 s, compile 0.0 s
+  part ProjecturedKernel/test_inversion: 74 pass, 0 fail, 0 error, 0 broken, 0.0 s, compile 0.0 s
+  part ProjecturedKernel/test_gesture_binding: 99 pass, 0 fail, 0 error, 0 broken, 0.0 s, compile 0.0 s
+  part ProjecturedKernel/test_editor_feeds: 21 pass, 0 fail, 0 error, 0 broken, 0.0 s, compile 0.0 s
+  part ProjecturedKernel/test_frame_guard: 16 pass, 0 fail, 0 error, 0 broken, 1.0 s, compile 0.0 s
+┌ Info: [tool] execute_julia_code! call
+└   code = "search_api(\"CellVector\"; api = [])"
+┌ Info: [tool] execute_julia_code! result
+└   output = "No API matches \"CellVector\". A guide may say it: `search_guides` with the same words.\n\nWhat you may write:\n\nSearchToy: arrange_panes, count_rows, draw_arrow, mark_whole_line, table_row_height\n"
+┌ Info: [tool] execute_julia_code! call
+└   code = "search_api(\"rows\"; mode = \"keywords\")"
+┌ Info: [tool] execute_julia_code! result
+└   output = "# API matches for \"rows\"\n\n- `count_rows(table) -> Int` — function in SearchToy\n  Count the rows of a table.\n- `table_row_height(table) -> Int` — function in SearchToy\n  Give the height of one row of a table.\n\n"
+  part ProjecturedKernel/test_search_query: 61 pass, 0 fail, 0 error, 0 broken, 0.0 s, compile 0.0 s
+[w2]   3 dependencies successfully precompiled in 9 seconds. 15 already precompiled.
+[w2]   part ProjecturedKernel/test_fault_cascade: 24 pass, 0 fail, 0 error, 0 broken, 0.9 s, compile 0.9 s
+Summary: 10 parts (10 done); 383 pass, 0 fail, 0 error, 0 broken.
+The 10 slowest parts:
+     1.0 s  ProjecturedKernel/test_frame_guard
+     0.9 s  ProjecturedKernel/test_fault_cascade
+     0.4 s  ProjecturedKernel/test_kernel_layering
+     0.1 s  ProjecturedKernel/test_cell_example
+     0.0 s  ProjecturedKernel/test_search_query
+     0.0 s  ProjecturedKernel/test_editor_feeds
+     0.0 s  ProjecturedKernel/test_inversion
+     0.0 s  ProjecturedKernel/test_gesture_binding
+     0.0 s  ProjecturedKernel/test_reference_builder
+     0.0 s  ProjecturedKernel/test_introduced_path
+Compared with the stored record of main at 8982cf753f0b:
+  no part differs.

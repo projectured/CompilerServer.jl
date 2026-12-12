@@ -67,6 +67,14 @@ measure, and the text names that measure.
   A parent that empties the leaf cache of the dispatch before its freeze takes
   1.8 ms for it. Then the apply of a small edit in a copy writes 0.5 MB in place
   of 20.0 MB, and a load writes 19 MB less. A section below has the results.
+- **The probe H6 showed that the whole tree works, and where it does not scale.**
+  Three worktrees at three points of the history each ran 10 kernel parts after
+  a change, at the same time. At rest the tree has 0.7 GB where the cycle of
+  today has 3.8 to 3.9 GB. After a small change it gives the results in 2 s,
+  where the cycle of today needs 14 to 15 s. But after a medium and a large
+  change it needs 61 and 137 s, where the cycle of today needs 12 to 17 s,
+  because its compiler child compiles all the stale code. A section below has
+  the results.
 - **The owner proposed a tree of holders,** where a holder only loads from the
   store and forks, and the compiler is a child that writes the store. It
   removes two of the hard parts, and the first probe supports it. A section
@@ -594,9 +602,42 @@ empty cache. The probe is in
 - The empty step frees pages of the parent: the freeze keeps 42 MB fewer pages
   that hold a live object.
 
+## The probe H6
+
+**The whole tree against the cycle of today.** Three worktrees of
+projectured-julia start at the point B0 (`main`), at B1 (a commit on B0) and at
+B2 (a commit on B1). At the same time, each gets a small, a medium or a large
+change of method bodies of the kernel, and runs 10 kernel parts again. The
+stock way gives each worktree a test session of today with Revise. The server
+way is a tree: a root holder R at B0, a holder for B1 and for B2, and a holder
+for each worktree, each a fork and a load of a file of changes. The probe is in
+[holder-tree/README.md](holder-tree/README.md). Each cell gives two runs:
+
+| measure | stock way | server way |
+| --- | --- | --- |
+| the edit to the last result: small / medium / large change | 14.9 / 14.4 / 16.5 s and 14.5 / 14.1 / 12.3 s | 2.0 / 61.5 / 137.2 s and 2.1 / 60.8 / 137.4 s |
+| the sum of Pss when the worktrees are ready and no part runs | 3,909 and 3,782 MB | 707 and 683 MB |
+| the peak of the sum of Pss after the edit | 4,870 and 4,946 MB | 4,648 and 4,177 MB |
+| the processor time of the setup / after the edit | 130 / 58 s and 128 / 53 s | 296 / 376 s and 292 / 374 s |
+
+- Each of the 120 parts in a fork of a holder passed. A chain of two loads,
+  forks at each level, and three compiler children at the same time work.
+- One more worktree costs 60 to 80 MB at rest in the tree, and 1.0 to 1.5 GB in
+  the cycle of today.
+- The compiler child compiles each method instance that the change makes stale:
+  529 for the medium change, 2,618 for the large one. The parts need much less.
+  After one large change, the 10 parts in one fork compile 176 to 197 calls in
+  10 to 12 s. The cycle of today compiles only what a part calls.
+- A compiler child makes the peak of the memory of the tree. Its memory goes
+  back when it exits.
+
 ## The probes that this study proposes next
 
-None. The plan of the probes has one probe left: the whole tree, H6.
+- A compiler child that compiles only the stale code that the recorded calls of
+  the test parts reach. The owner said on 2026-12-11 that the server prepares
+  the code from the recorded workload, and that a child compiles on demand only
+  as a last resort. H6 compiled all the stale code. This probe needs the word of
+  the owner.
 
 ## Not examined
 

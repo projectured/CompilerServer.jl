@@ -1,0 +1,39 @@
+The job grew: h6-stock-stock-1-w1: cap 6.0G -> 9.0G.
+Precompiling ProjecturedKernelTest...
+  3 dependencies successfully precompiled in 9 seconds. 15 already precompiled.
+Loaded ProjecturedKernelTest in 0.0 s.
+10 parts to run.
+  part ProjecturedKernel/test_kernel_layering: 13 pass, 0 fail, 0 error, 0 broken, 2.5 s, compile 2.1 s
+  part ProjecturedKernel/test_fault_cascade: 24 pass, 0 fail, 0 error, 0 broken, 1.0 s, compile 1.0 s
+  part ProjecturedKernel/test_cell_example: 2 pass, 0 fail, 0 error, 0 broken, 0.8 s, compile 0.8 s
+  part ProjecturedKernel/test_introduced_path: 12 pass, 0 fail, 0 error, 0 broken, 0.4 s, compile 0.4 s
+  part ProjecturedKernel/test_reference_builder: 61 pass, 0 fail, 0 error, 0 broken, 2.3 s, compile 2.3 s
+  part ProjecturedKernel/test_inversion: 74 pass, 0 fail, 0 error, 0 broken, 3.9 s, compile 3.8 s
+  part ProjecturedKernel/test_gesture_binding: 99 pass, 0 fail, 0 error, 0 broken, 4.3 s, compile 4.3 s
+  part ProjecturedKernel/test_editor_feeds: 21 pass, 0 fail, 0 error, 0 broken, 1.4 s, compile 1.4 s
+The job grew: h6-stock-stock-1-w1: cap 9.0G -> 12.5G.
+  part ProjecturedKernel/test_frame_guard: 16 pass, 0 fail, 0 error, 0 broken, 3.4 s, compile 2.6 s
+[w2] ┌ Info: [tool] execute_julia_code! call
+[w2] └   code = "search_api(\"CellVector\"; api = [])"
+[w2] ┌ Info: [tool] execute_julia_code! result
+[w2] └   output = "No API matches \"CellVector\". A guide may say it: `search_guides` with the same words.\n\nWhat you may write:\n\nSearchToy: arrange_panes, count_rows, draw_arrow, mark_whole_line, table_row_height\n"
+[w2] ┌ Info: [tool] execute_julia_code! call
+[w2] └   code = "search_api(\"rows\"; mode = \"keywords\")"
+[w2] ┌ Info: [tool] execute_julia_code! result
+[w2] └   output = "# API matches for \"rows\"\n\n- `count_rows(table) -> Int` — function in SearchToy\n  Count the rows of a table.\n- `table_row_height(table) -> Int` — function in SearchToy\n  Give the height of one row of a table.\n\n"
+[w2]   part ProjecturedKernel/test_search_query: 61 pass, 0 fail, 0 error, 0 broken, 7.0 s, compile 6.9 s
+Summary: 10 parts (10 done); 383 pass, 0 fail, 0 error, 0 broken.
+The 10 slowest parts:
+     7.0 s  ProjecturedKernel/test_search_query
+     4.3 s  ProjecturedKernel/test_gesture_binding
+     3.9 s  ProjecturedKernel/test_inversion
+     3.4 s  ProjecturedKernel/test_frame_guard
+     2.5 s  ProjecturedKernel/test_kernel_layering
+     2.3 s  ProjecturedKernel/test_reference_builder
+     1.4 s  ProjecturedKernel/test_editor_feeds
+     1.0 s  ProjecturedKernel/test_fault_cascade
+     0.8 s  ProjecturedKernel/test_cell_example
+     0.4 s  ProjecturedKernel/test_introduced_path
+Stored the record of commit 05d92309bee2 in /var/tmp/h6/runs/stock-1/records/projectured-julia/05d92309bee2.tsv.
+Compared with the stored record of main at 8982cf753f0b:
+  no part differs.

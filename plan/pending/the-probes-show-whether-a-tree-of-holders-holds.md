@@ -4,7 +4,8 @@
 > the probes with no change of Julia. The owner then said "Yes" to the start of H4, and H4 is
 > done. The owner said "yes" to the start of H5 on 2026-12-12, with a first try that needs no
 > change of Julia. That try is done, and it removes the cost of the leaf cache. The owner said
-> "yes" to the start of H6 on 2026-12-12, and gave the shape of the run.** The owner gave the design and confirmed how the assistant reads it. The owner
+> "yes" to the start of H6 on 2026-12-12, and gave the shape of the run. The kernel run of H6
+> (its step 3) is done. Its result needs the judgment of the owner before step 4.** The owner gave the design and confirmed how the assistant reads it. The owner
 > asked for the measures on 2026-12-11: "Of course we need to probe things and do measurements
 > for the important characteristics. Time, memory, sharing, etc."
 
@@ -436,7 +437,7 @@ Facts of the run:
   collector gives a free page back with `MADV_FREE`, and such a page stays resident until the
   kernel needs it. The probe does not record these pages.
 
-### H6 The whole tree (T9)
+### H6 The whole tree (T9) — the kernel run done (2026-12-12); step 4 not started
 
 A root holder, two holders of commits, four holders of worktrees, an edit in each worktree, and
 three test parts for each. First the kernel, then a sample of the platform suite.
@@ -479,8 +480,8 @@ sense.
   and once after it.
 - **The stock way** is the cycle of today, as `CLAUDE.md` of projectured-julia gives it, on
   the Julia of today: for each worktree, a test session (`tool/run-tests.jl --stay`, with
-  Revise) in its own job of `bounded-run` with 8 GB and 8 cores, `--workers auto --threads 2
-  --memory-from auto`. A worktree compiles each package with no recorded calls, so a part
+  Revise) in its own job of `bounded-run` with 6 GB and 6 cores, `--workers auto --threads 2
+  --memory-from auto`. A session grows its job when a worker needs more memory. A worktree compiles each package with no recorded calls, so a part
   compiles what it uses. The change goes to the files, and a request (`--send`) runs the
   parts.
 - **The compiler server way** runs on the Julia of the probe, the branch `fork-threads`. That
@@ -502,13 +503,16 @@ sense.
   ends, and writes the file. Each holder loads its file, empties its leaf cache, freezes and
   waits. The change of a worktree goes to its files. Then a compiler child of its holder makes
   the file, the holder loads it, and the parts run as forks of the holder, with 2 + 1 threads.
-  A holder runs at most 4 parts at a time, as a session with 8 cores and 2 threads for each
-  worker.
+  A holder runs at most 3 parts at a time, as a session with 6 cores and 2 threads for each
+  worker. The limits are 6 GB and 6 cores, not 8: `bounded-run` refused a job of 24 GB, because
+  the caps of all jobs on this machine are 48 GB at most together.
 - **The places.** The tree runs in one sandbox of `julia-worktree`, so the code of each holder
   names the files at the neutral path, where the files of B0 are. A compiler child reads the
   new text from the folder of its target, and evaluates it with the neutral path as its place.
-  So a part that reads the source files reads those of B0 in this way. The 10 parts of the run
-  read no source file that a change touches. A holder can not show the files of its version at
+  So a part that reads the source files reads those of B0 in this way. Of the 10 parts, only
+  `test_kernel_layering` reads source files: the files of the kernel, for the names that each
+  file uses. The changes add no name, so this part gives the same result for the files of B0
+  and for the files of the worktree. A holder can not show the files of its version at
   the neutral path: this machine gives a process no mount namespace of its own
   (`kernel.apparmor_restrict_unprivileged_userns = 1`), and the sandbox refuses one too.
 - **The measures.** A sampler reads `/proc/PID/smaps_rollup` of each process of each way every
@@ -517,15 +521,72 @@ sense.
   The control groups of the jobs give the processor time. Each part gives its time, its compile
   time and its memory alone. The two ways run one after the other, not at the same time.
 
+**The decisions and the facts of the work:**
+
+- The changes are on long-form `function` methods only. A change prefixes the first statement of
+  the body with `nothing; `, and the short form `f(x) =` + a new line can not take that prefix.
+- A holder serves other requests while its compiler child runs. In the first check, the root
+  holder waited for the compiler child of B1, and the fork of W0 waited 50 s for no reason.
+- A test session stores the record of a run of a commit with no change in the store of the
+  records of the user (`~/.cache/projectured-test-records`). W0 is at the commit of `main`, so
+  its session wrote a record of `main` with 10 rows. The check of the stock way made three such
+  files; the assistant deleted them. In the runs, each session reads and writes a copy of the
+  store in the folder of the run (`PROJECTURED_TEST_RECORDS`).
+- The driver of the stock way runs in a job with no limit of cores: `bounded-run` takes its pool
+  of cores from the affinity of the process that starts a job, so a job with one core can not
+  start a job with six.
+- Before each run of the stock way, the depots of the three worktrees are new copies of the seed
+  (`julia-worktree depot --fresh`), so both runs start from the same state.
+
 The steps:
 
-1. The versions: the trial of the reach, the commits B1 and B2, the three worktrees and their
-   changes.
-2. The probe in `documentation/study/one-server/holder-tree/`: the holders, the compiler
-   children and the parts (`holder_tree.jl`), and the driver with the sampler (`drive.py`).
-3. The kernel run: the stock way, then the compiler server way, two times each.
-4. The same run with a sample of the platform suite.
-5. The results in the study and in this plan.
+1. ~~The versions: the trial of the reach, the commits B1 and B2, the three worktrees and their
+   changes.~~ Done. The reach of 2,176 method definitions: median 5 stale method instances,
+   largest 2,268. The changes: W0 1 method (4 stale), W1 3 methods (529), W2 5 methods (2,618).
+2. ~~The probe in `documentation/study/one-server/holder-tree/`: the holders, the compiler
+   children and the parts (`holder_tree.jl`), and the driver with the sampler (`drive.py`).~~
+   Done, with `analyze.py` for the measures.
+3. ~~The kernel run: the stock way, then the compiler server way, two times each.~~ Done: the
+   runs stock-1, server-1, stock-2, server-2, in this order.
+4. The same run with a sample of the platform suite. Not started: see the recommendation below.
+5. ~~The results in the study and in this plan.~~ Done for step 3.
+
+**The result of the kernel run (step 3).** Each of the 240 runs of a part passed (2,298 checks
+in each run). Each cell gives the two runs of the way:
+
+| measure | stock way | server way |
+| --- | --- | --- |
+| the time from the edit to the last result: small / medium / large change | 14.9 / 14.4 / 16.5 s and 14.5 / 14.1 / 12.3 s | 2.0 / 61.5 / 137.2 s and 2.1 / 60.8 / 137.4 s |
+| the three worktrees ready, from the start | 41.5 and 41.4 s | 154.4 and 152.5 s |
+| the sum of Pss when the worktrees are ready and no part runs | 3,909 and 3,782 MB | 707 and 683 MB |
+| the memory of one more worktree at rest | 1.0 to 1.5 GB | 60 to 80 MB |
+| the peak of the sum of Pss after the edit | 4,870 and 4,946 MB | 4,648 and 4,177 MB |
+| the processor time of the setup / after the edit | 130 / 58 s and 128 / 53 s | 296 / 376 s and 292 / 374 s |
+
+- The tree works: a chain of two loads, forks at each level, three compiler children at the same
+  time, and 120 parts in forks.
+- The tree gives the result of a small change in 2 s, and the cycle of today in 14 to 15 s.
+- The tree needs 61 s for the medium change and 137 s for the large one. The cycle of today
+  needs 12 to 17 s. The cause is the rule of the compiler child: it compiles each method
+  instance that the change makes stale (529 and 2,618), and the parts need much less. After one
+  large change, the 10 parts in one fork compile 176 to 197 calls in 10 to 12 s (the trace pass).
+  The compiler child of the large change compiles for 104 s.
+- The points cost the same way. The compiler child of B1 needs 49 s and the one of B2 101 s, and
+  B2 starts only after B1 loaded. They take 274 to 277 s of the processor time of the setup.
+- A compiler child makes the peak of the tree: 1.9 to 2.0 GB for B1, 3.6 GB for B2, 3.9 to 4.3 GB
+  for W2. Its memory goes back when it exits.
+- The compiler children of B2 and W2 need more time and memory than the one of B1 for a similar
+  count of stale instances (B2: 73.6 s of compile for 767, B1: 35.8 s for 771). The cause is not
+  examined.
+
+So T9 holds for the memory at rest and for a small change, and it does not hold for the time and
+the processor time of a medium or a large change, with this rule of the compiler child.
+
+**The recommendation of the assistant (not decided).** Do not run step 4 with this rule: the
+platform depends on the kernel, so a change makes more of its code stale, and step 4 would show
+the same result, larger. First, try a compiler child that compiles only the stale code that the
+recorded calls of the parts reach. The owner said on 2026-12-11 that the server prepares the code
+from the recorded workload. That try is a new probe, so it needs the word of the owner.
 
 ### The order
 
