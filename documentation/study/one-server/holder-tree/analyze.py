@@ -102,6 +102,10 @@ def summarize(run):
             entry = summary["worktrees"].setdefault(facts["holder"], {})
             entry["compile_child_s"] = round(int(facts["child_ms"]) / 1000, 1)
             entry["stale"] = int(facts.get("stale_found", 0))
+            entry["roots"] = int(facts["roots"]) if "roots" in facts else ""
+            entry["exit_s"] = round((int(facts["child_ms"]) - int(facts.get("apply_ms", 0)) - int(facts.get("select_ms", 0))
+                                     - int(facts.get("compile_again_ms", 0)) - int(facts.get("mark_ms", 0))
+                                     - int(facts.get("stale_scan_ms", 0))) / 1000, 1)
             entry["compile_child_peak_mb"] = mb(int(facts["child_peak_kb"]))
     for name, entry in summary["worktrees"].items():
         after = [float(p["seen_ms"]) - edit for p in parts if p["worktree"] == name and p["phase"] == "after"]
@@ -174,11 +178,11 @@ def summarize(run):
 def print_run(s):
     print(f"## {s['run']} ({s['way']})\n")
     print(f"The changes were written at {s['edit_s']} s; the run ended at {s['end_s']} s.\n")
-    print("| worktree | ready (s from start) | edit to first result (s) | edit to median result (s) | edit to last result (s) | compile child (s) | stale instances | compile child peak (MB) | parts after | not done |")
-    print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    print("| worktree | ready (s from start) | edit to first result (s) | edit to median result (s) | edit to last result (s) | compile child (s) | of it, the exit and the rest (s) | instances compiled or marked | calls of the records | compile child peak (MB) | parts after | not done |")
+    print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
     for name, e in sorted(s["worktrees"].items()):
         print(f"| {name} | {e.get('ready_s', '')} | {e.get('edit_to_first_s', '')} | {e.get('edit_to_median_s', '')} | {e.get('edit_to_last_s', '')} "
-              f"| {e.get('compile_child_s', '')} | {e.get('stale', '')} | {e.get('compile_child_peak_mb', '')} | {e['parts_after']} | {e['parts_failed']} |")
+              f"| {e.get('compile_child_s', '')} | {e.get('exit_s', '')} | {e.get('stale', '')} | {e.get('roots', '')} | {e.get('compile_child_peak_mb', '')} | {e['parts_after']} | {e['parts_failed']} |")
     print()
     print("| phase | peak of the sum of Pss (MB) | peak of the sum alone (MB) | peak of Pss by label (MB) |")
     print("| --- | --- | --- | --- |")

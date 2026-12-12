@@ -1,0 +1,12 @@
+47.2	start
+109.4	started	worktree=W0	job=h6-stock-stock-4-w0
+178.9	started	worktree=W1	job=h6-stock-stock-4-w1
+253.5	started	worktree=W2	job=h6-stock-stock-4-w2
+33589.0	ready	worktree=W0	code=0	request_ms=33284	cpu_s=34.9	memory_peak_kb=1010472	memory_now_kb=1010232
+41483.3	ready	worktree=W2	code=0	request_ms=41178	cpu_s=48.07	memory_peak_kb=1435752	memory_now_kb=1338416
+41483.3	ready	worktree=W1	code=0	request_ms=41178	cpu_s=45.78	memory_peak_kb=1380308	memory_now_kb=1334580
+41484.2	changes_written	W0_cpu_s=34.9	W0_memory_peak_kb=1010472	W0_memory_now_kb=1009052	W1_cpu_s=45.78	W1_memory_peak_kb=1380308	W1_memory_now_kb=1334836	W2_cpu_s=48.07	W2_memory_peak_kb=1435752	W2_memory_now_kb=1338672
+53487.1	done	worktree=W2	code=0	request_ms=12002	cpu_s=64.67	memory_peak_kb=1622964	memory_now_kb=1622100
+55726.0	done	worktree=W0	code=0	request_ms=14241	cpu_s=51.4	memory_peak_kb=1716320	memory_now_kb=1428680
+55786.3	done	worktree=W1	code=0	request_ms=14302	cpu_s=65.53	memory_peak_kb=1655596	memory_now_kb=1652992
+55787.0	end	W0_cpu_s=51.4	W0_memory_peak_kb=1716320	W0_memory_now_kb=1428616	W1_cpu_s=65.53	W1_memory_peak_kb=1655596	W1_memory_now_kb=1653244	W2_cpu_s=64.67	W2_memory_peak_kb=1622964	W2_memory_now_kb=1621968

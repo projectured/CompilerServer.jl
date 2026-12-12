@@ -1,6 +1,6 @@
-# The probe H6: the whole tree of holders against the cycle of today
+# The probes H6 and H7: the whole tree of holders against the cycle of today
 
-The probe H6 of the plan `the-probes-show-whether-a-tree-of-holders-holds.md`. Three worktrees of
+The probes H6 and H7 of the plan `the-probes-show-whether-a-tree-of-holders-holds.md`. Three worktrees of
 projectured-julia start at three points of the history. At the same time, each gets one change and
 runs the same 10 test parts of the kernel again. The run uses two ways, one after the other: the
 cycle of today (the stock way), and a tree of holders (the server way). A memory number counts
@@ -8,23 +8,64 @@ cycle of today (the stock way), and a tree of holders (the server way). A memory
 
 ## The answer
 
-The tree works: each of the 60 runs of a part after a change passes. But it is better than the
-cycle of today only in memory at rest and for a small change. It is worse in time and in
-processor time for a medium change and for a large change.
+**With the rule of H7, the tree beats the cycle of today in each measure.** With the rule of
+H6, it did not. Each cell gives the range of the runs: four runs of the stock way, two of each
+rule of the server way. Each of the 480 runs of a part passed.
 
-| measure | stock way | server way |
-| --- | --- | --- |
-| the time from the edit to the last result: small / medium / large change | 14.9 / 14.4 / 16.5 s and 14.5 / 14.1 / 12.3 s | 2.0 / 61.5 / 137.2 s and 2.1 / 60.8 / 137.4 s |
-| the sum of Pss when the three worktrees are ready and no part runs | 3,909 and 3,782 MB | 707 and 683 MB |
-| the peak of the sum of Pss after the edit | 4,870 and 4,946 MB | 4,648 and 4,177 MB |
-| the processor time of the setup / after the edit | 130 / 58 s and 128 / 53 s | 296 / 376 s and 292 / 374 s |
+| measure | stock way | server way, H6: the JIT compiles all stale code | server way, H7: the exit compiles the marked calls of the parts |
+| --- | --- | --- | --- |
+| the time from the edit to the last result: small change (W0) | 14.2 to 14.9 s | 2.0 to 2.1 s | 2.0 s |
+| the same: medium change (W1) | 14.0 to 14.4 s | 60.8 to 61.5 s | 7.0 to 7.1 s |
+| the same: large change (W2) | 12.0 to 16.5 s | 137.2 to 137.4 s | 7.7 to 8.0 s |
+| the three worktrees ready, from the start | 41.4 to 41.5 s | 152.5 to 154.4 s | 12.0 to 12.3 s |
+| the sum of Pss when the three worktrees are ready and no part runs | 3,630 to 3,909 MB | 683 to 707 MB | 548 to 566 MB |
+| the peak of the sum of Pss: setup | 3,725 to 3,957 MB | 3,826 to 3,856 MB | 1,201 to 1,219 MB |
+| the peak of the sum of Pss: after the edit | 4,780 to 4,946 MB | 4,177 to 4,648 MB | 1,893 to 1,960 MB |
+| the processor time: setup | 128 to 130 s | 292 to 296 s | 26 to 28 s |
+| the processor time: after the edit | 53 to 58 s | 374 to 376 s | 37 to 40 s |
 
-Each cell gives the two runs of the way. **The cause of the slow edit** is one rule of the probe:
+The rule of H7 needs a record of the calls of each part, made once at B0, as the record of the
+calls of a land is made once for a commit of `main`. The record of the 10 parts took 11 s, 40 s
+of processor time and a peak of 2.1 GB. With the record in the setup, the tree still beats the
+cycle of today: about 23 s and 66 to 68 s of processor time, against 41 s and 128 s.
+
+**The cause of the slow edit in H6** is one rule of the probe:
 a compiler child compiles again all the code that the change makes stale, before any part runs.
 The medium change makes 529 method instances stale, and the large change makes 2,618. The 10
 parts need much less of that code. After one large change, the 10 parts in one process compile
 176 to 197 calls in 10 to 12 s (the trace pass, `record/trace.tsv`). The compiler child of the
 large change compiles for 104 s.
+
+## The rule of H7
+
+The probe H7 changes only the compiler child. In H6 it called `precompile` for each stale method
+instance in a process that was not in the mode of a build, so the JIT made the machine code at
+once, one call at a time. At the exit, the writer of the file inferred and made the same code
+again. In H7 the child:
+
+1. applies the change, as in H6;
+2. selects the changes and gives them to Julia (`changes_write!`), which sets the mode of a
+   build;
+3. marks each call of the records of the parts whose method instance has no valid code. In the
+   mode of a build, `precompile` only puts the method instance on the list of the exit
+   (`jl_compile_method_instance`, `gf.c`);
+4. exits. The exit infers the marked instances and their callees one time, and makes their
+   machine code on all the cores of the job (`compute_image_thread_count`, `aotcompile.cpp`).
+
+The record (`holder_tree.jl record`) is a holder whose images of the test package hold no
+recorded calls. It forks once for each part, at one time, and each fork records what its part
+compiles (`--trace-compile`). The 10 records hold 989 calls, 764 of them different. 34 do not
+resolve in the holder; they are types that a part makes when it runs.
+
+| the compiler child, H7 | B1 | B2 | W0 | W1 | W2 |
+| --- | --- | --- | --- | --- | --- |
+| marked method instances | 102 | 73 | 60 | 76 | 170 |
+| the child: time; processor time | 4.3 s; 6.6 to 6.9 s | 5.4 to 5.6 s; 12.6 to 13.3 s | 1.3 s; 1.1 s | 6.3 s; 15.0 to 15.4 s | 7.0 to 7.2 s; 15.6 to 17.2 s |
+| the peak of the child | 817 to 821 MB | 1,074 to 1,102 MB | 476 MB | 1,044 to 1,062 MB | 1,157 to 1,173 MB |
+| the load of the file; the holder has alone after it | 9 ms; 35 MB | 12 ms; 21 MB | 3 ms; 10 MB | 9 to 12 ms; 14 MB | 46 to 48 ms; 41 MB |
+
+W0 marks 60 instances for a change that makes 4 stale: 56 calls of the records have no code in
+R. The 10 parts after the edit take 0.56 to 0.65 s.
 
 ## The run
 
@@ -90,7 +131,7 @@ every half second. A process of the server way belongs to the holder of its near
 compiler child and a part belong to the holder that forked them. A process of the stock way belongs
 to the job of its worktree. The control groups of the jobs give the processor time.
 
-## The results
+## The results of H6
 
 The tables of each run are in [record/analysis.md](record/analysis.md).
 
@@ -143,7 +184,7 @@ code instances.
 server way, a compiler child makes the peak: the processes of W2 have 3.7 to 4.2 GB Pss at the
 peak, nearly all in its compiler child.
 
-## What the results show
+## What the results of H6 show
 
 - **The tree holds.** A chain of two loads (R, B1, B2), forks at each level, three compiler
   children at the same time on three holders, and 120 parts in forks: each part passes.
@@ -173,8 +214,9 @@ peak, nearly all in its compiler child.
 
 ## Not examined
 
-- A compiler child that compiles only the stale code that the recorded calls of the parts reach.
 - The platform suite (step 4 of H6).
+- Inference on more than one thread in the compiler child (C3 of H7): H7 beat the bar without it.
+- A choice of the parts that a change reaches, from the records of the parts.
 - Two worktrees with the same change, which can share the file of changes.
 - The cause of the larger cost of the compiler children below B1.
 
@@ -204,9 +246,13 @@ python3 $S/analyze.py OUT...
 - `drive.py`: the driver of both ways, the sampler, and the changes.
 - `analyze.py`: the measures of runs.
 - `config-kernel.json`: the points, the worktrees, the changes, the parts and the limits.
+  `config-kernel-parts.json` is the same with the rule of H7 for the holders.
 - `record/stock-1`, `stock-2`, `server-1`, `server-2`: the rows of each run (`events.tsv`,
   `parts.tsv`, `samples.tsv`, `processes.tsv`, `summary.json`), the facts of each compiler child
   (`facts-*.tsv`), and the logs of the holders or of the sessions.
 - `record/reach.tsv`: the trial of the reach. `record/trace.tsv`: the calls that the 10 parts
   compile in one fork after one change.
-- `record/analysis.md`: the tables of the four runs.
+- `record/analysis.md`: the tables of the four runs of H6. `record/analysis-h7.md`: the tables
+  of the runs of H7, `stock-3`, `h7-server-1`, `stock-4` and `h7-server-2`.
+- `record/calls`: the record of the calls of each part (`PART.jl`), its facts (`PART.tsv`) and
+  its log.

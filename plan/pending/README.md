@@ -20,7 +20,9 @@
   The kernel run of the probe H6, the whole tree, is done (2026-12-12): the tree uses about a
   fifth of the memory at rest and is fast for a small change, but its compiler child compiles
   all the stale code, so a medium or a large change takes 4 to 11 times longer than the cycle of
-  today. Step 4 of H6 waits for the judgment of the owner. The probes that try
+  today. The owner then asked for a tree that beats the cycle of today in each measure: the
+  probe H7 (2026-12-12) does, with a compiler child that compiles only the calls that the parts
+  need, one time. Step 4 of H6, the platform suite, is not started. The probes that try
   the design of the owner of 2026-12-11: a tree of holder processes that only load from the
   store and fork, with the compiler, a test part and an application as a fork at each level.
   They measure time, memory and sharing. The study is `documentation/study/one-server/`.

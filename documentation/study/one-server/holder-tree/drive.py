@@ -343,7 +343,8 @@ def run_server(config, out):
     record.event("start", **cgroup_facts(group))
     log = open(out / "holders.log", "w")
     root = subprocess.Popen([config["julia"], "--startup-file=no", "--threads=1", "--gcthreads=1,0", "--project=environment/all",
-                             config["script"], "serve", str(socket_of("R"))], stdout=log, stderr=subprocess.STDOUT)
+                             config["script"], "serve", str(socket_of("R"))] + config.get("serve_args", []),
+                            stdout=log, stderr=subprocess.STDOUT)
     holders["R"] = root.pid
     record.event("forked", holder="R", pid=root.pid)
     threads = [threading.Thread(target=make_point, args=(point,)) for point in config["points"]]

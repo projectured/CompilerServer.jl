@@ -2,7 +2,8 @@
 # for worktrees of projectured-julia that start at different points of its history.
 #
 #     julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all holder_tree.jl reach OUT [--jobs N] [--trace PLACES]
-#     julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all holder_tree.jl serve SOCKET
+#     julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all holder_tree.jl serve SOCKET [--prepare parts --calls DIR]
+#     julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all holder_tree.jl record OUT
 #
 # Both modes need the Julia of the branch `fork-threads`, in a worktree of projectured-julia that
 # `julia-worktree run` gives the neutral path, with an environment on the load path that gives the
@@ -15,6 +16,15 @@
 # `--jobs N` runs N copies at a time. With `--trace PLACES`, a list `file:line,file:line`, the copy
 # evaluates only those definitions, and then runs the parts of `PARTS` with a trace of the
 # compile: the count of the compiled calls is the code that the parts need again.
+#
+# `record` (the probe H7) needs images of the kernel test package with no recorded calls. It
+# forks one copy for each part of `PARTS`, all at one time, and each copy runs its part with a
+# trace of the compile into OUT/PART.jl: the calls that the part needs.
+#
+# With `--prepare parts`, a compiler child does not compile with the JIT (the probe H7). It
+# selects the changes and gives them to Julia first, which sets the mode of a build. Then it
+# marks each call of the records in DIR (`record`) whose method instance has no valid code, and
+# Julia infers and compiles the marked instances one time, when the exit writes the file.
 #
 # `serve` makes the root holder: it empties its leaf cache, freezes its heap and waits at the
 # socket SOCKET. Each request is one line of words that tabs separate, and the answer is one line
@@ -67,6 +77,13 @@ const TRACE_FIELD = findfirst(==(:trace_compile), fieldnames(Base.JLOptions))
 # the answer, the start, and the folder of the file of changes. The holder serves other requests
 # while a compiler child runs.
 const PENDING = Dict{Cint, Tuple{Cint, UInt64, String}}()
+# How a compiler child makes the code of a change: `stale`, the JIT compile of each stale method
+# instance (H6), or `parts`, the marks of the calls of the parts (H7). With `parts`, the resolved
+# calls of the record of each part.
+const PREPARE = Ref("stale")
+const PART_CALLS = Dict{String, Vector{Any}}()
+# A process of `record` compiles no recorded call: it must compile what each part needs.
+const RECORDING = Ref(false)
 
 struct TrackedFile
     path::String              # from the folder of the repository
@@ -318,9 +335,11 @@ function prepare_program!()
     TESTS[] = getglobal(Main, :ProjecturedKernelTest)
     SERVER[] = getglobal(Main, :CompilerServer)
     KERNEL[] = find_loaded(:ProjecturedKernel)
-    calls = list_calls(TESTS[])
-    seconds = @elapsed resolved = compile_calls!(calls, TESTS[])
-    println(NAME[], ": ", length(calls), " recorded calls, ", resolved, " resolve, in ", round(seconds; digits = 1), " s")
+    if !RECORDING[]
+        calls = list_calls(TESTS[])
+        seconds = @elapsed resolved = compile_calls!(calls, TESTS[])
+        println(NAME[], ": ", length(calls), " recorded calls, ", resolved, " resolve, in ", round(seconds; digits = 1), " s")
+    end
     for entry in TESTS[].list_parts(TESTS[].test_kernel; level = :fast)
         entry.part.name in PARTS && (ENTRIES[entry.part.name] = entry)
     end
@@ -362,12 +381,14 @@ function write_changes!(out::String, base::String, target::String)
     GC.enable(true)
     facts = add_memory!(Dict{String, Int}(), "before_")
     server.changes_begin!(out)
-    before = server.changes_stale()
+    seconds = @elapsed before = server.changes_stale()
     facts["stale_before"] = length(before)
+    facts["stale_scan_ms"] = round(Int, seconds * 1000)
     seconds = @elapsed applied = Base.invokelatest(apply_difference!, base, target)
     facts["apply_ms"] = round(Int, seconds * 1000)
     facts["files"], facts["changed"], facts["removed"] = applied.files, applied.changed, applied.removed
     add_memory!(facts, "applied_")
+    PREPARE[] == "parts" && return write_marked_changes!(out, facts, before)
     Base.cumulative_compile_timing(true)
     compile_before = Base.cumulative_compile_time_ns()[1]
     seconds = @elapsed again = Base.invokelatest(server.changes_compile_again!, before)
@@ -386,6 +407,137 @@ function write_changes!(out::String, base::String, target::String)
     flush(stdout)
     wrote && exit(0)   # the exit of Julia writes the package file of the changes
     ccall(:_exit, Cvoid, (Cint,), 10)
+end
+
+# Whether the method instance `mi` has valid code: a code instance of the native compiler for
+# the newest world, with an entry point.
+function has_valid_code(mi::Core.MethodInstance)
+    isdefined(mi, :cache) || return false
+    ci = mi.cache
+    while true
+        ci.owner === nothing && ci.max_world == typemax(UInt) && getfield(ci, :invoke) != C_NULL && return true
+        isdefined(ci, :next) || return false
+        ci = ci.next
+    end
+end
+
+# The way `parts` of a compiler child, after the apply: select the changes and give them to
+# Julia, which sets the mode of a build; then mark each call of the parts whose method instance
+# has no valid code. In the mode of a build, `precompile` only marks: the exit infers the marked
+# instances, makes their machine code and writes them into the file.
+function write_marked_changes!(out::String, facts::Dict{String, Int}, before::Vector{Any})
+    server = SERVER[]
+    modules = Base.invokelatest(server.changes_modules, Any[KERNEL[], TESTS[]])
+    seconds = @elapsed selection = Base.invokelatest(server.changes_select, modules, before)
+    facts["select_ms"] = round(Int, seconds * 1000)
+    facts["file_methods"], facts["file_code"] = length(selection.methods), length(selection.code)
+    wrote = Base.invokelatest(server.changes_write!, out, selection)::Bool
+    facts["wrote"] = wrote ? 1 : 0
+    started = time_ns()
+    world = Base.get_world_counter()
+    seen = Base.IdSet{Any}()
+    roots = marked = 0
+    for part in PARTS, sig in PART_CALLS[part]
+        sig in seen && continue
+        push!(seen, sig)
+        roots += 1
+        mi = ccall(:jl_get_compile_hint_specialization, Any, (Any, Csize_t), sig, world)
+        mi isa Core.MethodInstance || continue
+        has_valid_code(mi) && continue
+        wrote && precompile(sig) && (marked += 1)
+    end
+    facts["mark_ms"] = round(Int, (time_ns() - started) / 1e6)
+    facts["roots"], facts["stale_found"] = roots, marked
+    add_memory!(facts, "selected_")
+    write_atomic(joinpath(out, "facts.tsv"), facts_line(facts) * "\n")
+    flush(stdout)
+    wrote && exit(0)   # the exit of Julia infers the marked instances and writes the file
+    ccall(:_exit, Cvoid, (Cint,), 10)
+end
+
+# Resolve the calls of the record of each part: the lines `precompile(Tuple{...})` of DIR/PART.jl.
+function read_part_calls!(folder::String)
+    tool = find_loaded(:ProjecturedPrecompile).PrecompileModule
+    modules = Dict{Symbol, Module}(nameof(loaded) => loaded for loaded in values(Base.loaded_modules))
+    modules[nameof(TESTS[])] = TESTS[]
+    failed = 0
+    for part in PARTS
+        calls = PART_CALLS[part] = Any[]
+        for line in eachline(joinpath(folder, part * ".jl"))
+            at = findfirst("precompile(", line)
+            at === nothing && continue
+            try
+                expression = Meta.parse(line[first(at):end])
+                push!(calls, Core.eval(TESTS[], tool._insert_call_modules(expression.args[2], modules)))
+            catch
+                failed += 1
+            end
+        end
+    end
+    println(NAME[], ": the records of the parts have ", sum(length, values(PART_CALLS)), " calls; ", failed, " do not resolve")
+    flush(stdout)
+    return nothing
+end
+
+# ── the record of the calls of each part (the probe H7) ─────────────────────
+
+function record_part_child(name::String, out::String)
+    code = Cint(1)
+    try
+        ccall(:jl_gc_enable, Cint, (Cint,), 1)
+        ccall(ADD_THREADS[], Cint, (Int16, Int16), FORK_THREADS[1], FORK_THREADS[2])
+        redirect_stdout(open("/dev/null", "w"))
+        redirect_stderr(open("/dev/null", "w"))
+        trace = joinpath(out, name * ".jl")
+        start_trace!(trace)
+        Base.cumulative_compile_timing(true)
+        compile_before = Base.cumulative_compile_time_ns()[1]
+        started = time_ns()
+        entry = ENTRIES[name]
+        record = TESTS[].run_part(entry.part; suite = entry.suite)
+        facts = Dict{String, Int}("part_ms" => round(Int, (time_ns() - started) / 1e6),
+                                  "compile_ms" => round(Int, (Base.cumulative_compile_time_ns()[1] - compile_before) / 1e6),
+                                  "pass" => record.pass, "fail" => record.fail, "error" => record.error)
+        facts["traced"] = isfile(trace) ? count(line -> occursin("precompile(", line), eachline(trace)) : -1
+        add_memory!(facts, "end_")
+        write_atomic(joinpath(out, name * ".tsv"), string("part=", name, "\tresult=", record.result, "\t", facts_line(facts), "\n"))
+        code = Cint(0)
+    catch failure
+        try
+            write_atomic(joinpath(out, name * ".tsv"), string("part=", name, "\tresult=failed\treason=",
+                                                              replace(sprint(showerror, failure), r"\s+" => " "), "\n"))
+        catch
+        end
+    end
+    ccall(:_exit, Cvoid, (Cint,), code)
+end
+
+function run_record(out::String)
+    mkpath(out)
+    GC.gc(true)
+    GC.enable(false)
+    started = time()
+    running = Set{Cint}()
+    for name in PARTS
+        flush(stdout)
+        pid = ccall(:fork, Cint, ())
+        if pid == 0
+            start_fork!()
+            record_part_child(name, out)
+        end
+        push!(running, pid)
+    end
+    status = Ref{Cint}(0)
+    while !isempty(running)
+        pid = ccall(:waitpid, Cint, (Cint, Ptr{Cint}, Cint), -1, status, 0)
+        pid > 0 && delete!(running, pid)
+    end
+    println("the record of ", length(PARTS), " parts took ", round(time() - started; digits = 1), " s")
+    for name in PARTS
+        path = joinpath(out, name * ".tsv")
+        println(isfile(path) ? strip(read(path, String)) : string("part=", name, "\tno record"))
+    end
+    return nothing
 end
 
 # Link the objects of the file of changes in `out` in a new Julia process. Answers the seconds.
@@ -579,7 +731,9 @@ function serve(socket::String)
                       Tuple{typeof(facts_line), Dict{String, Int}}, Tuple{typeof(write_atomic), String, String},
                       Tuple{typeof(register_changes_module!), Module}, Tuple{typeof(link_changes), String},
                       Tuple{typeof(empty_leaf_cache!)}, Tuple{typeof(count_leaf_entries)},
-                      Tuple{typeof(reap_children!)}, Tuple{typeof(answer_compile!), Cint, Cint, Vector{Int}})
+                      Tuple{typeof(reap_children!)}, Tuple{typeof(answer_compile!), Cint, Cint, Vector{Int}},
+                      Tuple{typeof(write_marked_changes!), String, Dict{String, Int}, Vector{Any}},
+                      Tuple{typeof(has_valid_code), Core.MethodInstance})
         precompile(signature)
     end
     server = SERVER[]
@@ -743,13 +897,23 @@ end
 
 function main(arguments::Vector{String})
     mode = arguments[1]
+    RECORDING[] = mode == "record"
+    at = findfirst(==("--prepare"), arguments)
+    at === nothing || (PREPARE[] = arguments[at + 1])
     prepare!()
+    if PREPARE[] == "parts"
+        at = findfirst(==("--calls"), arguments)
+        at === nothing && error("--prepare parts needs --calls DIR")
+        Base.invokelatest(read_part_calls!, arguments[at + 1])
+    end
     if mode == "reach"
         jobs = (at = findfirst(==("--jobs"), arguments); at === nothing ? 8 : parse(Int, arguments[at + 1]))
         places = (at = findfirst(==("--trace"), arguments); at === nothing ? String[] : String.(split(arguments[at + 1], ',')))
         Base.invokelatest(run_reach, arguments[2], jobs, places)
     elseif mode == "serve"
         Base.invokelatest(serve, arguments[2])
+    elseif mode == "record"
+        Base.invokelatest(run_record, arguments[2])
     else
         error("the mode ", mode, " is not known")
     end

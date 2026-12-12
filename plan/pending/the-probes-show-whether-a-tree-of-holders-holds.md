@@ -5,7 +5,10 @@
 > done. The owner said "yes" to the start of H5 on 2026-12-12, with a first try that needs no
 > change of Julia. That try is done, and it removes the cost of the leaf cache. The owner said
 > "yes" to the start of H6 on 2026-12-12, and gave the shape of the run. The kernel run of H6
-> (its step 3) is done. Its result needs the judgment of the owner before step 4.** The owner gave the design and confirmed how the assistant reads it. The owner
+> (its step 3) is done. The owner then said on 2026-12-12: "whatever I said before, we need to
+> beat the stock method in every measure, so let's cook for that". That is the start of H7. H7 is
+> done (2026-12-12): with its rule, the tree beats the cycle of today in each measure. Step 4 of
+> H6, the platform suite, is not started.** The owner gave the design and confirmed how the assistant reads it. The owner
 > asked for the measures on 2026-12-11: "Of course we need to probe things and do measurements
 > for the important characteristics. Time, memory, sharing, etc."
 
@@ -587,6 +590,92 @@ platform depends on the kernel, so a change makes more of its code stale, and st
 the same result, larger. First, try a compiler child that compiles only the stale code that the
 recorded calls of the parts reach. The owner said on 2026-12-11 that the server prepares the code
 from the recorded workload. That try is a new probe, so it needs the word of the owner.
+
+### H7 A tree that beats the cycle of today in each measure — done (2026-12-12)
+
+**The start.** The owner, 2026-12-12, after the result of the kernel run of H6: "whatever I said
+before, we need to beat the stock method in every measure, so let's cook for that". So the
+earlier answers of the owner do not bind the design of this probe.
+
+**The bar** is the better of the two runs of the stock way in H6 for each number:
+
+| measure | the bar |
+| --- | --- |
+| the time from the edit to the last result: W0 / W1 / W2 | 14.5 / 14.1 / 12.3 s |
+| the three worktrees ready, from the start | 41.4 s |
+| the peak of the sum of Pss: setup / after the edit | 3,838 / 4,870 MB |
+| the sum of Pss when the worktrees are ready | 3,782 MB |
+| the processor time: setup / after the edit | 128 / 53 s |
+
+**A fact of H6 that the check showed:** some parts compile 2 to 310 ms of code in each fork,
+before and after a change, in H6 as in H7. That code is not in the image of R. It is in the time
+of the parts.
+
+**The causes in H6,** from the runs and from the code of the compiler child:
+
+1. The compiler child calls `precompile` in a process that is not in the mode of a build. So
+   Julia makes the machine code at once, with the JIT, one call at a time. At the exit, the
+   writer of the file infers and makes the same code again. The writer makes machine code on
+   all the cores of the job.
+2. The child compiles each stale method instance: 529 for W1, 2,618 for W2. The 10 parts need a
+   small share: after one large change, they compile 176 to 197 calls.
+3. Each point has the same cost, and B2 starts only when B1 is loaded.
+
+**The changes** (the decisions of the assistant):
+
+- **C1.** The compiler child selects and gives the changes to Julia first (`changes_write!`),
+  which sets the mode of a build. Then `precompile` only marks a method instance, and Julia
+  infers it and makes its machine code one time, at the exit.
+- **C2.** The child marks only the method instances that the parts to run call and that have
+  no valid code. The calls of each part come from a record at B0: a holder whose images hold no
+  recorded calls forks once for each part, and the fork records what its part compiles
+  (`--trace-compile`). The record is made once for a commit of `main`, as the record of the
+  calls of a land is now. Its time is reported apart.
+- **C3,** only if C1 and C2 do not beat the bar: the child infers the marked instances on more
+  than one thread before its exit.
+
+The steps:
+
+1. ~~The record of the calls of each of the 10 parts at B0.~~ Done (`holder_tree.jl record`):
+   11 s, 40 s of processor time, a peak of 2.1 GB. The parts compile 28 to 167 calls each, 764
+   different calls in all. The images of the test package with no recorded calls were in the
+   depot already.
+2. ~~C1 and C2 in `holder_tree.jl`, with a check on the change of W2.~~ Done, with a check of
+   the whole run (`h7-check`): each of the 60 runs of a part passed; the three worktrees were
+   ready after 12.3 s; the edit to the last result took 2.0 / 6.6 / 7.5 s; the peak of the job
+   was 1.9 GB; the processor time was 26 s for the setup and 36 s after the edit. The compiler
+   child of W2 marks 170 method instances, and its exit takes 5.9 s.
+3. ~~The kernel run of H6 again with the server way, two times. The numbers of the stock way in
+   H6 stay the bar. The stock way also runs two more times, between the server runs, so that a
+   change of the load of the machine since H6 shows.~~ Done: the runs stock-3, h7-server-1,
+   stock-4, h7-server-2. The runs stock-3 and stock-4 give the numbers of H6 again.
+4. ~~If a measure does not beat the bar: C3, and step 3 again. Else this step is skipped.~~
+   Skipped: each measure beats the bar.
+5. ~~The results in the study and in this plan.~~ Done.
+
+**The result.** Each of the 240 runs of a part passed (2,298 checks in each run). Each cell
+gives the range of the runs:
+
+| measure | the bar | stock-3, stock-4 | h7-server-1, h7-server-2 |
+| --- | --- | --- | --- |
+| the edit to the last result: W0 / W1 / W2 | 14.5 / 14.1 / 12.3 s | 14.2 to 14.6 / 14.0 to 14.3 / 12.0 to 12.2 s | 2.0 / 7.0 to 7.1 / 7.7 to 8.0 s |
+| the three worktrees ready | 41.4 s | 41.4 to 41.5 s | 12.0 to 12.3 s |
+| the peak of the sum of Pss: setup / after the edit | 3,838 / 4,870 MB | 3,725 to 3,807 / 4,780 to 4,880 MB | 1,201 to 1,219 / 1,893 to 1,960 MB |
+| the sum of Pss when the worktrees are ready | 3,782 MB | 3,630 to 3,740 MB | 548 to 566 MB |
+| the processor time: setup / after the edit | 128 / 53 s | 129 / 53 s | 26 to 28 / 37 to 40 s |
+
+- The compiler child of W2 marks 170 method instances, in place of 2,618 stale ones. It takes
+  7.0 to 7.2 s and a peak of 1.2 GB, in place of 136 s and 3.9 to 4.3 GB.
+- The record of the parts (step 1) costs 11 s, 40 s of processor time and a peak of 2.1 GB,
+  once for a commit of `main`. With it in the setup, the tree still beats the bar: about 23 s
+  and 66 to 68 s of processor time.
+- The smallest margin is the processor time after the edit: 37 to 40 s against 53 s.
+- The tree runs on the Julia of the branch `fork-threads`, and the stock way on the Julia of
+  today. The image of R holds the recorded calls of the test package; the images of a worktree
+  of today do not, by the design of the cycle of today.
+
+So T9 holds for the kernel with the rule of H7: the tree gives each measure of the goal better
+than the cycle of today.
 
 ### The order
 

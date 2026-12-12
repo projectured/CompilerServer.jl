@@ -75,6 +75,12 @@ measure, and the text names that measure.
   change it needs 61 and 137 s, where the cycle of today needs 12 to 17 s,
   because its compiler child compiles all the stale code. A section below has
   the results.
+- **The probe H7 made the tree beat the cycle of today in each measure.** Its
+  compiler child marks only the calls that the parts need, from a record of
+  each part, and Julia compiles them one time, at the exit. The edit to the
+  last result takes 2.0 / 7.0 to 7.1 / 7.7 to 8.0 s, where the cycle of today
+  needs 14.2 to 14.9 / 14.0 to 14.4 / 12.0 to 16.5 s. The peak of the memory
+  is 1.9 to 2.0 GB, where it is 4.8 to 4.9 GB. A section below has the results.
 - **The owner proposed a tree of holders,** where a holder only loads from the
   store and forks, and the compiler is a child that writes the store. It
   removes two of the hard parts, and the first probe supports it. A section
@@ -631,13 +637,42 @@ for each worktree, each a fork and a load of a file of changes. The probe is in
 - A compiler child makes the peak of the memory of the tree. Its memory goes
   back when it exits.
 
+## The probe H7
+
+**A compiler child that compiles only what the parts need, one time.** The owner
+said on 2026-12-12 that the tree must beat the cycle of today in each measure.
+The code of H6 showed two causes of its slow edit. Its compiler child called
+`precompile` outside the mode of a build, so the JIT made machine code at once,
+and the exit made it again. And it compiled all the stale code. The compiler
+child of H7 gives the changes to Julia first, which sets the mode of a build.
+Then it marks each call of a record of the parts whose method instance has no
+valid code, and the exit infers and compiles the marked instances one time, on
+all the cores of the job. A record of the calls of each part is made once at
+B0, by a fork for each part with `--trace-compile`. The probe is in
+[holder-tree/README.md](holder-tree/README.md). Each cell gives the range of
+the runs:
+
+| measure | stock way | server way, H7 |
+| --- | --- | --- |
+| the edit to the last result: small / medium / large change | 14.2 to 14.9 / 14.0 to 14.4 / 12.0 to 16.5 s | 2.0 / 7.0 to 7.1 / 7.7 to 8.0 s |
+| the three worktrees ready | 41.4 to 41.5 s | 12.0 to 12.3 s |
+| the sum of Pss when the worktrees are ready | 3,630 to 3,909 MB | 548 to 566 MB |
+| the peak of the sum of Pss: setup / after the edit | 3,725 to 3,957 / 4,780 to 4,946 MB | 1,201 to 1,219 / 1,893 to 1,960 MB |
+| the processor time: setup / after the edit | 128 to 130 / 53 to 58 s | 26 to 28 / 37 to 40 s |
+
+- The compiler child of the large change marks 170 method instances, in place
+  of 2,618 stale ones, and needs 7.0 to 7.2 s and a peak of 1.2 GB, in place of
+  136 s and 3.9 to 4.3 GB.
+- The record of the 10 parts takes 11 s, 40 s of processor time and a peak of
+  2.1 GB, once for a commit of `main`. With it in the setup, the tree still
+  beats the cycle of today.
+- The smallest margin is the processor time after the edit: 37 to 40 s against
+  53 to 58 s.
+
 ## The probes that this study proposes next
 
-- A compiler child that compiles only the stale code that the recorded calls of
-  the test parts reach. The owner said on 2026-12-11 that the server prepares
-  the code from the recorded workload, and that a child compiles on demand only
-  as a last resort. H6 compiled all the stale code. This probe needs the word of
-  the owner.
+- The same run with a sample of the platform suite (step 4 of H6), with the rule
+  of H7.
 
 ## Not examined
 
