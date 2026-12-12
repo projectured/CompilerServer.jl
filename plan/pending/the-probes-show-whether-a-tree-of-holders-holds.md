@@ -3,7 +3,8 @@
 > **Status (2026-12-12): approved by the owner ("Yes"). The probes H0, H1, H2 and H3 are done:
 > the probes with no change of Julia. The owner then said "Yes" to the start of H4, and H4 is
 > done. The owner said "yes" to the start of H5 on 2026-12-12, with a first try that needs no
-> change of Julia. That try is done, and it removes the cost of the leaf cache. H6 runs last.** The owner gave the design and confirmed how the assistant reads it. The owner
+> change of Julia. That try is done, and it removes the cost of the leaf cache. The owner said
+> "yes" to the start of H6 on 2026-12-12, and gave the shape of the run.** The owner gave the design and confirmed how the assistant reads it. The owner
 > asked for the measures on 2026-12-11: "Of course we need to probe things and do measurements
 > for the important characteristics. Time, memory, sharing, etc."
 
@@ -446,6 +447,85 @@ The measures, against the cycle of today with an open test session:
 - the memory that one more worktree costs: the sum of what its holder, its compiler child and
   its parts have alone;
 - the machine time of the parts.
+
+**The start.** The owner said "yes" to the start of H6 on 2026-12-12, and gave this shape: "I
+would like to see a two-three worktree test with separate git branching points, with
+small/medium/large changes to be tested with stock Julia way and with compiler server way. I
+expect the holder tree to start at the base branching point and each branching point would have
+a child holder and the worktrees would have their own, then the tests could be run as a child as
+in the plan. As for the stock Julia case, it's up to you to decide how it is the best way to run
+such tests using the stock Julia. The measurement would tell me the timing and memory
+consumption (shared or otherwise) for the concurrent tests of the worktrees. The goal is to see
+if the compiler server solution really scales better than the stock Julia case when multiple
+agents work on multiple worktrees branching at different positions and having different
+changes." The owner also said that the assistant can change the shape where that makes more
+sense.
+
+**The design of the run** (the decisions of the assistant):
+
+- **The versions.** The base point B0 is `main` of projectured-julia, `8982cf753`: the seed of
+  the depots of today is at that commit. The point B1 is a commit on B0, and B2 a commit on B1.
+  Each changes the bodies of some methods of the kernel. They stay on local branches and are
+  never pushed.
+- **The worktrees.** W0 starts at B0, W1 at B1, W2 at B2. Each is a worktree of `julia-worktree`
+  with its own depot from the seed. At the same time, each gets one change, which is not
+  committed: W0 a small one, W1 a medium one, W2 a large one.
+- **The changes.** A change edits the bodies of existing methods, so that each method does the
+  same work. The runtime then ends the same code as for a real edit of these methods. The size
+  of a change is the count of the method instances whose code it makes stale: about 5 for
+  small, some hundreds for medium, and about 2,000 for large. A trial of the reach of each
+  candidate method selects them.
+- **The tests.** Each worktree runs the 10 kernel parts of H1 to H5, once before its change
+  and once after it.
+- **The stock way** is the cycle of today, as `CLAUDE.md` of projectured-julia gives it, on
+  the Julia of today: for each worktree, a test session (`tool/run-tests.jl --stay`, with
+  Revise) in its own job of `bounded-run` with 8 GB and 8 cores, `--workers auto --threads 2
+  --memory-from auto`. A worktree compiles each package with no recorded calls, so a part
+  compiles what it uses. The change goes to the files, and a request (`--send`) runs the
+  parts.
+- **The compiler server way** runs on the Julia of the probe, the branch `fork-threads`. That
+  Julia is the Julia of today plus the commits of `gc-freeze` and `fork-threads`. One job holds
+  the tree, with the same cores and memory as the three jobs of the stock way together:
+
+  ```
+  root holder R      B0: the images of the kernel test package with the recorded calls
+  ├─ holder B1       a load of the changes from B0 to B1
+  │  ├─ holder B2    a load of the changes from B1 to B2
+  │  │  └─ holder W2
+  │  └─ holder W1
+  └─ holder W0
+  ```
+
+  A compiler child of a holder makes each file of changes. It compares the text of the version
+  of its holder with the text of its target, evaluates each changed top-level expression
+  (`SourceDiff.changed_expressions` of CompilerServer.jl), compiles again the code that this
+  ends, and writes the file. Each holder loads its file, empties its leaf cache, freezes and
+  waits. The change of a worktree goes to its files. Then a compiler child of its holder makes
+  the file, the holder loads it, and the parts run as forks of the holder, with 2 + 1 threads.
+  A holder runs at most 4 parts at a time, as a session with 8 cores and 2 threads for each
+  worker.
+- **The places.** The tree runs in one sandbox of `julia-worktree`, so the code of each holder
+  names the files at the neutral path, where the files of B0 are. A compiler child reads the
+  new text from the folder of its target, and evaluates it with the neutral path as its place.
+  So a part that reads the source files reads those of B0 in this way. The 10 parts of the run
+  read no source file that a change touches. A holder can not show the files of its version at
+  the neutral path: this machine gives a process no mount namespace of its own
+  (`kernel.apparmor_restrict_unprivileged_userns = 1`), and the sandbox refuses one too.
+- **The measures.** A sampler reads `/proc/PID/smaps_rollup` of each process of each way every
+  half second: Pss, the memory that a process has alone, and the shared memory. A process belongs
+  to the worktree of its nearest ancestor with a name. The sum of Pss is the memory of a way.
+  The control groups of the jobs give the processor time. Each part gives its time, its compile
+  time and its memory alone. The two ways run one after the other, not at the same time.
+
+The steps:
+
+1. The versions: the trial of the reach, the commits B1 and B2, the three worktrees and their
+   changes.
+2. The probe in `documentation/study/one-server/holder-tree/`: the holders, the compiler
+   children and the parts (`holder_tree.jl`), and the driver with the sampler (`drive.py`).
+3. The kernel run: the stock way, then the compiler server way, two times each.
+4. The same run with a sample of the platform suite.
+5. The results in the study and in this plan.
 
 ### The order
 
