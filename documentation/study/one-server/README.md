@@ -63,6 +63,10 @@ measure, and the text names that measure.
   0.2 ms. 1,000 of 1,000 forks ran tasks on 4 threads, and each of the 90 parts
   of the kernel suite of projectured-julia passed in a fork with 2 + 1 threads.
   A section below has the results.
+- **The probe H5 removed the cost of the leaf cache with no change of Julia.**
+  A parent that empties the leaf cache of the dispatch before its freeze takes
+  1.8 ms for it. Then the apply of a small edit in a copy writes 0.5 MB in place
+  of 20.0 MB, and a load writes 19 MB less. A section below has the results.
 - **The owner proposed a tree of holders,** where a holder only loads from the
   store and forks, and the compiler is a child that writes the store. It
   removes two of the hard parts, and the first probe supports it. A section
@@ -560,12 +564,39 @@ threads of the two pools with the stock thread function. The probe is in
 - A fork takes the environment of the client. So the client of a test part must
   run in the environment of its worktree.
 
+## The probe H5
+
+**A parent with an empty leaf cache.** The insert of a method that shadows a
+cached method instance ends each entry of the leaf cache and empties the cache
+(`invalidate_leafcache`, `gf.c:3151`). Each entry is small, and the entries lie
+in many pages. So a copy that applies an edit or loads a file writes about
+19 MB for them. With the option `--empty-leaf` of the copy-writes probe, the
+parent does one such stock insert before its freeze. Then each copy finds an
+empty cache. The probe is in
+[../copy-writes/README.md](../copy-writes/README.md).
+
+| | with no empty step | with the empty step |
+| --- | --- | --- |
+| the empty step in the parent | | 8,210 entries to 0, 1.8 ms |
+| the apply of an edit that makes the code of 5 method instances stale: a copy has alone | 20.0 MB | 0.5 MB |
+| the apply of an edit that makes 1,898 stale | 37.3 MB | 18.8 MB |
+| the load of the file of the first edit: the time; the holder has alone | 11.0 ms; 31.6 MB | 4.4 ms; 12.8 MB |
+| the load of the file of the second edit | 41.2 ms; 71.3 MB | 35.0 ms; 52.9 MB |
+| two holders with different files: pages of equal content, each alone | 22.5 MB | 3.3 MB |
+| the 10 test parts in a copy of the parent: median alone; time | 28.6 MB; 1,526 ms | 29.6 MB; 1,493 ms |
+
+- A holder must empty its leaf cache right before its freeze. A load empties it
+  too, but the code that the holder runs after the load adds entries again.
+- What the apply and the load write now grows with the code that the edit makes
+  stale.
+- A copy fills its own leaf cache. A small test part has 0.4 to 0.9 MB more
+  alone for it.
+- The empty step frees pages of the parent: the freeze keeps 42 MB fewer pages
+  that hold a live object.
+
 ## The probes that this study proposes next
 
-- An apply that does not store into each entry of the leaf cache. It needs a
-  change of Julia on a branch. The probe H2 shows a way with no change of
-  Julia: a root holder whose leaf cache is empty before its first fork. No
-  probe tried that way.
+None. The plan of the probes has one probe left: the whole tree, H6.
 
 ## Not examined
 

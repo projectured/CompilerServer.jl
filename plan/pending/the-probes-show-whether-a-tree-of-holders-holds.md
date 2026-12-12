@@ -2,8 +2,8 @@
 
 > **Status (2026-12-12): approved by the owner ("Yes"). The probes H0, H1, H2 and H3 are done:
 > the probes with no change of Julia. The owner then said "Yes" to the start of H4, and H4 is
-> done. The owner judges its result next. H5 starts on the word of the owner, and H6 runs
-> last.** The owner gave the design and confirmed how the assistant reads it. The owner
+> done. The owner said "yes" to the start of H5 on 2026-12-12, with a first try that needs no
+> change of Julia. That try is done, and it removes the cost of the leaf cache. H6 runs last.** The owner gave the design and confirmed how the assistant reads it. The owner
 > asked for the measures on 2026-12-11: "Of course we need to probe things and do measurements
 > for the important characteristics. Time, memory, sharing, etc."
 
@@ -366,13 +366,74 @@ threads of libuv in a child; a process handle of the parent in a child; the prof
 child; a stop signal that comes when the main thread is not in a wait; the memory of a child
 after its work; the time of a part against a usual worker.
 
-### H5 A load that does not pay the leaf cache (T2)
+### H5 A load that does not pay the leaf cache (T2) — done with no change of Julia (2026-12-12)
 
 A change of Julia on a local branch: the insert of a method does not store into each entry of
 the leaf cache. The run A1 again, and H1 again.
 
 The measures: what the apply and the load write, against 20.1 and 57.1 MB; the time and the
 memory of a part after the load, against H1.
+
+**The start.** The owner said "yes" on 2026-12-12 to a first try with no change of Julia: the
+root holder empties the leaf cache before its freeze, so a load in a holder below it finds an
+empty cache. A stock insert of a method that shadows a cached method instance does that: Julia
+ends each entry and empties the cache. A small test: one such insert takes 0.24 ms, and the
+cache goes from 40,220 entries to 6. The change of Julia comes only if the try does not remove
+the cost. The run: H2 again with the option `--empty-leaf`, beside the same run without it.
+
+**The result.** The option `--empty-leaf` of the probe of the copy-writes study makes A empty
+the leaf cache before its freeze. Three runs of 5 minutes each, with no chain: `base` with no
+empty step, `empty-1` and `empty-2` with it. The rows are in `record/kernel-empty-leaf/` of the
+study. A number of `empty-2` is in parentheses where it differs from `empty-1`. Each part
+passes in each run.
+
+| the measure | base | with the empty step |
+| --- | --- | --- |
+| the empty step in A: entries of the leaf cache, time | | 8,210 to 0, 1.8 ms (1.7 ms) |
+| the freeze of A: the bytes of the pages that hold a live object | 172.9 MB | 130.5 MB (130.1 MB) |
+| A has of its own after the freeze | 277.6 MB | 237.4 MB (236.2 MB) |
+| the apply alone of `Base.show`, line 912: the copy has alone | 20.0 MB | 0.5 MB |
+| the apply alone of `Base.getindex`, line 315: the copy has alone | 37.3 MB | 18.8 MB (18.6 MB) |
+| a copy that only loads the file of line 912: alone | 29.9 MB | 11.0 MB (11.2 MB) |
+| a copy that only loads the file of line 315: alone | 68.1 MB | 49.7 MB (49.4 MB) |
+| the load in the holder, line 912 / line 315 | 11.0 / 41.2 ms | 4.4 / 35.0 ms (35.2 ms) |
+| the holder has alone after the load, line 912 / line 315 | 31.6 / 71.3 MB | 12.8 / 52.9 MB |
+| the holder has alone after its freeze, line 912 / line 315 | 39.3 / 79.2 MB | 19.9 / 60.8 MB |
+| entries of the leaf cache in the holder before the load | 8,218 | 47 (48) |
+| two holders with different files: pages of equal content, each alone | 22.5 MB | 3.3 MB (3.5 MB) |
+| a part of A, alone: median / mean; the 10 parts: time | 28.6 / 40.9 MB; 1,526 ms | 29.6 / 36.4 MB; 1,493 ms |
+| a part of the holder of line 315: median / mean; time | 28.5 / 39.7 MB; 1,528 ms | 28.4 / 38.1 MB; 1,527 ms |
+| the compiler child: the apply, line 912 / line 315 | 7 / 17 ms | 1 / 11 ms |
+| the compiler child: the compile, line 912 / line 315 | 14.1 / 89.3 s | 14.1 / 88.6 s (91.0 s) |
+
+- **The try removes the cost of the leaf cache.** The apply and the load each write about
+  19 MB less. So H5 needs no change of Julia. A holder must empty its leaf cache right before
+  its freeze. A load does that too, but the code that the holder runs after it adds entries
+  again: 47 entries before the next copy.
+- **T2 holds for the time, and for the memory it holds in proportion to the change.** A load
+  takes 4 to 35 ms. What the apply and the load write now grows with the code that the edit
+  makes stale: the apply has 0.5 MB alone for an edit that makes the code of 5 method instances
+  stale, and 18.8 MB for one that makes 1,898 stale. A load has 11 MB alone for a file of 65 code instances, and 50 MB for one of
+  4,674.
+- **T4 is better.** Two holders with different files share 3.3 MB of equal pages that each has
+  alone, in place of 22.5 MB.
+- **The parts do not change.** A small part has 0.4 to 0.9 MB more alone: the copy fills its
+  own leaf cache. The time of the 10 parts changes by less than 3 %. The compiler child keeps
+  its cost: its compile takes 14 s and 89 s, and it has 1.11 to 1.37 GB alone, as in H1 and H2.
+
+Facts of the run:
+
+- The empty step frees pages of A. After the freeze, A has 0.7 MB fewer live bytes, and 42 MB
+  fewer pages that hold a live object. The likely cause: many entries of the leaf cache were
+  the only live objects of their pages. The run did not examine each page.
+- `test_cell_example` inserts a method. In a copy of A of the base run it ends the 8,210 entries
+  and has 68.3 MB alone, and 49.6 MB with the empty step.
+- Two large parts, `test_kernel_layering` and `test_search_query`, have 10 to 18 MB less alone
+  with the empty step. They end no entry, but their copies collect more often. The run did not
+  examine the rule of the collector that decides it.
+- The resident memory of A is 45 MB more in the runs with the empty step, before the step. The
+  collector gives a free page back with `MADV_FREE`, and such a page stays resident until the
+  kernel needs it. The probe does not record these pages.
 
 ### H6 The whole tree (T9)
 
@@ -390,7 +451,8 @@ The measures, against the cycle of today with an open test session:
 
 1. H1, H2 and H3 need no change of Julia. They run first, one after the other.
 2. The owner judges their results.
-3. H4 and H5 need a change of Julia. Each starts on the word of the owner. H4 is done.
+3. H4 and H5 need a change of Julia. Each starts on the word of the owner. H4 is done. H5 is
+   done with no change of Julia.
 4. H6 runs last.
 
 ## 6. Not in this plan

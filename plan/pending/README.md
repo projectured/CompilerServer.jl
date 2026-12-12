@@ -15,8 +15,9 @@
   writes (`documentation/study/copy-writes/`) and a small change of the collector of Julia.
 - `the-probes-show-whether-a-tree-of-holders-holds.md`: approved by the owner (2026-12-11);
   the four probes with no change of Julia are done, and the probe H4, the threads in a fork,
-  is done on a local branch of Julia (2026-12-12). The probe H5 starts on the word of the
-  owner. The probes that try
+  is done on a local branch of Julia (2026-12-12). The probe H5 is done with no change of
+  Julia (2026-12-12): a parent that empties the leaf cache before its freeze removes its cost.
+  The probe H6, the whole tree, is left. The probes that try
   the design of the owner of 2026-12-11: a tree of holder processes that only load from the
   store and fork, with the compiler, a test part and an application as a fork at each level.
   They measure time, memory and sharing. The study is `documentation/study/one-server/`.
