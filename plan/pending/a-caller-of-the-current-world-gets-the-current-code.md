@@ -1,0 +1,228 @@
+# A caller of the current world gets the current code
+
+> **Status (2026-12-13): written, not approved.** The owner said "yes, write the plan" to the
+> question "Do I write that plan now, and wait for your approval before I change any code?".
+> Before that, after the stop of T4 of the plan of the doors, the owner asked "I want to make it
+> correct, why not a change in Julia?". The owner said "I agree with the proposal" to the rule
+> of decision 1, and "change the rule that no change in Julia, it depends on the alternatives".
+
+## 1. What this plan does, and why
+
+The stop of a change at an equal summary keeps code that names old code: an instance of a method
+that the change replaced, or code that the change ended. The plan of the doors
+(`plan/pending/the-stop-closes-each-door-that-the-audit-found.md`) made that old code lead to the
+new code with a jump and a forward. It stopped at T4, by its section 6.
+
+- **The problem.** Julia compiles old code when a kept caller calls it, and the old body then
+  runs. The forward of T4 copies the machine code of the new code into the old code. In the run
+  `door-4`, 2 / 2 / 37 / 248 members of B1 / B2 / W1 / W2 have new code with no pointer of the
+  call at the load, so the forward has nothing to copy. Each one is an instance of an old method,
+  and 247 of the 248 in W2 have a signature that is not concrete. The way back for them ends 91 %
+  of the kept code in B1 and 98 % in W2, and W2 gets its last result at 102.4 s, against 35.4 s
+  with no stop.
+- **This plan changes Julia at the place where the old body is made.** The runtime, the JIT and
+  the compile ahead of time compile only code that is valid in the world that they compile for.
+  A caller of the current world that asks for an instance of a replaced method, or for ended
+  code, gets the current code. A caller of an old world keeps the behaviour of stock.
+- **The stop then needs no forward.** The jumps stay: machine code that already exists calls an
+  old entry with no step of Julia between.
+- **This plan takes over T5, T6 and T7 of the plan of the doors:** the check of the kept code,
+  the measure, and the study. At its end both plans go to `plan/done/`.
+- **This plan gives no proof.** The places that the audit did not read stay open (section 7).
+
+## 2. The facts
+
+**Where Julia makes the old body.** Three places compile code for a method instance. Each one
+can compile an old body for a caller of the current world.
+
+| Place | What it does now with old code |
+| --- | --- |
+| The runtime: `jl_compile_method_very_internal` (`src/gf.c`), from `jl_invoke` and from `jl_compile_method_internal` | It takes valid machine code of the instance. When there is none, it infers the instance (`jl_type_infer`), and for an instance of a replaced method that infers the old method. |
+| The JIT step: `add_codeinsts_to_jit!` (`Compiler/src/typeinfer.jl`) | For each callee of a direct call, it compiles the code instance from its source. With no source, it infers the method instance of the callee again (`typeinf_ext`). Ended code with source gives the old body (T1). An instance of a replaced method gives the old body either way. |
+| The compile ahead of time: the loop of `typeinf_ext_toplevel` over a work list (`Compiler/src/typeinfer.jl`) | The same for each callee. T1 shows this: the exit of the compiler child of W2 put the old body of `setindex!(::Cell, ::MTaskExecution)` into its file. |
+
+**What a call of code that is not compiled does.** When the code of a direct callee is not
+compiled, the JIT links the call to a trampoline (`emit_tojlinvoke`, `linkCallTarget` in
+`src/jitlayers.cpp`). The trampoline calls `jl_invoke` with the method instance of the callee, so
+the call comes to the runtime. The compile ahead of time links such a call in the same way. So a
+rule in the runtime covers each call of a callee that the JIT and the compile ahead of time do
+not compile.
+
+**Where Julia knows a replacement.** In this fork, a replaced method stays in the method table.
+The new method beats it by recency (`jl_method_table_insert`, `src/gf.c`: "The replacement
+strictly beats the replaced method"). The insert knows both methods. It clears the bit
+`METHOD_SIG_LATEST_WHICH` of the replaced method and ends the callers of the replaced method.
+
+**Stock code never asks for such code.** In stock Julia, code that is valid in a world does not
+name code that is ended in that world, or an instance of a method that is replaced in that world:
+the invalidation ends such code. Only kept code does this. So I expect the rule to change nothing
+for stock code. Step J1 tests this with the tests of Julia, and step J2 with a caller of an old
+world.
+
+**What the stop does now** (the record `door-4`). It writes a jump at each old entry, gives old
+code with no machine code the forward, makes the ended code of an old instance valid again, and
+runs the way back when the new code of a member has no pointer of the call.
+
+## 3. The alternatives
+
+The rule of the owner, 2026-12-13: a change of Julia is one alternative. The comparison chooses.
+
+| Alternative | Correct? | Cost |
+| --- | --- | --- |
+| The forward in the holder (T4 of the plan of the doors) | Only for a member whose new code has machine code at the load | The way back ends 91 to 98 % of the kept code: stopped |
+| The holder compiles the new code of such a member at the load | Only for the members that the stop knows. Not known if Julia can compile code for a signature that is not concrete in this way | Compile time at each load |
+| The holder reads the source of each kept caller for its direct calls | Code from an image often has no source, so the way back stays for it | A read of each kept caller at each load |
+| A change of Julia, for callers of the current world | For each caller, also code outside the cone and code with no source | A build of Julia, and new package files |
+| A change of Julia, for callers of each world ("one version of a function in a process") | As above | It changes stock behaviour, also for the compiler, which runs in a world of its own. The owner chose the rule for the current world. |
+
+## 4. The decisions
+
+1. **The rule (the owner's choice).** The runtime, the JIT and the compile ahead of time compile
+   only code that is valid in the world that they compile for. A caller of the current world
+   that asks for an instance of a replaced method, or for ended code, gets the current code. A
+   caller of an old world keeps the behaviour of stock.
+
+   The next decisions are proposed by the assistant.
+2. **The method in the place of a replaced method.** The insert of a method that replaces a
+   method with an equal signature notes the pair in a table of the runtime: the replaced method
+   and the new method. A query gives, for a method and a world, the method in its place in that
+   world: the last method of the chain of replacements whose world range holds the world. For a
+   method that no method replaced, or for a world before the replacement, it gives the method
+   itself. The compiler reads the query through a `ccall`.
+   *Rejected:* a lookup of the signature in the method table at each call. It is slower, and for
+   a narrow signature with a `where` type this fork gives both methods (T1 of the plan of the
+   doors). *Rejected:* a new field of a method. It changes the layout of a method in each image.
+3. **The runtime.** At the start of `jl_compile_method_very_internal`, an instance of a method
+   that another method replaced in the world of the call gives way to the instance of the method
+   in its place, for the same types. The runtime compiles that instance and runs its code. The
+   bit `METHOD_SIG_LATEST_WHICH` is a quick test: only a method without it needs the query.
+4. **The JIT step and the compile ahead of time.** A callee of a direct call is not compiled when
+   its code is ended in the world of the compile, or when its method is replaced in that world.
+   The call then goes through the trampoline to the runtime, and decision 3 holds there. Code of
+   a callee that is already compiled stays linked as now, and the jump at its old entry covers
+   it.
+5. **No cache for a call through the rule in this plan.** Each call through the rule pays the
+   query and a lookup of the instance of the new method. Step J2 measures that cost for one
+   call. Step J5 shows it in the times of the parts.
+6. **What the stop keeps.** The rules of the list (T2 of the plan of the doors), the jump at each
+   old entry, the jump at an old body that a load adds (`add_loaded_old_code!`), and the counts
+   of old bodies (T1) stay. The forward (`write_forwards!`, `list_code_to_lead`,
+   `needs_forward`), the test of decision 8 of the plan of the doors (`no_call_to_forward`), the
+   code instances made valid again (`make_valid_again!` goes back into `keep!`), and the reason
+   `stop_old_instance` go away. Decision 3 and decision 4 cover what they did.
+7. **The branch.** The change goes on a new local branch `current-code` of our Julia, made from
+   `read-trace` (`7affc5401f`), in the worktree `julia-current-code`. The tree
+   `julia-compiler-server-1.14` does not change. Nothing is pushed: a push needs the owner's
+   word.
+8. **The tests of Julia.** The tests `worlds`, `precompile` and the tests of the compiler run on
+   the new build. A new test in `test/worlds.jl` keeps a caller valid after a change of its
+   callee, as the stop does, and checks that a call of the current world runs the new body, and
+   that a call of an old world runs the old body.
+9. **The depot.** The tree of holders runs with the new Julia in the depot of
+   `projectured-julia-copy-parent`. The change of `Compiler/` gives a new system image, so the
+   package files of that depot compile again for the new Julia. The records of the earlier runs
+   stay the base of each comparison, and no run of the Julia `read-trace` is needed.
+
+## 5. The steps
+
+Each run of the tree is the run of the plan of the doors (`drive.py server` with
+`config-platform-folders.json`, the store, only the reached parts, the level 1 of optimization,
+the options `--infer-threads 16` and `--stop`), in one job of `bounded-run`, now with the Julia of
+`current-code`. Each record goes into `holder-tree/record/equal-summary/`.
+
+### J1 The change of Julia
+
+1. Make the branch and its worktree (decision 7).
+2. Write decision 2, decision 3 and decision 4, and the test of decision 8.
+3. One build of Julia (5 min 06 s for the change of S4a).
+4. **The check:** the tests `worlds`, `precompile` and the tests of the compiler pass, with the
+   counts of S4a as the base for the last two.
+
+### J2 The probe of the old method instance with the new Julia
+
+1. A mode `julia` of `equal-summary/trace/old_instance_probe.jl`: the keep of the caller and the
+   jump at each old entry, as the stop does, and no forward.
+2. Three new cases:
+   - `copy`: the member's method is current, and its ended code with source holds a copy of a
+     changed callee (the second form of D3).
+   - `nospecialize`: the callee has a signature that is not concrete, as the members that
+     stopped T4.
+   - `old world`: a call of the caller in a world before the change.
+3. **The check:**
+   - In each case but `old world`, the kept caller returns the new body. A call of the runtime
+     with the old method instance returns the new body too. This covers the cases `ran`,
+     `dispatch`, `compiled`, `later`, `second`, `copy` and `nospecialize`.
+   - In the case `old world`, the call returns the old body.
+4. **The result:** the time of one call through the rule, against a call of the new code.
+
+### J3 The stop with the new Julia
+
+1. Change `stop.jl` as decision 6 says. `check_rules.jl` passes.
+2. One run with an empty store (`current-3`).
+3. **The check:**
+   - Each test part passes.
+   - The stock check refuses no code. In `door-4` it refused 29 code instances below B1.
+   - No part compiles an old body, and no load adds one (`stop_loaded_old_code` is 0).
+   - No member fails the test of the summaries for a lack of machine code.
+4. **The result:** the counts of the stop against `door-2`, and the edit to the last result.
+
+### J4 The check of the kept code
+
+1. One run with `--check-stop` (`current-4`), as T5 of the plan of the doors: a child infers the
+   whole cone again and compares each kept method instance with its old code.
+2. **The check:** the differences are of the kind that S5 of the plan of the stop found (1 in B2
+   and 6 to 12 in W2, none from the change), and not more.
+
+### J5 The measure
+
+1. One run with an empty store (`current-5a`), and one run with the full store (`current-5b`).
+2. **The result:** the table of section 6 with two more columns.
+
+### J6 The result goes into the study
+
+1. Write the change of Julia, the rules, the counts and the measure into
+   `equal-summary/README.md`, and the options and the records into `holder-tree/README.md`.
+2. Update the lines of the study and of `plan/pending/README.md` that say that the stop has no
+   rule in the code, or that it needs no change of Julia.
+3. Move this plan and the plan of the doors to `plan/done/`.
+
+## 6. The measures and their bars
+
+The numbers are those of the records (1 MB = 1,024 kB). The stock way is the bar in each
+measure.
+
+| The measure | The stock way | The tree with no stop (`stop-s2a`, `stop-s2b`) | The stop with the rules and the jumps (`door-2`) |
+| --- | --- | --- | --- |
+| The edit to the last result, W0 / W1 / W2 | 56.4 / 26.1 / 113.9 s | 1.9 / 17.4 to 17.6 / 35.4 to 35.5 s | 2.3 / 8.1 / 19.1 s |
+| The three worktrees are ready, empty store and full store | 284.6 s | 86.8 and 12.5 s | 59.5 s, empty store |
+| The peak of the sum of Pss after the edit | 12,033 MB | 5,613 to 5,889 MB | 2,837 MB |
+| The processor time after the edit | 301 s | 195 to 199 s | 43 s |
+
+What the change can change:
+
+- A kept caller that calls an instance of a replaced method goes through the trampoline and the
+  query at each call. Step J2 gives the cost of one call.
+- The compiler child does not compile an old body into its file, so its exit compiles less.
+- The way back runs only for the causes of the jumps: an entry that takes no jump and a write
+  that fails.
+
+## 7. What can stop the work
+
+When one of these is true, the work stops at that step, and the report says what was found. The
+plan gets no new step for a way around it.
+
+- In J1, a test of Julia fails, and the cause is the change.
+- In J2, a case runs the old body with the new Julia, or the case `old world` runs the new body.
+- In J3, a part compiles an old body, a load adds one, or the stock check refuses code.
+- In J5, the last result of a worktree comes later than in `door-2` by more than 10 %, or later
+  than with no stop.
+
+## 8. Not in this plan
+
+- A proof that the kept code is correct. Three places of the audit stay "not sure" with no rule:
+  the form of the call with type parameters, the passes of LLVM that were not read, and the
+  equality of two refined results.
+- The rule for callers of each world.
+- A cache for a call through the rule (decision 5).
+- A push of a branch, a change of the tree `julia-compiler-server-1.14`, and the code of the
+  product in `src/` of this repository.

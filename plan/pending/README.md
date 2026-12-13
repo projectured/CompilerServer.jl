@@ -43,7 +43,7 @@
   gets the machine code of the new code); the forward is not in the stop. The study is
   `documentation/study/one-server/equal-summary/`.
 - `the-stop-closes-each-door-that-the-audit-found.md`: written on the word of the owner
-  (2026-12-13), not approved for implementation, no step started. It puts a rule for each door of
+  (2026-12-13), then approved. It puts a rule for each door of
   the audit into the stop of the study: the rules over the stored data in the function that makes
   the list, a jump at each old entry, and the forward for old code with no machine code. A change
   of the sample changes no result, so no test part can tell an old body from a new body: the plan
@@ -52,6 +52,13 @@
   proof that the kept code is correct. T1 to T3 are done. T4 stopped by its section 6: the way
   back for members with no pointer of the call ends most of the kept code. The owner chose a
   change of Julia as the way on, and that change needs a plan of its own.
+- `a-caller-of-the-current-world-gets-the-current-code.md`: written on the word of the owner
+  (2026-12-13), not approved, no step started. It changes Julia on a local branch
+  `current-code`: the runtime, the JIT and the compile ahead of time compile only code that is
+  valid in the world that they compile for, so a kept caller of the current world gets the
+  current code, and a caller of an old world keeps stock behaviour. The stop then drops the
+  forward and keeps the rules and the jumps. It takes over T5 to T7 of the plan of the doors. It
+  has six fixed steps, J1 to J6. It gives no proof that the kept code is correct.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its
