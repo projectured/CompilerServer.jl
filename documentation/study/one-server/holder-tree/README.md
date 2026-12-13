@@ -506,7 +506,8 @@ for n in 0 1 2; do cp -a /var/tmp/h8/points/B$n /var/tmp/h8/work/W$n; done
   `stop-s6a` and `stop-s6b` (the measure). A run of the stop has the facts of each child
   (`facts-*.tsv`), and the facts of each holder in the rows `loaded` of `events.tsv`. The run
   `rule-4` is the count of the rules of the audit: it has `"--count-rules"` in its `serve_args`,
-  the counts `rule_*` in the facts, and the notes of each holder (`stop-holder-*.tsv`).
+  the counts `rule_*` in the facts, and the notes of each holder (`stop-holder-*.tsv`). The
+  folders `audit-exct` and `audit-old-instance` have the output of the two probes of the audit.
 - `record/calls-platform`: the facts of the record of each platform part (`PART.tsv`), its log,
   the list of the fast parts and the sample. The calls themselves (16 MB) are not in the study:
   `holder_tree.jl record` makes them again.

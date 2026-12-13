@@ -54,9 +54,11 @@ Three words are used in one sense each:
   summary differs for 82,613 kept method instances, and each test part passes.
   But a compare of the old source with a new source is not exact, because the
   stock compiler does not make one source for one method instance. The audit
-  read each place that reads a callee. A probe shows one door: a caller can
-  hold the value of the exception of a callee. Four more doors are read in the
-  code. None is a read of the code generator or of LLVM. This document proposes
+  read each place that reads a callee. Probes show two doors. A caller can
+  hold the value of the exception of a callee. And kept code that is compiled
+  after the change runs the old body of a callee that had no machine code.
+  Three more doors are read in the code. None is a read of the code generator
+  or of LLVM. This document proposes
   a rule for each door, and no rule is in the code. A count shows what each
   rule takes away from the kept code. Each rule but one takes away 21 method
   instances or fewer. The rule for a call with the old method instance takes
@@ -644,15 +646,15 @@ Each place has one class:
 **The audit found five doors. None is a read of the code generator or of
 LLVM.** Two
 are in the compiler, one is in the runtime, and two are in the rule of the
-probe (`stop.jl`). A probe shows the first door. The other four are read in the
-code, and no run shows them. The audit is not a proof: five places stay "not
-sure", and some lines were not read.
+probe (`stop.jl`). Probes show the first door and the third door. The other
+three are read in the code, and no run shows them. The audit is not a proof:
+five places stay "not sure", and some lines were not read.
 
 | | The door | The place | The evidence |
 | --- | --- | --- | --- |
 | D1 | A caller takes the value of the exception of a callee | `typeinfer.jl:1424`, 1525, 1283 | a probe |
 | D2 | A caller takes facts from a frame that leaves no code instance | `typeinfer.jl:1397-1419`, `stop.jl:266` | read |
-| D3 | Kept code calls a changed method by its old method instance | `codegen.cpp:6250-6254`, 6272, 7836; `gf.c:4368`, 4698 | read |
+| D3 | Kept code calls a changed method by its old method instance | `codegen.cpp:6250-6254`, 6272, 7836; `gf.c:4368`, 4698; `typeinfer.jl:2272` | a probe, for kept code that is compiled after the change |
 | D4 | A generated function with a generator of its own | `typeinfer.jl:1055`, `method.c:848-872` | read |
 | D5 | A jump that the holder does not write | `stop.jl:535-586` | read; the count is 0 in each run |
 
@@ -710,6 +712,40 @@ When none has, the runtime compiles the old method instance, which has the old
 body (`jl_compile_method_very_internal`, `gf.c:4698`). No step tests that its
 method is the method that dispatch finds. The holder tests the machine code of
 a member only when the member has old machine code (`stop.jl:484`).
+
+The probe `trace/old_instance_probe.jl` shows the door for kept code that is
+compiled after the change. Each case has a callee with the body `x`, which
+gets the new body `x * 100`, and a caller that returns two times the result
+for the argument 1: 2 with the old body, 200 with the new body. In each case
+the summary of new code of the callee is equal to the summary of its old
+code. The mode `keep` makes the ended code of the caller valid again, as
+`keep!` does, and it writes no jump. The output is in
+`holder-tree/record/equal-summary/audit-old-instance`.
+
+| The case | The caller at the change | The old method instance of the callee at the change | Stock | With the keep |
+| --- | --- | --- | --- | --- |
+| `ran` | machine code with a direct call, which ran | machine code | 200 | 2 |
+| `compiled` | machine code with a direct call, which did not run | machine code | 200 | 2 |
+| `dispatch` | machine code with a call through dispatch | no machine code for the types of inference | 200 | 200 |
+| `later` | stored source with a direct call, no machine code | no machine code | 200 | 2 |
+
+The cases `ran` and `compiled` are not the door: the old method instance has
+machine code, so the holder writes a jump, and the second probe shows that
+the jump gives the new code. In the case `dispatch`, the caller names the
+callee in its edges, and its call finds the new method. The case `later` is
+the door. The old method instance has no machine code at the change, so the
+holder has no entry for a jump. The first call of the caller compiles its kept
+source, and the caller returns 2. After the call, the old method instance has
+machine code: the compile of a caller gets the source of a callee with no
+source by a new inference of its method instance (`add_codeinsts_to_jit!`,
+`typeinfer.jl:2272`), and that method instance is the old one.
+
+The probe does not show kept machine code that calls an old method instance
+with no machine code. One process does not make that state for a direct call:
+the compile of a caller also compiles each callee that it calls directly (the
+case `compiled`). The tree of holders can make it, because a file of changes
+gives no machine code to a code instance of another image. That path
+(`jl_invoke`) stays read in the code.
 
 **D4. A generator of its own.** A generator that is not the standard one gets
 the inference world. It can read methods, and it can store edges in its result
@@ -1026,7 +1062,8 @@ of way 2a.
    places that are not sure. The rules that close them are not in the code.
    One run counted what they take away: the rule for a call with the old
    method instance (D3) is the only one that costs, and the stored data do not
-   tell which callers need it.
+   tell which callers need it. A probe shows that door for kept code that is
+   compiled after the change.
 2. The exit of a compiler child. With the stop, it is the largest part of the
    time of the large change.
 3. The sum of Pss at rest, which is 29 to 205 MB higher with the stop.
@@ -1046,7 +1083,8 @@ name of the function only.
 The audit read `julia-read-trace` at `7affc5401f`: three surveys (the code
 generator, the passes of LLVM, the runtime), a read of `Compiler/src` and of
 `holder-tree/stop.jl`, and one run of the probe `trace/exct_probe.jl`
-(`audit-exct` in `holder-tree/record/equal-summary`). The count of the rules
+(`audit-exct` in `holder-tree/record/equal-summary`), and one of the probe
+`trace/old_instance_probe.jl` (`audit-old-instance`). The count of the rules
 is the run `rule-4` in that folder: the facts of each holder are in the rows
 `loaded` of `events.tsv`, with the keys `rule_*`, and the first members that
 the rule for D3 finds are in `stop-holder-*.tsv`.

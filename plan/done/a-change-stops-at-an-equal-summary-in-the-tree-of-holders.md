@@ -636,7 +636,8 @@ change. The plan gets no new step for a way around it.
   2026-12-13, an audit of each place that reads a callee went into the study of the stop
   ("The audit: each place that reads a callee"): five doors, with a rule for each that the
   assistant proposes. No rule is in the code. On the owner's yes, one run counted what each rule
-  takes away from the kept code (`rule-4`, "The count of what each rule takes away").
+  takes away from the kept code (`rule-4`, "The count of what each rule takes away"), and a
+  probe shows the door of a call with the old method instance (`trace/old_instance_probe.jl`).
 - Each other change of Julia: a walk that ends only the list, and a function of Julia for the
   jump.
 - A push of the new branch of Julia, and a change of the tree `julia-compiler-server-1.14`.

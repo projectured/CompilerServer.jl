@@ -1,0 +1,158 @@
+mode stock
+case ran
+  before the change
+    the code of the caller: valid, machine code, source
+    the caller names the callee:
+      statement: a direct call, with a code instance of Tuple{typeof(callee_ran), Int64}
+      edge: a code instance of Tuple{typeof(callee_ran), Int64}
+    the method instances of the callee:
+      Tuple{typeof(callee_ran), Int64}: valid, machine code, no source
+case dispatch
+  before the change
+    the code of the caller: valid, machine code, no source
+    the caller names the callee:
+      statement: a call through dispatch
+      edge: a code instance of Tuple{typeof(callee_dispatch), Any}
+    the method instances of the callee:
+      Tuple{typeof(callee_dispatch), Any}: valid, no machine code, no source
+      Tuple{typeof(callee_dispatch), Int64}: valid, machine code, no source
+case compiled
+  before the change
+    the code of the caller: valid, machine code, source
+    the caller names the callee:
+      statement: a direct call, with a code instance of Tuple{typeof(callee_compiled), Int64}
+      edge: a code instance of Tuple{typeof(callee_compiled), Int64}
+    the method instances of the callee:
+      Tuple{typeof(callee_compiled), Int64}: valid, machine code, no source
+case later
+  before the change
+    the code of the caller: valid, no machine code, source
+    the caller names the callee:
+      statement: a direct call, with a code instance of Tuple{typeof(callee_later), Int64}
+      edge: a code instance of Tuple{typeof(callee_later), Int64}
+    the method instances of the callee:
+      Tuple{typeof(callee_later), Int64}: valid, no machine code, no source
+case ran
+  after the change
+    the code of the caller: ended, machine code, source
+    the method instances of the old method of the callee:
+      Tuple{typeof(callee_ran), Int64}: valid, machine code, no source
+    the caller returns 200: the new body of the callee
+    the method instances of the old method of the callee after the call:
+      Tuple{typeof(callee_ran), Int64}: valid, machine code, no source
+    the summary of new code for each of them, against the old code:
+      Tuple{typeof(callee_ran), Int64}: equal
+case dispatch
+  after the change
+    the code of the caller: ended, machine code, no source
+    the method instances of the old method of the callee:
+      Tuple{typeof(callee_dispatch), Any}: valid, no machine code, no source
+      Tuple{typeof(callee_dispatch), Int64}: valid, machine code, no source
+    the caller returns 200: the new body of the callee
+    the method instances of the old method of the callee after the call:
+      Tuple{typeof(callee_dispatch), Any}: valid, no machine code, no source
+      Tuple{typeof(callee_dispatch), Int64}: valid, machine code, no source
+    the summary of new code for each of them, against the old code:
+      Tuple{typeof(callee_dispatch), Any}: equal
+      Tuple{typeof(callee_dispatch), Int64}: equal
+case compiled
+  after the change
+    the code of the caller: ended, machine code, source
+    the method instances of the old method of the callee:
+      Tuple{typeof(callee_compiled), Int64}: valid, machine code, no source
+    the caller returns 200: the new body of the callee
+    the method instances of the old method of the callee after the call:
+      Tuple{typeof(callee_compiled), Int64}: valid, machine code, no source
+    the summary of new code for each of them, against the old code:
+      Tuple{typeof(callee_compiled), Int64}: equal
+case later
+  after the change
+    the code of the caller: ended, no machine code, source
+    the method instances of the old method of the callee:
+      Tuple{typeof(callee_later), Int64}: valid, no machine code, no source
+    the caller returns 200: the new body of the callee
+    the method instances of the old method of the callee after the call:
+      Tuple{typeof(callee_later), Int64}: valid, no machine code, no source
+    the summary of new code for each of them, against the old code:
+      Tuple{typeof(callee_later), Int64}: equal
+mode keep
+case ran
+  before the change
+    the code of the caller: valid, machine code, source
+    the caller names the callee:
+      statement: a direct call, with a code instance of Tuple{typeof(callee_ran), Int64}
+      edge: a code instance of Tuple{typeof(callee_ran), Int64}
+    the method instances of the callee:
+      Tuple{typeof(callee_ran), Int64}: valid, machine code, no source
+case dispatch
+  before the change
+    the code of the caller: valid, machine code, no source
+    the caller names the callee:
+      statement: a call through dispatch
+      edge: a code instance of Tuple{typeof(callee_dispatch), Any}
+    the method instances of the callee:
+      Tuple{typeof(callee_dispatch), Any}: valid, no machine code, no source
+      Tuple{typeof(callee_dispatch), Int64}: valid, machine code, no source
+case compiled
+  before the change
+    the code of the caller: valid, machine code, source
+    the caller names the callee:
+      statement: a direct call, with a code instance of Tuple{typeof(callee_compiled), Int64}
+      edge: a code instance of Tuple{typeof(callee_compiled), Int64}
+    the method instances of the callee:
+      Tuple{typeof(callee_compiled), Int64}: valid, machine code, no source
+case later
+  before the change
+    the code of the caller: valid, no machine code, source
+    the caller names the callee:
+      statement: a direct call, with a code instance of Tuple{typeof(callee_later), Int64}
+      edge: a code instance of Tuple{typeof(callee_later), Int64}
+    the method instances of the callee:
+      Tuple{typeof(callee_later), Int64}: valid, no machine code, no source
+case ran
+  after the change
+    the code of the caller: ended, machine code, source
+    the method instances of the old method of the callee:
+      Tuple{typeof(callee_ran), Int64}: valid, machine code, no source
+    the code of the caller after the keep: valid, machine code, source
+    the caller returns 2: the old body of the callee
+    the method instances of the old method of the callee after the call:
+      Tuple{typeof(callee_ran), Int64}: valid, machine code, no source
+    the summary of new code for each of them, against the old code:
+      Tuple{typeof(callee_ran), Int64}: equal
+case dispatch
+  after the change
+    the code of the caller: ended, machine code, no source
+    the method instances of the old method of the callee:
+      Tuple{typeof(callee_dispatch), Any}: valid, no machine code, no source
+      Tuple{typeof(callee_dispatch), Int64}: valid, machine code, no source
+    the code of the caller after the keep: valid, machine code, no source
+    the caller returns 200: the new body of the callee
+    the method instances of the old method of the callee after the call:
+      Tuple{typeof(callee_dispatch), Any}: valid, no machine code, no source
+      Tuple{typeof(callee_dispatch), Int64}: valid, machine code, no source
+    the summary of new code for each of them, against the old code:
+      Tuple{typeof(callee_dispatch), Any}: equal
+      Tuple{typeof(callee_dispatch), Int64}: equal
+case compiled
+  after the change
+    the code of the caller: ended, machine code, source
+    the method instances of the old method of the callee:
+      Tuple{typeof(callee_compiled), Int64}: valid, machine code, no source
+    the code of the caller after the keep: valid, machine code, source
+    the caller returns 2: the old body of the callee
+    the method instances of the old method of the callee after the call:
+      Tuple{typeof(callee_compiled), Int64}: valid, machine code, no source
+    the summary of new code for each of them, against the old code:
+      Tuple{typeof(callee_compiled), Int64}: equal
+case later
+  after the change
+    the code of the caller: ended, no machine code, source
+    the method instances of the old method of the callee:
+      Tuple{typeof(callee_later), Int64}: valid, no machine code, no source
+    the code of the caller after the keep: valid, no machine code, source
+    the caller returns 2: the old body of the callee
+    the method instances of the old method of the callee after the call:
+      Tuple{typeof(callee_later), Int64}: valid, machine code, no source
+    the summary of new code for each of them, against the old code:
+      Tuple{typeof(callee_later), Int64}: equal

@@ -387,8 +387,8 @@ a trace of its reads. For the large change, 922 of 49,837 method instances get
 new code. Its last result comes 18.1 to 18.2 s after the edit, against 35.4 to
 35.5 s, and the peak of memory after the edit is 2,793 to 3,129 MB, against
 5,613 to 5,889 MB. The proof that the kept code is correct is open. An audit
-of each place that reads a callee found five doors, and one of them is shown by
-a probe. A count shows that the rule for one door costs: a call with the old
+of each place that reads a callee found five doors, and probes show two of
+them. A count shows that the rule for one door costs: a call with the old
 method instance of a changed method.
 
 ### The server

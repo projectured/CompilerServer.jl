@@ -1,0 +1,191 @@
+# A probe of the audit of the reads (README.md, "The audit: each place that reads a callee", door
+# D3). Does kept code run the old body of a changed method, when the old method instance has no
+# machine code at the change? Each case has a callee, whose body the probe replaces, and a caller
+# that names the callee. The old callee makes the caller return 2, the new callee 200. No callee
+# has a constant result, and the probe shows that the summary of the new code is equal to the
+# summary of the old code. After the change, the mode `keep` makes the ended code of the caller
+# valid again, as `keep!` of `holder-tree/stop.jl` does. The mode `stock` does not. The probe writes
+# no jump. Run it two times with the Julia of the branch read-trace:
+#
+#   julia --startup-file=no old_instance_probe.jl stock
+#   julia --startup-file=no old_instance_probe.jl keep
+
+# 1. ran: the caller and the callee ran before the change, so both have machine code.
+@noinline callee_ran(x::Int) = x
+caller_ran(x::Int) = callee_ran(x) * 2
+
+# 2. dispatch: the types of the call do not give the type parameter of the callee, so the call goes
+#    through dispatch. The caller names the callee in its edges. Both ran before the change.
+@noinline callee_dispatch(x::T) where {T} = x isa Int ? x : 0
+caller_dispatch(r::Base.RefValue{Any}) = callee_dispatch(r[]) * 2
+
+# 3. compiled: the caller ran before the change, and the call did not. The callee has machine code
+#    all the same: the compile of a caller also compiles each callee that it calls directly
+#    (`add_codeinsts_to_jit!`).
+@noinline callee_compiled(x::Int) = x
+caller_compiled(run::Bool, x::Int) = run ? callee_compiled(x) * 2 : 0
+
+# 4. later: inference stored the code of the caller with its source, and nothing compiled the caller
+#    or the callee before the change.
+@noinline callee_later(x::Int) = x
+caller_later(x::Int) = callee_later(x) * 2
+
+const OPEN = typemax(UInt)
+
+function has_source(ci::Core.CodeInstance)
+    isdefined(ci, :inferred) || return false
+    inferred = ci.inferred
+    return inferred isa String || inferred isa Core.CodeInfo
+end
+
+function list_code(mi::Core.MethodInstance)
+    found = Core.CodeInstance[]
+    isdefined(mi, :cache) || return found
+    ci = mi.cache
+    while true
+        ci.owner === nothing && push!(found, ci)
+        isdefined(ci, :next) || return found
+        ci = ci.next
+    end
+end
+
+function describe_code(ci::Core.CodeInstance)
+    return string(ci.max_world == OPEN ? "valid" : "ended", UInt(getfield(ci, :specptr)) != 0 ? ", machine code" : ", no machine code",
+                  has_source(ci) ? ", source" : ", no source")
+end
+
+function describe_instances(method::Method)
+    lines = String[]
+    for mi in Base.specializations(method)
+        codes = list_code(mi)
+        states = isempty(codes) ? "no code instance" : join(map(describe_code, codes), "; ")
+        push!(lines, string("      ", mi.specTypes, ": ", states))
+    end
+    return isempty(lines) ? "      no method instance" : join(lines, '\n')
+end
+
+# How the code of the caller names the callee: the `:invoke` statements of its source with the kind
+# of their first argument, the calls through dispatch, and the kind of each edge.
+function describe_names(caller::Core.MethodInstance, callee::Method)
+    source = only(Base.code_typed_by_type(Tuple{caller.specTypes.parameters...}; optimize = true))[1]
+    lines = String[]
+    for statement in source.code
+        statement isa Expr || continue
+        if statement.head === :invoke
+            target = statement.args[1]
+            mi = target isa Core.CodeInstance ? Base.get_ci_mi(target) : target
+            mi.def === callee || continue
+            push!(lines, string("      statement: a direct call, with a ", target isa Core.CodeInstance ? "code instance" : "method instance",
+                                " of ", mi.specTypes))
+        elseif statement.head === :call && occursin(string(callee.name), string(statement.args[1]))
+            push!(lines, "      statement: a call through dispatch")
+        end
+    end
+    for ci in list_code(caller)
+        isdefined(ci, :edges) || continue
+        for edge in ci.edges
+            mi = edge isa Core.CodeInstance ? Base.get_ci_mi(edge) : edge
+            (mi isa Core.MethodInstance && mi.def === callee) || continue
+            push!(lines, string("      edge: a ", edge isa Core.CodeInstance ? "code instance" : "method instance", " of ", mi.specTypes))
+        end
+    end
+    return isempty(lines) ? "      nothing" : join(lines, '\n')
+end
+
+# The first difference between the summaries of two code instances, as `find_summary_difference`
+# of `holder-tree/stop.jl` tests them, or "equal".
+function compare_summary(old::Core.CodeInstance, new::Core.CodeInstance)
+    old.rettype === new.rettype || return "the result type differs"
+    old.exctype === new.exctype || return "the exception type differs"
+    old.ipo_purity_bits == new.ipo_purity_bits || return "the effects differ"
+    isdefined(old, :rettype_const) == isdefined(new, :rettype_const) || return "the constant result differs"
+    isdefined(old, :rettype_const) && old.rettype_const !== new.rettype_const && return "the constant result differs"
+    return "equal"
+end
+
+# For each method instance of the old method `old` with a code instance: the summary of new code
+# of the method `new` for the same types, against the summary of the old code.
+function describe_summaries(old::Method, new::Method)
+    lines = String[]
+    for mi in Base.specializations(old)
+        codes = list_code(mi)
+        isempty(codes) && continue
+        new_mi = Base.specialize_method(new, mi.specTypes, mi.sparam_vals)
+        new_ci = Base.Compiler.typeinf_ext_toplevel(new_mi, Base.get_world_counter(), Base.Compiler.SOURCE_MODE_NOT_REQUIRED,
+                                                    Base.Compiler.TRIM_NO)
+        push!(lines, string("      ", mi.specTypes, ": ", new_ci isa Core.CodeInstance ? compare_summary(codes[1], new_ci) : "no new code"))
+    end
+    return join(lines, '\n')
+end
+
+function keep!(mi::Core.MethodInstance)
+    for ci in list_code(mi)
+        ci.max_world == OPEN || @atomic :monotonic ci.max_world = OPEN
+    end
+    return nothing
+end
+
+struct Case
+    name::String
+    caller::Function
+    caller_types::Any    # the types of the arguments of the caller
+    callee::Function
+    callee_types::Any    # the types of the signature of the callee
+    arguments::Tuple     # the arguments of the call after the change
+end
+
+const CASES = Case[
+    Case("ran", caller_ran, Tuple{Int}, callee_ran, Tuple{Int}, (1,)),
+    Case("dispatch", caller_dispatch, Tuple{Base.RefValue{Any}}, callee_dispatch, Tuple{Any}, (Base.RefValue{Any}(1),)),
+    Case("compiled", caller_compiled, Tuple{Bool, Int}, callee_compiled, Tuple{Int}, (true, 1)),
+    Case("later", caller_later, Tuple{Int}, callee_later, Tuple{Int}, (1,)),
+]
+
+find_method(f, types) = which(f, types)
+find_caller(case::Case) = Base.method_instance(case.caller, case.caller_types)
+
+mode = ARGS[1]
+println("mode ", mode)
+
+# before the change
+caller_ran(1)
+caller_dispatch(Base.RefValue{Any}(1))
+caller_compiled(false, 1)
+Base.Compiler.typeinf_ext_toplevel(Base.method_instance(caller_later, Tuple{Int}), Base.get_world_counter(),
+                                   Base.Compiler.SOURCE_MODE_GET_SOURCE, Base.Compiler.TRIM_NO)
+
+const OLD_METHODS = Method[find_method(case.callee, case.callee_types) for case in CASES]
+for (case, old) in zip(CASES, OLD_METHODS)
+    println("case ", case.name)
+    println("  before the change")
+    println("    the code of the caller: ", join(map(describe_code, list_code(find_caller(case))), "; "))
+    println("    the caller names the callee:")
+    println(describe_names(find_caller(case), old))
+    println("    the method instances of the callee:")
+    println(describe_instances(old))
+end
+
+# the change: a new body for each callee
+@eval @noinline callee_ran(x::Int) = x * 100
+@eval @noinline callee_dispatch(x::T) where {T} = x isa Int ? x * 100 : 0
+@eval @noinline callee_compiled(x::Int) = x * 100
+@eval @noinline callee_later(x::Int) = x * 100
+
+for (case, old) in zip(CASES, OLD_METHODS)
+    println("case ", case.name)
+    println("  after the change")
+    caller = find_caller(case)
+    println("    the code of the caller: ", join(map(describe_code, list_code(caller)), "; "))
+    println("    the method instances of the old method of the callee:")
+    println(describe_instances(old))
+    if mode == "keep"
+        keep!(caller)
+        println("    the code of the caller after the keep: ", join(map(describe_code, list_code(caller)), "; "))
+    end
+    result = Base.invokelatest(case.caller, case.arguments...)
+    println("    the caller returns ", result, ": the ", result == 2 ? "old" : result == 200 ? "new" : "unknown", " body of the callee")
+    println("    the method instances of the old method of the callee after the call:")
+    println(describe_instances(old))
+    println("    the summary of new code for each of them, against the old code:")
+    println(describe_summaries(old, find_method(case.callee, case.callee_types)))
+end
