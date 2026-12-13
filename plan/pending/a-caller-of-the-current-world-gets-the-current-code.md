@@ -1,6 +1,9 @@
 # A caller of the current world gets the current code
 
-> **Status (2026-12-13): written, not approved.** The owner said "yes, write the plan" to the
+> **Status (2026-12-13): approved; in work.** The owner said "yes, implement the plan".
+> Steps done: J1 (the change of Julia, `579d3af441` on `current-code`, local).
+>
+> The owner said "yes, write the plan" to the
 > question "Do I write that plan now, and wait for your approval before I change any code?".
 > Before that, after the stop of T4 of the plan of the doors, the owner asked "I want to make it
 > correct, why not a change in Julia?". The owner said "I agree with the proposal" to the rule
@@ -130,13 +133,62 @@ Each run of the tree is the run of the plan of the doors (`drive.py server` with
 the options `--infer-threads 16` and `--stop`), in one job of `bounded-run`, now with the Julia of
 `current-code`. Each record goes into `holder-tree/record/equal-summary/`.
 
-### J1 The change of Julia
+### J1 The change of Julia — done (2026-12-13)
 
-1. Make the branch and its worktree (decision 7).
-2. Write decision 2, decision 3 and decision 4, and the test of decision 8.
-3. One build of Julia (5 min 06 s for the change of S4a).
-4. **The check:** the tests `worlds`, `precompile` and the tests of the compiler pass, with the
-   counts of S4a as the base for the last two.
+1. ~~Make the branch and its worktree (decision 7).~~ Done: the worktree
+   `/home/projectured/workspace/julia-current-code` with no checkout, the built tree of
+   `julia-read-trace` copied into it (`rsync -a`, which keeps the times of the files), and the
+   index filled with `git reset`.
+2. ~~Write decision 2, decision 3 and decision 4, and the test of decision 8.~~ Done:
+   - `src/gf.c`: the table `jl_replaced_methods` (key: the replaced method, value: the typemap
+     entry of the method that replaces it), filled by `note_replacement` at the insert. The query
+     `jl_method_in_place(m, world)` walks the chain and gives the newest method whose entry is
+     valid in the world. A deletion of a method of the chain gives back the method before it. The
+     rule at the start of `jl_compile_method_very_internal` (`get_instance_in_place`), and in
+     `jl_invoke` (see the fact below). `src/gc-stock.c` marks the table as a root.
+   - `Compiler/src/typeinfer.jl`: `method_in_place` and `ci_is_current`. `add_codeinsts_to_jit!`
+     and `compile!` skip a callee that is not current; `compile!` also skips a method instance of
+     a method that is not in place.
+   - `Compiler/src/precompile.jl`: the list `requested` of S4a skips an instance of a method that
+     is not in place. It infers a requested instance and stores the result in the image with no
+     compile, so it would store an old body that is valid in the current world.
+   - `test/worlds.jl`: 24 checks. With the Julia of `read-trace`, 5 of them fail: the kept callers
+     and the call of the old instance give the old bodies.
+3. ~~One build of Julia.~~ Done: 5 min 35 s, then 5 min 08 s, then 4 s for `gf.c` alone. The
+   commit is `579d3af441` on `current-code` (local, not pushed).
+4. ~~**The check:** the tests `worlds`, `precompile` and the tests of the compiler pass, with the
+   counts of S4a as the base for the last two.~~ Done. Each test passes:
+
+   | The tests | `read-trace` | `current-code` |
+   | --- | --- | --- |
+   | `worlds` | 211 pass | 235 pass: the 24 new checks |
+   | `precompile` | 826 pass, 1 broken | 828 pass, 1 broken |
+   | `Compiler` | 551,236 and 552,939 pass, 50 broken | 549,173 and 554,106 pass, 50 broken |
+
+   The count of each test file is the same on the two builds, with two exceptions. The files
+   `Compiler/tarjan` and `Compiler/datastructures` check random graphs, so their counts move from
+   run to run: `tarjan` gave 541,857 and 543,013 checks on `read-trace`. This is also why S4a gave
+   558,528. In `precompile`, one loop checks each cache file of the package `Test` in the bundled
+   depot, and the copied tree holds those of `read-trace` and of the new builds. The static
+   analysis of `gf.c` and `gc-stock.c` (`clang-sa`, `clang-sagc`, `clang-safety`, `clang-tidy`)
+   gives no warning.
+
+*Facts found in J1:*
+
+- **The copy of a built tree keeps links to the old tree.** `usr/share/julia/Compiler`, `base`,
+  `test`, `JuliaSyntax` and `JuliaLowering` are links by an absolute path. In the copy they
+  pointed to `julia-read-trace`, so the first build made a system image with the compiler of
+  `read-trace`. The links now point to `julia-current-code`. The links of the standard library
+  point to `julia-compiler-server-1.14`, as in `read-trace`, and stay so.
+- **A call of an old world makes code of an old instance that is valid in the current world.**
+  Decision 3 took that the stock invalidation ends each code of a replaced method. But a call of
+  the old instance in a world before the change infers it again, and inference gives that code
+  an open range of worlds (the test: worlds 1045 to open, with machine code). `_jl_invoke` runs
+  valid machine code before `jl_compile_method_very_internal`, so a later call of the current
+  world ran the old body. So `jl_invoke`, the entry of the trampoline, takes the compile path for
+  an instance of a method that lacks `METHOD_SIG_LATEST_WHICH` and is not in place in the world
+  of the call. A call through dispatch never names such an instance, so `jl_apply_generic` does
+  not change. The JIT and the compile ahead of time skip such code by `ci_is_current`.
 
 ### J2 The probe of the old method instance with the new Julia
 
