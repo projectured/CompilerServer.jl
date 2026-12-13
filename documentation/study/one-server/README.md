@@ -768,8 +768,9 @@ with plain folders for the worktrees. Each cell gives the range of its runs:
 
 - The change of Julia for the stop of a change at an equal summary. The study
   [equal-summary](equal-summary/README.md) splits it into probes. Its first
-  probe, a count, is done. The jump from old machine code to new machine code,
-  the stop with the stored data, and the record of the compiler stay.
+  first two probes are done: a count, and the jump from old machine code to
+  new machine code in a test process. The stop with the stored data in the
+  tree of holders, and the record of the compiler, stay.
 - Collector threads in a compiler child, which need a change of Julia.
 - What the long piece of the work of LLVM holds, and a split of it.
 - A compiler child that does not mark again the 187 calls that no file gives an

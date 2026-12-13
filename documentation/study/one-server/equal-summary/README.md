@@ -35,10 +35,11 @@ Three words are used in one sense each:
   it used it. But the compiler runs a function at compile time only when the
   stored effects of the function permit that. So the stored data gives a list
   that is not too short.
-- **Part 4 is the only part that writes machine code.** The machine code of a
-  caller holds the address of its callee. No step of Julia changes that
-  address after the link. The thunk for a call between two images has the form
-  that the jump needs.
+- **Part 4 is the only part that writes machine code, and the second probe
+  shows that it works.** The machine code of a caller holds the address of its
+  callee. No step of Julia changes that address after the link. A jump of 14
+  bytes at the old entry sends each kind of caller to the new code. It costs
+  one private page of 4 kB.
 - **The count of the first probe gives the size of the gain.** With the safe
   rule and equal summaries, 0.6 % to about 20 % of the method instances of the
   cone need new code, for the four changes of the platform sample. For the
@@ -383,6 +384,62 @@ The limits of the count:
 - A copy from a result of constant propagation has no stored source at its
   callee. The count finds it only through the debug information.
 
+## The second probe: the jump
+
+The probe is one script and two small packages ([jump](jump/jump_probe.jl)).
+It needs no change of Julia: the script writes the fields and the bytes. The
+record is [jump-2.txt](jump/record/jump-2.txt).
+
+The function `rate(x) = x * 3.14` of a package image gets the body `x * 3.15`,
+and then `x * 3.16`. Four callers have machine code before the first change.
+The table gives the value of each caller for the same arguments.
+
+| Caller | Its call of `rate` | Before | Valid again, no jump | With the jump | After the second change |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `price` | A direct call in the image of `rate` | 6.28 | 6.28 | 6.30 | 6.32 |
+| `total` | Calls `price` | 7.28 | 7.28 | 7.30 | 7.32 |
+| `cost` | A thunk and a slot, from another image | 5.14 | 5.14 | 5.15 | 5.16 |
+| `jit_cost` | Code of the JIT, made before the change | 1.14 | 1.14 | 1.15 | 1.16 |
+| `jit_cost_2` | Code of the JIT, made after the first change | | | | -98.84 |
+
+What the probe shows:
+
+- **The walk ended the four callers, and the old code of `rate` stayed
+  valid.** This is what the source says.
+- **The test of part 1 passed.** Each field of the summary of the new code is
+  equal to that of the old code, and the form of the call is the same.
+- **A caller that is valid again calls the old machine code.** The third column
+  holds the old values. This is the need for part 4.
+- **With the jump, each caller gives the new value and keeps its code.** No
+  caller got a new code instance or a new entry.
+- **The write costs one page.** The script writes 14 bytes through
+  `/proc/self/mem`. The page of the old entry was a page of the file, and it is
+  a private copy of 4 kB after the write. A second write to that page adds
+  nothing. A write to the code of the JIT adds nothing: its page is private
+  before.
+- **A later change finds the kept callers.** The step that makes a caller valid
+  again puts it in the list of the callers of the new method instance. The
+  walk of the second change ended each caller again. A jump at each older
+  entry then sends the calls to the newest code.
+- **The jump has room.** Each function of the test image starts at a multiple
+  of 16 bytes, and the least distance between two functions is 32 bytes.
+- **The fields of the old code instance did not change.** Its entry for a call
+  with boxed arguments calls the old machine code, and so it goes through the
+  jump.
+
+The limits of the probe:
+
+- One thread, and no code of the test packages ran at the moment of a write.
+- One processor type (x86-64) and one system (Linux).
+- The new code is code of the JIT. In the tree of holders it comes from a file
+  of changes. The jump needs only its address.
+- A callee with no machine code is not in the probe. A caller reaches it
+  through `jl_invoke`, and that case needs the write of the fields.
+- A fork after the write is not in the probe.
+- The file of an image that was written a moment before shows its pages as
+  private in `/proc/self/smaps`. The state of the page comes from
+  `/proc/self/pagemap`.
+
 ## What stays as today
 
 The stop is for one kind of change: a new body with an equal signature. The
@@ -400,8 +457,8 @@ the summary get new code, and the test runs again for each of them.
 
 - A thread that runs the old body at the moment of the jump. In a holder and at
   the end of an apply, no thread runs code of the project.
-- A function whose machine code is shorter than the jump. The alignment of
-  functions was not read.
+- A function whose machine code is shorter than the jump, in a large image.
+  In the test image each function has 16 bytes or more.
 - The write to a page of code of an image on a system that forbids it.
 - An image for more than one processor target. It has clones of each function
   (`llvm-multiversioning.cpp`).
@@ -412,21 +469,20 @@ the summary get new code, and the test runs again for each of them.
 
 ## The probes that this study proposes next
 
-The first probe is done: the count above. Three probes stay.
+The count and the jump are done. Two probes stay.
 
-1. The jump of way 4a alone. One function of an image gets a new body. A kept
-   caller calls it. The probe measures the result and the private pages. It is
-   the only part with no model in Julia.
-2. The stop with the stored data: the parts 1, 3 and 4 with way 2b, on a branch
-   of Julia. The compiler does not change. The platform sample gives the times
-   and the memory, and a compare of typed code, as in P5, checks the list.
-3. The record of way 2a. It needs a change in `Compiler/src` and new images.
+1. The stop with the stored data: the parts 1, 3 and 4 with way 2b, in a
+   compiler child and in a holder. The compiler does not change. The platform
+   sample gives the times and the memory, and a compare of typed code, as in
+   P5, checks the list. The second probe did each part from a script, so this
+   probe can start with no change of Julia.
+2. The record of way 2a. It needs a change in `Compiler/src` and new images.
    It is useful only when the list of way 2b is too long.
 
 ## The sources
 
-Three surveys of `julia-fork-threads`, and two runs of the platform sample
-(`named-1`, `cone-1`). The lines of `gf.c`, `stmtinfo.jl`,
+Three surveys of `julia-fork-threads`, two runs of the platform sample
+(`named-1`, `cone-1`), and one run of the probe of the jump (`jump-2`). The lines of `gf.c`, `stmtinfo.jl`,
 `inlining.jl`, `jitlayers.cpp`, `aotcompile.cpp`, `staticdata.c`, `codegen.cpp`
 and `julia.h` that this document names were read again after the surveys. The
 lines of `reinfer.jl`, `abstractinterpretation.jl`, `optimize.jl`,

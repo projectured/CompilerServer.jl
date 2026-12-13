@@ -1,0 +1,56 @@
+== 0. before the change
+  rate       entry 0x7ebe5c02a090  in rgKFz_ap8bl_4d62efb086118249.so (r-xp)  valid  flags 0b11111
+  price      entry 0x7ebe5c029fc0  in rgKFz_ap8bl_4d62efb086118249.so (r-xp)  valid  flags 0b11111
+  total      entry 0x7ebe5c029f00  in rgKFz_ap8bl_4d62efb086118249.so (r-xp)  valid  flags 0b11111
+  cost       entry 0x7ebe5bd02df0  in OXpfC_ap8bl_4ce1cb4073db13ce.so (r-xp)  valid  flags 0b11111
+  jit_cost   entry 0x7ebe44afcff0  in (no file) (r-xp)  valid  flags 0b11011
+  price      = 6.28                kept its code
+  total      = 7.28                kept its code
+  cost       = 5.140000000000001   kept its code
+  jit_cost   = 1.1400000000000001  kept its code
+  the entry of rate is at 0 after a multiple of 16; its first 16 bytes: 55 48 89 e5 49 8b 45 10 c5 fb 59 05 48 eb ff ff
+  the mapping of the code of rate: page 1 of the file, page 2 of the file; rate is in page 2
+== 1. the change: rate(x) = x * 3.15
+  price ended, total ended, cost ended, jit_cost ended
+  the old code of rate: valid
+  rate (new) entry 0x7ebe44b02a30  in (no file) (r-xp)  valid  flags 0b11011
+== 2. the test of the summary, old / new
+  rettype           equal  Float64 / Float64
+  exctype           equal  Union{} / Union{}
+  ipo_purity_bits   equal  16608 / 16608
+  analysis_results  equal  Compiler.AnalysisResults(nothing, #undef) / Compiler.AnalysisResults(nothing, #undef)
+  rettype_const     equal  (none) / (none)
+  form of the call  equal  specialized: 1 / 1
+  the summary is equal
+== 3. the callers are valid again, with no jump
+  price valid, total valid, cost valid, jit_cost valid
+  price      = 6.28                kept its code
+  total      = 7.28                kept its code
+  cost       = 5.140000000000001   kept its code
+  jit_cost   = 1.1400000000000001  kept its code
+== 4. the jump at the old entry of rate
+  written through /proc/self/mem; the first 16 bytes now: ff 25 00 00 00 00 30 2a b0 44 be 7e 00 00 ff ff
+  the page of the old entry, before / after the write: of the file / a private copy
+  the mapping of the old code, before / after the write (kB): Rss 8 / 8, Private_Dirty 0 / 4, Private_Clean 4 / 0, Shared_Clean 4 / 4
+  price      = 6.3                 kept its code
+  total      = 7.3                 kept its code
+  cost       = 5.15                kept its code
+  jit_cost   = 1.15                kept its code
+  jit_cost_2 entry 0x7ebe44b18240  in (no file) (r-xp)  valid  flags 0b11011
+== 5. a second change: rate(x) = x * 3.16
+  price ended, total ended, cost ended, jit_cost ended, jit_cost_2 ended
+  rate (new) entry 0x7ebe44b18d60  in (no file) (r-xp)  valid  flags 0b11011
+  rettype           equal  Float64 / Float64
+  exctype           equal  Union{} / Union{}
+  ipo_purity_bits   equal  16608 / 16608
+  analysis_results  equal  Compiler.AnalysisResults(nothing, #undef) / Compiler.AnalysisResults(nothing, #undef)
+  rettype_const     equal  (none) / (none)
+  form of the call  equal  specialized: 1 / 1
+  the summary is equal
+  the jump at the first entry, through /proc/self/mem: Private_Dirty 4 / 4 kB
+  the jump at the second entry, in the memory of the JIT, through /proc/self/mem: Private_Dirty 120 / 120 kB; its page before / after: a private copy / a private copy
+  price      = 6.32                kept its code
+  total      = 7.32                kept its code
+  cost       = 5.16                kept its code
+  jit_cost   = 1.1600000000000001  kept its code
+  jit_cost_2 = -98.84              kept its code
