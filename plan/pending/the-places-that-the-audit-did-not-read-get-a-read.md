@@ -35,10 +35,10 @@
   (`deps/llvm.version`).
 - `JuliaLowering` is the lowering of this Julia: `Base.jl:334` and `init_frontend`
   (`client.jl:711-718`) activate it, unless `JULIA_USE_FLISP_LOWERING` is set. Its generated
-  functions have the generator `Base.SyntaxGeneratedFunctionStub` (`base/syntax.jl:910-921`).
+  functions have the generator `Base.SyntaxGeneratedFunctionStub` (`base/syntax.jl:910-920`).
   `has_own_generator` in `stop.jl:423-428` takes that generator as a standard one.
 - The runtime runs each generator in the world of the definition of its method
-  (`jl_code_for_staged`, `method.c:800-803`). The standard stub lowers the generated body with
+  (`jl_code_for_staged`, `method.c:805`, 811). The standard stub lowers the generated body with
   `jl_lower` in the latest world (`base/expr.jl:1846-1847`). The stub of `JuliaLowering` expands
   the macros of the generated body in the world of the inference
   (`JuliaLowering/src/runtime.jl:274`). Both store only the bindings of the body as edges.
@@ -67,15 +67,34 @@ These decisions are proposed by the assistant.
 
 ## 4. The steps
 
-### R1 The generator path of JuliaLowering
+### R1 The generator path of JuliaLowering — done (2026-12-13)
 
-Read the stub of `JuliaLowering` and the path of a generated function in the runtime and in
-inference. Probe the macro of a generated body, if the read shows a door.
+1. ~~Read the stub of `JuliaLowering` and the path of a generated function in the runtime and in
+   inference.~~ Done. The stub runs the generator in the world of the definition (the runtime sets
+   it), as the standard stub. Then it lowers the generated body in the world of the inference:
+   macro expansion (`MacroExpansionContext(ex0, world, true)`, `runtime.jl:274`) and the
+   desugaring (`expand_forms_2(ex1, world)`, line 281). It stores the bindings of the body as
+   edges (lines 291-300), as the standard stub (`base/expr.jl:1859-1868`). So `has_own_generator`
+   is right to take it as a standard one for D4.
+2. ~~Probe the macro of a generated body.~~ Done: `trace/generator_macro_probe.jl`, output in
+   `holder-tree/record/equal-summary/unread-generator`. **A door (D6).** The generated body uses a
+   macro, and the change gives the macro and a callee with an equal summary a new body. Stock
+   ends the generated code through the callee, infers it again, runs the generator again, and
+   expands the new macro: `made(1)` is 100. The keep gives the old expansion: 1. A change of the
+   macro alone gives 1 also in stock, because no edge names the macro. The standard stub (with
+   `JULIA_USE_FLISP_LOWERING=1`) gives the same four results.
 
-### R2 The wrappers of the code generator
+### R2 The wrappers of the code generator — done (2026-12-13)
 
-Read `emit_specsig_to_specsig`, `gen_invoke_wrapper` and the wrapper of `@cfunction` after line
-8548 of `codegen.cpp`.
+1. ~~Read `emit_specsig_to_specsig`, `gen_invoke_wrapper` and the wrapper of `@cfunction` after
+   line 8548 of `codegen.cpp`.~~ Done. The two converters (`codegen.cpp:7895-8050`, 8858-8935)
+   read only their parameters: the types of the two entries, the result type, the constant
+   result (`emit_abi_constreturn`, line 8191) and the target entry. `emit_abi_converter` and
+   `emit_abi_dispatcher` (lines 8132-8180) give them `get_ci_abi`, `rettype`, `specTypes` and the
+   entry, or a call through `emit_tojlinvoke`. Class: summary, and the entry. The wrapper of
+   `@cfunction` calls Julia through `emit_abi_call` (line 8548; the function is at line 8231): at
+   each call it compares the world counter with the world of its cached target, and calls
+   `jl_get_abi_converter` when they differ (line 8267). Class: run time, the lookup.
 
 ### R3 The check at the load, and the interpreter
 

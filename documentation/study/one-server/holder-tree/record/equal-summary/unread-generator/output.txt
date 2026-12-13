@@ -1,0 +1,86 @@
+=== JuliaLowering stock
+mode: stock
+the generator of made: Base.SyntaxGeneratedFunctionStub
+before the change: made(1) = 1
+  the code of made:
+    Tuple{typeof(made), Int64} of the method of world 44352: valid, machine code, result type Int64, effects bits 16608
+after the change:
+  the code of made:
+    Tuple{typeof(made), Int64} of the method of world 44352: ended, machine code, result type Int64, effects bits 16608
+  made(1) = 100
+  the code of made after the call:
+    Tuple{typeof(made), Int64} of the method of world 44352: valid, machine code, result type Int64, effects bits 16608
+    Tuple{typeof(made), Int64} of the method of world 44352: ended, machine code, result type Int64, effects bits 16608
+  the code of step (the old method and the new method):
+    old: result type Int64, effects bits 16608, constant result false
+    Tuple{typeof(step), Int64} of the method of world 44361: valid, machine code, result type Int64, effects bits 16608
+=== JuliaLowering keep
+mode: keep
+the generator of made: Base.SyntaxGeneratedFunctionStub
+before the change: made(1) = 1
+  the code of made:
+    Tuple{typeof(made), Int64} of the method of world 44352: valid, machine code, result type Int64, effects bits 16608
+after the change:
+  the code of made:
+    Tuple{typeof(made), Int64} of the method of world 44352: ended, machine code, result type Int64, effects bits 16608
+  made(1) = 1
+  the code of made after the call:
+    Tuple{typeof(made), Int64} of the method of world 44352: valid, machine code, result type Int64, effects bits 16608
+  the code of step (the old method and the new method):
+    old: result type Int64, effects bits 16608, constant result false
+    Tuple{typeof(step), Int64} of the method of world 44361: valid, no machine code, result type Int64, effects bits 16608
+=== JuliaLowering stock macro-only
+mode: stock, the macro only
+the generator of made: Base.SyntaxGeneratedFunctionStub
+before the change: made(1) = 1
+  the code of made:
+    Tuple{typeof(made), Int64} of the method of world 44352: valid, machine code, result type Int64, effects bits 16608
+after the change:
+  the code of made:
+    Tuple{typeof(made), Int64} of the method of world 44352: valid, machine code, result type Int64, effects bits 16608
+  made(1) = 1
+  the code of made after the call:
+    Tuple{typeof(made), Int64} of the method of world 44352: valid, machine code, result type Int64, effects bits 16608
+=== JuliaLowering keep macro-only
+mode: keep, the macro only
+the generator of made: Base.SyntaxGeneratedFunctionStub
+before the change: made(1) = 1
+  the code of made:
+    Tuple{typeof(made), Int64} of the method of world 44352: valid, machine code, result type Int64, effects bits 16608
+after the change:
+  the code of made:
+    Tuple{typeof(made), Int64} of the method of world 44352: valid, machine code, result type Int64, effects bits 16608
+  made(1) = 1
+  the code of made after the call:
+    Tuple{typeof(made), Int64} of the method of world 44352: valid, machine code, result type Int64, effects bits 16608
+=== flisp stock
+mode: stock
+the generator of made: Core.GeneratedFunctionStub
+before the change: made(1) = 1
+  the code of made:
+    Tuple{typeof(made), Int64} of the method of world 44352: valid, machine code, result type Int64, effects bits 16608
+after the change:
+  the code of made:
+    Tuple{typeof(made), Int64} of the method of world 44352: ended, machine code, result type Int64, effects bits 16608
+  made(1) = 100
+  the code of made after the call:
+    Tuple{typeof(made), Int64} of the method of world 44352: valid, machine code, result type Int64, effects bits 16608
+    Tuple{typeof(made), Int64} of the method of world 44352: ended, machine code, result type Int64, effects bits 16608
+  the code of step (the old method and the new method):
+    old: result type Int64, effects bits 16608, constant result false
+    Tuple{typeof(step), Int64} of the method of world 44361: valid, machine code, result type Int64, effects bits 16608
+=== flisp keep
+mode: keep
+the generator of made: Core.GeneratedFunctionStub
+before the change: made(1) = 1
+  the code of made:
+    Tuple{typeof(made), Int64} of the method of world 44352: valid, machine code, result type Int64, effects bits 16608
+after the change:
+  the code of made:
+    Tuple{typeof(made), Int64} of the method of world 44352: ended, machine code, result type Int64, effects bits 16608
+  made(1) = 1
+  the code of made after the call:
+    Tuple{typeof(made), Int64} of the method of world 44352: valid, machine code, result type Int64, effects bits 16608
+  the code of step (the old method and the new method):
+    old: result type Int64, effects bits 16608, constant result false
+    Tuple{typeof(step), Int64} of the method of world 44361: valid, no machine code, result type Int64, effects bits 16608
