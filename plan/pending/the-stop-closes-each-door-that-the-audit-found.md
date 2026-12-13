@@ -1,0 +1,288 @@
+# The stop closes each door that the audit found
+
+> **Status (2026-12-13): written. Not approved for implementation, and no step started.** The
+> owner said "yes" to the question "Do I write that plan, with no change of code before you
+> approve it?". Before that, the owner said "yes" to three questions: "Do I count what each rule
+> costs, with one run of the tree of holders that adds counts to the rule of the probe and changes
+> nothing else?", "Do I make a small probe that shows the door D3 in a run, with no change of the
+> stop?", and "Do I add a mode `forward` to the small probe, which points the old version of the
+> callee to the new code, with no change of the stop?". The decisions of section 3 are proposals
+> of the assistant.
+
+## 1. The frame
+
+- **The goal** is the goal of the session: a more efficient use of the resources and a shorter
+  development cycle. The three measures are the time from an edit to the result of a test part,
+  the memory that one more agent costs, and the machine time of the tests and of the waits. The
+  tree must beat the stock way in each measure.
+- **The problem.** The stop of a change at an equal summary keeps most code of the cone, so the
+  last result of the large change comes 18.1 to 18.2 s after the edit, against 35.4 to 35.5 s.
+  That gain counts only when the kept code is correct. The owner said: "correctness is important
+  so we should return to this question". An audit of each place that reads a callee found five
+  places where kept code can differ from new code. It names them doors, D1 to D5. It also found
+  places that are not sure, and two of them have a rule, N1 and N2. No rule is in the stop.
+- **The largest door**, D3, in a small example:
+
+  ```julia
+  @noinline callee(x::Int) = x          # the edit changes the body to x * 100
+  caller(x::Int) = callee(x) * 2        # kept, because the summary of callee is equal
+  ```
+
+  At the edit, `caller` has stored source and no machine code, and `callee` has no machine code.
+  After the edit, `caller(1)` returns 2 with the stop of today. Stock Julia returns 200. The
+  compile of the kept `caller` compiles the old `callee` again, because the old method instance
+  of a changed method stays valid in Julia.
+- **What is known.** The study `documentation/study/one-server/equal-summary/README.md` has the
+  audit, a count, and two probes:
+  - The count (`rule-4`): each rule but the rule for D3 takes away 21 kept method instances or
+    fewer in a holder. The stop keeps 7,010, 18,525, 8,343 and 48,915 method instances in the
+    four holders.
+  - For D1, a rule over the stored type of the exception takes away none: each member that can
+    throw stores the type `Any`.
+  - For D3, a rule over the stored data takes away 0.2 to 13.9 % of the kept method instances,
+    because the stored data do not tell a direct call from a name in the edges.
+  - A forward closes D3 in a probe of one process and takes away none
+    (`trace/old_instance_probe.jl`): the old code instance of the callee gets the machine code
+    of the new code. With it, `caller(1)` returns 200.
+- **A test part can not tell the old body from the new body.** A change of the sample puts
+  `nothing; ` in front of a line (`write_change` in `drive.py`). No result changes. So "each test
+  part passes" says nothing about a door. This plan adds a count of the old bodies that a process
+  compiles, and that count is its test (decision 9).
+- **This plan puts the rules and the forward into the stop of the tree**, tests the three points
+  that the probe of the forward does not show, and measures the time and the memory again.
+- **This plan gives no proof.** It closes each door that the audit found, and it adds a test
+  that finds an old body. The places that the audit did not read stay open (section 7).
+- **No change of Julia, and no change of a product.** The code is in
+  `documentation/study/one-server/holder-tree/` (`stop.jl`, `holder_tree.jl`) and in
+  `documentation/study/one-server/equal-summary/trace/`, on the branch `one-server`. The Julia is
+  the local branch `read-trace` as it is. The code of `src/` does not change. Nothing is pushed.
+- **The base** is the stop of `plan/done/a-change-stops-at-an-equal-summary-in-the-tree-of-holders.md`
+  with its runs `stop-s6a` and `stop-s6b`. Section 5 has its numbers and the numbers of the stock
+  way.
+- **The list of the steps is fixed.** A new step needs the word of the owner.
+- **The owner judges the result.** This plan promises no number.
+
+## 2. The words
+
+- The **cone**, the **list**, **kept**, the **summary**, the **trace** and a **member** (a method
+  instance of the list) are the words of the plan of the stop.
+- A **changed method** is a method that the change replaced: a method with an equal signature is
+  in its place.
+- An **old method instance** is a method instance of a method that dispatch does not find, and
+  that has a method in its place. The change of now made it old, or an earlier change did. Its
+  **new method instance** is the method instance of the method in its place for the same types.
+- The **new code** of an old method instance is the valid code of its new method instance.
+- The **jump**: 14 bytes at the entry of old machine code that send each call to the new machine
+  code. The stop has it.
+- The **forward**: a write into a code instance that has no machine code. It gets the entry, the
+  two flags for the form of the call, and the pointer of the call of the new machine code. This
+  plan adds it.
+- The **way back**: the kept callers of a member end again, and their callers too. They get new
+  code as with no stop. The stop has it for a member whose test fails.
+- To **name**: a method instance names a callee when its stored edges hold the callee.
+
+## 3. The decisions
+
+Each decision is proposed by the assistant.
+
+1. **Each rule is in the function that makes the list** (`compute_stop`). The compiler child
+   and the holder call that one function, so they make the same list, and no new data goes
+   from the child to the holder. A method instance that one rule puts into the list is a member
+   for each other rule. So the list grows until no rule adds a member. The rule of the copy of
+   the stop is one of these rules.
+2. **D1: the stored type of the exception.** A method instance of the cone that names a member
+   goes into the list when old code of the member stores an exception type that is not `Any`.
+   Inference holds more than the type of an exception only as a refined result, and the compiler
+   never stores the type `Any` for a refined result (`widenconst`, `typelattice.jl:734-744`). So
+   a caller of a member that stores `Any` got only the type.
+   *Rejected:* a change of the compiler, which is exact. It needs a new build of each package
+   file, and the rule takes away nothing in the sample. *Rejected:* a narrow test of the stored
+   type. It needs a list of each kind of refined result, and this fork has a kind that stock has
+   not (`Core.TypeEgal`).
+3. **D2: a callee with no code instance.** A method instance of the cone that names a method
+   instance of a changed method with no code instance from before the change goes into the list.
+4. **D4: a generator of its own.** A method instance of the cone whose method has a generator
+   that is not the standard one goes into the list.
+5. **N1 and N2.** When a recursion group holds a member, each method instance of the group goes
+   into the list. A method instance of the cone whose edge names a member as a method instance,
+   and not as a code instance, goes into the list. The groups come from the stored edges of the
+   cone and of the old code of the changed methods.
+6. **D3 and D5: one rule for the old code.** After a load, this is true for each old method
+   instance that a kept method instance names: each valid code instance of it leads to its new
+   code.
+   - A code instance with a constant result needs nothing. The test of the summary compares the
+     constant.
+   - A code instance with machine code gets a jump at its entry. The holder writes a jump at
+     each such code instance, and not only at the first (D5).
+   - A code instance with no machine code gets the forward.
+
+   The holder writes the jumps and the forwards after the test of the summaries, where it writes
+   the jumps today. A compiler child and a part are forks of a holder, so they have them. When
+   the holder can not make the rule true for a member, the way back runs for that member. The
+   causes are: no new machine code, another form of the call, an entry that takes no jump, and a
+   write that fails.
+   *Rejected:* the rule over the stored data. It takes away 0.2 to 13.9 % of the kept method
+   instances. *Rejected:* a trace of the direct calls. It is a change of the compiler, and with
+   the forward it is not necessary.
+7. **A later change.** A later change can end the code of an old method instance, when that
+   code named a callee that changes now. Such a method instance gets no new code of its old
+   method. Its new method instance is the member that the child compiles, as today
+   (`find_new_instance`). When a kept method instance names the old one and the test of the
+   member passes, the holder makes the ended code of the old method instance valid again, and
+   the rule of decision 6 holds for it.
+8. **The new machine code.** A compiler child marks each member with a kept caller for its
+   compile today (`list_members_to_compile`). The holder tests that a member has new machine
+   code when decision 6 needs a jump or a forward for it. Today it tests that only for a member
+   with old machine code.
+9. **The test is a count of old bodies.** Three counts, always on:
+   - At the end of each load, a holder notes each code instance of each old method instance,
+     with its entry and its pointer of the call.
+   - At its end, a part counts the code instances of old method instances that are not in the
+     note, or that have another entry or pointer than in the note. These are the old bodies
+     that the part compiled. The count goes into the facts of the part.
+   - At a load, a holder counts the code instances of the file whose method instance is an old
+     one. These are the old bodies that a file carries. The count goes into the facts of the
+     holder.
+
+   With the stock walk and no stop, no valid code names an old method instance, so each count
+   must be 0 there. The counts use the facts that a part and a holder write today. They add no
+   file and no message.
+10. **The count of the rules goes away.** The option `--count-rules` and `count_rules!` leave
+    `stop.jl` when the rules are in. Each rule has a count of the members that it adds. The
+    record `rule-4` keeps the result of the count.
+11. **Code of an old world gets the new code** through the forward, as it does through the jump.
+    This follows the statement of the owner "one version of a function in a process", and
+    decision 10 of the plan of the stop.
+12. **The forward needs no change of Julia.** The three fields are atomic fields of a code
+    instance that Julia code can write. The probe does that.
+
+## 4. The steps
+
+Each run of the tree is the run of the plan of the stop (`drive.py server` with
+`config-platform-folders.json`, the store, only the reached parts, the level 1 of optimization,
+the options `--infer-threads 16` and `--stop`), in one job of `bounded-run`, with the Julia of
+`read-trace`. A run needs about 1.5 minutes. Each record goes into
+`holder-tree/record/equal-summary/`.
+
+### T1 The count of old bodies
+
+1. Write the three counts of decision 9 in `holder_tree.jl` and `stop.jl`.
+2. One run with no stop (`door-1a`), and one run with the stop of today (`door-1b`).
+3. **The check:** with no stop, each count is 0 in each part and in each holder.
+4. **The result:** the counts with the stop of today. They say how many times the door D3 opens
+   in the sample, and if a file carries an old body.
+
+### T2 The rules over the stored data, and a jump at each old entry
+
+1. Write the rules of the decisions 2 to 5 in `compute_stop`, with the loop of decision 1 and a
+   count for each rule.
+2. Write a jump at each old entry of a member, and the way back for a member with an old entry
+   and no jump (decision 6, the part of D5).
+3. Remove `--count-rules` and `count_rules!` (decision 10).
+4. Add a check of the rules on a small case to the study (`holder-tree/check_rules.jl`): a
+   recursion group, an edge with a method instance, a member that stores an exception type, and
+   a callee with no code instance.
+5. One run (`door-2`).
+6. **The check:** each test part passes, and the stock check accepts the code of each file. The
+   rules add the members that the count `rule-4` gives: none for D1, D2 and D4, and 21 or fewer
+   for N1 and N2 in W2. The holders of B2 and W2 write 17 and 57 more jumps.
+
+### T3 The forward after a second change, in the small probe
+
+1. Add a case to `trace/old_instance_probe.jl`: a callee whose old body calls a second function
+   directly. A first change gives the callee a new body, and the forward is written. A second
+   change gives the second function a new body. It ends the old code of the callee.
+2. Write the rule of decision 7 in the probe, and run the modes `keep` and `forward`.
+3. **The check:** with the rule, the kept caller returns the result of the two new bodies, and a
+   call of the runtime with the old method instance does too. Without the rule, one of them
+   returns an old result.
+
+### T4 The forward in the holder
+
+1. Write decision 6 for a code instance with no machine code, decision 7 and decision 8 in
+   `stop.jl`, with counts: the forwards, the code instances made valid again, the members with
+   no new machine code, and the members of the way back.
+2. One run (`door-4`).
+3. **The check:**
+   - Each count of old bodies is 0, in each part and in each holder (T1).
+   - The stock check accepts the code of each file. This covers a file of a later change that
+     names a code instance with a forward: the file of B2 comes after the load of B1, and the
+     files of W1 and W2 come after B1 and B2.
+   - Each test part passes.
+4. **The result:** how many members get a forward, how many have no new machine code at the
+   load, and how many kept method instances the way back ends.
+
+### T5 The check of the kept code
+
+1. One run with `--check-stop` (`door-5`): a child infers the whole cone again and compares each
+   kept method instance with its old code, as S5 of the plan of the stop did.
+2. **The check:** the differences are of the kind that S5 found (1 in B2 and 6 to 12 in W2, none
+   from the change), and not more.
+
+### T6 The measure
+
+1. One run with an empty store (`door-6a`), and one run with the full store (`door-6b`).
+2. **The result:** the table of section 5 with one more column.
+
+### T7 The result goes into the study
+
+1. Write the rules, the forward in the tree, the counts and the measure into
+   `equal-summary/README.md`, and the options and the records into `holder-tree/README.md`.
+2. Update the lines of the study and of `plan/pending/README.md` that say that no rule is in
+   the code.
+3. Move this plan to `plan/done/`.
+
+## 5. The measures and their bars
+
+The numbers are those of the records of the plan of the stop (1 MB = 1,024 kB). The stock way is
+the bar in each measure.
+
+| The measure | The stock way | The tree with no stop (`stop-s2a`, `stop-s2b`) | The stop of today (`stop-s6a`, `stop-s6b`) |
+| --- | --- | --- | --- |
+| The edit to the last result, W0 / W1 / W2 | 56.4 / 26.1 / 113.9 s | 1.9 / 17.4 to 17.6 / 35.4 to 35.5 s | 2.1 / 7.9 to 8.1 / 18.1 to 18.2 s |
+| The three worktrees are ready, empty store and full store | 284.6 s | 86.8 and 12.5 s | 58.6 and 13.0 s |
+| The peak of the sum of Pss after the edit | 12,033 MB | 5,613 to 5,889 MB | 2,793 to 3,129 MB |
+| The sum of Pss at rest | 8,585 MB | 810 to 973 MB | 1,002 to 1,015 MB |
+| The processor time after the edit | 301 s | 195 to 199 s | 40 to 41 s |
+| The compiler child of W2 | | 29.0 to 29.3 s | 11.4 s |
+
+What the rules and the forward can change:
+
+- The rules of T2 add 21 members or fewer to a list of 922 for W2.
+- The forward needs new machine code for each old method instance with a kept caller and no old
+  machine code: 3, 140, 37 and 392 in the four holders. A child marks them today. T4 says how
+  many have machine code at the load.
+- A member with no new machine code ends its kept callers again. The count `rule-4` gives the
+  size of that loss for one such member low in the cone: up to 99.8 % of the kept method
+  instances of a holder.
+
+## 6. What can stop the work
+
+When one of these is true, the work stops at that step, and the report says what was found. The
+plan gets no new step for a way around it.
+
+- In T1, a part compiles an old body with no stop. Then the count does not measure the door.
+- In T4, the holder can not write the forward into a code instance of an image, or the stock
+  check of a later file refuses code that names a code instance with a forward.
+- In T4, a part compiles an old body, or a file carries one, and the cause is not a door of
+  this plan.
+- Many members have no new machine code at the load, so the way back ends most of the kept code.
+- With the rules and the forward, the last result of the large change comes later than with no
+  stop (35.4 to 35.5 s).
+
+## 7. Not in this plan
+
+- A proof that the kept code is correct. Three places of the audit stay "not sure" with no rule:
+  the form of the call with type parameters, the passes of LLVM that were not read, and the
+  equality of two refined results. The lines that the audit did not read stay not read.
+- A change of Julia: an exact rule for D1, a trace of the direct calls, and a walk that ends only
+  the list.
+- A push of a branch, a change of the tree `julia-compiler-server-1.14`, and the code of the
+  product in `src/`. The selection of the code of a file (`changes_select`) is product code: if
+  T1 shows that a file carries an old body, the report says so, and the selection does not
+  change in this plan.
+- A change of a signature, a deleted method, and a change of a binding or of a type: the stock
+  walk stays for them.
+- A write of a jump or of a forward while a thread runs code of the project.
+- A change of the sample that changes a result.
+- The whole platform suite, and the suites of the domains.

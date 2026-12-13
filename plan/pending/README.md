@@ -42,6 +42,14 @@
   change, and a forward closes it in the probe with no loss of kept code (the old code instance
   gets the machine code of the new code); the forward is not in the stop. The study is
   `documentation/study/one-server/equal-summary/`.
+- `the-stop-closes-each-door-that-the-audit-found.md`: written on the word of the owner
+  (2026-12-13), not approved for implementation, no step started. It puts a rule for each door of
+  the audit into the stop of the study: the rules over the stored data in the function that makes
+  the list, a jump at each old entry, and the forward for old code with no machine code. A change
+  of the sample changes no result, so no test part can tell an old body from a new body: the plan
+  adds a count of the old bodies that a process compiles, and that count is its test. It has
+  seven fixed steps, T1 to T7, with no change of Julia and no change of the product. It gives no
+  proof that the kept code is correct.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its
