@@ -1,6 +1,6 @@
 # A change stops at an equal summary in the tree of holders
 
-> **Status (2026-12-13): in work. S1 is done.** The owner said "yes, implement the plan" on
+> **Status (2026-12-13): in work. S1 and S2 are done.** The owner said "yes, implement the plan" on
 > 2026-12-13. Before that, the owner said "yes" to the question
 > "Do I write that plan, for the stop of a change in the tree of holders with a measure on the
 > platform sample, into the plan folder of CompilerServer.jl?". Then the owner said "yes" to the
@@ -71,6 +71,12 @@ Each decision is proposed by the assistant.
      constant arguments, or interprets its body. The caller gets a copy of that callee, and each
      entry of that work. A local proof (`LocalInferenceProof`) carries the callees of that work
      to the caller today, and it carries the entries in the same way.
+   - **Reused code:** when codegen needs the source of a code instance that has none, the
+     compiler infers it again. If an equivalent code instance is in the cache, the compiler
+     compiles the second source into it (`compile!` of an image, `add_codeinsts_to_jit!` of the
+     JIT). That code instance then takes the reads of the second trace. If the second source has
+     no trace, the code instance loses its trace. *Found in S2*, by the check of the debug
+     information.
 
    The trace is stored beside the escape facts, in `analysis_results`. The step that makes the
    list of the callees flat (`materialize_inference_edges`) builds it. So the stored list `edges`
@@ -147,15 +153,21 @@ store full, 352 MB) are in `record/equal-summary/` of the study. They repeat the
 
 The compiler child of W2 needs 28.1 to 28.9 s, and writes 49,754 code instances.
 
-### S2 The compiler writes the trace
+### S2 The compiler writes the trace — done (2026-12-13)
 
-1. Make the branch `read-trace` of the Julia fork from `fork-threads`, in the worktree
-   `/home/projectured/workspace/julia-read-trace`.
-2. Change `Compiler/src` as decision 1 says: the type of the trace, an entry at each place, and
-   the store of the trace with the code instance.
-3. Make one build of Julia in the worktree, in one job of `bounded-run`. The tests of the
-   compiler pass as they do on `fork-threads`.
-4. Write a small package that shows each kind of read, as the package of the jump probe does:
+1. ~~Make the branch `read-trace` of the Julia fork from `fork-threads`, in the worktree
+   `/home/projectured/workspace/julia-read-trace`.~~ Done, with a copy of the built tree, as
+   `julia-fork-threads` was made.
+2. ~~Change `Compiler/src` as decision 1 says: the type of the trace, an entry at each place, and
+   the store of the trace with the code instance.~~ Done: commit `b3e9d391a0` on `read-trace`.
+3. ~~Make one build of Julia in the worktree, in one job of `bounded-run`. The tests of the
+   compiler pass as they do on `fork-threads`.~~ Done. A build needs 5 min. The tests of the
+   compiler (`test/runtests.jl Compiler`, 3 min) give 558,057 pass, 50 broken and 0 fail. The 50
+   broken checks are the markers of `fork-threads`. Four checks of the internal edge stream
+   expected no read, and now expect the read of a concrete result. A new test covers the reads of
+   reused code (commit `b6021b5517`).
+4. ~~Write a small package that shows each kind of read, as the package of the jump probe does:~~
+   Done: `documentation/study/one-server/equal-summary/trace/` (`TraceProbe`, `trace_probe.jl`).
 
    | The callee in `price` | What the compiler does | The trace of `price` |
    | --- | --- | --- |
@@ -164,16 +176,49 @@ The compiler child of W2 needs 28.1 to 28.9 s, and writes 49,754 code instances.
    | `table(6)`, which can run at compile time | It runs the callee | A value of `table` |
    | `pick(true, x)`, inferred again with `true` | Work with no code instance | A copy of `pick`, and the entries of that work |
 
-5. Make one new set of package files for the sample with the new Julia. The files of the base
-   stay.
-6. Do two runs with the new Julia and no stop: one with an empty store of its own, and one with
-   that store full. They give the cost of the trace.
-7. **The check:**
+5. ~~Make one new set of package files for the sample with the new Julia. The files of the base
+   stay.~~ Done: Julia compiles the 12 packages of the sample in 26 s. The 9 packages with a base
+   file of the same kind have 146,027,300 bytes of `.ji` files in the base, and 146,492,516 bytes
+   with the trace (+0.32 %).
+6. ~~Do two runs with the new Julia and no stop: one with an empty store of its own, and one with
+   that store full. They give the cost of the trace.~~ Done: `stop-s2a` and `stop-s2b`, with the
+   store `/var/tmp/h8/store-trace`.
+7. ~~**The check:**~~ Done.
    - The trace of each caller of the small package has the entries of the table.
    - The trace stays after a load of a package file, and after a load of a file of changes.
    - Each code instance of the package files with a stored list of callees has a trace.
    - For each caller in the package files, each method that its debug information shows as a
      copy is a callee with a copy or with a value in its trace.
+
+   *The checks of the traces (`check_trace.jl`, `cycle_probe.jl`):* the probe of the small package
+   passes each line of the table. The image and the package files of the sample have 98,250 code
+   instances with a trace, 63,244 of them with a read, and 0 with a list of callees and no trace.
+   The traces name 463,204 copies and 65,043 values. The debug information shows 217,483 inlined
+   bodies at its first level, and the trace names each of them.
+
+   The first build failed this check for 9 bodies, each in a cycle of calls: for example,
+   `==(::WeakRef, ::Module)` inlined `isequal(::Any, ::Module)`, and `isequal` calls `==` again.
+   The build of the system image infers such code again to get a source for codegen, and
+   compiles that second source into the first code instance (the reused code of decision 1).
+   The machine code then held a copy that the trace did not name, so the stop would keep a caller
+   with old code. With the fix, the traces name 109,637 more copies and 13,592 more values, and
+   the miss count is 0.
+
+   *The runs:* each holder finds a trace on each code instance of each file of changes that it
+   loads (R 153,962, B1 8,234, B2 22,786, W0 1,099, W1 9,626, W2 49,754 or 49,755). The trace
+   costs no time and no memory that these runs can show:
+
+   | The measure | `stop-s1a` | `stop-s2a` | `stop-s1b` | `stop-s2b` |
+   | --- | --- | --- | --- | --- |
+   | The edit to the last result, W0 / W1 / W2 | 1.9 / 18.1 / 35.1 s | 1.9 / 17.6 / 35.4 s | 1.9 / 17.5 / 34.3 s | 1.9 / 17.4 / 35.5 s |
+   | The three worktrees are ready | 83.3 s | 86.8 s | 12.7 s | 12.5 s |
+   | The peak of the sum of Pss, setup / after the edit | 7,501 / 5,839 MB | 7,534 / 5,613 MB | 2,868 / 5,990 MB | 3,308 / 5,889 MB |
+   | The sum of Pss at rest | 911 MB | 810 MB | 744 MB | 973 MB |
+   | The processor time, setup / after the edit | 376 / 200 s | 380 / 199 s | 23 / 198 s | 23 / 195 s |
+   | The store | 352 MB | 375 MB | 352 MB | 375 MB |
+
+   The sums of Pss at rest change by about 200 MB from run to run in both directions, so these
+   runs do not show a cost of the trace in memory.
    - The size of the package files, the time of the first setup, and the numbers of section 5,
      each against the base of S1.
 

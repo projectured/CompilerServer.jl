@@ -538,6 +538,20 @@ function write_marked_changes!(out::String, facts::Dict{String, Int}, before::Ve
     facts["roots"], facts["stale_found"] = length(lost), length(stale)
     facts["count_ms"] = round(Int, 1000 * @elapsed Base.invokelatest(count_ended!, facts, before, replaced))
     COUNT_CONE[] && (facts["cone_ms"] = round(Int, 1000 * @elapsed Base.invokelatest(count_cone!, facts, before, replaced)))
+    # The stop: the reached parts above are those of the state after the apply. The child keeps
+    # code, and then compiles the calls with no valid code and the members of the list.
+    stop = nothing
+    if STOP[] || CHECK_STOP[]
+        INFER_THREADS[] > 0 || error("--stop and --check-stop need --infer-threads")
+        facts["stale_found_before_keep"] = length(stale)
+        if STOP[]
+            stop, stale, marked = Base.invokelatest(stop_in_child!, facts, replaced)
+            facts["stale_found"] = length(stale)
+        else
+            stop = Base.invokelatest(compute_stop, WORLD_BEFORE[], Base.invokelatest(find_changed, replaced))
+            marked = Base.invokelatest(list_cone_to_check, stop, marked)
+        end
+    end
     modules = Base.invokelatest(server.changes_modules, Any[KERNEL[], TESTS[]])
     seconds = @elapsed selection = Base.invokelatest(server.changes_select, modules, before)
     facts["select_ms"] = round(Int, seconds * 1000)
@@ -558,6 +572,23 @@ function write_marked_changes!(out::String, facts::Dict{String, Int}, before::Ve
         facts["infer_gc_ms"] = round(Int, (Base.gc_num().total_time - collector.total_time) / 1e6)
         facts["infer_gc_pauses"] = Base.gc_num().pause - collector.pause
         add_memory!(facts, "inferred_")
+    end
+    if STOP[]
+        started = time_ns()
+        more_stale, more = Base.invokelatest(stop_after_inference!, stop, marked)
+        facts["stop_test_ms"] = round(Int, (time_ns() - started) / 1e6)
+        facts["stop_infer_again"] = length(more)
+        if !isempty(more)
+            append!(stale, more_stale)
+            started = time_ns()
+            ccall(:jl_set_type_infer_preserve_ir, Cvoid, (Int8,), 1)
+            Base.invokelatest(infer_marked!, more, INFER_THREADS[])
+            ccall(:jl_set_type_infer_preserve_ir, Cvoid, (Int8,), 0)
+            facts["stop_infer_again_ms"] = round(Int, (time_ns() - started) / 1e6)
+        end
+        merge!(facts, stop.counts)
+    elseif CHECK_STOP[]
+        facts["check_ms"] = round(Int, 1000 * @elapsed Base.invokelatest(check_kept!, facts, stop, out))
     end
     OPT_LEVEL[] >= 0 && server.changes_set_option!(:opt_level, OPT_LEVEL[])
     # The exit makes the machine code on `JULIA_IMAGE_THREADS` threads, by default one for each
@@ -901,8 +932,10 @@ end
 # the closures that the child runs, and the load refuses a closure whose source names the type of
 # another closure, because Julia makes that type after the last `require`.
 function infer_marked!(marked::Vector{Core.MethodInstance}, count::Int)
-    answer = ccall(ADD_THREADS[], Cint, (Int16, Int16), count, 0)
-    answer == 0 || error("jl_start_more_threads answers $(answer)")
+    if Threads.nthreads() == 1
+        answer = ccall(ADD_THREADS[], Cint, (Int16, Int16), count, 0)
+        answer == 0 || error("jl_start_more_threads answers $(answer)")
+    end
     work = InferWork(marked, Threads.Atomic{Int}(1), Threads.Atomic{Int}(0), Base.get_world_counter())
     tasks = Task[]
     for _ in 1:count
@@ -1068,17 +1101,24 @@ function load_changes!(out::String)
     # file that a child made with `--opt-level` loads with that level set for the time of the load.
     level = Int(Base.JLOptions().opt_level)
     OPT_LEVEL[] >= 0 && server.changes_set_option!(:opt_level, OPT_LEVEL[])
+    world = Base.get_world_counter()
+    replaced = STOP[] ? Base.invokelatest(find_replaced) : Base.IdSet{Any}()
     restored = try
         Base.invokelatest(server.changes_restore, out)
     finally
         OPT_LEVEL[] >= 0 && server.changes_set_option!(:opt_level, level)
     end
     restored === nothing && error("the folder ", out, " has no file of changes")
-    counts = Base.invokelatest(server.changes_install_restored!, restored)
+    counts = if STOP[]
+        Base.invokelatest(install_with_stop!, facts, restored, world, replaced)
+    else
+        Base.invokelatest(server.changes_install_restored!, restored)
+    end
     facts["load_us"] = round(Int, (time_ns() - started) / 1000)
     register_changes_module!((restored[1]::Vector{Any})[end]::Module)
     facts["load_compile_ms"] = round(Int, (Base.cumulative_compile_time_ns()[1] - compile_before) / 1e6)
     facts["file_code"], facts["file_code_valid"], facts["file_methods"] = counts.code, counts.valid, counts.methods
+    facts["file_code_traced"] = Base.invokelatest(count_traced, restored[3]::Vector{Any})
     add_memory!(facts, "loaded_")
     freeze!(facts)
     add_memory!(facts, "after_")
@@ -1236,8 +1276,13 @@ function serve(socket::String)
                       Tuple{typeof(write_marked_changes!), String, Dict{String, Int}, Vector{Any}, Base.IdSet{Any}, Base.IdSet{Any}},
                       Tuple{typeof(find_lacking!), Dict{String, Int}, String},
                       Tuple{typeof(count_ended!), Dict{String, Int}, Vector{Any}, Base.IdSet{Any}}, Tuple{typeof(find_replaced)},
-                      Tuple{typeof(has_valid_code), Core.MethodInstance})
+                      Tuple{typeof(has_valid_code), Core.MethodInstance}, Tuple{typeof(count_traced), Vector{Any}})
         precompile(signature)
+    end
+    if STOP[]
+        for signature in HOLDER_STOP_CALLS
+            precompile(signature)
+        end
     end
     server = SERVER[]
     precompile(server.changes_restore, (String,))
@@ -1420,6 +1465,8 @@ function main(arguments::Vector{String})
     option("--infer-gc") === nothing || (INFER_GC[] = option("--infer-gc") != "off")
     IMAGE_TIMINGS[] = "--image-timings" in arguments
     COUNT_CONE[] = "--count-cone" in arguments
+    STOP[] = "--stop" in arguments
+    CHECK_STOP[] = "--check-stop" in arguments
     if option("--parts-file") !== nothing
         append!(empty!(PARTS), filter(!isempty, String.(strip.(readlines(option("--parts-file"))))))
     end
@@ -1444,5 +1491,7 @@ function main(arguments::Vector{String})
     end
     return nothing
 end
+
+include(joinpath(@__DIR__, "stop.jl"))
 
 main(ARGS)
