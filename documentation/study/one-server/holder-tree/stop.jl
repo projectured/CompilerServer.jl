@@ -665,13 +665,18 @@ function find_new_code(stop::Stop, mi::Core.MethodInstance)
 end
 
 # The part of the summary in which two code instances differ, or "" when the summaries are equal:
-# the result type, the type of the exception, the effects, the constant result and the escape facts.
+# the result type, the type of the exception, the effects, the refined result and the escape facts.
+# Two refined results that are equal as lattice elements and not as objects differ by the reason
+# `refined_object`.
 function find_summary_difference(old::Core.CodeInstance, new::Core.CodeInstance)
     old.rettype === new.rettype || return "rettype"
     old.exctype === new.exctype || return "exctype"
     old.ipo_purity_bits == new.ipo_purity_bits || return "effects"
     isdefined(old, :rettype_const) == isdefined(new, :rettype_const) || return "const_defined"
-    isdefined(old, :rettype_const) && !has_equal_refined_result(old, new) && return "const"
+    if isdefined(old, :rettype_const)
+        has_equal_refined_result(old, new) || return "const"
+        has_same_refined_result(old, new) || return "refined_object"
+    end
     a, b = find_escape_facts(old), find_escape_facts(new)
     a === nothing && b === nothing && return ""
     a === nothing && return "escape_old_none"
@@ -683,13 +688,63 @@ end
 
 has_equal_summary(old::Core.CodeInstance, new::Core.CodeInstance) = isempty(find_summary_difference(old, new))
 
-# Whether two code instances have an equal refined result: the constant, the partial struct or the
-# condition that the compiler stores with the result type. Two partial structs are equal when
-# their fields are equal, also when they are two objects.
+# Whether two code instances have an equal refined result as lattice elements: the constant, the
+# partial struct or the condition that the compiler stores with the result type.
 function has_equal_refined_result(old::Core.CodeInstance, new::Core.CodeInstance)
     lattice = Base.Compiler.fallback_ipo_lattice
     return Base.Compiler.is_lattice_equal(lattice, Base.Compiler.cached_return_type(old),
                                           Base.Compiler.cached_return_type(new))
+end
+
+# Whether two code instances have the same refined result as objects (`is_same_object_tree`). Two
+# results can be equal as lattice elements and be two different objects, as `Const(nothing)` and
+# `Nothing` for a field of a partial struct, and a caller can make different code from each.
+function has_same_refined_result(old::Core.CodeInstance, new::Core.CodeInstance)
+    return is_same_object_tree(Base.Compiler.cached_return_type(old), Base.Compiler.cached_return_type(new))
+end
+
+# The types of a refined result whose fields the compare of two objects walks. A `Const` is not
+# one: its value is a leaf.
+const REFINED_NODES = (Core.PartialStruct, Core.InterConditional, Core.InterMustAlias, Core.PartialOpaque,
+                       Core.PartialTask)
+
+function is_refined_node(kind::DataType)
+    for node in REFINED_NODES
+        node === kind && return true
+    end
+    return false
+end
+
+# Whether `a` and `b` are the same tree of objects. A node is an object of `REFINED_NODES` or a
+# vector, and two nodes are the same when they have the same type and each field or element is the
+# same by this rule. Two leaves are the same when they are `===`.
+function is_same_object_tree(@nospecialize(a), @nospecialize(b))
+    a === b && return true
+    kind = typeof(a)
+    kind === typeof(b) || return false
+    if a isa Vector
+        length(a) == length(b) || return false
+        for i in 1:length(a)
+            isassigned(a, i) == isassigned(b, i) || return false
+            isassigned(a, i) && !is_same_object_tree(a[i], b[i]) && return false
+        end
+        return true
+    end
+    is_refined_node(kind) || return false
+    for i in 1:fieldcount(kind)
+        isdefined(a, i) == isdefined(b, i) || return false
+        isdefined(a, i) && !is_same_object_tree(getfield(a, i), getfield(b, i)) && return false
+    end
+    return true
+end
+
+# The kind of the refined result of `code`, for the count of each kind: the key `stop_refined_*`.
+function get_refined_kind(code::Core.CodeInstance)
+    result = Base.Compiler.cached_return_type(code)
+    result isa Core.Const && return "stop_refined_constant"
+    result isa Core.PartialStruct && return "stop_refined_partial_struct"
+    result isa Core.InterConditional && return "stop_refined_condition"
+    return "stop_refined_other"
 end
 
 # A line on a member that failed the test: the reason, the member, the instance of its new code,
@@ -738,7 +793,11 @@ function test_summaries!(stop::Stop, machine_code::Bool)
         new = find_new_code(stop, mi)
         reason = isempty(olds) ? "no_old" : new === nothing ? "no_new" : ""
         for old in olds
-            isempty(reason) || break
+            if isdefined(old, :rettype_const)
+                key = get_refined_kind(old)
+                stop.counts[key] = get(stop.counts, key, 0) + 1
+            end
+            isempty(reason) || continue
             reason = find_summary_difference(old, new)
         end
         if isempty(reason) && machine_code && haskey(stop.old, mi)

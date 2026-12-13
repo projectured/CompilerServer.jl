@@ -9,6 +9,8 @@
 # edge that names an instance, the exception, a quiet member, a callee with no code, and a
 # generator of its own.
 #
+# The third part checks the compare of a refined result as an object (N5 of the audit).
+#
 # Run it with the Julia of the branch `current-code`, whose compiler stores a trace and gives a
 # caller of the current world the current code, as the stop needs:
 #     julia --startup-file=no check_rules.jl
@@ -154,6 +156,41 @@ let m = which(generated_plain, (Int,))
         setfield!(m, :generator, standard)
     end
 end
+
+# ── the refined result as an object (N5) ────────────────────────────────────
+
+struct TwoFields
+    a::Int
+    b::Any
+end
+
+make_partial(fields::Vector{Any}) = Core._PartialStruct(TwoFields, Union{Nothing, Bool}[nothing, nothing], fields)
+
+let lattice = Base.Compiler.fallback_ipo_lattice
+    constant = make_partial(Any[Int, Core.Const(nothing)])
+    plain_field = make_partial(Any[Int, Nothing])
+    copy_of_constant = make_partial(Any[Int, Core.Const(nothing)])
+    check("N5: two partial structs with Const(nothing) and Nothing in a field are equal as lattice elements",
+          Base.Compiler.is_lattice_equal(lattice, constant, plain_field))
+    check("N5: the compare of objects refuses them", !is_same_object_tree(constant, plain_field))
+    check("N5: the compare of objects accepts two partial structs with the same fields in two vectors",
+          constant !== copy_of_constant && is_same_object_tree(constant, copy_of_constant))
+    check("N5: the compare of objects refuses two constants of two vectors with equal elements",
+          !is_same_object_tree(Core.Const([1]), Core.Const([1])))
+end
+
+# Two inference runs of an equal body store two refined results: the compare must accept them.
+@noinline gives_partial(x::Int) = (1, x)
+gives_partial(1)
+const OLD_PARTIAL = first(list_code(instance(gives_partial), UInt(0), true))
+@noinline gives_partial(x::Int) = (nothing; (1, x))
+gives_partial(1)
+const NEW_PARTIAL = first(list_code(instance(gives_partial), UInt(0), true))
+
+check("N5: the stored result of `(1, x)` is a partial struct ($(get_refined_kind(OLD_PARTIAL)))",
+      get_refined_kind(OLD_PARTIAL) == "stop_refined_partial_struct")
+check("N5: two inference runs of an equal body give the same refined result",
+      OLD_PARTIAL !== NEW_PARTIAL && isempty(find_summary_difference(OLD_PARTIAL, NEW_PARTIAL)))
 
 println(FAILED[] == 0 ? "each check passes" : "$(FAILED[]) checks fail")
 exit(FAILED[] == 0 ? 0 : 1)

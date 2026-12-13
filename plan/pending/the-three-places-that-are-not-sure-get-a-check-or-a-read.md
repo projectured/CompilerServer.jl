@@ -1,6 +1,6 @@
 # The three places that are not sure get a check or a read
 
-> **Status (2026-12-13): written, not approved. No step started.**
+> **Status (2026-12-13): approved; in work.** The owner said "yes, implement the plan".
 >
 > The owner said "yes, the three places of the proof first" to the question "Which do you want
 > next: the three places of the proof, or the exit of the compiler child?". The owner said "yes,
@@ -149,10 +149,29 @@ refined result (`rettype_const`) is a constant, the fields of a `PartialStruct`,
 
 ## 5. The steps
 
-### K1 The check of N5
+### K1 The check of N5 — done (2026-12-13)
 
-1. Write decision 3 in `stop.jl`, with the count.
-2. Add the case of decision 4 for N5 to `check_rules.jl`. Each check of it passes.
+1. ~~Write decision 3 in `stop.jl`, with the count.~~ Done: `has_same_refined_result` and
+   `is_same_object_tree`. A node of the tree is a `PartialStruct`, `InterConditional`,
+   `InterMustAlias`, `PartialOpaque`, `PartialTask` or a vector; a `Const` and each other object is
+   a leaf, compared with `===`. `find_summary_difference` gives the reason `refined_object` when
+   the lattice compare accepts and the object compare refuses. `test_summaries!` counts the kind of
+   each stored refined result of the old code of a tested member (`stop_refined_constant`,
+   `stop_refined_partial_struct`, `stop_refined_condition`, `stop_refined_other`). The check of
+   `--check-stop` uses the same test.
+2. ~~Add the case of decision 4 for N5 to `check_rules.jl`.~~ Done, and each of its 6 checks
+   passes, with the 17 checks before.
+
+*Facts found in K1* (a run of the new Julia on hand-made lattice elements):
+
+- `Const(nothing)` and `Nothing` are equal as lattice elements, and so are `Const(())` and
+  `Tuple{}`. A stored refined result can hold such a pair only in a field of a partial struct:
+  for the result itself, one code instance has `rettype_const` and the other has none, which the
+  test already refuses (`const_defined`).
+- Two copies of the type `Vector{T} where T` are equal as lattice elements and not `===`. The
+  object compare refuses them. The run of K3 shows whether that costs.
+- Two inference runs of an equal body `(1, x)` store two partial structs in two vectors, and the
+  object compare accepts them.
 
 ### K2 The check of N3
 
