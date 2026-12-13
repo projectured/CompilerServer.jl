@@ -376,6 +376,11 @@ list from the stored questions (`edges`) and the summaries. This insert is not
 there. The record of what an evaluation used is there (`jl_set_use_record`,
 Julia change 26).
 
+A study of the source of Julia names the four parts that the insert needs, and
+the ways for each part: [equal-summary](equal-summary/README.md). The count of
+the platform sample gives the upper limit of the gain: for the large change, at
+least 87 of 13,514 ended method instances need new code.
+
 ### The server
 
 - `serve(socket)` (`src/server.jl:118`) is one server for one source tree. A
@@ -760,7 +765,8 @@ with plain folders for the worktrees. Each cell gives the range of its runs:
 
 ## The probes that this study proposes next
 
-- The change of Julia for the stop of a change at an equal summary.
+- The change of Julia for the stop of a change at an equal summary. The study
+  [equal-summary](equal-summary/README.md) splits it into four probes.
 - Collector threads in a compiler child, which need a change of Julia.
 - What the long piece of the work of LLVM holds, and a split of it.
 - A compiler child that does not mark again the 187 calls that no file gives an
