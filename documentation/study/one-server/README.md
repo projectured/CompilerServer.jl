@@ -786,8 +786,9 @@ with plain folders for the worktrees. Each cell gives the range of its runs:
   exact with the stock compiler. Its audit of each place that reads a callee
   found five doors and five places that are not sure. The rules for four
   doors and two places are in the stop, and a change of Julia closes the
-  fifth door. Three places that are not sure, and the places that the audit
-  did not read, have no rule.
+  fifth door. Two more places have a check in the stop, and the passes of LLVM
+  have a read and a probe. The places that the audit did not read have no
+  rule.
 - The exit of a compiler child, which is the largest part of the time of the
   large change with the stop.
 - Collector threads in a compiler child, which need a change of Julia.

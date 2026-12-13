@@ -71,6 +71,13 @@ Three words are used in one sense each:
   change. The last result of the large change comes 18.3 to 18.5 s after the
   edit. A call through the rule costs 13 to 143 ns, against 2 to 6 ns for a
   call of new code. The change is local.
+- **Three places that were not sure now have a check or a read, and the checks
+  cost nothing in the sample.** At each load, the stop compares the whole form
+  of the entry of the old and the new code (N3), and the refined result as an
+  object (N5). In the sample, neither check refuses a member, and the stop keeps
+  the same 48,900 method instances of the large change. A read of LLVM 23.1.4
+  and a probe show that no pass and no option of the tree changes the entry of
+  a code instance (N4).
 
 ## The measure so far
 
@@ -656,7 +663,9 @@ LLVM.** Two
 are in the compiler, one is in the runtime, and two are in the rule of the
 probe (`stop.jl`). Probes show the first door and the third door. The other
 three are read in the code, and no run shows them. The audit is not a proof:
-five places stay "not sure", and some lines were not read.
+five places stay "not sure", and some lines were not read. Later work gave
+each of the five places a rule, a check or a read (section "The places that are
+not sure").
 
 | | The door | The place | The evidence |
 | --- | --- | --- | --- |
@@ -939,16 +948,17 @@ taken in an image and the entry is external in the JIT.
 - **N2. An edge that names a method instance, when the callee also has a code
   instance from another run.** The facts of the caller come from the frame, and
   the test compares the code instance.
-- **N3. The form of the call.** The holder compares one flag. It does not
-  compare the form with type parameters, or a code instance with another
-  calling signature (`ABIOverride`). `uses_specsig` gives the same form for a
-  method with an equal signature and a method instance with equal types
-  (`codegen.cpp:3388-3400`), so the audit found no case.
-- **N4. `GlobalOptPass` and the back end.** The source of LLVM was not read.
-  Stock calls each entry of an image by its address from other images, so an
-  entry must keep the standard form of the call.
+- **N3. The form of the call.** The audit found that the holder compared one
+  flag only. A probe then found a case: a new method with a type parameter for
+  an old signature gives another form (`trace/call_form_probe.jl`). The stop
+  now compares the whole form (section "The checks of N3 and N5, and the read of
+  N4").
+- **N4. `GlobalOptPass` and the back end.** Read and probed: no pass and no
+  option of the tree changes the entry of a code instance (section "The read of
+  N4"). Two inputs that the stop does not compare can change that: an option in
+  `JULIA_LLVM_ARGS`, and `gcstack_arg = 0`.
 - **N5. The equality of two refined results.** The test compares them as
-  lattice elements, and not as one object.
+  lattice elements, and the stop now also compares them as objects.
 
 ### A difference from stock in an old world
 
@@ -1215,9 +1225,80 @@ The change of Julia costs nothing that the measure shows. The parts of W2 take
 5.8 s after the change, as in `door-2`, so the cost of a call through the rule
 does not show in them.
 
+### The checks of N3 and N5, and the read of N4
+
+**The check of N3** (`find_form_difference` in `holder-tree/stop.jl`). It
+compares four things of the old and the new code instance, in this order:
+
+1. the flag of a specialized entry (`call_form_flag`);
+2. the kind of the entry: none, constant, `args`, type parameters, interpreted
+   or specialized (`call_form_entry`);
+3. whether the method instance needs its type parameters at run time, by the
+   rule of `uses_specsig` (`call_form_type_parameters`);
+4. the types of the arguments: the signature of an `ABIOverride`, or the types
+   of the method instance (`call_form_types`).
+
+The test of the summaries fails a member with a difference
+(`stop_failed_call_form_*`), and the step of the jumps writes no jump for it
+(`jump_other_form`). The case in `holder-tree/check_rules.jl` is the case `h` of
+the probe of N3. The old entry has the form `args`. The new instance needs a
+type parameter, and the check refuses its code of inference
+(`call_form_entry`).
+
+**The check of N5** (`has_same_refined_result`). When the lattice compare
+accepts two stored refined results, the stop also compares them as two trees
+of objects. A `PartialStruct`, an `InterConditional`, an `InterMustAlias`, a
+`PartialOpaque`, a `PartialTask` and a vector are nodes. Each other object is a
+leaf, compared with `===`. A member that only the object compare refuses fails
+with `stop_failed_refined_object`. The case in `check_rules.jl` shows that
+`Const(nothing)` and `Nothing` are equal as lattice elements, and that the
+object compare refuses them.
+
+**The run** (`proof-3`, the run of `current-3` with the two checks). Each of the
+46 test parts passes. No part and no load makes an old body, and the stock
+check refuses no code.
+
+| Holder | Tested members | Their stored refined results: constant / partial struct / condition / other | Members that a new check fails | Kept method instances |
+| --- | --- | --- | --- | --- |
+| B1 | 6 | 3 / 0 / 0 / 0 | 0 | 7,010 of 7,010 |
+| B2 | 2,262 | 2,157 / 37 / 3 / 0 | 0 | 18,525 of 20,784 |
+| W1 | 71 | 0 / 0 / 0 / 0 | 0 | 8,343 of 8,379 |
+| W2 | 766 | 169 / 140 / 2 / 0 | 0 | 48,900 of 49,355 |
+
+The kept counts are those of `current-5a`. The edit to the last result is 2.3 /
+8.2 / 18.5 s for W0 / W1 / W2, the peak of the sum of Pss after the edit is
+2,813 MB, and the processor time after the edit is 42 s.
+
+**The read of N4** is the table of the section "The read of N4" above.
+
+**The probe of N4** (`trace/pass_probe/`). The package `PassProbe` has three
+callees with direct calls from one caller each: a specialized entry, an entry of
+the form `args`, and the function of an atomic modify. The probe compiles it in
+the JIT, and into a package file at `-O1` and `-O2`. LLVM prints each module
+before and after each run of `GlobalOptPass`. The probe compares the calling
+convention, the return type and the types of the parameters, with their
+attributes, of each function definition.
+
+| The way | Runs of `GlobalOptPass` | Definitions compared | Heads that changed | Entries that a run deleted | Runs that see a local entry / of them with a table of addresses |
+| --- | --- | --- | --- | --- | --- |
+| JIT | 16 | 44 | 0 | 0 | 0 / 0 |
+| package file, `-O1` | 30 | 83 | 0 | 0 | 2 / 2 |
+| package file, `-O2` | 30 | 83 | 0 | 0 | 2 / 2 |
+
+The specialized entries have `swiftcc`. The wrappers and the entries of the
+form `args` have the C convention, so for them only the linkage and the taken
+address stop the pass. In the package file, the first run on the module of the
+code sees `jl_fvars`, and the second run sees the table of its partition,
+`jl_fvar_ptrs_0`.
+
+The JIT keeps an object cache in the depot (`objcache.h:22-27`). When the cache
+has the object of a module, the JIT runs no pass (`jitlayers.cpp:1171`). So the
+probe sets `JULIA_OBJCACHE=0`.
+
 ### What the audit did not read
 
-- The source of LLVM.
+- The function passes of LLVM, and the back end apart from the options that
+  work across functions.
 - `emit_specsig_to_specsig` and `gen_invoke_wrapper` in `codegen.cpp`, and the
   wrapper of `@cfunction` after line 8548.
 - The generator path of `JuliaLowering`.
@@ -1259,10 +1340,10 @@ of way 2a.
 
 1. The proof that the kept code is correct. The check of the third probe is
    not exact with the stock compiler. Each door of the audit has a rule now:
-   four in the stop, and D3 in Julia. Three places that are not sure have no
-   rule: the form of the call with type parameters, the passes of LLVM that the
-   audit did not read, and the equality of two refined results. The places
-   that the audit did not read stay open.
+   four in the stop, and D3 in Julia. N1 and N2 have a rule, N3 and N5 have a
+   check in the stop, and N4 has a read and a probe. Two inputs that the stop
+   does not compare can change an entry: an option in `JULIA_LLVM_ARGS`, and
+   `gcstack_arg = 0`. The places that the audit did not read stay open.
 2. The change of Julia is local, on the branch `current-code`. It has no cache
    for a call through the rule.
 3. The exit of a compiler child. With the stop, it is the largest part of the
@@ -1297,6 +1378,15 @@ of the probe `trace/old_instance_probe.jl`. The change is the commit
 `579d3af441` of the branch `current-code`: `src/gf.c`, `src/gc-stock.c`,
 `src/julia_internal.h`, `Compiler/src/typeinfer.jl`,
 `Compiler/src/precompile.jl` and `test/worlds.jl`.
+
+The checks of N3 and N5 and the read of N4: the run `proof-3`, and the outputs
+of the probes `trace/call_form_probe.jl` (`call-form`) and `trace/pass_probe/`
+(`pass-probe`), in `holder-tree/record/equal-summary`. The read covers eleven
+files of the branch `julia-23.1.4-1` of `JuliaLang/llvm-project`: the six
+module passes, `TargetPassConfig.cpp`, `TargetOptions.h`,
+`X86TargetMachine.cpp`, `X86TargetMachine.h` and `X86ISelLowering.cpp`. It also
+covers `jitlayers.cpp`, `codegen.cpp`, `aotcompile.cpp`, `pipeline.cpp` and
+`init.c` of `current-code`.
 
 - The replace of a method and the walk: `src/gf.c`.
 - What a caller holds of a callee: `Compiler/src/stmtinfo.jl`,

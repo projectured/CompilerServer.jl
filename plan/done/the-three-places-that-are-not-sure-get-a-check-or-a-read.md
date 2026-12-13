@@ -1,6 +1,8 @@
 # The three places that are not sure get a check or a read
 
-> **Status (2026-12-13): approved; in work.** The owner said "yes, implement the plan".
+> **Status (2026-12-13): done.** The owner said "yes, implement the plan". Each step K1 to K6 is
+> done, and no stop condition of section 7 was true. N3 and N5 have a check in the stop, and N4
+> has a read and a probe. The proof that the kept code is correct stays open (section 8).
 >
 > The owner said "yes, the three places of the proof first" to the question "Which do you want
 > next: the three places of the proof, or the exit of the compiler child?". The owner said "yes,
@@ -287,13 +289,16 @@ refined result (`rettype_const`) is a constant, the fields of a `PartialStruct`,
   (`jl_get_method_ir`), so this probe makes no copy.
 - No stop condition of K5 is true.
 
-### K6 The result goes into the study
+### K6 The result goes into the study — done (2026-12-13)
 
-1. Write the two checks, the counts, the read and the probe into `equal-summary/README.md`, and
-   the record into `holder-tree/README.md`.
-2. Update the list of the places that are not sure, and the lines of the study and of
-   `plan/pending/README.md` that say that N3, N4 and N5 have no rule.
-3. Delete the folder of the source of LLVM, and move this plan to `plan/done/`.
+1. ~~Write the two checks, the counts, the read and the probe into `equal-summary/README.md`, and
+   the record into `holder-tree/README.md`.~~ Done: `equal-summary/README.md`, "The checks of N3
+   and N5, and the read of N4", with a bullet in "The answer"; `holder-tree/README.md`, the
+   records `proof-3`, `call-form` and `pass-probe`.
+2. ~~Update the list of the places that are not sure, and the lines of the study and of
+   `plan/pending/README.md` that say that N3, N4 and N5 have no rule.~~ Done, also in
+   `one-server/README.md`.
+3. ~~Delete the folder of the source of LLVM, and move this plan to `plan/done/`.~~ Done.
 
 ## 6. The measures and their bars
 

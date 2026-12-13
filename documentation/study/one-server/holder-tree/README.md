@@ -230,7 +230,10 @@ is correct is open. The section "The audit: each place that reads a callee" of t
 five doors. The rules over the stored data close four of them in `stop.jl` (`add_by_rules!`,
 and a jump at each old entry in `write_jumps!`), and `holder-tree/check_rules.jl` checks them on
 a small case. The Julia of `current-code` closes the fifth door, a call with the old method
-instance of a changed method (that study, "The change of Julia").
+instance of a changed method (that study, "The change of Julia"). The stop also compares the
+whole form of the entry of the old and the new code, and the refined result as an object
+(`find_form_difference`, `has_same_refined_result`), and `check_rules.jl` checks both on a small
+case (that study, "The checks of N3 and N5, and the read of N4").
 
 **The facts found in this work:**
 
@@ -486,7 +489,8 @@ bounded-run start check-rules --memory 4G --time 10m -- \
 - `holder_tree.jl`: the holder, the compiler child, the part, and the trial of the reach.
 - `stop.jl`: the stop of a change at an equal summary, for the options `--stop` and
   `--check-stop`.
-- `check_rules.jl`: a check of the rules of the list of the stop on a small case, in one
+- `check_rules.jl`: a check of the rules of the list of the stop, of the compare of a refined
+  result as an object, and of the compare of the form of the entry, on small cases, in one
   process.
 - `drive.py`: the driver of both ways, the sampler, and the changes.
 - `analyze.py`: the measures of runs.
@@ -527,7 +531,10 @@ bounded-run start check-rules --memory 4G --time 10m -- \
   and `door-4` (the forward, with the code that the stock check refused in
   `stop-refused-*.tsv`). The runs with the Julia of `current-code` are `current-3` (the stop),
   `current-4` (the check of the kept code, with `check-*.tsv` and the sources of each
-  difference), and `current-5a` and `current-5b` (the measure).
+  difference), and `current-5a` and `current-5b` (the measure). The run `proof-3` is the stop
+  with the checks of the form of the entry and of the refined result as an object, and its facts
+  have the counts `stop_refined_*`. The folders `call-form` and `pass-probe` have the output of
+  the probes `equal-summary/trace/call_form_probe.jl` and `equal-summary/trace/pass_probe/`.
 - `record/calls-platform`: the facts of the record of each platform part (`PART.tsv`), its log,
   the list of the fast parts and the sample. The calls themselves (16 MB) are not in the study:
   `holder_tree.jl record` makes them again.
