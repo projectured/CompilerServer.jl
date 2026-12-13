@@ -377,9 +377,10 @@ there. The record of what an evaluation used is there (`jl_set_use_record`,
 Julia change 26).
 
 A study of the source of Julia names the four parts that the insert needs, and
-the ways for each part: [equal-summary](equal-summary/README.md). The count of
-the platform sample gives the upper limit of the gain: for the large change, at
-least 87 of 13,514 ended method instances need new code.
+the ways for each part: [equal-summary](equal-summary/README.md). The stored
+`edges` are not enough for an exact list: they do not say how a caller used a
+callee. A safe rule over the stored data keeps about 80 % to 99 % of the code
+that a change ends, for the four changes of the platform sample.
 
 ### The server
 
@@ -766,7 +767,9 @@ with plain folders for the worktrees. Each cell gives the range of its runs:
 ## The probes that this study proposes next
 
 - The change of Julia for the stop of a change at an equal summary. The study
-  [equal-summary](equal-summary/README.md) splits it into four probes.
+  [equal-summary](equal-summary/README.md) splits it into probes. Its first
+  probe, a count, is done. The jump from old machine code to new machine code,
+  the stop with the stored data, and the record of the compiler stay.
 - Collector threads in a compiler child, which need a change of Julia.
 - What the long piece of the work of LLVM holds, and a split of it.
 - A compiler child that does not mark again the 187 calls that no file gives an

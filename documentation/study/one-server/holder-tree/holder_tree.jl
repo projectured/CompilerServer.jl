@@ -36,9 +36,10 @@
 # the exit only makes their machine code. A compile request whose BASE and TARGET are one folder
 # prepares the code of the parts in a holder that has none: its file holds each call of the records.
 # `--opt-level N` makes the machine code of a child with the level N of Julia, `--infer-gc off`
-# infers with the collector off, and `--image-timings` prints the times of the steps of LLVM. A child of the way `parts` also writes OUT/reached.tsv: for each
-# part, the count of its recorded calls whose code the change ended. A part with the count 0 has
-# the code that it had before the change.
+# infers with the collector off, `--image-timings` prints the times of the steps of LLVM, and
+# `--count-cone` counts the code that a stop at an equal summary keeps new. A child of the way
+# `parts` also writes OUT/reached.tsv: for each part, the count of its recorded calls whose code
+# the change ended. A part with the count 0 has the code that it had before the change.
 #
 # `serve` makes the root holder: it empties its leaf cache, freezes its heap and waits at the
 # socket SOCKET. Each request is one line of words that tabs separate, and the answer is one line
@@ -93,6 +94,12 @@ const INFER_GC = Ref(true)
 # With `--image-timings`, the exit of a compiler child prints the times of the steps of LLVM
 # (`JULIA_IMAGE_TIMINGS`) into the log of the holders.
 const IMAGE_TIMINGS = Ref(false)
+# With `--count-cone`, a compiler child also counts, over each code instance that its apply ended,
+# the method instances that need new code when a change stops at an equal summary (`count_cone!`).
+const COUNT_CONE = Ref(false)
+# The world before the apply of a compiler child: its apply ended the code instances whose last
+# valid world is not before it.
+const WORLD_BEFORE = Ref{UInt}(0)
 const FORK_THREADS = (2, 1)
 
 const REINIT = Ref{Ptr{Cvoid}}(C_NULL)
@@ -420,6 +427,7 @@ function write_changes!(out::String, base::String, target::String)
     facts["stale_scan_ms"] = round(Int, seconds * 1000)
     replaced = PREPARE[] == "parts" ? Base.invokelatest(find_replaced) : Base.IdSet{Any}()
     lacking = PREPARE[] == "parts" ? Base.invokelatest(find_lacking!, facts, out) : Base.IdSet{Any}()
+    WORLD_BEFORE[] = Base.get_world_counter()
     seconds = @elapsed applied = Base.invokelatest(apply_difference!, base, target)
     base == target && Base.invokelatest(add_marker!)
     facts["apply_ms"] = round(Int, seconds * 1000)
@@ -529,6 +537,7 @@ function write_marked_changes!(out::String, facts::Dict{String, Int}, before::Ve
     facts["find_ms"] = round(Int, (time_ns() - started) / 1e6)
     facts["roots"], facts["stale_found"] = length(lost), length(stale)
     facts["count_ms"] = round(Int, 1000 * @elapsed Base.invokelatest(count_ended!, facts, before, replaced))
+    COUNT_CONE[] && (facts["cone_ms"] = round(Int, 1000 * @elapsed Base.invokelatest(count_cone!, facts, before, replaced)))
     modules = Base.invokelatest(server.changes_modules, Any[KERNEL[], TESTS[]])
     seconds = @elapsed selection = Base.invokelatest(server.changes_select, modules, before)
     facts["select_ms"] = round(Int, seconds * 1000)
@@ -586,6 +595,11 @@ end
 # code of a changed method (`ended_inlined`). With a stop, a change that keeps the result type and
 # the effects of its methods leaves only these to compile. The count is a lower limit: it does not
 # find a caller that got a result from the body of a changed method by constant arguments.
+#
+# The `edges` of the ended code give an upper limit for one level. Of the ended instances that are
+# not of a changed method: `ended_names` name a changed method in any form, `ended_names_instance`
+# name a method instance or a code instance of one, so their inference read its result or its
+# body, and `ended_names_inlined` are those of them with inlined code of a changed method.
 function count_ended!(facts::Dict{String, Int}, before::Vector{Any}, replaced::Base.IdSet{Any})
     known = Base.IdSet{Any}(before)
     changed = Base.IdSet{Any}()
@@ -594,20 +608,248 @@ function count_ended!(facts::Dict{String, Int}, before::Vector{Any}, replaced::B
     end
     named = Base.IdDict{Any, Bool}()
     ended = direct = inlined = with_inlined = 0
+    names = names_instance = names_inlined = 0
     for mi in SERVER[].changes_stale()
         mi in known && continue
         ended += 1
         has_inlined(mi) && (with_inlined += 1)
         if mi.def in changed
             direct += 1
-        elseif holds_inlined(mi, changed, named)
-            inlined += 1
+            continue
         end
+        copied = holds_inlined(mi, changed, named)
+        copied && (inlined += 1)
+        kind = compute_named_kind(mi, changed)
+        kind > 0 && (names += 1)
+        kind == 2 && (names_instance += 1)
+        kind == 2 && copied && (names_inlined += 1)
     end
     facts["changed_methods"] = length(changed)
     facts["ended"], facts["ended_direct"], facts["ended_inlined"] = ended, direct, inlined
+    facts["ended_names"], facts["ended_names_instance"], facts["ended_names_inlined"] = names, names_instance, names_inlined
     facts["ended_with_inlined_code"] = with_inlined   # the instances whose ended code holds inlined code of any method
     return nothing
+end
+
+# How the `edges` of the ended code of `mi` name a method of `changed`: 2 when an entry is a method
+# instance or a code instance of such a method, 1 when an entry is only the method, 0 when no entry
+# names one.
+function compute_named_kind(mi::Core.MethodInstance, changed::Base.IdSet{Any})
+    isdefined(mi, :cache) || return 0
+    kind = 0
+    ci = mi.cache
+    while true
+        if ci.owner === nothing && ci.max_world != typemax(UInt) && isdefined(ci, :edges)
+            for edge in ci.edges
+                edge isa Core.CodeInstance && (edge = Base.get_ci_mi(edge))
+                if edge isa Core.MethodInstance
+                    edge.def in changed && return 2
+                elseif edge isa Method
+                    edge in changed && (kind = 1)
+                end
+            end
+        end
+        isdefined(ci, :next) || return kind
+        ci = ci.next
+    end
+end
+
+# The count for a stop of a change at an equal summary, over the whole cone: each code instance of
+# the native compiler that the apply ended, with or without machine code. It reads only what Julia
+# stores now, and it takes each summary as equal. A method instance of the cone needs new code when
+# its ended code
+#
+# - names a method instance or a code instance of a changed method (`cone_names_changed`), or
+# - names code of the cone, or of a changed method, that the compiler can run at compile time
+#   (`cone_names_foldable`): the value of such a run can be in the caller, and each function of the
+#   cone can give another value now, or
+# - holds a copy of code of a method instance that needs new code.
+#
+# The first two give `cone_first`. Three limits follow for the third rule. `cone_needs` takes a copy
+# from the debug information, with a method instance as it is named and a method only when it is a
+# changed method. `cone_needs_by_method` takes a named method as each of its instances.
+# `cone_needs_by_source` does not read the debug information: a caller holds a copy when it names a
+# method instance that needs new code and that has stored source. The facts `ended_needs...` are the
+# same three numbers over the method instances of `count_ended!` only.
+function count_cone!(facts::Dict{String, Int}, before::Vector{Any}, replaced::Base.IdSet{Any})
+    first = WORLD_BEFORE[]
+    changed = Base.IdSet{Any}()
+    for m in find_replaced()
+        m in replaced || push!(changed, m)
+    end
+    methods = Any[]
+    Base.visit(Core.methodtable) do m
+        push!(methods, m)
+    end
+    code = Base.IdDict{Any, Vector{Core.CodeInstance}}()
+    callers = Core.MethodInstance[]
+    foldable = Base.IdSet{Any}()   # the code that the compiler can run, and its method instances
+    sourced = Base.IdSet{Any}()    # the method instances with stored source
+    cone_code = cone_foldable = cone_changed = 0
+    for m in methods
+        of_changed = m in changed
+        for mi in Base.specializations(m)
+            list = list_code(mi, first, of_changed)
+            isempty(list) && continue
+            code[mi] = list
+            if of_changed
+                cone_changed += 1
+            else
+                push!(callers, mi)
+                cone_code += length(list)
+            end
+            for ci in list
+                if can_fold(ci)
+                    push!(foldable, ci)
+                    push!(foldable, mi)
+                    of_changed || (cone_foldable += 1)
+                end
+                has_source(ci) && push!(sourced, mi)
+            end
+        end
+    end
+    targets = Base.IdDict{Any, Vector{Any}}()   # the method instances that each caller names
+    needs = Base.IdSet{Any}()
+    names_changed = names_foldable = 0
+    for mi in callers
+        list = Any[]
+        of_changed = of_foldable = false
+        for ci in code[mi]
+            isdefined(ci, :edges) || continue
+            for edge in ci.edges
+                if edge isa Core.CodeInstance
+                    edge in foldable && (of_foldable = true)
+                    edge = Base.get_ci_mi(edge)
+                elseif edge isa Core.MethodInstance
+                    edge in foldable && (of_foldable = true)
+                else
+                    continue
+                end
+                edge.def in changed && (of_changed = true)
+                push!(list, edge)
+            end
+        end
+        targets[mi] = list
+        of_changed && (names_changed += 1)
+        of_foldable && (names_foldable += 1)
+        (of_changed || of_foldable) && push!(needs, mi)
+    end
+    facts["cone_code"], facts["cone_instances"], facts["cone_changed"] = cone_code, length(callers), cone_changed
+    facts["cone_foldable"] = cone_foldable
+    facts["cone_names_changed"], facts["cone_names_foldable"], facts["cone_first"] = names_changed, names_foldable, length(needs)
+    exact = close_copies!(copy(needs), callers, code, changed, false)
+    by_method = close_copies!(copy(needs), callers, code, changed, true)
+    by_source = close_sources!(copy(needs), callers, targets, sourced)
+    facts["cone_needs"], facts["cone_needs_by_method"], facts["cone_needs_by_source"] = length(exact), length(by_method), length(by_source)
+    known = Base.IdSet{Any}(before)
+    ended_exact = ended_by_method = ended_by_source = 0
+    for mi in SERVER[].changes_stale()
+        (mi in known || mi.def in changed) && continue
+        mi in exact && (ended_exact += 1)
+        mi in by_method && (ended_by_method += 1)
+        mi in by_source && (ended_by_source += 1)
+    end
+    facts["ended_needs"], facts["ended_needs_by_method"], facts["ended_needs_by_source"] = ended_exact, ended_by_method, ended_by_source
+    return nothing
+end
+
+# The code instances of the native compiler of `mi`: each one when `each`, or only those whose last
+# valid world is `first` or later and not open.
+function list_code(mi::Core.MethodInstance, first::UInt, each::Bool)
+    found = Core.CodeInstance[]
+    isdefined(mi, :cache) || return found
+    ci = mi.cache
+    while true
+        ci.owner === nothing && (each || first <= ci.max_world < typemax(UInt)) && push!(found, ci)
+        isdefined(ci, :next) || return found
+        ci = ci.next
+    end
+end
+
+# Whether the effects of `ci` let the compiler run it, or interpret its code, at compile time: the
+# test of `_concrete_eval_eligible` of the compiler.
+can_fold(ci::Core.CodeInstance) = Base.Compiler.is_foldable(Base.Compiler.decode_effects(ci.ipo_purity_bits), true)
+
+# Whether `ci` has stored source, which a caller can copy.
+function has_source(ci::Core.CodeInstance)
+    isdefined(ci, :inferred) || return false
+    inferred = ci.inferred
+    return inferred isa String || inferred isa Core.CodeInfo
+end
+
+# Add to `needs` each method instance of `callers` whose ended code holds inlined code of a method
+# instance of `needs` or of a method of `changed`, until no one joins. With `by_method`, inlined
+# code that names a method counts for each instance of that method in `needs`.
+function close_copies!(needs::Base.IdSet{Any}, callers::Vector{Core.MethodInstance}, code::Base.IdDict{Any, Vector{Core.CodeInstance}},
+                       changed::Base.IdSet{Any}, by_method::Bool)
+    methods = Base.IdSet{Any}(changed)
+    if by_method
+        for mi in needs
+            push!(methods, mi.def)
+        end
+    end
+    while true
+        memo = Base.IdDict{Any, Bool}()
+        added = 0
+        for mi in callers
+            mi in needs && continue
+            holds_copy(code[mi], needs, changed, methods, memo) || continue
+            push!(needs, mi)
+            by_method && push!(methods, mi.def)
+            added += 1
+        end
+        added == 0 && return needs
+    end
+end
+
+function holds_copy(list::Vector{Core.CodeInstance}, needs::Base.IdSet{Any}, changed::Base.IdSet{Any}, methods::Base.IdSet{Any},
+                    memo::Base.IdDict{Any, Bool})
+    for ci in list
+        isdefined(ci, :debuginfo) || continue
+        for edge in ci.debuginfo.edges
+            edge isa Core.DebugInfo && names_needed(edge, needs, changed, methods, memo) && return true
+        end
+    end
+    return false
+end
+
+# Whether the debug information `info`, or that of code inlined into it, is of a method instance of
+# `needs`, of an instance of a method of `changed`, or of a method of `methods`. `memo` keeps the
+# answer for each object.
+function names_needed(info::Core.DebugInfo, needs::Base.IdSet{Any}, changed::Base.IdSet{Any}, methods::Base.IdSet{Any},
+                      memo::Base.IdDict{Any, Bool})
+    known = get(memo, info, nothing)
+    known === nothing || return known
+    memo[info] = false   # a cycle ends here
+    def = info.def
+    found = def isa Core.MethodInstance ? (def in needs || def.def in changed) : def in methods
+    found || (info.linetable isa Core.DebugInfo && (found = names_needed(info.linetable, needs, changed, methods, memo)))
+    if !found
+        for edge in info.edges
+            edge isa Core.DebugInfo && names_needed(edge, needs, changed, methods, memo) && (found = true; break)
+        end
+    end
+    memo[info] = found
+    return found
+end
+
+# Add to `needs` each method instance of `callers` that names a method instance of `needs` with
+# stored source, until no one joins.
+function close_sources!(needs::Base.IdSet{Any}, callers::Vector{Core.MethodInstance}, targets::Base.IdDict{Any, Vector{Any}},
+                        sourced::Base.IdSet{Any})
+    while true
+        added = 0
+        for mi in callers
+            mi in needs && continue
+            for target in targets[mi]
+                target in needs && target in sourced || continue
+                push!(needs, mi)
+                added += 1
+                break
+            end
+        end
+        added == 0 && return needs
+    end
 end
 
 # Whether an ended code instance of `mi` holds inlined code of any method.
@@ -1177,6 +1419,7 @@ function main(arguments::Vector{String})
     option("--opt-level") === nothing || (OPT_LEVEL[] = parse(Int, option("--opt-level")))
     option("--infer-gc") === nothing || (INFER_GC[] = option("--infer-gc") != "off")
     IMAGE_TIMINGS[] = "--image-timings" in arguments
+    COUNT_CONE[] = "--count-cone" in arguments
     if option("--parts-file") !== nothing
         append!(empty!(PARTS), filter(!isempty, String.(strip.(readlines(option("--parts-file"))))))
     end

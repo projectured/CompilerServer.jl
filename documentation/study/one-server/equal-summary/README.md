@@ -26,19 +26,23 @@ Three words are used in one sense each:
   instance can become valid again. The load of an image does that today.
 - **The stop needs four parts:**
   1. a test that the new summary is equal to the old summary;
-  2. a record of the callers that hold a copy of a body;
+  2. a list of the callers that hold a copy of a body, or a value from a run
+     of a function at compile time;
   3. a step that keeps the other callers valid;
   4. a jump from the old machine code to the new machine code.
-- **Part 2 has a gap in Julia.** A caller records which code instance it used.
-  It does not record how it used it. Debug information shows an inlined copy.
-  Nothing shows a value that the compiler computed from the body.
+- **Part 2 has a gap in Julia, and the stored data closes it with a safe
+  rule.** A caller records which code instance it used. It does not record how
+  it used it. But the compiler runs a function at compile time only when the
+  stored effects of the function permit that. So the stored data gives a list
+  that is not too short.
 - **Part 4 is the only part that writes machine code.** The machine code of a
   caller holds the address of its callee. No step of Julia changes that
   address after the link. The thunk for a call between two images has the form
   that the jump needs.
-- **The gain is not measured.** The count gives its upper limit. For the large
-  change of the platform sample, at least 87 of 13,514 ended method instances
-  need new code. How many more is not known.
+- **The count of the first probe gives the size of the gain.** With the safe
+  rule and equal summaries, 0.6 % to about 20 % of the method instances of the
+  cone need new code, for the four changes of the platform sample. For the
+  large change that is about 9,700 of 49,676. The time is not measured.
 
 ## The measure so far
 
@@ -65,7 +69,7 @@ equal summary").
 The time that a stop can remove is the time of a compiler child. With the
 improvements, the child of W2 needs 28.4 s: 10.3 s of inference, 9.5 s in LLVM
 on many threads, 1.4 s for the apply and the scans, and about 7 s for the rest.
-How much of that stays for 87 method instances is not measured.
+How much of that stays with a stop is not measured.
 
 ## What Julia does when a method gets a new body
 
@@ -118,7 +122,8 @@ names three things that a caller reads of a callee. The source confirms them.
 | --- | --- | --- |
 | Which methods match | For each call that inference resolves | The methods, in its `edges` |
 | The summary | For each call with an inferred target | Types and effect flags in its own code, the constant result, the form of the call in machine code |
-| The body | When it inlines the callee, or computes with the body at compile time | A copy of statements, or a value that came from them |
+| The body | When it inlines the callee, or interprets its code at compile time | A copy of statements |
+| The value of a run | When it runs the callee at compile time | A value. The value comes from each function that the run reaches. |
 
 ### The summary
 
@@ -142,9 +147,9 @@ callee with a constant result gets no call at all: the caller holds the value
 So when the five fields are equal, the inference of a caller gives the same
 result, and the form of the call stays the same.
 
-### The body
+### The body and the value of a run
 
-A caller reads the body of a callee in five places:
+A caller reads more than the summary of a callee in five places:
 
 - **Inline.** `resolve_todo` (`Compiler/src/ssair/inlining.jl:833`) takes the
   optimized source of the callee (`inlining.jl:871`) and copies it.
@@ -152,7 +157,7 @@ A caller reads the body of a callee in five places:
   (`Compiler/src/abstractinterpretation.jl:1487`) infers the body again with
   the constant arguments. Its result is more exact than the summary.
 - **Concrete evaluation.** `concrete_eval_call`
-  (`abstractinterpretation.jl:1124`) calls the callee at compile time
+  (`abstractinterpretation.jl:1124`) runs the callee at compile time
   (`abstractinterpretation.jl:1146`) and keeps the value.
 - **Semi-concrete evaluation.** `semi_concrete_eval_call`
   (`abstractinterpretation.jl:1403`) interprets the optimized code of the
@@ -167,6 +172,16 @@ has only `AlwaysInlinerPass` (`pipeline.cpp:657`) and `GlobalOptPass`
 
 A copy can pass more than one level: A inlines B, and B inlined C. Then the
 code of A holds statements of C.
+
+A value of a run is different from a copy. The run of a callee reaches each
+function that the callee calls. So the value can change when the body of a
+function far below changes, also when each summary stays equal. The caller
+names only the callee that it ran.
+
+The compiler runs a callee, or interprets its code, only when the effects of
+the callee permit it (`is_foldable`, `Compiler/src/effects.jl:308`, tested in
+`_concrete_eval_eligible`, `abstractinterpretation.jl:1066`). The effects are a
+stored field of the code instance.
 
 A caller with a copy can get a new summary. After the optimizer, Julia computes
 effects again from the optimized code (`refine_effects!`,
@@ -212,25 +227,27 @@ new body reads the summaries of the other new bodies.
 The test runs for each code instance that gets new code, not only for the
 changed methods. A caller with a copy can get new effects.
 
-Its cost is the inference of the code that gets new code. For W2 that is the
-lower limit of 87 method instances.
+Its cost is the inference of the code that gets new code.
 
-### Part 2: the callers that hold a copy
+### Part 2: the callers that hold a copy or a value
 
 The rule is: a code instance needs new code when one of these is true.
 
 - It is of a changed method.
 - It holds a copy of the body of a code instance that needs new code.
+- It holds a value from a run of a function of the cone, or of a changed
+  method.
 - It reads the summary of a code instance whose summary changed.
 
 All other code instances keep their code. The rule needs to know which callers
-hold a copy. There are three ways.
+hold a copy or a value. There are four ways.
 
 | Way | What it does | Cost and block |
 | --- | --- | --- |
-| 2a. A record | The compiler writes a mark in `edges` before an entry that it read the body of. The five places write it. | A change in `Compiler/src`, and each reader of `edges` must step over the mark. The mark `PossiblyAmbiguous` is a model: its readers are in three files of `Compiler/src`. Each image must be made again to hold the marks. |
-| 2b. No record | Each caller that names a code instance with new code is optimized again. Its new source is compared with its old source. The callers of an equal source stay. | No change of the stored form. More inference at each change. The compare must take a new code instance as equal to the old one that it replaces. The old source is kept only for a callee that can be inlined. |
-| 2c. Debug information only | The rule takes an inlined copy from the debug information. | Not correct. It does not find the other four places. |
+| 2a. A record | The compiler writes a mark in `edges` before an entry: one mark for a copy and one for a value of a run. The five places write it. | The list is exact. A change in `Compiler/src`, and each reader of `edges` must step over the mark. The mark `PossiblyAmbiguous` is a model: its readers are in three files of `Compiler/src`. Each image must be made again to hold the marks. |
+| 2b. The stored data | A caller needs new code when it names a method instance of a changed method, when it names code of the cone that the compiler can run, or when it holds a copy of code that needs new code. A copy shows in the debug information, or in a name of code with stored source. | No change of the compiler and no new image. The list is longer than the exact one. The count below gives its length. |
+| 2c. Optimize again and compare | Each caller that names a code instance with new code is optimized again. The callers of an equal source stay. | Not correct alone. It does not find a value of a run: the caller names only the function that it ran, and the source of that function is equal. |
+| 2d. Debug information only | The rule takes an inlined copy from the debug information. | Not correct. It does not find the other four places. |
 
 ### Part 3: the other callers stay valid
 
@@ -279,6 +296,93 @@ This fits the statement "one version of a function in a process". No code of
 the project runs in a holder at the load. A part is a fork that starts after
 the load.
 
+## The first probe: the count of the code that needs new code
+
+The probe changes only the script of the platform sample
+([holder_tree.jl](../holder-tree/holder_tree.jl), `count_ended!` and
+`count_cone!`). A compiler child counts after its apply. It reads only what
+Julia stores now, and it takes each summary as equal. The records are
+`named-1` and `cone-1` in
+[record/equal-summary](../holder-tree/record/equal-summary/analysis.md).
+
+### The callers that name a changed method
+
+The first count is over the ended method instances that have machine code in an
+image. These are the 13,514 of the large change.
+
+| Change | Ended method instances | Of a changed method | That name a changed method in `edges` | Of them, with an inlined copy | With an inlined copy at each level |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| B1 | 2,949 | 3 | 11 | 0 | 0 |
+| B2 | 6,784 | 316 | 610 | 16 | 69 |
+| W1 | 3,502 | 28 | 51 | 4 | 4 |
+| W2 | 13,514 | 85 | 1,187 | 2 | 2 |
+
+- For W2, 91 % of the ended callers name no changed method. They end only
+  because a function that they use ended.
+- Each caller that names a changed method names a method instance or a code
+  instance of it. No caller names only the method.
+- For B2, 69 callers hold an inlined copy of a changed method, but only 16 of
+  them name it. The other 53 hold the copy through a function between them. So
+  a rule that reads only the names of the changed methods is too short.
+
+### The whole cone, with the safe rule
+
+The second count is over each code instance that the apply ended, with or
+without machine code. This is the cone. It is the code that a compiler child
+writes today: 49,614 ended code instances for W2, and 49,755 in its file.
+
+The count uses way 2b. A method instance of the cone needs new code when its
+ended code names a changed method, names code of the cone that the compiler can
+run, or holds a copy of code that needs new code.
+
+| Change | Method instances of the cone | Of changed methods | That name a changed method | That name code that the compiler can run | One of the two | With the copies of the debug information | With the copies by stored source |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| B1 | 7,010 | 6 | 28 | 4 | 30 | 38 | 38 |
+| B2 | 20,755 | 517 | 2,823 | 0 | 2,823 | 2,876 | 2,876 |
+| W1 | 8,379 | 66 | 87 | 36 | 87 | 87 | 87 |
+| W2 | 49,194 | 482 | 5,624 | 3,280 | 7,781 | 8,913 | 9,205 |
+
+The code that needs new code is the second column and one of the last two
+columns together:
+
+| Change | Needs new code | Of the cone and the changed methods | Share |
+| --- | ---: | ---: | ---: |
+| B1 | 44 | 7,016 | 0.6 % |
+| B2 | 3,393 | 21,272 | 16.0 % |
+| W1 | 153 | 8,445 | 1.8 % |
+| W2 | 9,395 to 9,687 | 49,676 | 18.9 % to 19.5 % |
+
+The two numbers of W2 are the two ways to find a copy, each alone. A list with
+both has at most 10,819 method instances (21.8 %).
+
+Over the 13,514 ended method instances of W2 with machine code in an image, the
+same rule gives 1,913 (14.2 %): 85 of changed methods and 1,828 callers.
+
+What the count shows:
+
+- **A stop with no change of the compiler keeps about 80 % to 99 % of the
+  cone.** The large change keeps the least.
+- **The value of a run costs the most.** For W2, the cone has only 51 code
+  instances that the compiler can run. But 3,280 callers name one of them or
+  one of a changed method. The rule takes each of them, because the stored
+  data does not say which caller ran the function.
+- **A record can only shorten the list.** Its gain is the difference between
+  the list of way 2b and the exact list. The exact list is not known. Its lower
+  limit over the ended method instances of W2 is 87 of 13,514.
+- **The two ways to find a copy agree for three changes.** For W2 they differ:
+  8,913 with the debug information, 9,205 with the stored source. Over the
+  ended method instances the order is the other way: 1,828 and 1,804. So no
+  one of the two holds the other, and a safe list takes both.
+
+The limits of the count:
+
+- It takes each summary as equal. A changed summary adds the callers that read
+  it.
+- The time of a compiler child for this code is not measured. The count is of
+  method instances, not of seconds.
+- A copy from a result of constant propagation has no stored source at its
+  callee. The count finds it only through the debug information.
+
 ## What stays as today
 
 The stop is for one kind of change: a new body with an equal signature. The
@@ -308,23 +412,21 @@ the summary get new code, and the test runs again for each of them.
 
 ## The probes that this study proposes next
 
-Each probe is smaller than the next one.
+The first probe is done: the count above. Three probes stay.
 
-1. A count with no change of Julia. For each change of the platform sample:
-   the ended code instances that name a code instance of a changed method in
-   their `edges`. This is the number of callers that way 2b optimizes again at
-   the first level.
-2. The record of way 2a on a branch of Julia. Only `Compiler/src` changes. The
-   platform sample then counts the copies that the debug information does not
-   show. A compare of typed code, as in P5, checks the record.
-3. The jump of way 4a alone. One function of an image gets a new body. A kept
-   caller calls it. The probe measures the result and the private pages.
-4. The four parts together, with the times and the memory of the platform
-   sample.
+1. The jump of way 4a alone. One function of an image gets a new body. A kept
+   caller calls it. The probe measures the result and the private pages. It is
+   the only part with no model in Julia.
+2. The stop with the stored data: the parts 1, 3 and 4 with way 2b, on a branch
+   of Julia. The compiler does not change. The platform sample gives the times
+   and the memory, and a compare of typed code, as in P5, checks the list.
+3. The record of way 2a. It needs a change in `Compiler/src` and new images.
+   It is useful only when the list of way 2b is too long.
 
 ## The sources
 
-Three surveys of `julia-fork-threads`. The lines of `gf.c`, `stmtinfo.jl`,
+Three surveys of `julia-fork-threads`, and two runs of the platform sample
+(`named-1`, `cone-1`). The lines of `gf.c`, `stmtinfo.jl`,
 `inlining.jl`, `jitlayers.cpp`, `aotcompile.cpp`, `staticdata.c`, `codegen.cpp`
 and `julia.h` that this document names were read again after the surveys. The
 lines of `reinfer.jl`, `abstractinterpretation.jl`, `optimize.jl`,

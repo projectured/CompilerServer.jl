@@ -120,7 +120,10 @@ def summarize(run):
                           "infer_s": seconds(facts, "infer_ms"), "infer_gc_s": seconds(facts, "infer_gc_ms"),
                           "lacking_before": number(facts, "lacking_before"),
                           "reached_parts": number(facts, "reached_parts"), "ended": number(facts, "ended"),
-                          "ended_direct": number(facts, "ended_direct"), "ended_inlined": number(facts, "ended_inlined")})
+                          "ended_direct": number(facts, "ended_direct"), "ended_inlined": number(facts, "ended_inlined"),
+                          "ended_names": number(facts, "ended_names"), "ended_names_instance": number(facts, "ended_names_instance"),
+                          "ended_names_inlined": number(facts, "ended_names_inlined")})
+            entry.update({key: int(value) for key, value in facts.items() if key.startswith("cone_") or key.startswith("ended_needs")})
         if what == "loaded" and "load_us" in facts:
             entry = summary["holders"].setdefault(holder, {})
             entry.update({"load_ms": round(int(facts["load_us"]) / 1000), "file_code": number(facts, "file_code"),
@@ -206,13 +209,23 @@ def print_run(s):
               f"| {e.get('compile_child_s', '')} | {e.get('exit_s', '')} | {e.get('stale', '')} | {e.get('roots', '')} | {e.get('compile_child_peak_mb', '')} | {e['parts_after']} | {e['parts_failed']} |")
     print()
     if s.get("holders"):
-        print("| holder | compiler child (s) | its processor time (s) | its peak (MB) | marked | of them, with no code before the change | inference (s) | of it, the collector (s) | reached parts | ended instances | of a changed method | with inlined code of one | load (ms) | code instances of the file | alone after the load (MB) | from the store |")
-        print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+        print("| holder | compiler child (s) | its processor time (s) | its peak (MB) | marked | of them, with no code before the change | inference (s) | of it, the collector (s) | reached parts | ended instances | of a changed method | with inlined code of one | that name one in their edges | of them, an instance of one | of them, with inlined code of one | load (ms) | code instances of the file | alone after the load (MB) | from the store |")
+        print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
         for name, e in s["holders"].items():
             keys = ("child_s", "child_cpu_s", "child_peak_mb", "marked", "lacking_before", "infer_s", "infer_gc_s", "reached_parts", "ended", "ended_direct",
-                    "ended_inlined", "load_ms", "file_code", "alone_mb", "stored")
+                    "ended_inlined", "ended_names", "ended_names_instance", "ended_names_inlined", "load_ms", "file_code", "alone_mb", "stored")
             print(f"| {name} | " + " | ".join(str(e.get(key, "")) for key in keys) + " |")
         print()
+        if any("cone_instances" in e for e in s["holders"].values()):
+            print("| holder | method instances of the cone | of changed methods | that name a changed method | that name code that the compiler can run | one of the two | "
+                  "with the copies of the debug information | with a method as each instance | with the copies by stored source | "
+                  "ended instances that need new code | by stored source |")
+            print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+            for name, e in s["holders"].items():
+                keys = ("cone_instances", "cone_changed", "cone_names_changed", "cone_names_foldable", "cone_first", "cone_needs",
+                        "cone_needs_by_method", "cone_needs_by_source", "ended_needs", "ended_needs_by_source")
+                print(f"| {name} | " + " | ".join(str(e.get(key, "")) for key in keys) + " |")
+            print()
         print("The parts of each worktree, before / after its change (s): "
               + ", ".join(f"{name} {e.get('parts_before_s', '')} / {e.get('parts_after_s', '')}" for name, e in sorted(s["worktrees"].items())) + ".\n")
     print("| phase | peak of the sum of Pss (MB) | peak of the sum alone (MB) | peak of Pss by label (MB) |")

@@ -197,6 +197,11 @@ Of the ended instances, 88 % hold inlined code of some method (11,946 of 13,514 
 debug information is there. The count is a lower limit: it does not find a caller that got a
 result from the body of a changed method by constant arguments.
 
+With the option `--count-cone`, a child also counts over each code instance that its apply ended,
+by a safe rule that reads only the stored data. For W2, about 9,700 of 49,676 method instances
+need new code. The study [equal-summary](../equal-summary/README.md) has the rule, the tables and
+the reading (`record/equal-summary`).
+
 **The facts found in this work:**
 
 - 187 calls of the records never get an entry point. Their method instance has a valid code
@@ -463,6 +468,9 @@ for n in 0 1 2; do cp -a /var/tmp/h8/points/B$n /var/tmp/h8/work/W$n; done
   with the reached parts of each worktree (`reached-*.tsv`), the calls with no entry point
   (`lacking.txt`), the facts of the new record of the calls, and the tables of the runs
   (`analysis.md`).
+- `record/equal-summary`: the runs `named-1` and `cone-1` of the count for a stop of a change at
+  an equal summary, in the form of the runs above, and their tables (`analysis.md`). The run
+  `cone-1` has `"--count-cone"` in its `serve_args`.
 - `record/calls-platform`: the facts of the record of each platform part (`PART.tsv`), its log,
   the list of the fast parts and the sample. The calls themselves (16 MB) are not in the study:
   `holder_tree.jl record` makes them again.
