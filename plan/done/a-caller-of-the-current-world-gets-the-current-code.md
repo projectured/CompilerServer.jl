@@ -1,9 +1,10 @@
 # A caller of the current world gets the current code
 
-> **Status (2026-12-13): approved; in work.** The owner said "yes, implement the plan".
-> Steps done: J1 (the change of Julia, `579d3af441` on `current-code`, local), J2 (the probe),
-> J3 (the stop with the new Julia, `current-3`), J4 (the check of the kept code, `current-4`),
-> J5 (the measure, `current-5a` and `current-5b`).
+> **Status (2026-12-13): done.** The owner said "yes, implement the plan". Each step is done:
+> J1 (the change of Julia, `579d3af441` on `current-code`, local), J2 (the probe), J3 (the stop
+> with the new Julia, `current-3`), J4 (the check of the kept code, `current-4`), J5 (the
+> measure, `current-5a` and `current-5b`), J6 (the study). Nothing is pushed. The proof that the
+> kept code is correct stays open (section 8).
 >
 > The owner said "yes, write the plan" to the
 > question "Do I write that plan now, and wait for your approval before I change any code?".
@@ -15,7 +16,7 @@
 
 The stop of a change at an equal summary keeps code that names old code: an instance of a method
 that the change replaced, or code that the change ended. The plan of the doors
-(`plan/pending/the-stop-closes-each-door-that-the-audit-found.md`) made that old code lead to the
+(`plan/done/the-stop-closes-each-door-that-the-audit-found.md`) made that old code lead to the
 new code with a jump and a forward. It stopped at T4, by its section 6.
 
 - **The problem.** Julia compiles old code when a kept caller calls it, and the old body then
@@ -310,13 +311,20 @@ the options `--infer-threads 16` and `--stop`), in one job of `bounded-run`, now
    - The sum of Pss 2 s after the last worktree is ready: 1,066 and 1,009 MB (`stop-s6a`,
      `stop-s6b`: 1,002 to 1,015 MB).
 
-### J6 The result goes into the study
+### J6 The result goes into the study — done (2026-12-13)
 
-1. Write the change of Julia, the rules, the counts and the measure into
-   `equal-summary/README.md`, and the options and the records into `holder-tree/README.md`.
-2. Update the lines of the study and of `plan/pending/README.md` that say that the stop has no
-   rule in the code, or that it needs no change of Julia.
-3. Move this plan and the plan of the doors to `plan/done/`.
+1. ~~Write the change of Julia, the rules, the counts and the measure into
+   `equal-summary/README.md`, and the options and the records into `holder-tree/README.md`.~~
+   Done: `equal-summary/README.md` has a section "The change of Julia: a caller of the current
+   world gets the current code", and its answer, its section of the rules, its open items and its
+   sources say where each rule is. `holder-tree/README.md` has the two branches of Julia, a third
+   column in the table of the stop, the run of the stop and of `check_rules.jl`, and the records
+   `door-1a` to `current-5b`.
+2. ~~Update the lines of the study and of `plan/pending/README.md` that say that the stop has no
+   rule in the code, or that it needs no change of Julia.~~ Done: `one-server/README.md` (two
+   places), `plan/pending/README.md`, and the header of `check_rules.jl`, which now names the
+   Julia of `current-code`. With that Julia each of the 17 checks of `check_rules.jl` passes.
+3. ~~Move this plan and the plan of the doors to `plan/done/`.~~ Done.
 
 ## 6. The measures and their bars
 

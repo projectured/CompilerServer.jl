@@ -9,7 +9,8 @@
 # edge that names an instance, the exception, a quiet member, a callee with no code, and a
 # generator of its own.
 #
-# Run it with the Julia of the branch `read-trace`, whose compiler stores a trace:
+# Run it with the Julia of the branch `current-code`, whose compiler stores a trace and gives a
+# caller of the current world the current code, as the stop needs:
 #     julia --startup-file=no check_rules.jl
 
 include(joinpath(@__DIR__, "stop.jl"))

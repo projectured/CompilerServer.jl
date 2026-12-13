@@ -34,31 +34,21 @@
   that the compiler writes for each caller, on a local branch of Julia. With the stop, the last
   result of the large change comes 18.1 to 18.2 s after the edit, against 35.4 to 35.5 s, and the
   peak of memory after the edit is 2,793 to 3,129 MB, against 5,613 to 5,889 MB. The proof that
-  the kept code is correct is open: the owner said that we return to it. An audit of each place
-  that reads a callee (2026-12-13) found five doors, and it proposes a rule for each; no rule is
-  in the code. A count of the rules (2026-12-13, the run `rule-4`) shows that one rule costs: the
-  rule for a call with the old method instance of a changed method takes away 0.2 to 13.9 % of
-  the kept method instances. A probe shows that door for kept code that is compiled after the
-  change, and a forward closes it in the probe with no loss of kept code (the old code instance
-  gets the machine code of the new code); the forward is not in the stop. The study is
+  the kept code is correct is open: the owner said that we return to it. The study is
   `documentation/study/one-server/equal-summary/`.
-- `the-stop-closes-each-door-that-the-audit-found.md`: written on the word of the owner
-  (2026-12-13), then approved. It puts a rule for each door of
-  the audit into the stop of the study: the rules over the stored data in the function that makes
-  the list, a jump at each old entry, and the forward for old code with no machine code. A change
-  of the sample changes no result, so no test part can tell an old body from a new body: the plan
-  adds a count of the old bodies that a process compiles, and that count is its test. It has
-  seven fixed steps, T1 to T7, with no change of Julia and no change of the product. It gives no
-  proof that the kept code is correct. T1 to T3 are done. T4 stopped by its section 6: the way
-  back for members with no pointer of the call ends most of the kept code. The owner chose a
-  change of Julia as the way on, and that change needs a plan of its own.
-- `a-caller-of-the-current-world-gets-the-current-code.md`: written on the word of the owner
-  (2026-12-13), not approved, no step started. It changes Julia on a local branch
-  `current-code`: the runtime, the JIT and the compile ahead of time compile only code that is
-  valid in the world that they compile for, so a kept caller of the current world gets the
-  current code, and a caller of an old world keeps stock behaviour. The stop then drops the
-  forward and keeps the rules and the jumps. It takes over T5 to T7 of the plan of the doors. It
-  has six fixed steps, J1 to J6. It gives no proof that the kept code is correct.
+- The plans of the doors are done (2026-12-13):
+  `plan/done/the-stop-closes-each-door-that-the-audit-found.md` and
+  `plan/done/a-caller-of-the-current-world-gets-the-current-code.md`. An audit of each place that
+  reads a callee found five doors where kept code can differ from new code. The rules over the
+  stored data close four of them in the stop. The fifth, a call with the old method instance of
+  a changed method, is closed by a change of Julia on a local branch `current-code`: a caller of
+  the current world that asks for an instance of a replaced method, or for ended code, gets the
+  current code, and a caller of an old world keeps stock behaviour. With it, no part and no load
+  makes an old body, the stop keeps the same code, and the last result of the large change comes
+  18.3 to 18.5 s after the edit. A forward of the new machine code into the old code instance was
+  tried first, and it stopped: for some members it had nothing to copy. The proof that the kept
+  code is correct stays open: three places that are not sure and the places that the audit did
+  not read have no rule.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its

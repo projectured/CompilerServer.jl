@@ -1,8 +1,11 @@
 # The stop closes each door that the audit found
 
-> **Status (2026-12-13): approved; stopped at T4 by section 6.** T1 to T3 are done. T4 meets two
-> conditions of section 6 (see T4). The owner chose a change of Julia as the way on (see T4); it
-> needs a plan of its own. The owner said "yes, implement the plan".
+> **Status (2026-12-13): done; T4 stopped by section 6, and T5 to T7 were done in another
+> plan.** T1 to T3 are done. T4 meets two conditions of section 6 (see T4). The owner chose a
+> change of Julia as the way on (see T4). The plan
+> `plan/done/a-caller-of-the-current-world-gets-the-current-code.md` made that change, removed the
+> forward of T4 from the stop, and did T5 to T7 as its steps J4 to J6. The owner said "yes,
+> implement the plan".
 > The owner said "yes" to the question "Do I write that plan, with no change of code before you
 > approve it?". Before that, the owner said "yes" to three questions: "Do I count what each rule
 > costs, with one run of the tree of holders that adds counts to the rule of the probe and changes
@@ -404,25 +407,29 @@ asked "I want to make it correct, why not a change in Julia?", and to the propos
 with the proposal". Section 6 gives this plan no new step, so the change of Julia needs a plan
 of its own.
 
-### T5 The check of the kept code
+### T5 The check of the kept code — done as J4 of the plan of the change of Julia
 
-1. One run with `--check-stop` (`door-5`): a child infers the whole cone again and compares each
-   kept method instance with its old code, as S5 of the plan of the stop did.
-2. **The check:** the differences are of the kind that S5 found (1 in B2 and 6 to 12 in W2, none
-   from the change), and not more.
+1. ~~One run with `--check-stop` (`door-5`): a child infers the whole cone again and compares each
+   kept method instance with its old code, as S5 of the plan of the stop did.~~ Done with the
+   Julia of `current-code`, as the run `current-4`. There is no run `door-5`.
+2. **The check — it holds:** no different summary, and the same 1 and 12 different sources in B2
+   and W2 as `stop-s5a`.
 
-### T6 The measure
+### T6 The measure — done as J5 of the plan of the change of Julia
 
-1. One run with an empty store (`door-6a`), and one run with the full store (`door-6b`).
-2. **The result:** the table of section 5 with one more column.
+1. ~~One run with an empty store (`door-6a`), and one run with the full store (`door-6b`).~~ Done
+   as the runs `current-5a` and `current-5b`.
+2. **The result:** the edit to the last result, W0 / W1 / W2, is 2.2 / 8.2 / 18.3 s and 2.2 /
+   8.1 / 18.5 s. The table is in section 6 of that plan.
 
-### T7 The result goes into the study
+### T7 The result goes into the study — done as J6 of the plan of the change of Julia
 
-1. Write the rules, the forward in the tree, the counts and the measure into
-   `equal-summary/README.md`, and the options and the records into `holder-tree/README.md`.
-2. Update the lines of the study and of `plan/pending/README.md` that say that no rule is in
-   the code.
-3. Move this plan to `plan/done/`.
+1. ~~Write the rules, the forward in the tree, the counts and the measure into
+   `equal-summary/README.md`, and the options and the records into `holder-tree/README.md`.~~
+   Done. The forward is in the study as the way that stopped.
+2. ~~Update the lines of the study and of `plan/pending/README.md` that say that no rule is in
+   the code.~~ Done.
+3. ~~Move this plan to `plan/done/`.~~ Done.
 
 ## 5. The measures and their bars
 

@@ -388,10 +388,12 @@ new code. Its last result comes 18.1 to 18.2 s after the edit, against 35.4 to
 35.5 s, and the peak of memory after the edit is 2,793 to 3,129 MB, against
 5,613 to 5,889 MB. The proof that the kept code is correct is open. An audit
 of each place that reads a callee found five doors, and probes show two of
-them. A count shows that the rule for one door costs: a call with the old
-method instance of a changed method. A forward closes that door in a probe
-and takes away no kept code: the old code instance gets the machine code of
-the new code.
+them. Rules over the stored data close four doors in the stop. A change of
+Julia closes the fifth, a call with the old method instance of a changed
+method: a caller of the current world gets the current code. With it, the
+stop keeps the same code, and the last result of the large change comes 18.3
+to 18.5 s after the edit. The change is on a local branch of the fork,
+`current-code`.
 
 ### The server
 
@@ -782,9 +784,10 @@ with plain folders for the worktrees. Each cell gives the range of its runs:
   from old machine code to new machine code, and the stop in the tree of
   holders with a record of the compiler. Its check of the kept code is not
   exact with the stock compiler. Its audit of each place that reads a callee
-  found five doors and five places that are not sure. A count shows what the
-  rules that close them take away: only the rule for a call with the old
-  method instance costs, 0.2 to 13.9 % of the kept method instances.
+  found five doors and five places that are not sure. The rules for four
+  doors and two places are in the stop, and a change of Julia closes the
+  fifth door. Three places that are not sure, and the places that the audit
+  did not read, have no rule.
 - The exit of a compiler child, which is the largest part of the time of the
   large change with the stop.
 - Collector threads in a compiler child, which need a change of Julia.

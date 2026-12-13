@@ -209,25 +209,28 @@ need new code, from the trace of each ended code instance. It makes the other co
 valid again, infers, and tests the summary of each member of the list. A holder does the same
 between the install of a file and the stock check of its code, and then writes a jump at each old
 entry. With the option `--check-stop`, a child does not keep: it infers the whole cone again and
-compares each kept method instance with its old code. The Julia of these runs is the branch
-`read-trace` of the fork, which is local.
+compares each kept method instance with its old code. The runs `stop-s1a` to `door-4` use the
+branch `read-trace` of the fork. The runs from `current-3` on use the branch `current-code`,
+which adds a rule to Julia: a caller of the current world that asks for an instance of a
+replaced method, or for ended code, gets the current code. The stop needs that Julia. Both
+branches are local.
 
-| | no stop (`stop-s2a`, `stop-s2b`) | the stop (`stop-s6a`, `stop-s6b`) |
-| --- | --- | --- |
-| the edit to the last result, W0 / W1 / W2 | 1.9 / 17.4 to 17.6 / 35.4 to 35.5 s | 2.1 / 7.9 to 8.1 / 18.1 to 18.2 s |
-| the three worktrees ready, empty store and full store | 86.8 and 12.5 s | 58.6 and 13.0 s |
-| the peak of the sum of Pss after the edit | 5,613 to 5,889 MB | 2,793 to 3,129 MB |
-| the sum of Pss 2 s after the last worktree is ready | 810 to 973 MB | 1,002 to 1,015 MB |
-| the processor time after the edit | 195 to 199 s | 40 to 41 s |
-| the compiler child of W2 | 29.0 to 29.3 s | 11.4 s |
+| | no stop (`stop-s2a`, `stop-s2b`) | the stop (`stop-s6a`, `stop-s6b`) | the stop with the rules and the Julia of `current-code` (`current-5a`, `current-5b`) |
+| --- | --- | --- | --- |
+| the edit to the last result, W0 / W1 / W2 | 1.9 / 17.4 to 17.6 / 35.4 to 35.5 s | 2.1 / 7.9 to 8.1 / 18.1 to 18.2 s | 2.2 / 8.1 to 8.2 / 18.3 to 18.5 s |
+| the three worktrees ready, empty store and full store | 86.8 and 12.5 s | 58.6 and 13.0 s | 58.5 and 13.5 s |
+| the peak of the sum of Pss after the edit | 5,613 to 5,889 MB | 2,793 to 3,129 MB | 2,812 to 2,974 MB |
+| the sum of Pss 2 s after the last worktree is ready | 810 to 973 MB | 1,002 to 1,015 MB | 1,009 to 1,066 MB |
+| the processor time after the edit | 195 to 199 s | 40 to 41 s | 40 to 41 s |
+| the compiler child of W2 | 29.0 to 29.3 s | 11.4 s | 11.3 to 11.4 s |
 
 The study [equal-summary](../equal-summary/README.md), "The third probe", has the list, the
 tables and the check of the kept code. That check is not exact, so the proof that the kept code
 is correct is open. The section "The audit: each place that reads a callee" of that study lists
-five doors. The run `rule-4` counted what each rule that the audit proposes takes away from the
-kept code: only the rule for a call with the old method instance costs, 0.2 to 13.9 % of the kept
-method instances of a holder. The rules over the stored data are now in `stop.jl`
-(`add_by_rules!`), and `holder-tree/check_rules.jl` checks them on a small case.
+five doors. The rules over the stored data close four of them in `stop.jl` (`add_by_rules!`,
+and a jump at each old entry in `write_jumps!`), and `holder-tree/check_rules.jl` checks them on
+a small case. The Julia of `current-code` closes the fifth door, a call with the old method
+instance of a changed method (that study, "The change of Julia").
 
 **The facts found in this work:**
 
@@ -423,7 +426,6 @@ peak, nearly all in its compiler child.
 - A compiler child that does not mark the 187 calls with no entry point again, and a selection
   that leaves out the code that R compiled with the JIT.
 - The level 0 of optimization.
-- The change of Julia for the stop at an equal summary.
 - Two worktrees with the same change, which can share the file of changes.
 - The cause of the larger cost of the compiler children below B1.
 
@@ -469,6 +471,16 @@ for n in 0 1 2; do cp -a /var/tmp/h8/points/B$n /var/tmp/h8/work/W$n; done
   --set 'serve_args=["--prepare","parts","--calls","/var/tmp/h8/calls-platform","--infer-threads","16","--opt-level","1"]'
 ```
 
+A run of the stop adds `"--stop"` (or `"--check-stop"`) to `serve_args`, and runs on the Julia
+of the branch `current-code` with `JULIA_WORKTREE_JULIA=.../julia-current-code/usr/bin/julia`.
+The first run with a new build of Julia compiles the package files of the depot again, so its
+setup takes longer. The check of the rules runs in one process with the same Julia:
+
+```bash
+bounded-run start check-rules --memory 4G --time 10m -- \
+  .../julia-current-code/usr/bin/julia --startup-file=no $S/check_rules.jl
+```
+
 ## The files
 
 - `holder_tree.jl`: the holder, the compiler child, the part, and the trial of the reach.
@@ -510,6 +522,12 @@ for n in 0 1 2; do cp -a /var/tmp/h8/points/B$n /var/tmp/h8/work/W$n; done
   `rule-4` is the count of the rules of the audit: it has `"--count-rules"` in its `serve_args`,
   the counts `rule_*` in the facts, and the notes of each holder (`stop-holder-*.tsv`). The
   folders `audit-exct` and `audit-old-instance` have the output of the two probes of the audit.
+  The runs of the rules have the counts of old bodies in `parts.tsv` and in the facts:
+  `door-1a` (no stop) and `door-1b` (the stop with no rule), `door-2` (the rules and the jumps),
+  and `door-4` (the forward, with the code that the stock check refused in
+  `stop-refused-*.tsv`). The runs with the Julia of `current-code` are `current-3` (the stop),
+  `current-4` (the check of the kept code, with `check-*.tsv` and the sources of each
+  difference), and `current-5a` and `current-5b` (the measure).
 - `record/calls-platform`: the facts of the record of each platform part (`PART.tsv`), its log,
   the list of the fast parts and the sample. The calls themselves (16 MB) are not in the study:
   `holder_tree.jl record` makes them again.

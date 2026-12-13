@@ -5,7 +5,10 @@ code must Julia make again? This study reads the source of Julia to answer that
 question, and three probes test the answer.
 
 The tree is `julia-fork-threads`: Julia 1.14 with the changes of the compiler
-server. Each line number in this document is a line of that tree.
+server. Each line number in this document is a line of that tree. The stop in
+the tree of holders runs on two branches of that tree: `read-trace`, whose
+compiler writes a trace of its reads, and `current-code`, which adds a rule for
+the callers of the current world (section "The change of Julia").
 
 Three words are used in one sense each:
 
@@ -50,21 +53,24 @@ Three words are used in one sense each:
   last result of the large change comes 18.1 to 18.2 s after the edit, against
   35.4 to 35.5 s. The peak of memory after the edit is 2,793 to 3,129 MB,
   against 5,613 to 5,889 MB.
-- **The kept code is not proved correct, and an audit found five doors.** No
-  summary differs for 82,613 kept method instances, and each test part passes.
-  But a compare of the old source with a new source is not exact, because the
-  stock compiler does not make one source for one method instance. The audit
-  read each place that reads a callee. Probes show two doors. A caller can
-  hold the value of the exception of a callee. And kept code that is compiled
-  after the change runs the old body of a callee that had no machine code.
-  Three more doors are read in the code. None is a read of the code generator
-  or of LLVM. This document proposes
-  a rule for each door, and no rule is in the code. A count shows what each
-  rule takes away from the kept code. Each rule but one takes away 21 method
-  instances or fewer. The rule for a call with the old method instance takes
-  away 0.2 to 13.9 % of the kept method instances in its best form. A forward
-  closes that door in a probe and takes away none: the old code instance gets
-  the machine code of the new code. The forward is not in the stop.
+- **The kept code is not proved correct, but each door that an audit found
+  has a rule.** No summary differs for the kept method instances, and each test
+  part passes. But a compare of the old source with a new source is not exact,
+  because the stock compiler does not make one source for one method instance.
+  The audit read each place that reads a callee, and found five doors. Probes
+  show two of them. A caller can hold the value of the exception of a callee.
+  And kept code that is compiled after the change runs the old body of a callee
+  that had no machine code. The rules over the stored data close four doors in
+  the stop. With the rules for two places that are not sure, they take away 15
+  kept method instances of the large change.
+- **A change of Julia closes the fifth door, and it costs nothing that the
+  measure shows.** A caller of the current world that asks for an instance of a
+  replaced method, or for ended code, gets the current code. A caller of an old
+  world keeps the behaviour of stock. With it, no part and no load makes an old
+  body, and the stop keeps the same code: 48,900 method instances of the large
+  change. The last result of the large change comes 18.3 to 18.5 s after the
+  edit. A call through the rule costs 13 to 143 ns, against 2 to 6 ns for a
+  call of new code. The change is local.
 
 ## The measure so far
 
@@ -913,7 +919,11 @@ the old body when it has none.
 
 ### The rules that close the doors
 
-These rules are proposed by the assistant. None is in the code.
+These rules are proposed by the assistant. These rules are in `stop.jl`: D1 over
+the stored type, D2, D4, N1 and N2 in `add_by_rules!`, and D5 in `write_jumps!`.
+`holder-tree/check_rules.jl` checks them on a small case. D3 is closed by a
+change of Julia (section "The change of Julia"). The other forms of D1 and D3
+are not in the code.
 
 | | The rule | What it needs |
 | --- | --- | --- |
@@ -1081,6 +1091,88 @@ What the probe does not show:
 - Code that runs in an old world. It gets the new body through the forward, as
   it does through the jump.
 
+The forward went into the holder in one run, `door-4`, and the work stopped
+there. 2 / 2 / 37 / 248 members of B1 / B2 / W1 / W2 had new code with no
+pointer of the call at the load, so the forward had nothing to copy. Each one
+was an instance of an old method, and nearly each one had a signature that is
+not concrete. The way back for them ended 91 % of the kept code in B1 and 98 %
+in W2. The change of Julia below replaces the forward.
+
+### The change of Julia: a caller of the current world gets the current code
+
+The rule is the choice of the owner. The runtime, the JIT and the compile ahead
+of time compile only code that is valid in the world that they compile for. A
+caller of the current world that asks for an instance of a replaced method, or
+for ended code, gets the current code. A caller of an old world keeps the
+behaviour of stock. The change is on the branch `current-code` of the fork
+(`579d3af441`, local), made from `read-trace`.
+
+```julia
+@noinline callee(x::Int) = x          # the edit changes the body to x * 100
+caller(x::Int) = callee(x) * 2        # kept, because the summary of callee is equal
+caller(1)   # stock with the keep: 2, the old body; current-code: 200, the new body
+```
+
+| Place | What the change does |
+| --- | --- |
+| The insert of a method (`jl_method_table_insert`, `src/gf.c`) | It notes the replaced method and the method that replaces it in a table (`jl_replaced_methods`). The query `jl_method_in_place(m, world)` walks the chain and gives the newest method that is valid in the world. A method that keeps the bit `METHOD_SIG_LATEST_WHICH` needs no query. |
+| The runtime (`jl_compile_method_very_internal` and `jl_invoke`, `src/gf.c`) | An instance of a method that is not in place in the world of the call gives way to the instance of the method in its place, for the same types. |
+| The JIT step and the compile ahead of time (`add_codeinsts_to_jit!` and `compile!`, `Compiler/src/typeinfer.jl`) | They do not compile a callee whose code is ended in the world of the compile, or whose method is not in place. The call goes through the trampoline (`emit_tojlinvoke`) to `jl_invoke`, and the rule of the runtime holds there. |
+| The list of requested instances (`Compiler/src/precompile.jl`) | It skips an instance of a method that is not in place. |
+
+`jl_invoke` needs the rule too. The replacement ends the callers of the instances
+of the replaced method, but not their own code: that code stays valid with an
+open range of worlds. Stock code never names such an instance, because dispatch
+finds the new method. Only kept code names it.
+
+The tests of Julia pass on the new build: `worlds` (24 new checks; 5 of them
+fail with the Julia of `read-trace`), `precompile`, and the tests of the
+compiler. The stop does not use the forward. It keeps the rules of the list and
+the jumps, because machine code that exists calls an old entry with no step of
+Julia between.
+
+**The probe.** The mode `julia` of `trace/old_instance_probe.jl` keeps the
+caller and writes a jump at each old entry, with the Julia of `current-code`. In
+each case but one, the kept caller returns 200, the new body, and a call of the
+runtime with the old method instance returns 100. In the case `old world`, a
+call in a world before the change returns the old bodies, as in stock. A call
+through the rule costs more than a call of new code (the best of 5 runs of
+1,000,000 calls):
+
+| The case | The kept caller | A new caller |
+| --- | --- | --- |
+| An instance of a replaced method, a concrete signature | 114.3 ns | 1.7 ns |
+| Ended code of a method that stays | 12.9 ns | 1.7 ns |
+| An instance of a replaced method, a signature that is not concrete | 142.7 ns | 5.6 ns |
+
+A call of an instance of a replaced method takes the compile path at each call:
+the query, a type intersection, the lookup of the new instance, and a call with
+boxed arguments. The change has no cache for it.
+
+**The stop in the tree with the new Julia** (`current-3`, `current-4`,
+`current-5a`, `current-5b`). Each test part passes. No part compiles an old
+body, no load adds one, the stock check refuses no code, and no member fails the
+test of the summaries. The stop keeps the same code as in `door-2`: 7,010 /
+18,525 / 8,343 / 48,900 method instances in B1 / B2 / W1 / W2. With the Julia
+of `read-trace`, the compiler child of R put one more code instance into its
+file. That code instance is in the cone of B2 and of W2, and the stop did not
+keep it. Which code instance it is was not examined. The check of the kept code
+(`current-4`) finds no different summary, and the same 1 and 12 different
+sources in B2 and W2 as `stop-s5a`, whose cause is in the stock compiler.
+
+The measure (1 MB = 1,024 kB):
+
+| | The stop with the forward (`door-4`) | The stop with the rules and the jumps (`door-2`) | The stop with the change of Julia, empty store and full store (`current-5a`, `current-5b`) |
+| --- | --- | --- | --- |
+| The edit to the last result, W0 / W1 / W2 | 2.3 / 19.4 / 102.4 s | 2.3 / 8.1 / 19.1 s | 2.2 / 8.2 / 18.3 s and 2.2 / 8.1 / 18.5 s |
+| The three worktrees are ready | | 59.5 s, empty store | 58.5 and 13.5 s |
+| The peak of the sum of Pss after the edit | 7,323 MB | 2,837 MB | 2,812 and 2,974 MB |
+| The processor time after the edit | | 43 s | 40 and 41 s |
+
+The change of Julia costs nothing that the measure shows. The parts of W2 take
+5.8 s after the change, as in `door-2`, so the cost of a call through the rule
+does not show in them.
+
 ### What the audit did not read
 
 - The source of LLVM.
@@ -1124,16 +1216,16 @@ The count, the jump and the stop in the tree are done. The stop used the record
 of way 2a.
 
 1. The proof that the kept code is correct. The check of the third probe is
-   not exact with the stock compiler. The audit found five doors and five
-   places that are not sure. The rules that close them are not in the code.
-   One run counted what they take away: the rule for a call with the old
-   method instance (D3) is the only one that costs, and the stored data do not
-   tell which callers need it. A probe shows that door for kept code that is
-   compiled after the change. A forward closes it in the probe and takes away
-   no kept code; it is not in the stop, and no run shows it in the tree.
-2. The exit of a compiler child. With the stop, it is the largest part of the
+   not exact with the stock compiler. Each door of the audit has a rule now:
+   four in the stop, and D3 in Julia. Three places that are not sure have no
+   rule: the form of the call with type parameters, the passes of LLVM that the
+   audit did not read, and the equality of two refined results. The places
+   that the audit did not read stay open.
+2. The change of Julia is local, on the branch `current-code`. It has no cache
+   for a call through the rule.
+3. The exit of a compiler child. With the stop, it is the largest part of the
    time of the large change.
-3. The sum of Pss at rest, which is 29 to 205 MB higher with the stop.
+4. The sum of Pss at rest, which is 29 to 205 MB higher with the stop.
 
 ## The sources
 
@@ -1155,6 +1247,14 @@ generator, the passes of LLVM, the runtime), a read of `Compiler/src` and of
 is the run `rule-4` in that folder: the facts of each holder are in the rows
 `loaded` of `events.tsv`, with the keys `rule_*`, and the first members that
 the rule for D3 finds are in `stop-holder-*.tsv`.
+
+The rules and the change of Julia: the runs `door-1a` to `door-4` (the rules
+and the forward, with `read-trace`) and `current-3` to `current-5b` (the stop
+with `current-code`) in `holder-tree/record/equal-summary`, and the mode `julia`
+of the probe `trace/old_instance_probe.jl`. The change is the commit
+`579d3af441` of the branch `current-code`: `src/gf.c`, `src/gc-stock.c`,
+`src/julia_internal.h`, `Compiler/src/typeinfer.jl`,
+`Compiler/src/precompile.jl` and `test/worlds.jl`.
 
 - The replace of a method and the walk: `src/gf.c`.
 - What a caller holds of a callee: `Compiler/src/stmtinfo.jl`,
