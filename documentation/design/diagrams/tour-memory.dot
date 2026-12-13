@@ -1,0 +1,44 @@
+digraph tour_memory {
+  graph [fontname="Helvetica", fontsize=11, bgcolor="white", pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, shape=plain];
+
+  pages [label=<
+    <table border="0" cellborder="1" cellspacing="0" cellpadding="6">
+      <tr>
+        <td bgcolor="#eeeeee"><b>pages</b></td>
+        <td bgcolor="#eeeeee"><b>root holder R</b></td>
+        <td bgcolor="#eeeeee"><b>holder of<br/>the commit B1</b></td>
+        <td bgcolor="#eeeeee"><b>holder of<br/>the worktree W1</b></td>
+        <td bgcolor="#eeeeee"><b>a test part<br/>of W1</b></td>
+      </tr>
+      <tr>
+        <td align="left">the base image of Julia<br/>(a file, mapped)</td>
+        <td bgcolor="#e9f7e4" colspan="4">one copy in the page cache of Linux</td>
+      </tr>
+      <tr>
+        <td align="left">the program of B0:<br/>objects and machine code,<br/>frozen</td>
+        <td bgcolor="#dbe9ff">written by R</td>
+        <td bgcolor="#f4f8ff" colspan="3">the pages of R, shared by fork</td>
+      </tr>
+      <tr>
+        <td align="left">the load of the file<br/>B0 to B1, frozen</td>
+        <td></td>
+        <td bgcolor="#dbe9ff">written by B1</td>
+        <td bgcolor="#f4f8ff" colspan="2">the pages of B1, shared by fork</td>
+      </tr>
+      <tr>
+        <td align="left">the load of the file<br/>of the edit of W1, frozen</td>
+        <td></td>
+        <td></td>
+        <td bgcolor="#dbe9ff">written by W1</td>
+        <td bgcolor="#f4f8ff">the pages of W1,<br/>shared by fork</td>
+      </tr>
+      <tr>
+        <td align="left">the objects of the run,<br/>the stacks of the threads</td>
+        <td></td>
+        <td></td>
+        <td></td>
+        <td bgcolor="#d9f5dd">written by the test part,<br/>given back at its exit</td>
+      </tr>
+    </table>>];
+}

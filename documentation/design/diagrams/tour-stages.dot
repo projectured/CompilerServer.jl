@@ -1,0 +1,36 @@
+digraph tour_stages {
+  rankdir=BT;
+  graph [fontname="Helvetica", fontsize=11, bgcolor="white", nodesep=0.3, ranksep=0.7, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06", shape=box, style="rounded,filled", fillcolor="#dbe9ff"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  stages [shape=plain, style="", label=<
+    <table border="0" cellborder="1" cellspacing="0" cellpadding="6">
+      <tr>
+        <td colspan="4" bgcolor="#fff3c4" port="load"><b>load the program</b><br/>each stock process does it again</td>
+        <td colspan="2" bgcolor="#fff3c4" port="compile"><b>compile</b><br/>each stock process does it<br/>again for its code</td>
+        <td bgcolor="#fff3c4" port="write"><b>write</b></td>
+      </tr>
+      <tr>
+        <td bgcolor="#eeeeee" port="s1">1<br/>start Julia</td>
+        <td bgcolor="#eeeeee" port="s2">2<br/>load the<br/>package files</td>
+        <td bgcolor="#eeeeee" port="s3">3<br/>evaluate<br/>the source</td>
+        <td bgcolor="#eeeeee" port="s4">4<br/>run the<br/>workload</td>
+        <td bgcolor="#eeeeee" port="s5">5<br/>infer</td>
+        <td bgcolor="#eeeeee" port="s6">6<br/>LLVM</td>
+        <td bgcolor="#eeeeee" port="s7">7<br/>serialize, link,<br/>write the file</td>
+      </tr>
+    </table>>];
+
+  holder [label="holder and fork\na process starts as a copy of\na process that has the program"];
+  child  [label="compiler child and store\none process compiles a change\none time; each other process\nloads the result"];
+  stop   [label="stop at an equal summary\nonly the code that read the\nchanged body gets new code"];
+  part   [label="code part\nthe machine code of one\nfunction is a file: LLVM runs\nonly for new code"];
+  file   [label="file of changes\na small file beside an image\nholds what an edit changed"];
+
+  holder -> stages:s2:s [label="removes\n1 to 4"];
+  child  -> stages:s5:s [label="does 5 and 6\none time"];
+  stop   -> stages:s5:s [label="makes 5 and 6\nsmaller"];
+  part   -> stages:s6:s [label="removes 6\nfor old code"];
+  file   -> stages:s7:s [label="makes 7\nsmaller"];
+}

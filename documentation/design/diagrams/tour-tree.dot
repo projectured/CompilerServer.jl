@@ -1,0 +1,40 @@
+digraph tour_tree {
+  rankdir=TB;
+  graph [fontname="Helvetica", fontsize=11, bgcolor="white", nodesep=0.35, ranksep=0.55, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  node [shape=box, style="rounded,filled", fillcolor="#dbe9ff"];
+  R  [label="root holder R\nthe base version B0, loaded from\nthe package files\nits heap is frozen", penwidth=2, color="#1f4fbf"];
+  B1 [label="holder of the commit B1\na fork of R\n+ the file B0 to B1"];
+  B2 [label="holder of the commit B2\na fork of B1\n+ the file B1 to B2"];
+  W0 [label="holder of the worktree W0\na fork of R\n+ the file of its edit"];
+  W1 [label="holder of the worktree W1\na fork of B1\n+ the file of its edit"];
+  W2 [label="holder of the worktree W2\na fork of B2\n+ the file of its edit"];
+
+  node [shape=box, style="rounded,filled", fillcolor="#ffe9c9"];
+  C1 [label="compiler child\napplies the edit, infers,\ncompiles, writes one file,\nexits"];
+
+  node [shape=box, style="rounded,filled", fillcolor="#d9f5dd"];
+  T1 [label="test part\nruns, sends its\nresult, exits"];
+  T2 [label="test part"];
+  A1 [label="application\nruns for the client\nthat asked"];
+
+  store [shape=cylinder, style=filled, fillcolor="#e9f7e4",
+         label="the store: files on disk\none file for each step of the tree\n(the new methods and the new code\nof that step, with machine code)"];
+
+  R -> B1 [label="fork"];
+  B1 -> B2 [label="fork"];
+  R -> W0 [label="fork"];
+  B1 -> W1 [label="fork"];
+  B2 -> W2 [label="fork"];
+  W1 -> C1 [label="fork"];
+  W1 -> T1 [label="fork"];
+  W1 -> T2 [label="fork"];
+  W1 -> A1 [label="fork"];
+
+  C1 -> store [label="writes", penwidth=2];
+  store -> W1 [style=dashed, label="loads", constraint=false];
+  store -> B1 [style=dashed, constraint=false];
+  store -> B2 [style=dashed, constraint=false];
+}

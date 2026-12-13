@@ -1,0 +1,19 @@
+digraph tour_parts {
+  rankdir=LR;
+  graph [fontname="Helvetica", fontsize=11, bgcolor="white", nodesep=0.35, ranksep=0.6, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06", shape=box, style="rounded,filled", fillcolor="#dbe9ff"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  infer [label="a process with\ninferred code\n(code instances)"];
+  store [shape=cylinder, style=filled, fillcolor="#e9f7e4",
+         label="store of code parts\n\npool/<name>/<version>.o\nthe machine code of one function\n\npool/<name>/<version>.record\nwhat the code read and called\n\nproducts/<product>\nthe parts of one product"];
+  writer [label="writer of a package file\nor of an image\n\nthe provider checks each record\nand gives the object;\nLLVM runs only for a new part"];
+  product [label="package file or image\nin the stock format", fillcolor="#eeeeee"];
+  live [label="a process that runs\n\nlinks the objects;\nno inference, no LLVM"];
+
+  infer -> store [label="jl_emit_objects\na new part"];
+  store -> writer [label="jl_set_code_parts"];
+  writer -> store [label="a new part", style=dashed];
+  writer -> product;
+  store -> live [label="jl_install_objects"];
+}

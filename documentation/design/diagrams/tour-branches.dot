@@ -1,0 +1,25 @@
+digraph tour_branches {
+  rankdir=LR;
+  graph [fontname="Helvetica", fontsize=11, bgcolor="white", nodesep=0.3, ranksep=0.45, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06", shape=box, style="rounded,filled", fillcolor="#dbe9ff"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  stock [label="Julia\nv1.14.0-beta2\nof upstream", fillcolor="#eeeeee"];
+
+  subgraph cluster_package {
+    label="the package CompilerServer.jl needs"; labelloc=b; color="#9ab0d0"; style=dashed;
+    cs [label="compiler-server-1.14\n37 commits\n\ncode as parts\nthe file of changes\nthe use record\nequal bytes"];
+  }
+  subgraph cluster_tree {
+    label="the tree of holders needs"; labelloc=b; color="#9ab0d0"; style=dashed;
+    gc [label="gc-freeze\n1 commit\n\na heap that no later\ncollection writes"];
+    ft [label="fork-threads\n1 commit\n\na child of fork is\na process of its own,\nwith threads"];
+  }
+  subgraph cluster_stop {
+    label="the stop of a change at an equal summary needs"; labelloc=b; color="#9ab0d0"; style=dashed;
+    rt [label="read-trace\n3 commits\n\nthe compiler records what\na caller took from a callee"];
+    cc [label="current-code\n1 commit\n\na caller of the current world\ngets the current code"];
+  }
+
+  stock -> cs -> gc -> ft -> rt -> cc;
+}

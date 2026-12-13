@@ -36,6 +36,9 @@ In the order of the chain.
 | Document | Kind | What it answers |
 | --- | --- | --- |
 | [requirements.md](requirement/requirements.md) | what | What must the compiler server do, what weighs more, and how do the requirements oppose each other? `R…` |
+| [tour.md](design/tour.md) | why | What problem do the modified Julia and the compiler server solve, how do the two projects fit together, and what is a product and what is a study? Start here. |
+| [tour-julia.md](design/tour-julia.md) | why | Which fault of stock Julia makes each change of Julia necessary, what does the change do, and what does it give in numbers? |
+| [tour-server.md](design/tour-server.md) | why | What is each concept of the compiler server, from the code part and the store to the holders, their children and the shared memory, and what does each save in time and memory? |
 | [architecture.md](design/architecture.md) | decision | How does a build work in stock Julia, in the merged branch and in CompilerServer.jl, where does the time go, and which decisions shape the package? |
 | [compile-apart.md](design/compile-apart.md) | design | How is the code of each function compiled apart from its load, kept as a part, and installed? |
 | [linked-products.md](design/linked-products.md) | design | How is a package file, and later an image, written by a link of stored parts, with no run of the package? |

@@ -1,0 +1,36 @@
+digraph tour_stop {
+  rankdir=BT;
+  graph [fontname="Helvetica", fontsize=11, bgcolor="white", nodesep=0.35, ranksep=0.5, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06", shape=box, style="rounded,filled"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  subgraph cluster_stock {
+    label="stock Julia: each caller ends, level by level"; color="#9ab0d0"; style=dashed;
+    node [fillcolor="#ffd6d6"];
+    f1 [label="f\nnew body,\nequal summary", penwidth=2];
+    g1 [label="g\nholds a copy\nof the body of f"];
+    c1 [label="c\ngot a value from a run\nof f at compile time"];
+    k1 [label="k\ncalls f through\nits entry"];
+    h1 [label="h\ncalls g through\nits entry"];
+    j1 [label="j\ncalls h"];
+    g1 -> f1 [label="inline"];
+    c1 -> f1 [label="value"];
+    k1 -> f1 [label="call"];
+    h1 -> g1 [label="call"];
+    j1 -> h1 [label="call"];
+  }
+  subgraph cluster_stop {
+    label="the stop: only a reader of the body gets new code"; color="#9ab0d0"; style=dashed;
+    f2 [label="f\nnew body,\nequal summary", penwidth=2, fillcolor="#ffd6d6"];
+    g2 [label="g\nnew code", fillcolor="#ffd6d6"];
+    c2 [label="c\nnew code", fillcolor="#ffd6d6"];
+    k2 [label="k\nkept", fillcolor="#d9f5dd"];
+    h2 [label="h\nkept, when the summary\nof g is equal", fillcolor="#d9f5dd"];
+    j2 [label="j\nkept", fillcolor="#d9f5dd"];
+    g2 -> f2 [label="inline"];
+    c2 -> f2 [label="value"];
+    k2 -> f2 [label="call"];
+    h2 -> g2 [label="call"];
+    j2 -> h2 [label="call"];
+  }
+}

@@ -1,0 +1,40 @@
+digraph tour_edit {
+  rankdir=TB;
+  graph [fontname="Helvetica", fontsize=11, bgcolor="white", nodesep=0.3, ranksep=0.4, pad=0.2];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06", shape=box, style="rounded,filled"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  edit [label="an edit of the sources of a worktree", fillcolor="#eeeeee"];
+
+  subgraph cluster_child {
+    label="compiler child: a fork of the holder of the worktree, with threads"; color="#d9a760"; style=dashed;
+    node [fillcolor="#ffe9c9"];
+    c1 [label="1  evaluate each top-level expression that changed;\nJulia ends the code that depends on it"];
+    c2 [label="2  the stop: find the ended code that read a changed body;\nmake the other ended code valid again"];
+    c3 [label="3  mark the calls of the test parts that have no valid code"];
+    c4 [label="4  infer the marked code on all cores"];
+    c5 [label="5  at the exit: LLVM on all cores, then write one file of changes"];
+    c1 -> c2 -> c3 -> c4 -> c5;
+  }
+
+  store [shape=cylinder, style=filled, fillcolor="#e9f7e4", label="the store\nthe file of changes of the edit"];
+
+  subgraph cluster_holder {
+    label="holder of the worktree: one thread, no evaluation, no compile"; color="#9ab0d0"; style=dashed;
+    node [fillcolor="#dbe9ff"];
+    h1 [label="6  load the file: new methods, new code instances, machine code"];
+    h2 [label="7  empty the leaf cache, freeze the heap"];
+    h1 -> h2;
+  }
+
+  subgraph cluster_parts {
+    label="test parts: one fork of the holder for each part that the edit reaches"; color="#7fbf8a"; style=dashed;
+    node [fillcolor="#d9f5dd"];
+    t1 [label="8  start 2 + 1 threads, run the part, send the result, exit"];
+  }
+
+  edit -> c1;
+  c5 -> store [label="writes"];
+  store -> h1 [label="loads"];
+  h2 -> t1 [label="fork"];
+}
