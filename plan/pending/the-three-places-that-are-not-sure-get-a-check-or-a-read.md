@@ -256,11 +256,36 @@ refined result (`rettype_const`) is a constant, the fields of a `PartialStruct`,
   copy", so the stop ends such a caller again. It is no new place.
 - No stop condition of K4 is true.
 
-### K5 The probe of N4
+### K5 The probe of N4 — done (2026-12-13)
 
-1. Write the probe of decision 6 in `equal-summary/trace/`, and run it.
-2. **The check:** the function of each code instance keeps its calling convention and its type
-   after the passes, in each path.
+1. ~~Write the probe of decision 6 in `equal-summary/trace/`, and run it.~~ Done:
+   `equal-summary/trace/pass_probe/` (the package `PassProbe` and the driver `pass_probe.jl`),
+   output in `holder-tree/record/equal-summary/pass-probe/output.txt`.
+2. ~~**The check:**~~ The function of each code instance keeps its calling convention and its
+   type after each run of `GlobalOptPass`, in each way:
+
+   | The way | runs of `GlobalOptPass` | definitions compared | heads that changed | entries that a run deleted | runs that see a local entry / of them with a table of addresses |
+   | --- | --- | --- | --- | --- | --- |
+   | JIT | 16 | 44 | 0 | 0 | 0 / 0 |
+   | package file, `-O1` | 30 | 83 | 0 | 0 | 2 / 2 |
+   | package file, `-O2` | 30 | 83 | 0 | 0 | 2 / 2 |
+
+*Facts found in K5:*
+
+- The JIT keeps an object cache in the depot (`~/.julia/cache/v1.14/objcache-lmdb1`,
+  `objcache.h:22-27`). When it has the object of a module, it runs no pass
+  (`jitlayers.cpp:1171`). The first run of the probe filled it, and the next run of the JIT way
+  printed no module. So the probe sets `JULIA_OBJCACHE=0` (decision proposed by the assistant).
+- The specialized entries (`julia_`) have `swiftcc`. The wrappers (`jfptr_`) and the entries of
+  the form `args` (`japi1_`) have the C convention, so for them only the taken address and the
+  linkage stop `GlobalOptPass`.
+- In the package file, the two runs that see local entries both run on the module `text`. The
+  first sees `jl_fvars`, and the second sees the table of its partition, `jl_fvar_ptrs_0`. Each
+  table holds each entry. In the JIT, each entry is external.
+- In the JIT, the helper of the atomic modify calls the entry of `add_twice` through a
+  declaration. A callee with `@noinline` has no stored source that codegen can copy
+  (`jl_get_method_ir`), so this probe makes no copy.
+- No stop condition of K5 is true.
 
 ### K6 The result goes into the study
 

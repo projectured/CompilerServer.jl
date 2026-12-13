@@ -1,0 +1,114 @@
+## jit
+runs of GlobalOptPass with a dump before and after: 16
+of them, the module holds a table of function addresses before the run: 0
+of them, the module has an entry of a code instance with local linkage: 0, and of these, with a table: 0
+definitions compared: 44
+definitions whose head changed: 0
+definitions that the run deleted: 0 (of a code instance: 0)
+definitions by kind of name and calling convention:
+  japi1_ c: 4
+  jfptr_ c: 18
+  julia_ swiftcc: 18
+  other swiftcc: 4
+the functions of the probe, the first run that has each one:
+  before: define nonnull ptr addrspace(10) @"jfptr_make_step!_0"(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  after:  define nonnull ptr addrspace(10) @"jfptr_make_step!_0"(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  before: define swiftcc void @"julia_make_step!_0"(ptr noalias noundef nonnull sret([2 x i64]) align 8 captures(none) dereferenceable(16) %0, ptr nonnull swiftself "gcstack" %1, ptr addrspace(10) noundef nonnull align 8 dereferenceable(8) %2)
+  after:  define swiftcc void @"julia_make_step!_0"(ptr noalias noundef nonnull sret([2 x i64]) align 8 captures(none) dereferenceable(16) %0, ptr nonnull swiftself "gcstack" %1, ptr addrspace(10) noundef nonnull align 8 dereferenceable(8) %2)
+  before: define nonnull ptr addrspace(10) @japi1_get_first_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  after:  define nonnull ptr addrspace(10) @japi1_get_first_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  before: define nonnull ptr addrspace(10) @jfptr_add_twice_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  after:  define nonnull ptr addrspace(10) @jfptr_add_twice_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  before: define nonnull ptr addrspace(10) @jfptr_compute_first_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  after:  define nonnull ptr addrspace(10) @jfptr_compute_first_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  before: define nonnull ptr addrspace(10) @jfptr_compute_sum_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  after:  define nonnull ptr addrspace(10) @jfptr_compute_sum_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  before: define nonnull ptr addrspace(10) @jfptr_get_scaled_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  after:  define nonnull ptr addrspace(10) @jfptr_get_scaled_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  before: define swiftcc i64 @julia_add_twice_0(ptr nonnull swiftself "gcstack" %0, i64 signext %1, i64 signext %2)
+  after:  define swiftcc i64 @julia_add_twice_0(ptr nonnull swiftself "gcstack" %0, i64 signext %1, i64 signext %2)
+  before: define swiftcc nonnull ptr addrspace(10) @julia_compute_first_0(ptr nonnull swiftself "gcstack" %0, ptr addrspace(10) noundef nonnull align 8 dereferenceable(24) %1)
+  after:  define swiftcc nonnull ptr addrspace(10) @julia_compute_first_0(ptr nonnull swiftself "gcstack" %0, ptr addrspace(10) noundef nonnull align 8 dereferenceable(24) %1)
+  before: define swiftcc double @julia_compute_sum_0(ptr nonnull swiftself "gcstack" %0, i64 signext %1)
+  after:  define swiftcc double @julia_compute_sum_0(ptr nonnull swiftself "gcstack" %0, i64 signext %1)
+  before: define swiftcc double @julia_get_scaled_0(ptr nonnull swiftself "gcstack" %0, i64 signext %1, double %2)
+  after:  define swiftcc double @julia_get_scaled_0(ptr nonnull swiftself "gcstack" %0, i64 signext %1, double %2)
+check: each function keeps its calling convention and its type, and each module with a local entry holds a table of addresses
+
+## image-O1
+runs of GlobalOptPass with a dump before and after: 30
+of them, the module holds a table of function addresses before the run: 3
+of them, the module has an entry of a code instance with local linkage: 2, and of these, with a table: 2
+definitions compared: 83
+definitions whose head changed: 0
+definitions that the run deleted: 0 (of a code instance: 0)
+definitions by kind of name and calling convention:
+  japi1_ c: 9
+  jfptr_ c: 33
+  julia_ swiftcc: 33
+  other c: 2
+  other swiftcc: 6
+the functions of the probe, the first run that has each one:
+  before: define internal nonnull ptr addrspace(10) @japi1_get_first_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  after:  define internal nonnull ptr addrspace(10) @japi1_get_first_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  before: define internal nonnull ptr addrspace(10) @jfptr_add_twice_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  after:  define internal nonnull ptr addrspace(10) @jfptr_add_twice_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  before: define internal nonnull ptr addrspace(10) @jfptr_compute_first_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  after:  define internal nonnull ptr addrspace(10) @jfptr_compute_first_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  before: define nonnull ptr addrspace(10) @jfptr_compute_sum_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  after:  define nonnull ptr addrspace(10) @jfptr_compute_sum_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  before: define nonnull ptr addrspace(10) @jfptr_get_scaled_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  after:  define nonnull ptr addrspace(10) @jfptr_get_scaled_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  before: define internal nonnull ptr addrspace(10) @jfptr_make_stepNOT._0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  after:  define internal nonnull ptr addrspace(10) @jfptr_make_stepNOT._0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  before: define internal swiftcc i64 @julia_add_twice_0(ptr nonnull swiftself "gcstack" %0, i64 signext %1, i64 signext %2)
+  after:  define internal swiftcc i64 @julia_add_twice_0(ptr nonnull swiftself "gcstack" %0, i64 signext %1, i64 signext %2)
+  before: define internal swiftcc nonnull ptr addrspace(10) @julia_compute_first_0(ptr nonnull swiftself "gcstack" %0, ptr addrspace(10) noundef nonnull align 8 dereferenceable(24) %1)
+  after:  define internal swiftcc nonnull ptr addrspace(10) @julia_compute_first_0(ptr nonnull swiftself "gcstack" %0, ptr addrspace(10) noundef nonnull align 8 dereferenceable(24) %1)
+  before: define swiftcc double @julia_compute_sum_0(ptr nonnull swiftself "gcstack" %0, i64 signext %1)
+  after:  define swiftcc double @julia_compute_sum_0(ptr nonnull swiftself "gcstack" %0, i64 signext %1)
+  before: define swiftcc double @julia_get_scaled_0(ptr nonnull swiftself "gcstack" %0, i64 signext %1, double %2)
+  after:  define swiftcc double @julia_get_scaled_0(ptr nonnull swiftself "gcstack" %0, i64 signext %1, double %2)
+  before: define internal swiftcc void @julia_make_stepNOT._0(ptr noalias noundef nonnull sret([2 x i64]) align 8 captures(none) dereferenceable(16) %0, ptr nonnull swiftself "gcstack" %1, ptr addrspace(10) noundef nonnull align 8 dereferenceable(8) %2)
+  after:  define internal swiftcc void @julia_make_stepNOT._0(ptr noalias noundef nonnull sret([2 x i64]) align 8 captures(none) dereferenceable(16) %0, ptr nonnull swiftself "gcstack" %1, ptr addrspace(10) noundef nonnull align 8 dereferenceable(8) %2)
+check: each function keeps its calling convention and its type, and each module with a local entry holds a table of addresses
+
+## image-O2
+runs of GlobalOptPass with a dump before and after: 30
+of them, the module holds a table of function addresses before the run: 3
+of them, the module has an entry of a code instance with local linkage: 2, and of these, with a table: 2
+definitions compared: 83
+definitions whose head changed: 0
+definitions that the run deleted: 0 (of a code instance: 0)
+definitions by kind of name and calling convention:
+  japi1_ c: 9
+  jfptr_ c: 33
+  julia_ swiftcc: 33
+  other c: 2
+  other swiftcc: 6
+the functions of the probe, the first run that has each one:
+  before: define internal nonnull ptr addrspace(10) @japi1_get_first_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  after:  define internal nonnull ptr addrspace(10) @japi1_get_first_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  before: define internal nonnull ptr addrspace(10) @jfptr_add_twice_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  after:  define internal nonnull ptr addrspace(10) @jfptr_add_twice_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  before: define internal nonnull ptr addrspace(10) @jfptr_compute_first_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  after:  define internal nonnull ptr addrspace(10) @jfptr_compute_first_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  before: define nonnull ptr addrspace(10) @jfptr_compute_sum_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  after:  define nonnull ptr addrspace(10) @jfptr_compute_sum_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  before: define nonnull ptr addrspace(10) @jfptr_get_scaled_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  after:  define nonnull ptr addrspace(10) @jfptr_get_scaled_0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  before: define internal nonnull ptr addrspace(10) @jfptr_make_stepNOT._0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  after:  define internal nonnull ptr addrspace(10) @jfptr_make_stepNOT._0(ptr addrspace(10) %0, ptr noalias noundef readonly captures(none) %1, i32 %2)
+  before: define internal swiftcc i64 @julia_add_twice_0(ptr nonnull swiftself "gcstack" %0, i64 signext %1, i64 signext %2)
+  after:  define internal swiftcc i64 @julia_add_twice_0(ptr nonnull swiftself "gcstack" %0, i64 signext %1, i64 signext %2)
+  before: define internal swiftcc nonnull ptr addrspace(10) @julia_compute_first_0(ptr nonnull swiftself "gcstack" %0, ptr addrspace(10) noundef nonnull align 8 dereferenceable(24) %1)
+  after:  define internal swiftcc nonnull ptr addrspace(10) @julia_compute_first_0(ptr nonnull swiftself "gcstack" %0, ptr addrspace(10) noundef nonnull align 8 dereferenceable(24) %1)
+  before: define swiftcc double @julia_compute_sum_0(ptr nonnull swiftself "gcstack" %0, i64 signext %1)
+  after:  define swiftcc double @julia_compute_sum_0(ptr nonnull swiftself "gcstack" %0, i64 signext %1)
+  before: define swiftcc double @julia_get_scaled_0(ptr nonnull swiftself "gcstack" %0, i64 signext %1, double %2)
+  after:  define swiftcc double @julia_get_scaled_0(ptr nonnull swiftself "gcstack" %0, i64 signext %1, double %2)
+  before: define internal swiftcc void @julia_make_stepNOT._0(ptr noalias noundef nonnull sret([2 x i64]) align 8 captures(none) dereferenceable(16) %0, ptr nonnull swiftself "gcstack" %1, ptr addrspace(10) noundef nonnull align 8 dereferenceable(8) %2)
+  after:  define internal swiftcc void @julia_make_stepNOT._0(ptr noalias noundef nonnull sret([2 x i64]) align 8 captures(none) dereferenceable(16) %0, ptr nonnull swiftself "gcstack" %1, ptr addrspace(10) noundef nonnull align 8 dereferenceable(8) %2)
+check: each function keeps its calling convention and its type, and each module with a local entry holds a table of addresses
+
+each way passes
