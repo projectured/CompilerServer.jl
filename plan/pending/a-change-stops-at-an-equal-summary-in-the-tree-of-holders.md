@@ -516,6 +516,13 @@ A check that proves more needs one of these, and each is a decision of the owner
   or from a local result. That is a change of the two places above, and a new build of each
   package file.
 
+**The answer of the owner (2026-12-13).** To the question "Do I take the check of S5 as passed
+on this reading, and run the measure (S6) and the write-up (S7)?", the owner said: "yes but
+correctness is important so we should return to this question, no?". So S6 and S7 run. The proof
+that the kept code is correct stays open: the reading shows that these differences do not come
+from the change, and it does not prove that the trace has each read. The owner returns to this
+question before the stop is used for more than this study.
+
 ### S6 The measure
 
 1. Two runs with the stop: one with an empty store of its own, and one with that store full.
@@ -574,6 +581,8 @@ change. The plan gets no new step for a way around it.
 
 ## 7. Not in this plan
 
+- An exact proof that the kept code is correct. The check of S5 is not exact with the stock
+  compiler, and the owner said that we return to this question (S5).
 - Each other change of Julia: a walk that ends only the list, and a function of Julia for the
   jump.
 - A push of the new branch of Julia, and a change of the tree `julia-compiler-server-1.14`.
