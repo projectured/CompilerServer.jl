@@ -201,14 +201,32 @@ refined result (`rettype_const`) is a constant, the fields of a `PartialStruct`,
 - Two code instances of `form_same(x::Int)` with an equal body have the entry `specialized` and
   the same form, so the compare accepts them.
 
-### K3 One run of the tree with the two checks (`proof-3`)
+### K3 One run of the tree with the two checks (`proof-3`) — done (2026-12-13)
 
-1. One run with an empty store, as in J3.
-2. **The check:** each test part passes, no load adds an old body, and the stock check refuses
-   no code.
-3. **The result:** the count of each kind of refined result in the sample, the members that
-   each new check fails, the kept method instances of each holder against `current-5a`, and the
-   edit to the last result.
+1. ~~One run with an empty store, as in J3.~~ Done: record `holder-tree/record/equal-summary/proof-3`.
+2. ~~**The check:**~~ Each of the 46 test parts ends `done` with 0 `Fail` and 0 `Error`. No part
+   makes or compiles an old body, and no load adds one. No holder writes `stop-refused.tsv`.
+3. **The result:**
+
+   | holder | tested members | stored refined results of their old code: constant / partial struct / condition / other | members that a new check fails | kept method instances, `current-5a` | kept method instances, `proof-3` |
+   | --- | --- | --- | --- | --- | --- |
+   | B1 | 6 | 3 / 0 / 0 / 0 | 0 | 7,010 of 7,010 | 7,010 of 7,010 |
+   | B2 | 2,262 | 2,157 / 37 / 3 / 0 | 0 | 18,525 of 20,784 | 18,525 of 20,784 |
+   | W1 | 71 | 0 / 0 / 0 / 0 | 0 | 8,343 of 8,379 | 8,343 of 8,379 |
+   | W2 | 766 | 169 / 140 / 2 / 0 | 0 | 48,900 of 49,355 | 48,900 of 49,355 |
+
+   `jump_other_form` is 0 in each holder. The edit to the last result is 2.3 / 8.2 / 18.5 s for
+   W0 / W1 / W2 (`current-5a`: 2.2 / 8.2 / 18.3 s). The peak of the sum of Pss after the edit is
+   2,813 MB (`current-5a`: 2,812 MB), and the processor time after the edit is 42 s (40 s).
+
+*Facts found in K3:*
+
+- The object compare accepts each of the 177 stored partial structs that the lattice compare
+  accepts. So in this sample, no pair of results is equal as lattice elements and different as
+  objects.
+- No old and new code instance of a tested member differ in the form of the entry. The case of
+  K2 (a new method with a type parameter for an old signature) does not occur in the sample.
+- No stop condition of K3 is true.
 
 ### K4 The read of N4
 
