@@ -5,10 +5,19 @@
 # has a constant result, and the probe shows that the summary of the new code is equal to the
 # summary of the old code. After the change, the mode `keep` makes the ended code of the caller
 # valid again, as `keep!` of `holder-tree/stop.jl` does. The mode `stock` does not. The probe writes
-# no jump. Run it two times with the Julia of the branch read-trace:
+# no jump.
+#
+# The mode `forward` is the mode `keep` with a forward: before the call, each valid old code
+# instance of the callee that has no machine code gets the machine code of new code for the same
+# types (`forward!`). Does the kept caller then run the new body?
+#
+# After the call of the caller, each mode also calls the runtime with each old method instance of
+# the callee (`jl_invoke`), as machine code does that holds the method instance. Run the probe
+# three times with the Julia of the branch read-trace:
 #
 #   julia --startup-file=no old_instance_probe.jl stock
 #   julia --startup-file=no old_instance_probe.jl keep
+#   julia --startup-file=no old_instance_probe.jl forward
 
 # 1. ran: the caller and the callee ran before the change, so both have machine code.
 @noinline callee_ran(x::Int) = x
@@ -125,6 +134,64 @@ function keep!(mi::Core.MethodInstance)
     return nothing
 end
 
+const FORM = 0x03   # the flags of a code instance for the form of the call of its machine code
+
+# The valid code instance of `mi` with machine code, or `nothing`.
+function find_compiled(mi::Core.MethodInstance)
+    for ci in list_code(mi)
+        ci.max_world == OPEN && getfield(ci, :invoke) != C_NULL && return ci
+    end
+    return nothing
+end
+
+# The forward: give each valid old code instance of the method `old` that has no machine code the
+# machine code of new code of the method `new` for the same types: the entry, the form of the call
+# and the pointer of the call. The compiler and the runtime then find machine code at the old code
+# instance, and do not compile the old body. Answers a line for each code instance.
+function forward!(old::Method, new::Method)
+    lines = String[]
+    for mi in Base.specializations(old)
+        codes = list_code(mi)
+        isempty(codes) && continue
+        new_mi = Base.specialize_method(new, mi.specTypes, mi.sparam_vals)
+        precompile(new_mi)
+        new_ci = find_compiled(new_mi)
+        for ci in codes
+            state = "written"
+            if ci.max_world != OPEN
+                state = "not written, the old code is ended"
+            elseif getfield(ci, :invoke) != C_NULL
+                state = "not written, the old code has machine code"
+            elseif new_ci === nothing
+                state = "not written, the new code has no machine code"
+            else
+                @atomic ci.specptr = getfield(new_ci, :specptr)
+                @atomic ci.flags = (ci.flags & ~FORM) | (new_ci.flags & FORM)
+                @atomic ci.invoke = getfield(new_ci, :invoke)
+            end
+            push!(lines, string("      ", mi.specTypes, ": ", state))
+        end
+    end
+    return join(lines, '\n')
+end
+
+# Call the runtime with the method instance `mi` of `f`, as machine code does that holds the method
+# instance of its callee.
+call_runtime(f, mi::Core.MethodInstance, arguments::Vector{Any}) =
+    ccall(:jl_invoke, Any, (Any, Ptr{Any}, UInt32, Any), f, arguments, length(arguments), mi)
+
+# A line for each method instance of the old method `old` with a code instance: what a call of the
+# runtime with it returns for the argument 1.
+function describe_runtime_calls(f, old::Method)
+    lines = String[]
+    for mi in Base.specializations(old)
+        isempty(list_code(mi)) && continue
+        result = Base.invokelatest(call_runtime, f, mi, Any[1])
+        push!(lines, string("      ", mi.specTypes, ": returns ", result, ", the ", result == 1 ? "old" : result == 100 ? "new" : "unknown", " body"))
+    end
+    return join(lines, '\n')
+end
+
 struct Case
     name::String
     caller::Function
@@ -178,14 +245,21 @@ for (case, old) in zip(CASES, OLD_METHODS)
     println("    the code of the caller: ", join(map(describe_code, list_code(caller)), "; "))
     println("    the method instances of the old method of the callee:")
     println(describe_instances(old))
-    if mode == "keep"
+    if mode == "forward"
+        println("    the forward for each old code instance of the callee:")
+        println(forward!(old, find_method(case.callee, case.callee_types)))
+    end
+    if mode != "stock"
         keep!(caller)
         println("    the code of the caller after the keep: ", join(map(describe_code, list_code(caller)), "; "))
     end
     result = Base.invokelatest(case.caller, case.arguments...)
     println("    the caller returns ", result, ": the ", result == 2 ? "old" : result == 200 ? "new" : "unknown", " body of the callee")
+    println("    the code of the caller after the call: ", join(map(describe_code, list_code(caller)), "; "))
     println("    the method instances of the old method of the callee after the call:")
     println(describe_instances(old))
+    println("    a call of the runtime with each of them:")
+    println(describe_runtime_calls(case.callee, old))
     println("    the summary of new code for each of them, against the old code:")
     println(describe_summaries(old, find_method(case.callee, case.callee_types)))
 end

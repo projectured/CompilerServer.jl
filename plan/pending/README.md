@@ -39,7 +39,9 @@
   in the code. A count of the rules (2026-12-13, the run `rule-4`) shows that one rule costs: the
   rule for a call with the old method instance of a changed method takes away 0.2 to 13.9 % of
   the kept method instances. A probe shows that door for kept code that is compiled after the
-  change. The study is `documentation/study/one-server/equal-summary/`.
+  change, and a forward closes it in the probe with no loss of kept code (the old code instance
+  gets the machine code of the new code); the forward is not in the stop. The study is
+  `documentation/study/one-server/equal-summary/`.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its

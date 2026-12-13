@@ -62,7 +62,9 @@ Three words are used in one sense each:
   a rule for each door, and no rule is in the code. A count shows what each
   rule takes away from the kept code. Each rule but one takes away 21 method
   instances or fewer. The rule for a call with the old method instance takes
-  away 0.2 to 13.9 % of the kept method instances in its best form.
+  away 0.2 to 13.9 % of the kept method instances in its best form. A forward
+  closes that door in a probe and takes away none: the old code instance gets
+  the machine code of the new code. The forward is not in the stop.
 
 ## The measure so far
 
@@ -719,8 +721,8 @@ gets the new body `x * 100`, and a caller that returns two times the result
 for the argument 1: 2 with the old body, 200 with the new body. In each case
 the summary of new code of the callee is equal to the summary of its old
 code. The mode `keep` makes the ended code of the caller valid again, as
-`keep!` does, and it writes no jump. The output is in
-`holder-tree/record/equal-summary/audit-old-instance`.
+`keep!` does, and it writes no jump. The mode `forward` is in "The forward"
+below. The output is in `holder-tree/record/equal-summary/audit-old-instance`.
 
 | The case | The caller at the change | The old method instance of the callee at the change | Stock | With the keep |
 | --- | --- | --- | --- | --- |
@@ -728,6 +730,9 @@ code. The mode `keep` makes the ended code of the caller valid again, as
 | `compiled` | machine code with a direct call, which did not run | machine code | 200 | 2 |
 | `dispatch` | machine code with a call through dispatch | no machine code for the types of inference | 200 | 200 |
 | `later` | stored source with a direct call, no machine code | no machine code | 200 | 2 |
+
+In the mode `keep`, the caller has one code instance after its call: the kept
+code ran.
 
 The cases `ran` and `compiled` are not the door: the old method instance has
 machine code, so the holder writes a jump, and the second probe shows that
@@ -740,12 +745,15 @@ machine code: the compile of a caller gets the source of a callee with no
 source by a new inference of its method instance (`add_codeinsts_to_jit!`,
 `typeinfer.jl:2272`), and that method instance is the old one.
 
-The probe does not show kept machine code that calls an old method instance
-with no machine code. One process does not make that state for a direct call:
-the compile of a caller also compiles each callee that it calls directly (the
-case `compiled`). The tree of holders can make it, because a file of changes
-gives no machine code to a code instance of another image. That path
-(`jl_invoke`) stays read in the code.
+The probe also calls the runtime with each old method instance of the callee
+(`jl_invoke`), as machine code does that holds the method instance. In the
+modes `stock` and `keep`, each call returns the result of the old body, also
+for an old method instance with no machine code. So the call itself is shown.
+The probe does not show kept machine code that makes this call. One process
+does not make that state for a
+direct call: the compile of a caller also compiles each callee that it calls
+directly (the case `compiled`). The tree of holders can make it, because a
+file of changes gives no machine code to a code instance of another image.
 
 **D4. A generator of its own.** A generator that is not the standard one gets
 the inference world. It can read methods, and it can store edges in its result
@@ -914,6 +922,7 @@ These rules are proposed by the assistant. None is in the code.
 | D2 | A caller that names a method instance of a changed method with no code instance from before the change goes into the list | the stored edges |
 | D3 | A member of a changed method with a kept caller needs old machine code with a jump, or an old constant result. If not, its kept callers end again | the stored code instances |
 | D3, with the list | For such a member with no old machine code and no old constant result, each kept method instance that names it goes into the list | the stored edges and code instances |
+| D3, with a forward | Each valid old code instance of such a member gets the machine code of the new code for the same types | new machine code of the member at the load, and a write of three fields of the code instance |
 | D4 | A method instance of the cone whose method has a generator of its own goes into the list | the method |
 | D5 | When the holder writes no jump for a member with old machine code, its kept callers end again. The holder writes a jump at each old entry of a member | the stored code instances |
 | N1 | Each member of a recursion group that holds a member of the list goes into the list | the stored edges of the cone |
@@ -1015,6 +1024,63 @@ door that the count finds closed here can be open for other code: the rule for
 D1 takes away nothing only because each member stores `Any`. The count itself
 takes 10 to 249 ms in a holder.
 
+### The forward: the old code instance gets the new machine code
+
+The rules over the stored data for D3 take away kept code. A forward takes
+away none. It is proposed by the assistant, a probe shows it in one process,
+and it is not in the stop.
+
+The jump is for old machine code: a caller that holds the address of the old
+entry gets the new code. A member of a changed method with no old machine code
+has no entry for a jump. But its old code instance is valid, and it has no
+machine code. The forward writes into that code instance the machine code of
+the new code for the same types: the entry (`specptr`), the two flags for the
+form of the call, and the pointer of the call (`invoke`). The compiler and the
+runtime then find machine code at the old code instance, and they do not
+compile the old body:
+
+- The compile of a kept caller does not compile a callee that has machine code
+  (`add_codeinsts_to_jit!`, `typeinfer.jl:2258`), and the link binds the call
+  to the entry of that code instance.
+- `jl_invoke` runs the valid code instance of the method instance that has a
+  pointer of the call (`_jl_invoke`, `gf.c:5314`; `jl_method_compiled_callptr`,
+  `gf.c:4368`).
+
+The mode `forward` of the probe `trace/old_instance_probe.jl` is the mode
+`keep` with the forward (`forward!`). It writes the three fields from Julia,
+with no change of Julia.
+
+| | With the keep | With the keep and the forward |
+| --- | --- | --- |
+| The caller of the case `later` | 2, the old body | 200, the new body |
+| A call of the runtime with the old method instance of the case `later` | 1, the old body | 100, the new body |
+| A call of the runtime with the old method instance of the case `dispatch` for the types of inference | 1, the old body | 100, the new body |
+| A call of the runtime with an old method instance that has old machine code (three method instances) | 1, the old body | 1, the old body |
+| The callers of the cases `ran` and `compiled` | 2, the old body | 2, the old body |
+
+The forward does not change the last two rows: the old code instance has
+machine code, and the jump of the holder is for it. The probe writes no jump.
+After its call, the caller of the case `later` has one code instance: the kept
+code ran, and it reached the new body.
+
+What the probe does not show:
+
+- The forward in the tree of holders. There, the old code instance is an
+  object of an image, the holder is a fork, and a later file of changes can
+  name the old code instance.
+- A later change that ends the old code instance. The old method instance then
+  has no valid code, and the runtime infers the old method again. The forward
+  must then go into the code instance that the stop makes valid again, or into
+  new code of the old method instance.
+- That each such member has new machine code at the load. A compiler child
+  marks each member with a kept caller for its compile
+  (`list_members_to_compile`), but the holder counts new machine code only for
+  a member with old machine code.
+- An old code instance that keeps its source. The callees of the probe keep
+  none.
+- Code that runs in an old world. It gets the new body through the forward, as
+  it does through the jump.
+
 ### What the audit did not read
 
 - The source of LLVM.
@@ -1063,7 +1129,8 @@ of way 2a.
    One run counted what they take away: the rule for a call with the old
    method instance (D3) is the only one that costs, and the stored data do not
    tell which callers need it. A probe shows that door for kept code that is
-   compiled after the change.
+   compiled after the change. A forward closes it in the probe and takes away
+   no kept code; it is not in the stop, and no run shows it in the tree.
 2. The exit of a compiler child. With the stop, it is the largest part of the
    time of the large change.
 3. The sum of Pss at rest, which is 29 to 205 MB higher with the stop.

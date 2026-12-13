@@ -389,7 +389,9 @@ new code. Its last result comes 18.1 to 18.2 s after the edit, against 35.4 to
 5,613 to 5,889 MB. The proof that the kept code is correct is open. An audit
 of each place that reads a callee found five doors, and probes show two of
 them. A count shows that the rule for one door costs: a call with the old
-method instance of a changed method.
+method instance of a changed method. A forward closes that door in a probe
+and takes away no kept code: the old code instance gets the machine code of
+the new code.
 
 ### The server
 
