@@ -1,6 +1,7 @@
 # A change stops at an equal summary in the tree of holders
 
-> **Status (2026-12-13): proposed, and no step is started.** The owner said "yes" to the question
+> **Status (2026-12-13): in work. S1 is done.** The owner said "yes, implement the plan" on
+> 2026-12-13. Before that, the owner said "yes" to the question
 > "Do I write that plan, for the stop of a change in the tree of holders with a measure on the
 > platform sample, into the plan folder of CompilerServer.jl?". Then the owner said "yes" to the
 > question "Do I change the plan so that the compiler writes the mark, on a new local branch of
@@ -128,10 +129,23 @@ each core, the parts at one time), in one job of `bounded-run`. An option `--sto
 `holder_tree.jl` turns the stop on. The runs of S1 use the Julia of `fork-threads`. Each later
 run uses the Julia of the new branch.
 
-### S1 The base runs
+### S1 The base runs — done (2026-12-13)
 
 1. One run with an empty store, and one run with the full store, with no stop.
 2. **The check:** the numbers repeat those of section 5.
+
+**Result.** The runs `stop-s1a` (empty store `/var/tmp/h8/store-base`) and `stop-s1b` (that
+store full, 352 MB) are in `record/equal-summary/` of the study. They repeat the base:
+
+| The measure | `stop-s1a` | `stop-s1b` |
+| --- | --- | --- |
+| The edit to the last result, W0 / W1 / W2 | 1.9 / 18.1 / 35.1 s | 1.9 / 17.5 / 34.3 s |
+| The three worktrees are ready | 83.3 s | 12.7 s |
+| The peak of the sum of Pss, setup / after the edit | 7,501 / 5,839 MB | 2,868 / 5,990 MB |
+| The sum of Pss at rest | 911 MB | 744 MB |
+| The processor time, setup / after the edit | 376 / 200 s | 23 / 198 s |
+
+The compiler child of W2 needs 28.1 to 28.9 s, and writes 49,754 code instances.
 
 ### S2 The compiler writes the trace
 
