@@ -52,8 +52,14 @@
   whole form of the entry of the old and the new code (N3) and the refined result as an object
   (N5) at each load. In the platform sample, neither check refuses a member, and the stop keeps
   the same code with the same times. A read of LLVM 23.1.4 and of the JIT path, and a probe, show
-  that no pass and no option of the tree changes the entry of a code instance (N4). The proof
-  that the kept code is correct stays open: the places that the audit did not read have no rule.
+  that no pass and no option of the tree changes the entry of a code instance (N4).
+- The plan of the read of the places that the audit did not read is done (2026-12-13):
+  `plan/done/the-places-that-the-audit-did-not-read-get-a-read.md`. The read found two more
+  doors, and a probe shows each. A generated body keeps the expansion of a macro of an old world
+  (D6). In an image, `ExpandAtomicModifyPass` of Julia copies a callee of the function of an
+  atomic modify into the caller, with no trace entry (D7). One case is not sure: new code of a
+  file and a jump that fails (N6). Each has a proposed rule, which is not in the stop. The proof
+  that the kept code is correct stays open.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its

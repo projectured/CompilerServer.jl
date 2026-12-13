@@ -78,6 +78,13 @@ Three words are used in one sense each:
   the same 48,900 method instances of the large change. A read of LLVM 23.1.4
   and a probe show that no pass and no option of the tree changes the entry of
   a code instance (N4).
+- **The read of the places that the audit did not read found two more doors,
+  and a probe shows each.** A generated body keeps the expansion of a macro of
+  an old world (D6). After a change of the macro and of a callee with an equal
+  summary, stock gives 100 and the stop gives 1. In an image, a pass of LLVM
+  copies a callee of the function of an atomic modify into the caller, with no
+  trace entry (D7). Each door has a proposed rule, which is not in the stop. One
+  more case is not sure (N6).
 
 ## The measure so far
 
@@ -665,7 +672,8 @@ probe (`stop.jl`). Probes show the first door and the third door. The other
 three are read in the code, and no run shows them. The audit is not a proof:
 five places stay "not sure", and some lines were not read. Later work gave
 each of the five places a rule, a check or a read (section "The places that are
-not sure").
+not sure"). The read of the places that the audit did not read found two more
+doors, D6 and D7, and D7 is in a pass of LLVM.
 
 | | The door | The place | The evidence |
 | --- | --- | --- | --- |
@@ -876,7 +884,7 @@ specialized signature.
 | --- | --- | --- |
 | The pipeline, `pipeline.cpp` | It has no inline pass but `AlwaysInlinerPass` (line 657), no pass that derives an attribute from a body, and no alias analysis of globals | no read |
 | `AlwaysInlinerPass` | It inlines the helper of an atomic modify, the only function with that attribute (`codegen.cpp:7783`) | trace: copy |
-| `ExpandAtomicModifyPass`, `llvm-expand-atomic-modify.cpp:369` | It inlines the function of an atomic modify | trace: copy |
+| `ExpandAtomicModifyPass`, `llvm-expand-atomic-modify.cpp:369` | It inlines the function of an atomic modify, and in an image also callees of that function | trace: copy for the function; **door D7** for its callees (the read of the unread places) |
 | The attributes of a function of a code instance | They come from the types and from the result type (`NoReturn`, `codegen.cpp:9118`). No attribute says that the function has no effect, that it returns, or that it does not throw | summary |
 | The partitions of an image, `aotcompile.cpp:683-687`, 2282-2286 | A function of another partition is a declaration. Its body stays only with an inline attribute, which only the copies of an atomic modify have | trace: copy |
 | `GlobalOptPass`, `pipeline.cpp:361`, 417 | It can change the form of the call of a function that is internal and whose address no code takes | no read: it changes no entry (the read of N4 below) |
@@ -884,7 +892,8 @@ specialized signature.
 | The back end | No option for work across functions is set in the tree | no read: the options are off (the read of N4 below) |
 
 So in a module that holds the caller and the callee, no pass reads the body of
-the callee for the caller, apart from the atomic modify.
+the callee for the caller, apart from the atomic modify. For the atomic modify,
+the copy of a callee of the function has no trace entry (door D7).
 
 ### The read of N4: the passes and the entry of a code instance
 
@@ -959,6 +968,10 @@ taken in an image and the entry is external in the JIT.
   `JULIA_LLVM_ARGS`, and `gcstack_arg = 0`.
 - **N5. The equality of two refined results.** The test compares them as
   lattice elements, and the stop now also compares them as objects.
+- **N6. A jump that fails, and new code of the file.** The link can bind new
+  code of the file to the old entry of a member that has no jump, and the rule
+  of D5 does not reach that code. Found by the read of the unread places, with a
+  proposed rule; the count of failed jumps is 0 in each run.
 
 ### A difference from stock in an old world
 
@@ -1295,17 +1308,126 @@ The JIT keeps an object cache in the depot (`objcache.h:22-27`). When the cache
 has the object of a module, the JIT runs no pass (`jitlayers.cpp:1171`). So the
 probe sets `JULIA_OBJCACHE=0`.
 
-### What the audit did not read
+### The read of the places that the audit did not read
 
-- The function passes of LLVM, and the back end apart from the options that
-  work across functions.
-- `emit_specsig_to_specsig` and `gen_invoke_wrapper` in `codegen.cpp`, and the
-  wrapper of `@cfunction` after line 8548.
-- The generator path of `JuliaLowering`.
-- The check of the code instances at the load of an image
-  (`staticdata_utils.c`), and the interpreter.
-- The parts of an image, apart from the link of a call.
-- `EscapeAnalysis.jl`, and the tfuncs apart from `return_type`.
+The audit did not read six places:
+
+1. the generator path of `JuliaLowering`;
+2. `emit_specsig_to_specsig`, `gen_invoke_wrapper` and the wrapper of
+   `@cfunction` in `codegen.cpp`;
+3. the check of the code instances at the load of an image, and the
+   interpreter;
+4. the parts of an image, apart from the link of a call;
+5. `EscapeAnalysis.jl`, and the tfuncs apart from `return_type`;
+6. the function passes of LLVM, and the back end apart from the options that
+   work across functions.
+
+The read covers them in the tree `julia-current-code` at `579d3af441`, and in
+LLVM 23.1.4 of the branch `julia-23.1.4-1` of `JuliaLang/llvm-project`. The line
+numbers of this section are lines of those trees. Three surveys gave the
+places. Each door, and each place that a result below rests on, was read again
+after the surveys. The other lines of the table are from the surveys. The read
+uses the classes of the audit and one more: **as stock**, a place that behaves
+the same with the stop and with stock. The read changes no code of the stop.
+
+**The read found two doors, and a probe shows each.** A generated body can keep
+the expansion of a macro of an old world (D6). In an image, a pass of LLVM can
+copy a callee of the function of an atomic modify into the caller, with no
+trace entry (D7). One more case is not sure (N6).
+
+| The place | What it reads, or what kept code reaches | The class |
+| --- | --- | --- |
+| The stub of `JuliaLowering`, `Base.SyntaxGeneratedFunctionStub`, `JuliaLowering/src/runtime.jl:237-304` | It runs the generator in the world of the definition, as the standard stub does. It expands the macros of the generated body in the world of the inference (lines 274, 281), and stores the bindings of the body as edges (lines 291-300) | as stock for D4; **door D6** for a macro |
+| The standard stub, `Core.GeneratedFunctionStub`, `base/expr.jl:1845-1890`; `method.c:771-900` | the same; the lowering of flisp expands the macros in the last world | **door D6** for a macro |
+| `emit_specsig_to_specsig` and `gen_invoke_wrapper`, `codegen.cpp:7895-8050`, 8858-8935 | the types of the two entries, the result type, the constant result (`emit_abi_constreturn`, line 8191) and the target entry | summary, and the entry |
+| The wrapper of `@cfunction`, `emit_abi_call`, `codegen.cpp:8231-8270` | nothing at compile time; at each call it compares the world, and calls `jl_get_abi_converter` when the world changed (line 8267) | run time: the lookup |
+| The check at the load, `reinfer.jl:236-242`, 377-409, 785-792; `staticdata_utils.c:957` | It never changes a code instance that was in memory before the load. An edge that names a replaced method is not valid. A callee gives its range to its caller | the claim of the stop: the check trusts each code instance that the stop made valid again |
+| The interpreter, `interpreter.c:880-919`, 988 | It runs the lowered source with dispatch in the current world. A statement `:invoke` comes only in an opaque closure from optimized IR, in its own world. A callee whose entry is the interpreter is reached through `jl_invoke` | run time: the lookup; as stock for the opaque closure |
+| The partitions of an image, `partitionModule`, `aotcompile.cpp:1843-1935` | A caller and each callee of a direct call go into one partition | see D7 |
+| The slot of a thunk, `staticdata.c:2925-2931`; the equal code instance of the link, `aotcompile.cpp:1175-1177` | an old entry of a method instance | run time: the jump; **N6** when a jump fails |
+| The data of a `@cfunction` in a file, `runtime_ccall.c:430-435` | the cached code instance, only while it is valid | run time: the lookup |
+| The code parts of a store, `aotcompile.cpp:1141-1170` | nothing: the tree sets no provider | no read |
+| The escape analysis, `ssair/EscapeAnalysis.jl:964-974`; `optimize.jl:721-738` | the escape facts of the callee, or with none, a flag of its effects | summary |
+| The tfuncs | About 135 of 151 read only the types of the arguments. The others read a method table or a binding (stock edges), the summary, or take a body through the inline step with an entry (`abstract_modifyop!`, `abstract_finalizer`) | summary, trace, or stock edges |
+| `try_inline_finalizer!`, `ssair/passes.jl:1647-1651` | the source of the finalizer, to choose not to inline it | choice |
+| The function and loop passes, `pipeline.cpp:332-650`, and the back end of x86 | the type, the calling convention, the attributes, the linkage and the name of the callee. Julia sets the attributes from the types and the result type (`get_specsig_function`, `codegen.cpp:8934-9160`), with no `nounwind`, `willreturn` or `memory` | summary |
+| The alias analyses, `pipeline.cpp:752-758`; `BasicAliasAnalysis.cpp:841-870` | the attributes of the call and of the callee | summary |
+| The inline candidates of the loop unroll, `CodeMetrics.cpp:141-152`; the rule of `InstCombine` for two calling conventions, `InstCombineCalls.cpp:4947-4955` | a linkage and a count of uses; whether the callee has a body in the module. Julia gives the call and the function the same convention | choice |
+| The library functions, `TargetLibraryInfo.cpp:954-988`; `AggressiveInstCombine.cpp:2095-2101` | an exact name of the standard list. The name of a code instance has a prefix such as `julia_` and a number, so it never matches | no read |
+| `MultiVersioningPass`, `llvm-multiversioning.cpp:98-118`, 277-360 | the bodies of the functions of an image, to choose clones. This build has one image target (`Base.current_image_targets()`) | not examined for more than one target |
+| `ExpandAtomicModifyPass`, `llvm-expand-atomic-modify.cpp:359-396` | the body of the helper, of the function of the modify, and of at most two levels of callees of the function, when the body is in the module | trace: copy for the function; **door D7** for its callees |
+
+**D6. A macro in a generated body.** Each stub runs the generator in the world
+of the definition, but the lowering of the generated body expands its macros in
+a later world. The code instance stores only the bindings of the body as edges,
+and no edge names a macro. Each inference runs the generator again. So stock
+gets the new expansion when another edge ends the generated code. The stop
+keeps the old expansion. The probe `trace/generator_macro_probe.jl` shows it,
+with the output in `holder-tree/record/equal-summary/unread-generator`:
+
+- The generated body of `made(x)` is `:(step(x) * @scale())`.
+- The change gives the macro `@scale` the result 100 in place of 1. It gives
+  the callee `step` a new body with an equal summary: `Int64`, the effects bits
+  16608, no constant result.
+- Stock ends `made` through `step`, infers it again, and runs the generator
+  again: `made(1)` is 100. The keep of `stop.jl` gives 1.
+- A change of the macro alone gives 1 also in stock.
+- The stub of `JuliaLowering` and the standard stub
+  (`JULIA_USE_FLISP_LOWERING=1`) give the same four results.
+
+**D7. A copy of the pass of an atomic modify.** For each atomic modify, the pass
+inlines the helper and the function of the modify. Then, for at most two more
+levels, it reads and inlines the function that the last one calls with the old
+value, if that body is in the module. An image gives no safepoint at the entry
+to a code instance with an inlining cost below `UINT16_MAX`, so that the pass
+can inline it (`aotcompile.cpp:1259-1260`). The JIT gives each code instance a
+safepoint at its entry (`jitlayers.h:445`, `codegen.cpp:9726`), and its fence
+and its call stop the match (`canReorderWithRMW`, lines 180-206). The probe
+`trace/atomic_copy_probe/` shows the copy, with the output in
+`holder-tree/record/equal-summary/unread-atomic-copy`:
+
+- `change_through!` gives `apply_noinline` to `@atomic`, and `apply_noinline`
+  calls `add_value` with a call-site `@noinline`.
+- In the package file, the machine code of `change_through!` is `lock xadd`
+  with no call: the add of `add_value`.
+- The trace of `change_through!` names `apply_noinline` as a copy. The trace of
+  `apply_noinline` is empty, and its inferred code holds `invoke add_value`.
+- So after a change of `add_value` with an equal summary, the stop keeps the old
+  add in `change_through!`. The jump at the old entry of `add_value` is not on
+  its path. Stock ends `change_through!` through the back edges.
+
+**N6. A jump that fails, and new code of the file.** When the holder writes no
+jump for a member, the rule of D5 ends the kept callers again. But the link can
+bind new code of the file to the old entry of that member: the slot of a thunk,
+or an equal code instance. That code is not yet a caller, because the check
+inserts its back edges after the stop. The count of failed jumps is 0 in each
+run.
+
+**The rules.** These rules are proposed by the assistant. No rule is in
+`stop.jl`, and no run counts what they take away.
+
+| | The rule | What it needs |
+| --- | --- | --- |
+| D6 | A method instance of the cone whose method is generated goes into the list, with either stub | the method |
+| D7 | The inline step of an atomic modify also writes a copy entry for each callee that the function reaches through `:invoke` in at most two levels | a change of the compiler, and a new build of each package file |
+| D7, over the stored edges | A kept caller goes into the list when a member is at most two levels of stored edges below a code instance that its trace names as a copy | the trace and the stored edges |
+| N6 | When the holder writes no jump for a member with old machine code, each code instance of the loaded file whose edges name the member ends at the load | the stored edges of the file |
+
+The rule of D6 makes the rule of D4 cover each generator. With it, the stop
+gives the four results of stock in the probe. The first form of D7 takes a
+little more than the pass copies, so it is safe. The second form takes more
+callers than needed, because it also follows each copy of the inline step, and
+the callees of such a copy stay calls. The assistant recommends the rule of D6
+and the first form of D7. A third form of D7 changes Julia: an image gives a
+safepoint at the entry to each code instance, as the JIT does. But then the
+pass also stops at the function of the modify when the image compiles it as a
+code instance of its own, so stock code gets slower.
+
+**What the read did not read:**
+
+- an image for more than one processor target, with the clones of
+  `MultiVersioningPass`;
+- the passes that a plugin of LLVM registers. The tree registers none.
 
 ## What stays as today
 
@@ -1329,7 +1451,7 @@ the summary get new code, and the test runs again for each of them.
 - The write to a page of code of an image on a system that forbids it.
 - An image for more than one processor target. It has clones of each function
   (`llvm-multiversioning.cpp`).
-- What the audit did not read. Its section lists these places.
+- The passes that a plugin of LLVM registers. The tree registers none.
 - The memory that the old code instances keep.
 - The equality of two values of `analysis_results`.
 
@@ -1343,7 +1465,9 @@ of way 2a.
    four in the stop, and D3 in Julia. N1 and N2 have a rule, N3 and N5 have a
    check in the stop, and N4 has a read and a probe. Two inputs that the stop
    does not compare can change an entry: an option in `JULIA_LLVM_ARGS`, and
-   `gcstack_arg = 0`. The places that the audit did not read stay open.
+   `gcstack_arg = 0`. The read of the places that the audit did not read found
+   two doors, D6 and D7, and one case that is not sure, N6. Their rules are
+   proposed and are not in the stop.
 2. The change of Julia is local, on the branch `current-code`. It has no cache
    for a call through the rule.
 3. The exit of a compiler child. With the stop, it is the largest part of the
@@ -1387,6 +1511,22 @@ module passes, `TargetPassConfig.cpp`, `TargetOptions.h`,
 `X86TargetMachine.cpp`, `X86TargetMachine.h` and `X86ISelLowering.cpp`. It also
 covers `jitlayers.cpp`, `codegen.cpp`, `aotcompile.cpp`, `pipeline.cpp` and
 `init.c` of `current-code`.
+
+The read of the places that the audit did not read: three surveys of
+`julia-current-code` at `579d3af441` and of LLVM 23.1.4, and the outputs of the
+probes `trace/generator_macro_probe.jl` (`unread-generator`) and
+`trace/atomic_copy_probe/` (`unread-atomic-copy`) in
+`holder-tree/record/equal-summary`. The Julia of the probes reports
+`7affc5401f*`, because it was built from the work tree that became
+`579d3af441`. The read covers `JuliaLowering/src/runtime.jl`, `base/expr.jl`,
+`src/method.c`, `src/interpreter.c`, `src/gf.c`, `src/staticdata.c`,
+`src/aotcompile.cpp`, `src/codegen.cpp`, `src/jitlayers.cpp`,
+`src/pipeline.cpp`, `src/llvm-expand-atomic-modify.cpp`,
+`src/llvm-codegen-shared.h`, `Compiler/src/reinfer.jl`,
+`Compiler/src/ssair/EscapeAnalysis.jl` and `Compiler/src/optimize.jl`. Of LLVM,
+it covers `InstCombineCalls.cpp`, `CodeMetrics.cpp`, `TargetLibraryInfo.cpp`,
+`BasicAliasAnalysis.cpp`, `AggressiveInstCombine.cpp` and the registration of
+the passes of x86.
 
 - The replace of a method and the walk: `src/gf.c`.
 - What a caller holds of a callee: `Compiler/src/stmtinfo.jl`,

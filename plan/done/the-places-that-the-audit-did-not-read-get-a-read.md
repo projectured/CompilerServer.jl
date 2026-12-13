@@ -1,6 +1,9 @@
 # The places that the audit did not read get a read
 
-> **Status (2026-12-13): in work.** The owner said "now do the read of the places the audit did not
+> **Status (2026-12-13): done.** The read found two doors with a probe each, D6 (a macro in a
+> generated body) and D7 (a copy of `ExpandAtomicModifyPass` in an image), and one case that is
+> not sure, N6 (a jump that fails, and new code of the file). Each has a proposed rule in the
+> study, and no rule is in the stop. The owner said "now do the read of the places the audit did not
 > read", after a "yes" to the recommendation of a read of these places before the work on the exit
 > of the compiler child. The decisions of section 3 are proposals of the assistant.
 
@@ -208,11 +211,21 @@ These decisions are proposed by the assistant.
      them. `AggressiveInstCombine` reads a callee only through `getLibFunc`
      (`AggressiveInstCombine.cpp:2095-2101`). `GlobalOpt` is a module pass, in N4 of the audit.
 
-### R7 The result
+### R7 The result — done (2026-12-13)
 
-Write the result into the study: a section with a table for each place, the doors with their
-evidence and their proposed rules, and the lists "What the audit did not read" and "What is
-open". Update the READMEs, delete the copy of LLVM, and move this plan to `plan/done/`.
+1. ~~Write the result into the study: a section with a table for each place, the doors with their
+   evidence and their proposed rules, and the lists "What the audit did not read" and "What is
+   open". Update the READMEs, delete the copy of LLVM, and move this plan to `plan/done/`.~~
+   Done. The section "The read of the places that the audit did not read" of
+   `equal-summary/README.md` takes the place of the list "What the audit did not read". It has
+   one table of 19 places, D6, D7 and N6 with their evidence, and four proposed rules: D6, two
+   forms of D7, and N6. The assistant recommends the rule of D6 and the form of D7 in the
+   compiler. A third form of D7, a safepoint at each entry in an image, is not proposed, because
+   it makes stock code slower. The row of `ExpandAtomicModifyPass` in the table of the audit, "The
+   answer", "The places that are not sure", "Not examined", "What is open" and "The sources"
+   changed with it, and so did `holder-tree/README.md`, `one-server/README.md`,
+   `design/tour-server.md` and `plan/pending/README.md`. The copy of LLVM and the depot of the
+   probe in `/var/tmp` are deleted.
 
 ## 5. When the plan stops
 

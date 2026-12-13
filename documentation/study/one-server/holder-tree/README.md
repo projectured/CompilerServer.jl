@@ -233,7 +233,10 @@ a small case. The Julia of `current-code` closes the fifth door, a call with the
 instance of a changed method (that study, "The change of Julia"). The stop also compares the
 whole form of the entry of the old and the new code, and the refined result as an object
 (`find_form_difference`, `has_same_refined_result`), and `check_rules.jl` checks both on a small
-case (that study, "The checks of N3 and N5, and the read of N4").
+case (that study, "The checks of N3 and N5, and the read of N4"). A read of the places that the
+audit did not read found two more doors, D6 and D7, and one case that is not sure, N6 (that
+study, "The read of the places that the audit did not read"). Their rules are proposed and are
+not in `stop.jl`.
 
 **The facts found in this work:**
 
@@ -534,7 +537,9 @@ bounded-run start check-rules --memory 4G --time 10m -- \
   difference), and `current-5a` and `current-5b` (the measure). The run `proof-3` is the stop
   with the checks of the form of the entry and of the refined result as an object, and its facts
   have the counts `stop_refined_*`. The folders `call-form` and `pass-probe` have the output of
-  the probes `equal-summary/trace/call_form_probe.jl` and `equal-summary/trace/pass_probe/`.
+  the probes `equal-summary/trace/call_form_probe.jl` and `equal-summary/trace/pass_probe/`. The
+  folders `unread-generator` and `unread-atomic-copy` have the output of the probes
+  `equal-summary/trace/generator_macro_probe.jl` and `equal-summary/trace/atomic_copy_probe/`.
 - `record/calls-platform`: the facts of the record of each platform part (`PART.tsv`), its log,
   the list of the fast parts and the sample. The calls themselves (16 MB) are not in the study:
   `holder_tree.jl record` makes them again.

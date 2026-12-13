@@ -536,7 +536,9 @@ take about 7 s.
 - **The proof that the stop keeps only correct code.** An audit of each place that reads a
   callee found five ways in which kept code can depend on a changed body outside the trace.
   Rules over the stored data close four of them, and the rule of `current-code` closes the
-  fifth. The audit did not read each place of the compiler and of the runtime.
+  fifth. A read of the places that the audit did not read found two more: a macro in a
+  generated body, and a copy that a pass of LLVM makes for an atomic modify in an image. Their
+  rules are proposed and are not in the stop.
 - **A test part that reads more than its code.** The rule of the reached parts holds only for
   a part whose result follows from the code that it calls. A part that reads a data file or
   the clock needs a declaration.
