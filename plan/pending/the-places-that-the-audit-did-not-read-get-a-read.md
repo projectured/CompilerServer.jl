@@ -107,10 +107,24 @@ survey.
 Read the parts of an image apart from the link of a call (`aotcompile.cpp`, the tables that a
 load fills in `staticdata.c`), from the survey.
 
-### R5 EscapeAnalysis and the tfuncs
+### R5 EscapeAnalysis and the tfuncs — done (2026-12-13)
 
-Read what the escape analysis of a caller takes from a callee, and each tfunc that reads more
-than the types of its arguments, from the survey.
+1. ~~Read what the escape analysis of a caller takes from a callee, and each tfunc that reads more
+   than the types of its arguments, from the survey.~~ Done, no door. The escape analysis of a
+   caller reads one thing of a callee at a statement `:invoke`: its escape facts in
+   `analysis_results`, or, with none, a flag from its effects (`escape_invoke!`,
+   `ssair/EscapeAnalysis.jl:964-974`; `GetNativeEscapeCache`, `optimize.jl:721-738`). The stop
+   compares both (`stop.jl:680-685`, and the effects). Two places use the result for the code of
+   the caller: the refined effects (`optimize.jl:747-748`) and the choice of a finalizer inline
+   (`ssair/passes.jl:1847`). A caller that holds a copy of a callee A reads the facts of a
+   callee B of A through that copy; when B fails the test, the walk ends A and then the caller.
+   The tfuncs: about 135 of 151 read only the types of their arguments. The others read a method
+   table or a binding (stock edges), the summary of a callee, or take a body through the inline
+   step with a trace entry (`abstract_modifyop!`, `abstract_finalizer`). The run of
+   `recursion_relation` (`abstractinterpretation.jl:847`) is in the audit already: choice, no
+   edge, as stock. The choice of `try_inline_finalizer!` not to inline reads the source of the
+   finalizer and writes no entry (`ssair/passes.jl:1647-1651`): class choice, the caller keeps a
+   plain call.
 
 ### R6 The function passes of LLVM and the back end
 
