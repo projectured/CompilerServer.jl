@@ -870,12 +870,54 @@ specialized signature.
 | `ExpandAtomicModifyPass`, `llvm-expand-atomic-modify.cpp:369` | It inlines the function of an atomic modify | trace: copy |
 | The attributes of a function of a code instance | They come from the types and from the result type (`NoReturn`, `codegen.cpp:9118`). No attribute says that the function has no effect, that it returns, or that it does not throw | summary |
 | The partitions of an image, `aotcompile.cpp:683-687`, 2282-2286 | A function of another partition is a declaration. Its body stays only with an inline attribute, which only the copies of an atomic modify have | trace: copy |
-| `GlobalOptPass`, `pipeline.cpp:361`, 417 | It can change the form of the call of a function that is internal and whose address no code takes | not sure (N4) |
+| `GlobalOptPass`, `pipeline.cpp:361`, 417 | It can change the form of the call of a function that is internal and whose address no code takes | no read: it changes no entry (the read of N4 below) |
 | `MultiVersioningPass`, `pipeline.cpp:395` | In an image for more than one processor target, it selects a clone by the body of the callee | not examined |
-| The back end | No option for work across functions is set in the tree | not sure (N4) |
+| The back end | No option for work across functions is set in the tree | no read: the options are off (the read of N4 below) |
 
 So in a module that holds the caller and the callee, no pass reads the body of
 the callee for the caller, apart from the atomic modify.
+
+### The read of N4: the passes and the entry of a code instance
+
+The read covers LLVM 23.1.4 of the branch `julia-23.1.4-1` of
+`JuliaLang/llvm-project`, and the JIT path of the tree `julia-current-code`.
+Each pass of the table sees more than one function. The question is whether it
+can change the entry of the function of a code instance: its calling convention
+or its type.
+
+| The pass or the option | What it can change at a function | Does it change an entry of a code instance? |
+| --- | --- | --- |
+| `ForceFunctionAttrsPass`, `pipeline.cpp:339` | It adds or removes the attributes that the options `-force-attribute`, `-force-remove-attribute` and `-forceattrs-csv-path` name (`ForceFunctionAttrs.cpp:21-41`) | No. The runs set none of these options |
+| `ConstantMergePass`, `pipeline.cpp:342` | It merges global variables only (`ConstantMerge.cpp:159`, 202) | No |
+| `GlobalOptPass`, `pipeline.cpp:361`, 417 | It changes the calling convention to `fastcc` or `coldcc`, and removes `inalloca`, `preallocated` and `nest` (`GlobalOpt.cpp:1932-2050`). Each change needs local linkage and an exact definition (lines 1986-1990). A change of the convention also needs the C convention or `X86_ThisCall`, no `musttail` call, and no taken address (`hasChangeableCCImpl`, lines 1715-1742). It also deletes a function that nothing uses, removes blocks that no path reaches, and sets `unnamed_addr` | No. A specialized entry has the convention `swiftcc`, because `gcstack_arg` is 1 by default (`init.c:670`; `codegen.cpp:9149-9150`). In an image, the table `jl_fvars` takes the address of each entry before the passes (`aotcompile.cpp:1392-1404`, 2390). In the JIT, each entry has external linkage (`codegen.cpp:8862`, 9128). Julia sets none of the three attributes on an entry |
+| `StripDeadPrototypesPass`, `pipeline.cpp:394` | It deletes a declaration that nothing uses (`StripDeadPrototypes.cpp:29-35`) | No. It deletes no definition |
+| `GlobalDCEPass`, `pipeline.cpp:418` | It deletes a global that nothing uses | No. In an image, `jl_fvars` uses each entry. In the JIT, each entry is external |
+| `AlwaysInlinerPass`, `pipeline.cpp:657` | It inlines a function with the attribute `alwaysinline` (`AlwaysInliner.cpp:103-121`) | No. Julia sets that attribute only on the helper of an atomic modify (`codegen.cpp:7783`), which is the class "trace: copy" above |
+| The call-graph passes of a plugin, `pipeline.cpp:377-390` | Each pass that a plugin registers | No. Julia registers none (no `register...EPCallback` in `src/`), so the pipeline walks no call graph |
+| The allocation of registers across functions (IPRA) | A caller uses the registers that its callee does not change (`-enable-ipra`, `TargetPassConfig.cpp:61`, 621-628) | No. The option is off by default (`TargetOptions.h:131`), x86 does not turn it on (`X86TargetMachine.h` has no `useIPRA`), and Julia does not set it |
+| The machine outliner | It moves equal sequences of instructions into new functions (`TargetPassConfig.cpp:1244-1250`) | No. x86 allows it (`X86TargetMachine.cpp:207`) but does not run it by default, and Julia does not set `-enable-machine-outliner` |
+
+The JIT path of Julia gives the entry the same standing:
+
+- Codegen makes the entries of a code instance with external linkage
+  (`codegen.cpp:8862`, 9128). The JIT gives each one an exported, callable
+  symbol (`jitlayers.cpp:1119-1138`).
+- A module of the JIT holds a batch of code instances (`jitlayers.cpp:569-592`).
+  A call inside the batch goes to the function in the module. A call to a code
+  instance of another module goes to the absolute address of its entry
+  (`linkCISymbol`, lines 2751-2785), or to a trampoline through `jl_invoke` (lines
+  2704-2716). A jump at the old entry reaches the first, and the change of Julia
+  covers the second.
+- No code of the JIT gives an entry local linkage before the passes. Only on
+  Windows does a private function become internal (`decorate_module`, lines
+  2885-2902).
+
+So in the tree, no pass and no option changes the calling convention or the type
+of an entry. Two kinds of input can change that: an option in
+`JULIA_LLVM_ARGS` (`-force-attribute`, `-enable-ipra`), and `gcstack_arg = 0` in
+the parameters of codegen, which gives an entry the C convention. The C
+convention alone is not enough for a change, because the address of an entry is
+taken in an image and the entry is external in the JIT.
 
 ### The runtime
 

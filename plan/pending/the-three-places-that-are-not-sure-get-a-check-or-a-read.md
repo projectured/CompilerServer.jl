@@ -228,10 +228,33 @@ refined result (`rettype_const`) is a constant, the fields of a `PartialStruct`,
   K2 (a new method with a type parameter for an old signature) does not occur in the sample.
 - No stop condition of K3 is true.
 
-### K4 The read of N4
+### K4 The read of N4 — done (2026-12-13)
 
-1. Fetch the files of decision 5, and read them and the JIT path of Julia.
-2. **The result:** the table of decision 5 in the study.
+1. ~~Fetch the files of decision 5, and read them and the JIT path of Julia.~~ Done: eleven
+   files of the branch `julia-23.1.4-1` (the six passes, `TargetPassConfig.cpp`,
+   `TargetOptions.h`, `X86TargetMachine.cpp`, `X86TargetMachine.h`, `X86ISelLowering.cpp`) in
+   `/var/tmp/llvm-read-k4`.
+2. ~~**The result:** the table of decision 5 in the study.~~ Done: `equal-summary/README.md`,
+   "The read of N4: the passes and the entry of a code instance".
+
+*Facts found in K4:*
+
+- No pass and no option of the tree changes the calling convention or the type of an entry.
+  `GlobalOptPass` is the only pass that can change a calling convention. It needs local linkage,
+  an exact definition, the C convention or `X86_ThisCall`, no `musttail` call, and no taken
+  address. An entry of a code instance fails three of these: it has `swiftcc` (`gcstack_arg = 1`),
+  its address is in `jl_fvars` in an image, and it is external in the JIT.
+- The options that work across functions in the back end (IPRA, the machine outliner) are off on
+  x86, and Julia sets neither.
+- Two inputs can change this: an option in `JULIA_LLVM_ARGS`, and `gcstack_arg = 0`. The stop
+  does not compare them. The runs of the tree set neither.
+- The JIT path of Julia: the entries are external, a module holds a batch of code instances, and
+  a call to another module goes to the address of the entry or to a trampoline through
+  `jl_invoke`.
+- The copy of the function of an atomic modify (`emit_always_inline`) is a private function in
+  the module of the caller, and no pass inlines it. The audit already has it as the class "trace:
+  copy", so the stop ends such a caller again. It is no new place.
+- No stop condition of K4 is true.
 
 ### K5 The probe of N4
 
