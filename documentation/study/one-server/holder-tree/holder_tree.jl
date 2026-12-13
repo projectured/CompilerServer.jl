@@ -1124,10 +1124,6 @@ end
 const OLD_METHODS = Ref(Base.IdSet{Any}())
 const OLD_CODE = Ref(Base.IdDict{Any, Tuple{UInt, UInt}}())   # each noted code instance: its pointer of the call and its entry
 
-# The pointer of the call of a code instance with a constant result: a call of it returns the
-# constant and compiles no body.
-get_constant_call() = UInt(unsafe_load(cglobal(:jl_fptr_const_return_addr, Ptr{Cvoid})))
-
 get_call_and_entry(ci::Core.CodeInstance) = (UInt(getfield(ci, :invoke)), UInt(getfield(ci, :specptr)))
 
 # The note of one method: whether it is old, and the code instances to note.

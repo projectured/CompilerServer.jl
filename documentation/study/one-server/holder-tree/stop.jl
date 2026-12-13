@@ -9,14 +9,16 @@
 # valid again when each summary that they read stays equal: they are kept.
 #
 # The audit of the study lists doors: places where kept code can differ from new code. The rules of
-# the list close the doors that stored data can show (`add_by_rules!`), and a jump at each old entry
-# closes the door of old machine code.
+# the list close the doors that stored data can show (`add_by_rules!`). Old code that kept code can
+# call leads to the new code: a jump at each old entry, and the forward for old code with no
+# machine code (`write_forwards!`).
 #
 # The compiler child and the holder compute the list with one function, `compute_stop`. The child
 # keeps code before its inference (`keep!`), and the holder keeps code between the install of a
 # file of changes and the stock check of its code. Both test the summaries of the members of the
 # list (`test_summaries!`), and end the kept callers of a member again when its summary is not
-# equal. The holder then writes a jump at each old entry of a member to its new entry.
+# equal. The holder then writes a jump at each old entry of a member to its new entry, and the
+# forward.
 #
 # No function of this file makes a closure: the file of a child holds the closures that the child
 # runs (see `infer_marked!`).
@@ -28,6 +30,11 @@ const NO_CODE = Core.CodeInstance[]
 const O_RDWR = Cint(2)
 const PAGE = 4096
 const NO_CALLERS = Core.MethodInstance[]
+const FORM = 0x03   # the flags of a code instance for the form of the call of its machine code
+
+# The pointer of the call of a code instance with a constant result: a call of it returns the
+# constant and compiles no body.
+get_constant_call() = UInt(unsafe_load(cglobal(:jl_fptr_const_return_addr, Ptr{Cvoid})))
 
 struct Stop
     world::UInt                                         # the world before the change
@@ -269,7 +276,9 @@ end
 # has no trace, holds a value of a run of a callee that is of the cone or of a changed method, or
 # holds a copy of a member of the list. It also needs new code when the change is not a new body
 # for it: its method has no method in its place, it names a binding that the change set, or one
-# of its calls can find another method now (`scan_edges!`). It needs new code when its method has
+# of its calls can find another method now (`scan_edges!`). An instance of a method that an
+# earlier change replaced needs the new code of the instance of the method in its place
+# (`find_new_instance`): its own code holds the old body. It needs new code when its method has
 # a generator of its own (`has_own_generator`), and when it names an instance of a changed method
 # that had no code before the change (`find_no_code_callers`). The rules of a member then add more
 # (`add_by_rules!`). And it needs new code when its ended code is in no image: new code of a file
@@ -314,6 +323,9 @@ function compute_stop(world::UInt, changed::Base.IdSet{Any})
                 if find_current_method(current, m) === nothing
                     push!(list, mi)
                     counts["stop_of_gone"] += 1
+                elseif !is_current(m)
+                    push!(list, mi)
+                    counts["stop_old_instance"] += 1
                 elseif has_own_generator(m)
                     push!(list, mi)
                     counts["stop_generator"] += 1
@@ -401,7 +413,7 @@ end
 
 # The counts of the reasons for which a method instance goes into the list.
 const STOP_REASONS = ("stop_of_changed", "stop_no_trace", "stop_value", "stop_copy", "stop_cone_code", "stop_of_gone",
-                      "stop_binding", "stop_dispatch", "stop_in_no_image", "stop_generator", "stop_no_code",
+                      "stop_binding", "stop_dispatch", "stop_in_no_image", "stop_generator", "stop_old_instance", "stop_no_code",
                       "stop_exception", "stop_instance_edge", "stop_recursion")
 
 # ── the rules of the list ───────────────────────────────────────────────────
@@ -606,20 +618,26 @@ function has_kept_caller(stop::Stop, mi::Core.MethodInstance)
     return false
 end
 
-# Make the ended code of each kept method instance valid again, and put it back in the lists of
-# the callers of its callees. A callee of a method that dispatch does not find gets it in the list
-# of the instance of the method in its place.
+# Make the ended code of each kept method instance valid again.
 function keep!(stop::Stop)
     for mi in stop.kept, ci in stop.cone[mi]
-        stop.ended_at[ci] = ci.max_world
-        @atomic :monotonic ci.max_world = OPEN
-        isdefined(ci, :edges) || continue
-        Base.Compiler.store_backedges(ci, ci.edges)
-        for (signature, item) in Base.Compiler.ForwardToBackedgeIterator(ci.edges)
-            (item isa Core.MethodInstance && item.def isa Method && !is_current(item.def)) || continue
-            new = find_new_instance(stop, item)
-            new === nothing || Base.Compiler.add_backedge!(ci, signature, new)
-        end
+        make_valid_again!(stop, ci)
+    end
+    return nothing
+end
+
+# Make the ended code `ci` valid again, and put it back in the lists of the callers of its callees.
+# A callee of a method that dispatch does not find gets it in the list of the instance of the
+# method in its place.
+function make_valid_again!(stop::Stop, ci::Core.CodeInstance)
+    stop.ended_at[ci] = ci.max_world
+    @atomic :monotonic ci.max_world = OPEN
+    isdefined(ci, :edges) || return nothing
+    Base.Compiler.store_backedges(ci, ci.edges)
+    for (signature, item) in Base.Compiler.ForwardToBackedgeIterator(ci.edges)
+        (item isa Core.MethodInstance && item.def isa Method && !is_current(item.def)) || continue
+        new = find_new_instance(stop, item)
+        new === nothing || Base.Compiler.add_backedge!(ci, signature, new)
     end
     return nothing
 end
@@ -717,7 +735,8 @@ end
 
 # Test the summary of each member of the list that has a kept caller. With `machine_code` (the
 # holder), the new code must also have machine code when the old code has it, with the same form
-# of the call. The file of a child holds the new code of each member that the child marks, also
+# of the call, and a pointer of the call when old code needs the forward (`needs_forward`). The
+# file of a child holds the new code of each member that the child marks, also
 # when the exit compiles the member as another instance, so the holder tests what the child tests.
 # A member that fails ends its kept callers again through the walk of the runtime, which ends
 # each code that depends on them. Answers the method instances that end again.
@@ -740,6 +759,11 @@ function test_summaries!(stop::Stop, machine_code::Bool)
                 isempty(reason) || break
                 (old.flags & 0x1) != (new.flags & 0x1) && (reason = "call_form")
             end
+        end
+        if isempty(reason) && machine_code && getfield(new, :invoke) == C_NULL && needs_forward(stop, mi)
+            reason = is_current(mi.def::Method) ? "no_call_to_forward_ended" : "no_call_to_forward_old"
+            Base.isdispatchtuple(Base.get_ci_mi(new).specTypes) ||
+                (stop.counts["stop_failed_no_call_not_concrete"] = get(stop.counts, "stop_failed_no_call_not_concrete", 0) + 1)
         end
         isempty(reason) && continue
         push!(failed, mi)
@@ -874,6 +898,75 @@ function write_jumps!(stop::Stop)
     return nothing
 end
 
+# The old code of the member `mi` that must lead a call to the new code. For an instance of a
+# method that dispatch does not find: its valid code and the code that the change ended (the door
+# D3); the JIT and the runtime compile the old body for either one. For another member: the code
+# that the change ended and that has source, which kept code can call directly (the second form of
+# the door D3); the JIT compiles such code from its source (`add_codeinsts_to_jit!`), and infers
+# the instance again in the current world for ended code with no source.
+function list_code_to_lead(stop::Stop, mi::Core.MethodInstance)
+    ended = get(stop.cone, mi, NO_CODE)
+    found = Core.CodeInstance[]
+    if is_current(mi.def::Method)
+        for ci in ended
+            has_source(ci) && push!(found, ci)
+        end
+        return found
+    end
+    append!(found, ended)
+    for ci in list_code(mi, stop.world, true)
+        ci.max_world == OPEN && push!(found, ci)
+    end
+    return found
+end
+
+# Whether old code of the member `mi` needs the forward: code with no machine code and no constant
+# result. A call of such code compiles its old body.
+function needs_forward(stop::Stop, mi::Core.MethodInstance)
+    constant = get_constant_call()
+    for ci in list_code_to_lead(stop, mi)
+        UInt(getfield(ci, :specptr)) == 0 && UInt(getfield(ci, :invoke)) != constant && return true
+    end
+    return false
+end
+
+# The forward for each member with a kept caller (the door D3): each code of `list_code_to_lead`
+# with no machine code and no constant result gets the machine code of the new code: its entry,
+# the form of the call and the pointer of the call. A call of that code then runs the new body, and
+# the jump at each old entry covers the code with machine code. The ended code of an instance of a
+# method that dispatch does not find becomes valid again: a call of the runtime with that instance
+# finds no other code, and would compile the old body. The test of the summaries ended the kept
+# callers of a member whose new code has no pointer of the call.
+function write_forwards!(stop::Stop)
+    counts = stop.counts
+    counts["forwards"] = counts["forward_made_valid"] = counts["forward_members"] = counts["forward_old_left_ended"] = 0
+    constant = get_constant_call()
+    for mi in stop.list
+        old_method = !is_current(mi.def::Method)
+        if !has_kept_caller(stop, mi)
+            old_method && haskey(stop.cone, mi) && (counts["forward_old_left_ended"] += 1)
+            continue
+        end
+        new = find_new_code(stop, mi)
+        (new === nothing || getfield(new, :invoke) == C_NULL) && continue
+        forwards = counts["forwards"]
+        for ci in list_code_to_lead(stop, mi)
+            if UInt(getfield(ci, :specptr)) == 0 && UInt(getfield(ci, :invoke)) != constant
+                @atomic ci.specptr = getfield(new, :specptr)
+                @atomic ci.flags = (ci.flags & ~FORM) | (new.flags & FORM)
+                @atomic ci.invoke = getfield(new, :invoke)
+                counts["forwards"] += 1
+            end
+            if old_method && ci.max_world != OPEN
+                make_valid_again!(stop, ci)
+                counts["forward_made_valid"] += 1
+            end
+        end
+        counts["forwards"] > forwards && (counts["forward_members"] += 1)
+    end
+    return nothing
+end
+
 # The stop in a compiler child, after the apply: compute the list, keep the other code of the
 # cone, and answer the signatures and the method instances to compile: the calls of the records
 # with no valid code now, and the members of the list of `list_members_to_compile`.
@@ -986,6 +1079,9 @@ function stop_in_holder!(facts::Dict{String, Int}, world::UInt, replaced::Base.I
     started = time_ns()
     write_jumps!(stop)
     facts["stop_jump_us"] = round(Int, (time_ns() - started) / 1000)
+    started = time_ns()
+    write_forwards!(stop)
+    facts["stop_forward_us"] = round(Int, (time_ns() - started) / 1000)
     no_new = 0
     for mi in keys(stop.old)
         new = find_new_code(stop, mi)
@@ -1165,7 +1261,7 @@ const HOLDER_STOP_CALLS = Any[
     Tuple{typeof(stop_in_holder!), Dict{String, Int}, UInt, Base.IdSet{Any}, Vector{Any}, String},
     Tuple{typeof(compute_stop), UInt, Base.IdSet{Any}}, Tuple{typeof(keep!), Stop},
     Tuple{typeof(test_summaries!), Stop, Bool}, Tuple{typeof(write_jumps!), Stop},
-    Tuple{typeof(add_loaded_old_code!), Stop},
+    Tuple{typeof(add_loaded_old_code!), Stop}, Tuple{typeof(write_forwards!), Stop},
     Tuple{typeof(find_changed), Base.IdSet{Any}},
     Tuple{typeof(end_callers_again!), Stop, Vector{Core.MethodInstance}},
 ]

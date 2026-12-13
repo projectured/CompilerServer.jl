@@ -1,6 +1,7 @@
 # The stop closes each door that the audit found
 
-> **Status (2026-12-13): approved, in implementation.** The owner said "yes, implement the plan".
+> **Status (2026-12-13): approved; stopped at T4 by section 6.** T1 to T3 are done. T4 meets two
+> conditions of section 6 (see T4). The owner said "yes, implement the plan".
 > The owner said "yes" to the question "Do I write that plan, with no change of code before you
 > approve it?". Before that, the owner said "yes" to three questions: "Do I count what each rule
 > costs, with one run of the tree of holders that adds counts to the rule of the probe and changes
@@ -342,6 +343,53 @@ ended entry of the member, as `write_jumps!` does, and the rule of decision 7
    - Each test part passes.
 4. **The result:** how many members get a forward, how many have no new machine code at the
    load, and how many kept method instances the way back ends.
+
+**Stopped (2026-12-13) by section 6.** The code of T4 is in `stop.jl`: `write_forwards!`
+(decision 6 for code with no machine code), `make_valid_again!` and the reason
+`stop_old_instance` (decision 7), and the test of the pointer of the call in `test_summaries!`
+(decision 8). The record is `record/equal-summary/door-4`, with an empty store.
+
+| The count | B1 | B2 | W1 | W2 |
+| --- | --- | --- | --- | --- |
+| Members that get a forward | 1 | 15 | 0 | 17 |
+| Members with no pointer of the call for the forward (decision 8) | 2 | 2 | 37 | 248 |
+| of them, an instance of an old method | 2 | 2 | 37 | 246 |
+| of them, with a signature that is not concrete | 2 | 2 | 37 | 247 |
+| Kept method instances that the way back ends | 6,374 of 7,010 | 88 of 14,539 | 244 of 2,764 | 47,017 of 47,928 |
+| Members by the reason `stop_old_instance` | 0 | 0 | 0 | 0 |
+| Code that the stock check refused | none | 29 | 29 | 29 |
+
+| The measure | `door-2` | `door-4` |
+| --- | --- | --- |
+| Edit to the last result, W0 / W1 / W2 | 2.3 / 8.1 / 19.1 s | 2.3 / 19.4 / 102.4 s |
+| Peak of the sum of Pss after the edit | 2,837 MB | 7,323 MB |
+| Test parts: done / with a fail or an error | 46 / 0 | 46 / 0 |
+| Old bodies that the parts compiled | 0 | 0 |
+
+- **Two conditions of section 6 hold.** Few members have no pointer of the call for the forward,
+  but the way back for them ends most of the kept code: 91 % in B1 and 98 % in W2. The count
+  `rule-4` gave this size for one such member low in the cone. The last result of W2 comes at
+  102.4 s, later than with no stop (35.4 to 35.5 s). B1 is the parent of B2 and W1, so its way
+  back also reaches them.
+- **The members that stop the work.** Each is an instance of an old method with a kept caller.
+  Its old code has no machine code, and nearly each has a signature that is not concrete. At the
+  load its new code has no pointer of the call, so the forward has nothing to copy. A call of the
+  runtime with such an instance compiles the old body (T3), so the way back runs.
+- **The stock check refuses code below B1.** In B2, W1 and W2 it refuses 29 code instances of
+  the file: the recursion group of `sync_document!` and the chain of `drain_changes!`
+  (`stop-refused-*.tsv`). `door-2` had no refusal, and W0, which is below R, has none. The cause
+  is not found.
+- **The check of the loaded old body fails in W2.** The load adds 1 old body, and it gets no
+  jump: the way back ended the new code of 166 members (`jump_no_new_code`), that one too.
+- *Found in T4: the second form of D3 needs source.* `add_codeinsts_to_jit!` compiles ended code
+  from its source, and infers the instance again in the current world when the code has no
+  source. So for a member whose method is current, only ended code with source needs the
+  forward. A first run of `door-4` without this took ended code with no source too: 2,093
+  members of B2 then had no pointer of the call. That run is not kept.
+- *Found in T4: the edges do not show a direct call.* The compiler stores an edge of a bare
+  method instance for "regular dispatch" (`ForwardToBackedgeIterator`), so an edge does not tell
+  a direct call from a call through dispatch. Only the source of a kept caller shows its direct
+  calls.
 
 ### T5 The check of the kept code
 
