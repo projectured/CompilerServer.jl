@@ -96,16 +96,48 @@ These decisions are proposed by the assistant.
    each call it compares the world counter with the world of its cached target, and calls
    `jl_get_abi_converter` when they differ (line 8267). Class: run time, the lookup.
 
-### R3 The check at the load, and the interpreter
+### R3 The check at the load, and the interpreter — done (2026-12-13)
 
-Read the check of the code instances at the load of an image (`staticdata_utils.c`,
-`staticdata.c`, `Compiler/src/reinfer.jl`) and the interpreter (`interpreter.c`), from the
-survey.
+1. ~~Read the check of the code instances at the load of an image (`staticdata_utils.c`,
+   `staticdata.c`, `Compiler/src/reinfer.jl`) and the interpreter (`interpreter.c`), from the
+   survey.~~ Done, no door.
+   - The check never changes a code instance that was in memory before the load: one whose last
+     world is not the sentinel gives its own range at once (`reinfer.jl:236-242`). An edge that
+     names a replaced method is not valid (`method_is_latest_which`, lines 785-792). A callee code
+     instance gives its range to the caller (lines 377-409), so the check trusts each code
+     instance that the stop made valid again: the claim of the stop. The activation gives a code
+     instance of the file only its first world (`staticdata_utils.c:957`).
+   - The interpreter runs the lowered source of a method (`jl_code_or_ci_for_interpreter`,
+     `interpreter.c:880-919`), and each call in it goes through dispatch in the current world. A
+     statement `:invoke` comes to the interpreter only in an opaque closure from optimized IR,
+     which runs in its own world (line 990 on): as stock, and the section "A difference from stock
+     in an old world". A callee whose entry is the interpreter is reached through `jl_invoke`
+     (the trampoline of the link), so the rule of `current-code` covers it.
 
-### R4 The parts of an image
+### R4 The parts of an image — done (2026-12-13)
 
-Read the parts of an image apart from the link of a call (`aotcompile.cpp`, the tables that a
-load fills in `staticdata.c`), from the survey.
+1. ~~Read the parts of an image apart from the link of a call (`aotcompile.cpp`, the tables that a
+   load fills in `staticdata.c`), from the survey.~~ Done, no new door.
+   - The partitions put a caller and each callee of a direct call into one partition
+     (`partitionModule`, `aotcompile.cpp:1843-1935`), and the pipeline has no inliner apart from
+     `AlwaysInlinerPass`. The only copy is the callee of an atomic modify, and the inline step
+     writes its copy entry each time it makes `:invoke_modify` (`inlining.jl:1596`).
+   - The slot of a thunk gets `specptr.fptr` of a code instance of another image, one time at the
+     load (`staticdata.c:2925-2931`). The link can take an equal code instance of the same method
+     instance in place of the one that the edge names (`jl_get_ci_equiv_range`,
+     `aotcompile.cpp:1175-1177`). Both reach an old entry of a method instance, and the stop
+     writes a jump at `specptr` of each old code instance of a member (`stop.jl:952-981`). One case
+     is not sure: when a jump fails (D5), the rule ends the kept callers again, but new code of the
+     file that the link bound to that entry is not yet a caller, because the check inserts its
+     back edges after the stop. The count of failed jumps is 0 in each run.
+   - The data of a `@cfunction` in a file start with the world 0, so the first call asks
+     `jl_get_abi_converter`. It takes the cached code instance only while that one is valid
+     (`runtime_ccall.c:430-435`): run time, the lookup.
+   - Clones for more than one target: this build has one image target
+     (`Base.current_image_targets()`), so no image of the tree has clones. An image for more than
+     one target stays not examined.
+   - Code parts of a store link by name (`aotcompile.cpp:1141-1170`). The tree sets no provider
+     (`src/changes.jl`, `holder_tree.jl`), so the file of a compiler child has no code part.
 
 ### R5 EscapeAnalysis and the tfuncs — done (2026-12-13)
 
