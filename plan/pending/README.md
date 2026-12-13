@@ -26,6 +26,12 @@
   the design of the owner of 2026-12-11: a tree of holder processes that only load from the
   store and fork, with the compiler, a test part and an application as a fork at each level.
   They measure time, memory and sharing. The study is `documentation/study/one-server/`.
+- `a-change-stops-at-an-equal-summary-in-the-tree-of-holders.md`: proposed (2026-12-13), and no
+  step is started. A change of the body of a method ends the code of each caller today. The plan
+  puts a stop into the compiler child and the holder of the study: a list of the code that needs
+  new code, from the data that Julia stores, the other code of the cone valid again, and a jump
+  from old machine code to new machine code. It measures the time and the memory on the platform
+  sample. The study is `documentation/study/one-server/equal-summary/`.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its
