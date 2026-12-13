@@ -192,5 +192,46 @@ check("N5: the stored result of `(1, x)` is a partial struct ($(get_refined_kind
 check("N5: two inference runs of an equal body give the same refined result",
       OLD_PARTIAL !== NEW_PARTIAL && isempty(find_summary_difference(OLD_PARTIAL, NEW_PARTIAL)))
 
+# ── the form of the entry (N3) ──────────────────────────────────────────────
+
+# A boxed result and four arguments that need a box: the entry takes the form `args`. The second
+# method has an equal signature and a type parameter, which the method instance of the old types
+# needs at run time (the probe `equal-summary/trace/call_form_probe.jl`).
+@noinline form_args(@nospecialize(x::Vector), @nospecialize(a), @nospecialize(b), @nospecialize(c)) = x
+precompile(form_args, (Vector, Any, Any, Any))
+const FORM_OLD_INSTANCE = Base.method_instance(form_args, Tuple{Vector, Any, Any, Any})
+const FORM_OLD = first(list_code(FORM_OLD_INSTANCE, UInt(0), true))
+@noinline form_args(@nospecialize(x::Vector{T}), @nospecialize(a), @nospecialize(b), @nospecialize(c)) where {T} = x
+const FORM_NEW_INSTANCE = find_new_instance(Base.IdDict{Any, Any}(), FORM_OLD_INSTANCE)
+const FORM_NEW = Base.Compiler.typeinf_ext_toplevel(Base.Compiler.NativeInterpreter(), FORM_NEW_INSTANCE,
+                                                    Base.Compiler.SOURCE_MODE_ABI)
+invoke(form_args, Tuple{Vector, Any, Any, Any}, Any[1], 1, 2, 3)
+const FORM_RUN = find_valid_code(FORM_NEW_INSTANCE)
+
+# An equal signature with no type parameter, before and after the change: the same form.
+@noinline form_same(x::Int) = x + 1
+form_same(1)
+const SAME_OLD = first(list_code(instance(form_same), UInt(0), true))
+@noinline form_same(x::Int) = (nothing; x + 1)
+form_same(1)
+const SAME_NEW = first(list_code(instance(form_same), UInt(0), true))
+
+check("N3: the old entry takes the form args ($(get_entry_form(FORM_OLD)), flags $(FORM_OLD.flags))",
+      get_entry_form(FORM_OLD) === :args && (FORM_OLD.flags & 0x1) == 0)
+check("N3: the new instance for the old types is of the new method ($(FORM_NEW_INSTANCE.sparam_vals))",
+      FORM_NEW_INSTANCE !== FORM_OLD_INSTANCE && FORM_NEW_INSTANCE.def !== FORM_OLD_INSTANCE.def)
+check("N3: the old instance needs no type parameter, and the new one needs one",
+      !needs_type_parameters(FORM_OLD_INSTANCE) && needs_type_parameters(FORM_NEW_INSTANCE))
+check("N3: the types of the arguments are the same object",
+      get_call_types(FORM_OLD) === get_call_types(FORM_NEW))
+check("N3: the compare finds the other form of the code of inference ($(find_form_difference(FORM_OLD, FORM_NEW)))",
+      !isempty(find_form_difference(FORM_OLD, FORM_NEW)))
+check("N3: the compare finds the other form of the code that a run compiled " *
+      "($(FORM_RUN === nothing ? "no code" : string(get_entry_form(FORM_RUN), ", ", find_form_difference(FORM_OLD, FORM_RUN))))",
+      FORM_RUN === nothing || !isempty(find_form_difference(FORM_OLD, FORM_RUN)))
+check("N3: two code instances of an equal signature with no type parameter have the same form " *
+      "($(get_entry_form(SAME_OLD)), $(get_entry_form(SAME_NEW)))",
+      SAME_OLD !== SAME_NEW && isempty(find_form_difference(SAME_OLD, SAME_NEW)))
+
 println(FAILED[] == 0 ? "each check passes" : "$(FAILED[]) checks fail")
 exit(FAILED[] == 0 ? 0 : 1)

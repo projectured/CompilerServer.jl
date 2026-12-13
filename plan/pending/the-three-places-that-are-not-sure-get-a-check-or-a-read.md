@@ -173,10 +173,33 @@ refined result (`rettype_const`) is a constant, the fields of a `PartialStruct`,
 - Two inference runs of an equal body `(1, x)` store two partial structs in two vectors, and the
   object compare accepts them.
 
-### K2 The check of N3
+### K2 The check of N3 — done (2026-12-13)
 
-1. Write decision 2 in `stop.jl`, for `write_jumps!` and `test_summaries!`.
-2. Add the case of decision 4 for N3 to `check_rules.jl`. Each check of it passes.
+1. ~~Write decision 2 in `stop.jl`, for `write_jumps!` and `test_summaries!`.~~ Done:
+   `find_form_difference` compares four things of the old and the new code instance, in this
+   order: the flag `SPECPTR_SPECIALIZED` (`call_form_flag`), the kind of the entry
+   (`get_entry_form`: none, constant, args, type parameters, interpreted or specialized;
+   `call_form_entry`), the need of the type parameters at run time (`needs_type_parameters`, the
+   rule of `uses_specsig` in `codegen.cpp`; `call_form_type_parameters`), and the types of the
+   arguments (`get_call_types`, the `abi` of an ABI override or the `specTypes`;
+   `call_form_types`). `test_summaries!` refuses a member with the reason
+   `stop_failed_call_form_*`, and `write_jumps!` writes no jump and counts `jump_other_form`.
+2. ~~Add the case of decision 4 for N3 to `check_rules.jl`.~~ Done, and each of its 7 checks
+   passes, with the 23 checks before.
+
+*Facts found in K2* (the case in `check_rules.jl`, with the new Julia):
+
+- The old method `form_args(x::Vector, a, b, c)` with a boxed result and four arguments that need
+  a box has the entry `args` and flags 26 (no `SPECPTR_SPECIALIZED`). The new method with
+  `x::Vector{T} where {T}` gives for the old types a method instance with
+  `sparam_vals = svec(svec(T, true))`. That instance needs the type parameters at run time.
+- The code of inference for the new instance has no entry yet (`none`), and the compare refuses
+  it with `call_form_entry`. A call through `invoke` for the old types compiles no code instance
+  that the stop can find (`find_valid_code` gives `nothing`). So the case shows the refusal on
+  the code of inference, and the reason `call_form_type_parameters` stays a second guard for code
+  that has an entry.
+- Two code instances of `form_same(x::Int)` with an equal body have the entry `specialized` and
+  the same form, so the compare accepts them.
 
 ### K3 One run of the tree with the two checks (`proof-3`)
 

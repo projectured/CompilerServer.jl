@@ -738,6 +738,57 @@ function is_same_object_tree(@nospecialize(a), @nospecialize(b))
     return true
 end
 
+# The form of the entry of `code`: the kind of its pointer of the call. A pointer that is not one
+# of the runtime calls the specialized entry (a `jfptr` wrapper).
+function get_entry_form(code::Core.CodeInstance)
+    call = UInt(getfield(code, :invoke))
+    call == 0 && return :none
+    call == get_constant_call() && return :constant
+    call == UInt(unsafe_load(cglobal(:jl_fptr_args_addr, Ptr{Cvoid}))) && return :args
+    call == UInt(unsafe_load(cglobal(:jl_fptr_sparam_addr, Ptr{Cvoid}))) && return :type_parameters
+    call == UInt(unsafe_load(cglobal(:jl_fptr_interpret_call_addr, Ptr{Cvoid}))) && return :interpreted
+    return :specialized
+end
+
+# Whether the machine code of `mi` takes its type parameters at run time, as `uses_specsig` of the
+# code generator computes it (`codegen.cpp:3388-3400`): the method has more type parameters than
+# the method instance has values, or a value is not a type with no free variable.
+function needs_type_parameters(mi::Core.MethodInstance)
+    method = mi.def
+    method isa Method || return false
+    count = 0
+    signature = method.sig
+    while signature isa UnionAll
+        count += 1
+        signature = signature.body
+    end
+    count == length(mi.sparam_vals) || return true
+    for value in mi.sparam_vals
+        (value isa Core.SimpleVector || Base.has_free_typevars(value)) && return true
+    end
+    return false
+end
+
+# The types of the arguments of the entry of `code` (`get_ci_abi` of the code generator).
+function get_call_types(code::Core.CodeInstance)
+    def = code.def
+    def isa Core.ABIOverride && return def.abi
+    return Base.get_ci_mi(code).specTypes
+end
+
+# The part of the form of the entry in which two code instances differ, or "" when a call of the
+# old entry fits the new entry (`emit_invoke`, `codegen.cpp:6240-6266`): the flag of a specialized
+# entry, the kind of the pointer of the call, the type parameters at run time, and the types of the
+# arguments. The result type is part of the summary.
+function find_form_difference(old::Core.CodeInstance, new::Core.CodeInstance)
+    (old.flags & 0x1) == (new.flags & 0x1) || return "call_form_flag"
+    get_entry_form(old) === get_entry_form(new) || return "call_form_entry"
+    needs_type_parameters(Base.get_ci_mi(old)) == needs_type_parameters(Base.get_ci_mi(new)) ||
+        return "call_form_type_parameters"
+    get_call_types(old) === get_call_types(new) || return "call_form_types"
+    return ""
+end
+
 # The kind of the refined result of `code`, for the count of each kind: the key `stop_refined_*`.
 function get_refined_kind(code::Core.CodeInstance)
     result = Base.Compiler.cached_return_type(code)
@@ -779,7 +830,7 @@ end
 
 # Test the summary of each member of the list that has a kept caller. With `machine_code` (the
 # holder), the new code must also have machine code when the old code has it, with the same form
-# of the call. The file of a child holds the new code of each member that the child marks, also
+# of the entry (`find_form_difference`). The file of a child holds the new code of each member that the child marks, also
 # when the exit compiles the member as another instance, so the holder tests what the child tests.
 # A member that fails ends its kept callers again through the walk of the runtime, which ends
 # each code that depends on them. Answers the method instances that end again.
@@ -804,7 +855,7 @@ function test_summaries!(stop::Stop, machine_code::Bool)
             UInt(getfield(new, :specptr)) == 0 && (reason = "no_new_machine_code")
             for old in stop.old[mi]
                 isempty(reason) || break
-                (old.flags & 0x1) != (new.flags & 0x1) && (reason = "call_form")
+                reason = find_form_difference(old, new)
             end
         end
         isempty(reason) && continue
@@ -881,7 +932,7 @@ function add_loaded_old_code!(stop::Stop)
 end
 
 # A jump at each old entry of a member of the list to the entry of its new code (the door D5). A
-# jump needs new machine code with the same form of the call, and an old entry at a multiple of 16
+# jump needs new machine code with the same form of the entry, and an old entry at a multiple of 16
 # bytes: the 14 bytes then end before the next function. The test of the summaries ends the kept
 # callers of a member with no new machine code or another form; the way back ends the kept
 # callers of a member with an old entry that takes no jump. The count `jump_at_loaded_code` is of
@@ -907,7 +958,7 @@ function write_jumps!(stop::Stop)
                 continue
             end
             for old in olds
-                if (old.flags & 0x1) != (new.flags & 0x1)
+                if !isempty(find_form_difference(old, new))
                     counts["jump_other_form"] += 1
                     continue
                 end
