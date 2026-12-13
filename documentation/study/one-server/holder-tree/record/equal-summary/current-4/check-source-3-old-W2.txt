@@ -1,0 +1,45 @@
+MethodInstance for ProjecturedKernel.ReferenceModule._take_leading_steps(::ProjecturedKernel.ReferenceModule.EmptyReference, ::Int64)
+1  Base.:(===)(_3, 0)
+2  goto %41 if not %1
+3  ProjecturedKernel.ReferenceModule.getfield(_2, :type)
+4  $(Expr(:invoke, MethodInstance for getindex(::ProjecturedKernel.CellModule.Cell), BindingPartition(for Base.getindex: 909:∞ [exported] - constant binding), :(%3)))
+5  ProjecturedKernel.ReferenceModule.isa(%4, ProjecturedKernel.CellModule.AbstractCell)
+6  goto %9 if not %5
+7  Core.PiNode(:(%4), ProjecturedKernel.CellModule.AbstractCell)
+8  goto %26
+9  (isa)(%4, ProjecturedKernel.CellModule.Computation)
+10  goto %23 if not %9
+11  Core.PiNode(:(%4), ProjecturedKernel.CellModule.Computation)
+12  %new(ProjecturedKernel.CellModule.Cell)
+13  Base.setfield!(%12, :value, ProjecturedKernel.CellModule.nothing)
+14  Base.getfield(%11, :computation)
+15  Base.setfield!(%12, :computation, %14)
+16  Base.setfield!(%12, :state, ProjecturedKernel.CellModule._INVALID)
+17  Base.setfield!(%12, :is_provisional, false)
+18  Base.setfield!(%12, :is_asking_again, false)
+19  Base.setfield!(%12, :swept_length, 0x00000000)
+20  Base.setfield!(%12, :dependencies, ProjecturedKernel.CellModule.nothing)
+21  Base.setfield!(%12, :dependents, ProjecturedKernel.CellModule.nothing)
+22  goto %25
+23  %new(ProjecturedKernel.CellModule.Cell, %4, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule._VALID, false, false, 0x00000000, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule.nothing)
+24  goto %25
+25  φ (%22 => %12, %24 => %23)
+26  φ (%8 => %7, %25 => %25)
+27  %26 isa ProjecturedKernel.CellModule.Cell
+28  goto %30 if not %27
+29  goto %37
+30  (isa)(%26, ProjecturedKernel.CellModule.Cell)
+31  goto %34 if not %30
+32  Core.PiNode(:(%26), ProjecturedKernel.CellModule.Cell)
+33  goto %36
+34  Core.throw_methoderror(Base.convert, ProjecturedKernel.CellModule.Cell, %26)
+35  unreachable
+36  nothing
+37  φ (%29 => %26, %36 => %32)
+38  %new(ProjecturedKernel.ReferenceModule.EmptyReference, %37)
+39  goto %40
+40  return %38
+41  nothing
+42  %new(ProjecturedKernel.CellModule.Cell, ProjecturedKernel.ReferenceModule.nothing, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule._VALID, false, false, 0x00000000, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule.nothing)
+43  %new(ProjecturedKernel.ReferenceModule.EmptyReference, %42)
+44  return %43

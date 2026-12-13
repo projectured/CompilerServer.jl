@@ -2,7 +2,7 @@
 
 > **Status (2026-12-13): approved; in work.** The owner said "yes, implement the plan".
 > Steps done: J1 (the change of Julia, `579d3af441` on `current-code`, local), J2 (the probe),
-> J3 (the stop with the new Julia, `current-3`).
+> J3 (the stop with the new Julia, `current-3`), J4 (the check of the kept code, `current-4`).
 >
 > The owner said "yes, write the plan" to the
 > question "Do I write that plan now, and wait for your approval before I change any code?".
@@ -271,12 +271,28 @@ the options `--infer-threads 16` and `--stop`), in one job of `bounded-run`, now
      12 package images in 34 s and `CompilerServer` in 3 s again. After that load each step of the
      setup takes the same time as in `door-2`. The runs of J5 have no such cost.
 
-### J4 The check of the kept code
+### J4 The check of the kept code — done (2026-12-13)
 
-1. One run with `--check-stop` (`current-4`), as T5 of the plan of the doors: a child infers the
-   whole cone again and compares each kept method instance with its old code.
-2. **The check:** the differences are of the kind that S5 of the plan of the stop found (1 in B2
-   and 6 to 12 in W2, none from the change), and not more.
+1. ~~One run with `--check-stop` (`current-4`), as T5 of the plan of the doors: a child infers the
+   whole cone again and compares each kept method instance with its old code.~~ Done. The record
+   is `holder-tree/record/equal-summary/current-4`. Each of the 46 part runs ends with `done`.
+2. **The check — it holds.** The differences are the same method instances as in the record
+   `stop-s5a`, and no other:
+
+   | | B1 | B2 | W1 | W2 |
+   | --- | --- | --- | --- | --- |
+   | Kept method instances | 7,010 | 18,496 | 8,343 | 48,754 |
+   | With an old stored source, compared | 3,502 | 7,969 | 3,738 | 13,880 |
+   | A different summary | 0 | 0 | 0 | 0 |
+   | A different source | 0 | 1 | 0 | 12 |
+   | Of them, also in `stop-s5a` | | 1 | | 12 |
+
+   S5 read each of these 13 method instances, and found the cause in the stock compiler: the
+   source depends on whether the code of a callee comes from the same inference run or from the
+   cache. In W2 the check keeps 10 method instances less than `stop-s5a` (48,764), and compares 3
+   sources less (13,883). The new Julia is not the cause: in the stop mode it keeps the same count
+   as the old Julia (48,900 in `door-2` and in `current-3`). The rules of the doors took away 15
+   kept method instances of W2 with the old Julia, from `door-1b` (48,915) to `door-2`.
 
 ### J5 The measure
 

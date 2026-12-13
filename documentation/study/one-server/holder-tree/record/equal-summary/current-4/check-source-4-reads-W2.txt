@@ -1,0 +1,24 @@
+MethodInstance for ProjecturedPlatform.UndoModule._is_no_edit(::ProjecturedKernel.OperationModule.CompoundOperation)
+old code
+copy	MethodInstance for getproperty(::ProjecturedKernel.OperationModule.CompoundOperation, ::Symbol)	outside, stored source
+copy	MethodInstance for Base.var"#all#833"(::Colon, ::typeof(all), ::typeof(ProjecturedPlatform.UndoModule._is_no_edit), ::Vector{Any})	kept, stored source
+copy	MethodInstance for isempty(::Vector{Any})	outside, stored source
+copy	MethodInstance for !(::Bool)	outside, stored source
+copy	MethodInstance for all(::typeof(ProjecturedPlatform.UndoModule._is_no_edit), ::Vector{Any})	kept, stored source
+edge	MethodInstance for ProjecturedPlatform.UndoModule._writes_view_state_field(::ProjecturedKernel.OperationModule.CompoundOperation)	outside, no source (UInt8)
+edge	MethodInstance for getproperty(::ProjecturedKernel.OperationModule.CompoundOperation, ::Symbol)	outside, stored source
+edge	MethodInstance for isempty(::Vector{Any})	outside, stored source
+edge	MethodInstance for !(::Bool)	outside, stored source
+edge	MethodInstance for all(::typeof(ProjecturedPlatform.UndoModule._is_no_edit), ::Vector{Any})	kept, stored source
+edge	MethodInstance for Base.var"#all#833"(::Colon, ::typeof(all), ::typeof(ProjecturedPlatform.UndoModule._is_no_edit), ::Vector{Any})	kept, stored source
+edge	MethodInstance for Base._all(::typeof(ProjecturedPlatform.UndoModule._is_no_edit), ::Vector{Any}, ::Colon)	kept, stored source
+new code
+copy	MethodInstance for getproperty(::ProjecturedKernel.OperationModule.CompoundOperation, ::Symbol)	outside, stored source
+copy	MethodInstance for isempty(::Vector{Any})	outside, stored source
+copy	MethodInstance for !(::Bool)	outside, stored source
+copy	MethodInstance for all(::typeof(ProjecturedPlatform.UndoModule._is_no_edit), ::Vector{Any})	kept, stored source
+edge	MethodInstance for ProjecturedPlatform.UndoModule._writes_view_state_field(::ProjecturedKernel.OperationModule.CompoundOperation)	outside, no source (UInt8)
+edge	MethodInstance for getproperty(::ProjecturedKernel.OperationModule.CompoundOperation, ::Symbol)	outside, stored source
+edge	MethodInstance for isempty(::Vector{Any})	outside, stored source
+edge	MethodInstance for !(::Bool)	outside, stored source
+edge	MethodInstance for all(::typeof(ProjecturedPlatform.UndoModule._is_no_edit), ::Vector{Any})	kept, stored source

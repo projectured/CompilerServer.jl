@@ -1,0 +1,71 @@
+MethodInstance for ProjecturedKernel.ReferenceModule._make_copied_rest(::ProjecturedKernel.ReferenceModule.ConcreteReference)
+1  ProjecturedKernel.ReferenceModule.getfield(_2, :head)
+2  $(Expr(:invoke, MethodInstance for getindex(::ProjecturedKernel.CellModule.Cell), BindingPartition(for Base.getindex: 909:∞ [exported] - constant binding), :(%1)))
+3  ProjecturedKernel.ReferenceModule.getfield(_2, :tail)
+4  $(Expr(:invoke, MethodInstance for getindex(::ProjecturedKernel.CellModule.Cell), BindingPartition(for Base.getindex: 909:∞ [exported] - constant binding), :(%3)))
+5  %new(ProjecturedKernel.CellModule.Cell, ProjecturedKernel.ReferenceModule.nothing, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule._VALID, false, false, 0x00000000, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule.nothing)
+6  ProjecturedKernel.ReferenceModule.isa(%2, ProjecturedKernel.CellModule.AbstractCell)
+7  goto %10 if not %6
+8  Core.PiNode(:(%2), ProjecturedKernel.CellModule.AbstractCell)
+9  goto %27
+10  (isa)(%2, ProjecturedKernel.CellModule.Computation)
+11  goto %24 if not %10
+12  Core.PiNode(:(%2), ProjecturedKernel.CellModule.Computation)
+13  %new(ProjecturedKernel.CellModule.Cell)
+14  Base.setfield!(%13, :value, ProjecturedKernel.CellModule.nothing)
+15  Base.getfield(%12, :computation)
+16  Base.setfield!(%13, :computation, %15)
+17  Base.setfield!(%13, :state, ProjecturedKernel.CellModule._INVALID)
+18  Base.setfield!(%13, :is_provisional, false)
+19  Base.setfield!(%13, :is_asking_again, false)
+20  Base.setfield!(%13, :swept_length, 0x00000000)
+21  Base.setfield!(%13, :dependencies, ProjecturedKernel.CellModule.nothing)
+22  Base.setfield!(%13, :dependents, ProjecturedKernel.CellModule.nothing)
+23  goto %26
+24  %new(ProjecturedKernel.CellModule.Cell, %2, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule._VALID, false, false, 0x00000000, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule.nothing)
+25  goto %26
+26  φ (%23 => %13, %25 => %24)
+27  φ (%9 => %8, %26 => %26)
+28  %27 isa ProjecturedKernel.CellModule.Cell
+29  goto %31 if not %28
+30  goto %34
+31  (isa)(%27, ProjecturedKernel.CellModule.Cell)
+32  goto %39 if not %31
+33  Core.PiNode(:(%27), ProjecturedKernel.CellModule.Cell)
+34  φ (%30 => %27, %33 => %33)
+35  ProjecturedKernel.ReferenceModule.isa(%4, ProjecturedKernel.CellModule.AbstractCell)
+36  goto %41 if not %35
+37  Core.PiNode(:(%4), ProjecturedKernel.CellModule.AbstractCell)
+38  goto %58
+39  Core.throw_methoderror(Base.convert, ProjecturedKernel.CellModule.Cell, %27)
+40  unreachable
+41  (isa)(%4, ProjecturedKernel.CellModule.Computation)
+42  goto %55 if not %41
+43  Core.PiNode(:(%4), ProjecturedKernel.CellModule.Computation)
+44  %new(ProjecturedKernel.CellModule.Cell)
+45  Base.setfield!(%44, :value, ProjecturedKernel.CellModule.nothing)
+46  Base.getfield(%43, :computation)
+47  Base.setfield!(%44, :computation, %46)
+48  Base.setfield!(%44, :state, ProjecturedKernel.CellModule._INVALID)
+49  Base.setfield!(%44, :is_provisional, false)
+50  Base.setfield!(%44, :is_asking_again, false)
+51  Base.setfield!(%44, :swept_length, 0x00000000)
+52  Base.setfield!(%44, :dependencies, ProjecturedKernel.CellModule.nothing)
+53  Base.setfield!(%44, :dependents, ProjecturedKernel.CellModule.nothing)
+54  goto %57
+55  %new(ProjecturedKernel.CellModule.Cell, %4, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule._VALID, false, false, 0x00000000, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule.nothing)
+56  goto %57
+57  φ (%54 => %44, %56 => %55)
+58  φ (%38 => %37, %57 => %57)
+59  %58 isa ProjecturedKernel.CellModule.Cell
+60  goto %62 if not %59
+61  goto %65
+62  (isa)(%58, ProjecturedKernel.CellModule.Cell)
+63  goto %68 if not %62
+64  Core.PiNode(:(%58), ProjecturedKernel.CellModule.Cell)
+65  φ (%61 => %58, %64 => %64)
+66  %new(ProjecturedKernel.ReferenceModule.ConcreteReference, %5, %34, %65)
+67  goto %70
+68  Core.throw_methoderror(Base.convert, ProjecturedKernel.CellModule.Cell, %58)
+69  unreachable
+70  return %66

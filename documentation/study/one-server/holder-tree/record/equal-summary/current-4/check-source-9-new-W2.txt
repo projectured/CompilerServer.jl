@@ -1,0 +1,15 @@
+MethodInstance for is_undo_step(::Nothing, ::ProjecturedKernel.OperationModule.CompoundOperation)
+1  nothing
+2  Base.getfield(_3, :operations)
+3  Base.getfield(%2, :size)
+4  Base.getfield(%3, 1)
+5  Base.:(===)(%4, 0)
+6  Base.not_int(%5)
+7  goto %11 if not %6
+8  Base.getfield(_3, :operations)
+9  $(Expr(:invoke, MethodInstance for Base.var"#all#833"(::Colon, ::typeof(all), ::Function, ::Vector{Any}), BindingPartition(for Base.:(var"#all#833"): 25046:∞ - constant binding), BindingPartition(for Base.:(:): 1032:∞ [exported] - constant binding), BindingPartition(for ProjecturedPlatform.UndoModule.all: 44340:∞ - implicit `using` resolved to constant), BindingPartition(for ProjecturedPlatform.UndoModule._is_no_edit: 44340:∞ - constant binding), :(%8)))
+10  goto %12
+11  goto %12
+12  φ (%10 => %9, %11 => false)
+13  Base.not_int(%12)
+14  return %13
