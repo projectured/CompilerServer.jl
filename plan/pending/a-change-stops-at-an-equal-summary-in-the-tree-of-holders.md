@@ -1,6 +1,10 @@
 # A change stops at an equal summary in the tree of holders
 
-> **Status (2026-12-13): in work at S4a. S1 and S2 are done.** S3 and S4 stopped by section 6.
+> **Status (2026-12-13): stopped at S5 by section 6. S1, S2, S4a, S3 and S4 are done.** The check
+> of S5 finds kept method instances with a different source: 1 in B2 and 6 to 12 in W2. No
+> difference is a read of the change: the stock compiler gives another source when the code of a
+> callee comes from the same inference run than when it comes from the cache. S6 and S7 did not
+> run. The first time, S3 and S4 stopped by section 6.
 > Then the owner said "yes" to the question "Do I change the compiler on the local branch
 > read-trace, so that the file of a child also keeps the inferred code of each member that has a
 > kept caller, and then run S3 to S6 again?". The step S4a holds that change. The owner said
@@ -95,6 +99,17 @@ Each decision is proposed by the assistant.
    - has callees and no trace, or
    - holds a value of a callee that is in the cone or is of a changed method, or
    - holds a copy of code of a member of the list.
+
+   *Found in S3 after S4a:* a change can be more than a new body, and the stop must not keep code
+   that such a change ended. So a method instance of the cone is also in the list when:
+   - its method has no method in its place, or
+   - its ended code names a binding that the change set, or
+   - one of its calls can find a method that the change added, or names a method that has no
+     method in its place, or
+   - its ended code is in no image. A holder made that code in memory. The writer copies it into
+     the file of a child, and the stock check of a holder refuses the copy, because the copy
+     names ended code of a member. The body of such code did not change, so it joins the list
+     after the rule of the copy: a caller with a copy of it is not in the list for that copy.
 
    The other code of the cone read only summaries. It is kept when decision 7 holds.
 3. **The child and the holder each compute the list, with one function.** The trace is in the
@@ -225,7 +240,7 @@ The compiler child of W2 needs 28.1 to 28.9 s, and writes 49,754 code instances.
    - The size of the package files, the time of the first setup, and the numbers of section 5,
      each against the base of S1.
 
-### S3 The stop in a compiler child — stopped (2026-12-13), see the result of S3 and S4
+### S3 The stop in a compiler child — done (2026-12-13) after S4a, see the two results of S3 and S4
 
 1. A function makes the list from the cone and its traces, as decision 2 says.
 2. With `--stop`, a child makes the list after its apply, keeps the other code of the cone
@@ -237,7 +252,7 @@ The compiler child of W2 needs 28.1 to 28.9 s, and writes 49,754 code instances.
 4. **The check:** the facts of the children of B1, B2, W1 and W2. The file of each has only the
    code of the list and what the recorded calls need. No part runs in this step.
 
-### S4 The stop in a holder — stopped (2026-12-13), see the result of S3 and S4
+### S4 The stop in a holder — done (2026-12-13) after S4a, see the two results of S3 and S4
 
 1. With `--stop`, a holder takes the world before the load, loads the file, installs it, makes
    the list, keeps the other code of the cone, runs the stock check of the new code, and writes
@@ -248,7 +263,7 @@ The compiler child of W2 needs 28.1 to 28.9 s, and writes 49,754 code instances.
    instance of the file is valid after the load. No member of the list is without new machine
    code.
 
-### The result of S3 and S4
+### The result of S3 and S4, before S4a
 
 The children keep most of the cone, and a child with the stop is faster. But a holder can not
 test most members of the list, because their new code is not in the file. Then the holder ends
@@ -319,7 +334,7 @@ decision 3 rejected.
    before the change does not count. With no failed test in the holder, they are those of the
    base.
 
-### S4a The file keeps the inferred code of a requested instance (the owner's yes, 2026-12-13)
+### S4a The file keeps the inferred code of a requested instance — done (2026-12-13, the owner's yes)
 
 The owner asked whether the files grow much, and whether a result file of the child is enough.
 Then the owner said "yes" to the change of the compiler.
@@ -356,7 +371,77 @@ the files grow by machine code.
    the numbers of S2.
 4. S3 and S4 run again, with no reason `not_in_file` in the child.
 
-### S5 The kept code is correct
+**The result of S4a.**
+
+- The change is the commit `7affc5401f` of the branch `read-trace` (local, not pushed).
+  `compile_and_emit_native` collects each requested instance that it compiles as another
+  instance, gets its code instance from inference (`typeinf_ext`), and gives it to
+  `typeinf_ext_toplevel`, which adds it to the list of the caches of the image. The code
+  instance also goes into the list of the code that the image stores with no compile.
+- One build of Julia: 5 min 06 s. The precompile tests: 826 pass, 1 broken, 0 fail. The compiler
+  tests: 558,528 pass, 50 broken, 0 fail.
+- The check of step 2 is a new test in `test/precompile.jl`: "a request for an instance that
+  compiles as another instance". A process that loads the image finds the inferred code of the
+  requested instance valid, with its exact result type.
+- The package files have 146,489,876 bytes, against 146,492,516 bytes in S2.
+- Run `stop-s4a`, with no stop, repeats S2: from the edit to the last result 2.0 / 17.3 / 35.6 s
+  for W0 / W1 / W2. The compiler children need 11.2 s (B1), 21.6 s (B2), 11.4 s (W1) and 29.2 s
+  (W2). The store has 383,440 kB, against 383,416 kB.
+
+### The result of S3 and S4, after S4a
+
+The stop works in the children and in the holders. Each holder finds the new code of each member
+of its list, no test of a summary fails, and no kept code ends again. Each part of each worktree
+passes before and after its change.
+
+**The run `stop-s4h`** (an empty store, with the stop; in brackets the run `stop-s4a` with no
+stop). It is one run, and it is not the measure of S6.
+
+| | B1 | B2 | W1 | W2 |
+| --- | --- | --- | --- | --- |
+| The cone, with no instance of a changed method | 7,010 | 20,784 | 8,379 | 49,355 |
+| The list | 6 | 2,776 | 102 | 922 |
+| Its reasons: a changed method / a copy / a value / a call that can find another method / code in no image | 6 / 0 / 0 / 0 / 0 | 517 / 2,205 / 4 / 10 / 40 | 66 / 36 / 0 / 0 / 0 | 482 / 273 / 0 / 22 / 145 |
+| Kept | 7,010 | 18,525 | 8,343 | 48,915 |
+| Members that the child tests | 6 | 2,262 | 71 | 765 |
+| The test fails, in the child and in the holder | 0 | 0 | 0 | 0 |
+| Ended again | 0 | 0 | 0 | 0 |
+| Members with no new machine code | 0 | 0 | 0 | 0 |
+| Valid code instances of the file, in the holder | 1,106 | 4,366 | 1,135 | 1,937 |
+| Jumps | 1 | 402 | 31 | 205 |
+| The compiler child | 2.1 s (11.2 s) | 3.9 s (21.6 s) | 2.1 s (11.4 s) | 11.2 s (29.2 s) |
+| The peak of the compiler child | 873 MB (2,332 MB) | 1,113 MB (4,589 MB) | 871 MB (1,908 MB) | 2,097 MB (5,529 MB) |
+| Marks of the child | 193 (1,642) | 2,837 (3,300) | 287 (1,728) | 1,018 (6,687) |
+
+The list of each holder has the size of the list of its child. In the child of W2, inference
+needs 1.9 s, and the exit with the rest needs 10.3 s.
+
+| The measure of the run | With the stop (`stop-s4h`) | With no stop (`stop-s4a`) |
+| --- | --- | --- |
+| The edit to the last result, W0 / W1 / W2 | 2.1 / 8.0 / 18.0 s | 2.0 / 17.3 / 35.6 s |
+| The parts of W1 and of W2, before / after the change | 5.8 / 5.7 s, and 5.8 / 5.7 s | 5.8 / 5.7 s, and 5.8 / 5.9 s |
+| The last worktree is ready | 59.0 s | 85.0 s |
+| The peak of the sum of Pss after the edit | 2,755 MB | 5,971 MB |
+| The processor time after the edit | 41 s | 199 s |
+
+**Facts found and corrections made in `stop.jl` after S4a:**
+
+1. A member whose signature has free type parameters has no method for that signature
+   (`Base._which` gives nothing). The stop finds its new instance through the method in the
+   place of its method (`find_new_instance`).
+2. The test of the constant result uses the order of the lattice (`is_lattice_equal`). Two equal
+   partial structs are two objects, and the strict test failed 120 members of W2 for them.
+3. The list has the rules for a change that is not only a new body (decision 2). Section 7 keeps
+   the stock walk for such a change, so the stop must not keep what that walk ended. `keep!` also
+   puts a kept code instance into the list of the callers of the instance of the method in the
+   place of a replaced method.
+4. Kept code must be in an image (decision 2, the last rule). Without this rule, the stock check
+   refused 40 code instances of the file of B2 and 119 of W2, and the holder of W2 found no new
+   code for 19 members.
+5. When code in no image starts the rule of the copy, the lists are too large: 3,433 in B2 and
+   3,787 in W2 (run `stop-s4g`). So it joins the list after that rule.
+
+### S5 The kept code is correct — stopped (2026-12-13) by section 6
 
 1. Each part of each worktree passes before and after its change, as in each run of the study.
 2. One run with an option `--check-stop`. A child makes the list, and then does not keep: it
@@ -367,6 +452,69 @@ the files grow by machine code.
 3. **The check:** no kept method instance has a different summary or a different source. A
    difference is a read that the trace does not have. Then the plan stops, and the report names
    the place of the compiler.
+
+**The result.** Item 1 holds: each part of each worktree passes before and after its change
+(run `stop-s4h`). The check of item 3 does not pass as it is written. No summary differs, but
+some kept method instances have a different source. So the case of section 6 is true, the work
+stops here, and S6 and S7 did not run.
+
+| The run of the check | | B1 | B2 | W1 | W2 |
+| --- | --- | --- | --- | --- | --- |
+| `stop-s5a`, 16 inference threads | Kept method instances | 7,010 | 18,496 | 8,343 | 48,764 |
+| | With an old stored source, compared | 3,502 | 7,969 | 3,738 | 13,883 |
+| | A different summary | 0 | 0 | 0 | 0 |
+| | A different source, in three runs with equal input (the record holds the third) | 0 | 1 | 0 | 6, 6 and 12 |
+| `stop-s5b`, 1 inference thread | A different summary | 0 | 0 | 0 | 0 |
+| | A different source | 0 | 1 | 0 | 6 |
+
+**No difference is a read of the change.** The sentence of item 3, "a difference is a read that
+the trace does not have", does not hold for the stock compiler. The source that inference makes
+for a method instance depends on where the code of a callee comes from: from the same inference
+run (a local result), or from the cache. The old code and the new code of the check differ in
+this, for callees that the change did not touch. The facts:
+
+- The number of the differences changes between runs with equal input (6, 6 and 12 in W2). A
+  read of the change can not do that.
+- The one difference of B2 has the reverse direction in W2: the old code of B2 holds a copy and
+  its new code holds a call, and in W2 the old code holds the call and the new code the copy.
+- In each difference, the statements that differ come from a callee whose body the change did
+  not touch. The check writes the two sources and the reads of each difference
+  (`check-source-N-old-H.txt`, `-new-`, `-reads-` in the records of `stop-s5a` and `stop-s5b`).
+
+**The two places of the compiler** (both are stock code, and the branch `read-trace` did not
+change them):
+
+1. `const_prop_methodinstance_heuristic` in `Compiler/src/abstractinterpretation.jl`. Inference
+   gives the constant arguments of a call to the callee only when it has the local result of the
+   callee, and it has that result only when the same run inferred the callee. This gives 7 of
+   the 12 method instances with a difference:
+   - `ProjecturedPlatformTest._make_sized_picture_file(::String, ::Int64, ::Int64)` sets the
+     field `natural_size` of an image. With the constant, `find_declared_field_type` runs at
+     compile time, the body of `setproperty!` is small, and the caller holds a copy of it.
+     Without the constant, the caller holds a call of `setproperty!`.
+   - `_is_no_edit(::CompoundOperation)` calls `all(_is_no_edit, operations)`, and five instances
+     of `is_undo_step` hold a copy of it. With the constant function, the code calls
+     `Base._all(_is_no_edit, ...)`. Without it, the code calls the keyword body of `all`. These
+     6 are in one of the three runs with 16 threads, and not in the run with 1 thread.
+2. `retrieve_ir_for_inlining` for a local result, in `Compiler/src/ssair/inlining.jl`. The
+   inline step runs `cfg_simplify!` on a local result before the copy, and copies a stored source
+   as it is. This gives the other 5, all of `ReferenceModule`: `concat_references`,
+   `_take_leading_steps`, `_make_copied_rest`, and two instances of `_fold_reference_types`.
+   Their two sources have equal statements, in another order of the blocks, for the copy of the
+   constructor `EmptyReference(::Any)`.
+
+**What this means for the stop.** The check of item 3 can not tell a read that the trace lacks
+from this property of the compiler, so it does not prove what it was made to prove, and it does
+not disprove it. What the runs show: no summary differs for 82,613 kept method instances, each of
+the 12 method instances with a difference has a cause that is not the change, and each part
+passes with the kept code.
+A check that proves more needs one of these, and each is a decision of the owner:
+
+- The differences are read one by one, as here, and the check passes when each has a cause that
+  is not the change.
+- The compiler of the branch `read-trace` makes one source for a method instance, from the cache
+  or from a local result. That is a change of the two places above, and a new build of each
+  package file.
 
 ### S6 The measure
 
