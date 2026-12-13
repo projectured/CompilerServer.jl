@@ -1,8 +1,10 @@
 # A change stops at an equal summary in the tree of holders
 
-> **Status (2026-12-13): stopped at S3 and S4 by section 6. S1 and S2 are done.** The owner
-> decides the next step: see the result of S3 and S4. The owner said "yes, implement the plan" on
-> 2026-12-13. Before that, the owner said "yes" to the question
+> **Status (2026-12-13): in work at S4a. S1 and S2 are done.** S3 and S4 stopped by section 6.
+> Then the owner said "yes" to the question "Do I change the compiler on the local branch
+> read-trace, so that the file of a child also keeps the inferred code of each member that has a
+> kept caller, and then run S3 to S6 again?". The step S4a holds that change. The owner said
+> "yes, implement the plan" on 2026-12-13. Before that, the owner said "yes" to the question
 > "Do I write that plan, for the stop of a change in the tree of holders with a measure on the
 > platform sample, into the plan folder of CompilerServer.jl?". Then the owner said "yes" to the
 > question "Do I change the plan so that the compiler writes the mark, on a new local branch of
@@ -316,6 +318,43 @@ decision 3 rejected.
 6. The reached parts of a worktree change when its holder ends code again: a call with no code
    before the change does not count. With no failed test in the holder, they are those of the
    base.
+
+### S4a The file keeps the inferred code of a requested instance (the owner's yes, 2026-12-13)
+
+The owner asked whether the files grow much, and whether a result file of the child is enough.
+Then the owner said "yes" to the change of the compiler.
+
+**The size.** The package files of the platform hold 666 code instances with no machine code
+for the methods of the Projectured packages. Their objects take 896 bytes each as a mean and 500
+bytes as a median (a process that loaded `ProjecturedPlatform` with the Julia of `read-trace`;
+the tables of the image are not in this number). So the members of run `stop-s3f` add about
+5 kB to the file of B1, 1.8 MB to the file of B2 (2,094 members; its `.ji` has 33.8 MB), 60 kB
+to W1 and 0.3 MB to W2.
+
+**Rejected: a file with the results of the test.** It repairs the test of this change, but the
+next change is then not safe. A kept caller K reads the summary of a member M, and M calls a
+function C. When C changes later, the walk of Julia ends K through the new code of M: from C to
+the new code instance of M, and from M to K. A holder that has only the result of the test has
+no new code instance of M, so the walk does not reach K. The holder needs the new code instance
+of M with its `edges`. A file of our own must then name method instances and code instances of
+another process, which is the work of the image writer.
+
+**Rejected: the holder infers each such member again.** No file grows, but each holder pays at
+each install and at each setup from the store, and it computes again what the child knew.
+**Rejected: the direct callers of such a member get new code.** The child compiles more, and
+the files grow by machine code.
+
+1. The change, in `Compiler/src` of the branch `read-trace`: a request `precompile(mi)` for a
+   method instance that the image compiles as another instance keeps the inferred code of the
+   requested instance in the image. `compile_and_emit_native` finds these instances, gets
+   their code instance from the cache of inference, puts it into the list of the caches of
+   the image, and into the list of the code that the image stores with no compile.
+2. One build of Julia. The tests of the compiler. A check with the probe of the trace: the
+   image of the probe package has the inferred code of a requested instance whose signature is
+   not compileable, and a process that loads the image finds it valid.
+3. The package files again, and their size against those of S2. One run with no stop repeats
+   the numbers of S2.
+4. S3 and S4 run again, with no reason `not_in_file` in the child.
 
 ### S5 The kept code is correct
 

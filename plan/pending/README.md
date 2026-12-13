@@ -26,8 +26,9 @@
   the design of the owner of 2026-12-11: a tree of holder processes that only load from the
   store and fork, with the compiler, a test part and an application as a fork at each level.
   They measure time, memory and sharing. The study is `documentation/study/one-server/`.
-- `a-change-stops-at-an-equal-summary-in-the-tree-of-holders.md`: stopped at S3 and S4 by its
-  section 6 (2026-12-13); S1 and S2 are done, and the owner decides the next step. A change of the body of a method ends the code of each caller today. The plan
+- `a-change-stops-at-an-equal-summary-in-the-tree-of-holders.md`: in work at S4a
+  (2026-12-13); S1 and S2 are done, S3 and S4 stopped by its section 6, and the owner said "yes"
+  to a change of the compiler that keeps the inferred code of a requested instance in the file. A change of the body of a method ends the code of each caller today. The plan
   puts a stop into the compiler child and the holder of the study: a list of the code that needs
   new code, the other code of the cone valid again, and a jump from old machine code to new
   machine code. The list comes from a trace that the compiler writes for each caller: its callees
