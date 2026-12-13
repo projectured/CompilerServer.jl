@@ -1,7 +1,7 @@
 # A caller of the current world gets the current code
 
 > **Status (2026-12-13): approved; in work.** The owner said "yes, implement the plan".
-> Steps done: J1 (the change of Julia, `579d3af441` on `current-code`, local).
+> Steps done: J1 (the change of Julia, `579d3af441` on `current-code`, local), J2 (the probe).
 >
 > The owner said "yes, write the plan" to the
 > question "Do I write that plan now, and wait for your approval before I change any code?".
@@ -180,21 +180,24 @@ the options `--infer-threads 16` and `--stop`), in one job of `bounded-run`, now
   pointed to `julia-read-trace`, so the first build made a system image with the compiler of
   `read-trace`. The links now point to `julia-current-code`. The links of the standard library
   point to `julia-compiler-server-1.14`, as in `read-trace`, and stay so.
-- **A call of an old world makes code of an old instance that is valid in the current world.**
-  Decision 3 took that the stock invalidation ends each code of a replaced method. But a call of
-  the old instance in a world before the change infers it again, and inference gives that code
-  an open range of worlds (the test: worlds 1045 to open, with machine code). `_jl_invoke` runs
-  valid machine code before `jl_compile_method_very_internal`, so a later call of the current
-  world ran the old body. So `jl_invoke`, the entry of the trampoline, takes the compile path for
-  an instance of a method that lacks `METHOD_SIG_LATEST_WHICH` and is not in place in the world
-  of the call. A call through dispatch never names such an instance, so `jl_apply_generic` does
-  not change. The JIT and the compile ahead of time skip such code by `ci_is_current`.
+- **The replacement does not end the code of the instances of the replaced method.** Decision 3
+  took that the invalidation ends it. But `jl_method_table_invalidate` ends only the callers of
+  those instances, so their own code stays valid with an open range of worlds (the test: worlds
+  1045 to open; the probe of J2 shows it in each case). Stock code does not call it, because
+  dispatch finds the new method. `_jl_invoke` runs valid machine code before
+  `jl_compile_method_very_internal`. So in the test, after a call of an old world compiled that
+  code, a call of the current world ran the old body. So `jl_invoke`, the entry of the
+  trampoline, takes the compile path for an instance of a method that lacks
+  `METHOD_SIG_LATEST_WHICH` and is not in place in the world of the call. A call through dispatch
+  never names such an instance, so `jl_apply_generic` does not change. The JIT and the compile
+  ahead of time skip such code by `ci_is_current`.
 
-### J2 The probe of the old method instance with the new Julia
+### J2 The probe of the old method instance with the new Julia — done (2026-12-13)
 
-1. A mode `julia` of `equal-summary/trace/old_instance_probe.jl`: the keep of the caller and the
-   jump at each old entry, as the stop does, and no forward.
-2. Three new cases:
+1. ~~A mode `julia` of `equal-summary/trace/old_instance_probe.jl`: the keep of the caller and the
+   jump at each old entry, as the stop does, and no forward.~~ Done (`jump_old_code!`).
+2. ~~Three new cases:~~ Done. The cases `copy` and `nospecialize` run in each mode, and the case
+   `old world` uses the caller of the case `later`:
    - `copy`: the member's method is current, and its ended code with source holds a copy of a
      changed callee (the second form of D3).
    - `nospecialize`: the callee has a signature that is not concrete, as the members that
@@ -205,7 +208,28 @@ the options `--infer-threads 16` and `--stop`), in one job of `bounded-run`, now
      with the old method instance returns the new body too. This covers the cases `ran`,
      `dispatch`, `compiled`, `later`, `second`, `copy` and `nospecialize`.
    - In the case `old world`, the call returns the old body.
-4. **The result:** the time of one call through the rule, against a call of the new code.
+
+   *Done, each check passes.* In each case but `old world`, the kept caller returns 200, the
+   new body, and a call of the runtime with each old method instance returns 100, the new body.
+   The jumps cover `ran`, `compiled` and the instance of `dispatch` with machine code. The rule
+   covers `later`, `copy`, `nospecialize` and the instance of `dispatch` with no machine code. In
+   the case `old world`, the caller returns 2 and the runtime 1: the old bodies. The case
+   `second` returns 2000 (the two new bodies), and a call of the runtime with the old method
+   instance or with the member returns 1000.
+4. **The result:** the time of one call through the rule, against a call of the new code. The
+   call in the loop of the measure is not inlined, so it runs the machine code of the caller
+   (the best of 5 runs of 1,000,000 calls):
+
+   | The case | The kept caller | A new caller |
+   | --- | --- | --- |
+   | `later`: an instance of a replaced method, a concrete signature | 114.3 ns | 1.7 ns |
+   | `copy`: ended code of a method that stays | 12.9 ns | 1.7 ns |
+   | `nospecialize`: an instance of a replaced method, a signature that is not concrete | 142.7 ns | 5.6 ns |
+
+   A call of an instance of a replaced method takes the compile path at each call: the query, a
+   type intersection, the lookup of the new instance, and a call with boxed arguments. A call of
+   ended code of a method that stays takes the quick path of `jl_invoke` to the new code, with
+   boxed arguments.
 
 ### J3 The stop with the new Julia
 

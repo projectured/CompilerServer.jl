@@ -26,6 +26,14 @@
 #   julia --startup-file=no old_instance_probe.jl keep
 #   julia --startup-file=no old_instance_probe.jl forward
 #   julia --startup-file=no old_instance_probe.jl forward without-rule
+#
+# The mode `julia` is for the Julia of the branch current-code, in which a call of a world runs the
+# code of the method in its place. It is the mode `keep` with a jump at each old entry of the
+# callee, as `write_jumps!` of `holder-tree/stop.jl` writes them, and no forward. The cases `copy`
+# and `nospecialize` run in each mode. The mode `julia` also calls the caller of the case `later`
+# in the world before the change, and gives the time of one call through the rule:
+#
+#   julia --startup-file=no old_instance_probe.jl julia
 
 # 1. ran: the caller and the callee ran before the change, so both have machine code.
 @noinline callee_ran(x::Int) = x
@@ -53,6 +61,19 @@ caller_later(x::Int) = callee_later(x) * 2
 @noinline second(x::Int) = x
 @noinline callee_second(x::Int) = second(x)
 caller_second(x::Int) = callee_second(x) * 2
+
+# 6. copy: the caller calls a member directly, and the code of the member holds a copy of the
+#    callee. The change ends the code of the member, and its method stays. Inference stored the code
+#    of the caller and of the member with their source, and nothing compiled them before the change.
+callee_copy(x::Int) = x
+member_copy(x::Int) = callee_copy(x) * 2
+caller_copy(x::Int) = @noinline member_copy(x)
+
+# 7. nospecialize: the signature of the callee is not concrete, as the signatures of the members
+#    that stopped T4 of the plan of the doors. Inference stored the code of the caller with its
+#    source, and nothing compiled the caller or the callee before the change.
+@noinline callee_nospecialize(@nospecialize(x)) = x isa Int ? x : 0
+caller_nospecialize(x::Int) = callee_nospecialize(x) * 2
 
 const OPEN = typemax(UInt)
 
@@ -221,7 +242,52 @@ const CASES = Case[
     Case("dispatch", caller_dispatch, Tuple{Base.RefValue{Any}}, callee_dispatch, Tuple{Any}, (Base.RefValue{Any}(1),)),
     Case("compiled", caller_compiled, Tuple{Bool, Int}, callee_compiled, Tuple{Int}, (true, 1)),
     Case("later", caller_later, Tuple{Int}, callee_later, Tuple{Int}, (1,)),
+    Case("copy", caller_copy, Tuple{Int}, callee_copy, Tuple{Int}, (1,)),
+    Case("nospecialize", caller_nospecialize, Tuple{Int}, callee_nospecialize, Tuple{Any}, (1,)),
 ]
+
+const O_RDWR = Cint(2)
+
+# A jump of 14 bytes at `entry` to `target`, written through /proc/self/mem, as `write_jump!` of
+# `holder-tree/stop.jl` writes it. Answers what the probe did.
+function write_jump!(entry::UInt, target::UInt)
+    entry % 16 == 0 || return "no jump, the entry is not at a multiple of 16 bytes"
+    memory = ccall(:open, Cint, (Cstring, Cint), "/proc/self/mem", O_RDWR)
+    memory < 0 && return "no jump, the probe can not open /proc/self/mem"
+    bytes = UInt8[0xff, 0x25, 0x00, 0x00, 0x00, 0x00]
+    append!(bytes, reinterpret(UInt8, [UInt64(target)]))
+    written = ccall(:pwrite, Cssize_t, (Cint, Ptr{UInt8}, Csize_t, Int64), memory, bytes, length(bytes), Int64(entry))
+    ccall(:close, Cint, (Cint,), memory)
+    return written == length(bytes) ? "a jump" : "no jump, the write failed"
+end
+
+# The jumps of the mode `julia`: for each old code instance of the method `old` with machine code, a
+# jump at its entry to the entry of new code of the method `new` for the same types, as
+# `write_jumps!` of `holder-tree/stop.jl` writes them. Answers a line for each code instance.
+function jump_old_code!(old::Method, new::Method)
+    lines = String[]
+    for mi in Base.specializations(old)
+        codes = list_code(mi)
+        isempty(codes) && continue
+        new_mi = Base.specialize_method(new, mi.specTypes, mi.sparam_vals)
+        precompile(new_mi)
+        new_ci = find_compiled(new_mi)
+        for ci in codes
+            entry = UInt(getfield(ci, :specptr))
+            state = if entry == 0
+                "no jump, the old code has no machine code"
+            elseif new_ci === nothing
+                "no jump, the new code has no machine code"
+            elseif (ci.flags & FORM) != (new_ci.flags & FORM)
+                "no jump, the new code has another form of the call"
+            else
+                write_jump!(entry, UInt(getfield(new_ci, :specptr)))
+            end
+            push!(lines, string("      ", mi.specTypes, ": ", state))
+        end
+    end
+    return isempty(lines) ? "      no old code" : join(lines, '\n')
+end
 
 find_method(f, types) = which(f, types)
 find_caller(case::Case) = Base.method_instance(case.caller, case.caller_types)
@@ -237,6 +303,12 @@ Base.Compiler.typeinf_ext_toplevel(Base.method_instance(caller_later, Tuple{Int}
                                    Base.Compiler.SOURCE_MODE_GET_SOURCE, Base.Compiler.TRIM_NO)
 Base.Compiler.typeinf_ext_toplevel(Base.method_instance(caller_second, Tuple{Int}), Base.get_world_counter(),
                                    Base.Compiler.SOURCE_MODE_GET_SOURCE, Base.Compiler.TRIM_NO)
+Base.Compiler.typeinf_ext_toplevel(Base.method_instance(caller_copy, Tuple{Int}), Base.get_world_counter(),
+                                   Base.Compiler.SOURCE_MODE_GET_SOURCE, Base.Compiler.TRIM_NO)
+Base.Compiler.typeinf_ext_toplevel(Base.method_instance(caller_nospecialize, Tuple{Int}), Base.get_world_counter(),
+                                   Base.Compiler.SOURCE_MODE_GET_SOURCE, Base.Compiler.TRIM_NO)
+const BEFORE = Base.get_world_counter()
+const MEMBER_COPY = Base.method_instance(member_copy, Tuple{Int})
 const SECOND_CALLER = Base.method_instance(caller_second, Tuple{Int})
 const SECOND_OLD = which(callee_second, (Int,))
 const SECOND_OLD_INSTANCE = Base.method_instance(callee_second, Tuple{Int})
@@ -257,17 +329,25 @@ end
 @eval @noinline callee_dispatch(x::T) where {T} = x isa Int ? x * 100 : 0
 @eval @noinline callee_compiled(x::Int) = x * 100
 @eval @noinline callee_later(x::Int) = x * 100
+@eval callee_copy(x::Int) = x * 100
+@eval @noinline callee_nospecialize(@nospecialize(x)) = x isa Int ? x * 100 : 0
 
 for (case, old) in zip(CASES, OLD_METHODS)
     println("case ", case.name)
     println("  after the change")
     caller = find_caller(case)
     println("    the code of the caller: ", join(map(describe_code, list_code(caller)), "; "))
+    if case.name == "copy"
+        println("    the code of the member: ", join(map(describe_code, list_code(MEMBER_COPY)), "; "))
+    end
     println("    the method instances of the old method of the callee:")
     println(describe_instances(old))
     if mode == "forward"
         println("    the forward for each old code instance of the callee:")
         println(forward!(old, find_method(case.callee, case.callee_types)))
+    elseif mode == "julia"
+        println("    the jump at each old entry of the callee:")
+        println(jump_old_code!(old, find_method(case.callee, case.callee_types)))
     end
     if mode != "stock"
         keep!(caller)
@@ -284,22 +364,55 @@ for (case, old) in zip(CASES, OLD_METHODS)
     println(describe_summaries(old, find_method(case.callee, case.callee_types)))
 end
 
-# ── the case `second`: a second change ends the old code of the callee ───────────────────────────
+# ── the case `old world`: the caller of the case `later` in the world before the change ──────────
 
-const O_RDWR = Cint(2)
-
-# A jump of 14 bytes at `entry` to `target`, written through /proc/self/mem, as `write_jump!` of
-# `holder-tree/stop.jl` writes it. Answers what the probe did.
-function write_jump!(entry::UInt, target::UInt)
-    entry % 16 == 0 || return "no jump, the entry is not at a multiple of 16 bytes"
-    memory = ccall(:open, Cint, (Cstring, Cint), "/proc/self/mem", O_RDWR)
-    memory < 0 && return "no jump, the probe can not open /proc/self/mem"
-    bytes = UInt8[0xff, 0x25, 0x00, 0x00, 0x00, 0x00]
-    append!(bytes, reinterpret(UInt8, [UInt64(target)]))
-    written = ccall(:pwrite, Cssize_t, (Cint, Ptr{UInt8}, Csize_t, Int64), memory, bytes, length(bytes), Int64(entry))
-    ccall(:close, Cint, (Cint,), memory)
-    return written == length(bytes) ? "a jump" : "no jump, the write failed"
+if mode == "julia"
+    println("case old world")
+    let result = Base.invoke_in_world(BEFORE, caller_later, 1)
+        println("    the caller returns ", result, ": the ", result == 2 ? "old" : result == 200 ? "new" : "unknown", " body of the callee")
+    end
+    for mi in Base.specializations(OLD_METHODS[4])
+        isempty(list_code(mi)) && continue
+        result = Base.invoke_in_world(BEFORE, call_runtime, callee_later, mi, Any[1])
+        println("    a call of the runtime with ", mi.specTypes, " returns ", result, ": the ",
+                result == 1 ? "old" : result == 100 ? "new" : "unknown", " body")
+    end
 end
+
+# ── the time of one call through the rule ────────────────────────────────────────────────────────
+
+# The time of one call of `f(i)`, in nanoseconds, as the best of 5 runs of `n` calls. The call is
+# not inlined, so it runs the machine code of `f`.
+function time_one_call(f, n::Int)
+    best = typemax(UInt64)
+    for _ in 1:5
+        total = 0
+        start = time_ns()
+        for i in 1:n
+            total += @noinline f(i)
+        end
+        best = min(best, time_ns() - start)
+        total == 0 && println("    no calls")
+    end
+    return best / n
+end
+
+# New callers of the new code, for the comparison of the time.
+caller_later_new(x::Int) = callee_later(x) * 2
+caller_nospecialize_new(x::Int) = callee_nospecialize(x) * 2
+caller_copy_new(x::Int) = @noinline member_copy(x)
+
+if mode == "julia"
+    println("the time of one call")
+    for (name, kept, new) in (("later", caller_later, caller_later_new), ("copy", caller_copy, caller_copy_new),
+                              ("nospecialize", caller_nospecialize, caller_nospecialize_new))
+        kept_time = Base.invokelatest(time_one_call, kept, 1_000_000)
+        new_time = Base.invokelatest(time_one_call, new, 1_000_000)
+        println("    ", name, ": the kept caller ", round(kept_time; digits = 1), " ns, a new caller ", round(new_time; digits = 1), " ns")
+    end
+end
+
+# ── the case `second`: a second change ends the old code of the callee ───────────────────────────
 
 # The rule of decision 6 for each ended code instance of `mi` with machine code: a jump at its entry
 # to the entry of `new`. Answers a line for each code instance, and the entries with a jump.
