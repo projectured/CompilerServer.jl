@@ -2,8 +2,10 @@
 
 > **Status (2026-12-13): proposed, and no step is started.** The owner said "yes" to the question
 > "Do I write that plan, for the stop of a change in the tree of holders with a measure on the
-> platform sample, into the plan folder of CompilerServer.jl?". The decisions of section 3 are
-> proposals of the assistant.
+> platform sample, into the plan folder of CompilerServer.jl?". Then the owner said "yes" to the
+> question "Do I change the plan so that the compiler writes the mark, on a new local branch of
+> the Julia fork, and keep the other parts of the plan as they are?". The decisions of section 3
+> are proposals of the assistant.
 
 ## 1. The frame
 
@@ -22,13 +24,19 @@
     of the cone need new code. For the large change that is about 9,700 of 49,676.
   - A jump of 14 bytes at the entry of old machine code sends each kept caller to the new code.
     It costs one private page of 4 kB.
+  - The rule of that count finds again, in the stored data, a fact that the compiler had when it
+    made the code. The rule is safe only when it knows each way in which the compiler uses a
+    callee. So in this plan the compiler writes the fact.
 - **This plan puts the parts together** in the compiler child and in the holder of the study,
   and measures the time and the memory on the platform sample.
 - **The base** is the result of `plan/done/the-tree-of-holders-needs-less-time-and-memory.md`
   with its five improvements. Section 5 has its numbers and the numbers of the stock way.
-- **No change of Julia and no change of a product.** The code is in
-  `documentation/study/one-server/holder-tree/`, on the branch `one-server`. The Julia is that of
-  the branch `fork-threads`. The folders of the sample are those of `/var/tmp/h8`.
+- **One change of Julia, and no change of a product.** The compiler writes how each caller used
+  each callee (decision 1). The change is Julia code in `Compiler/src`, on a new local branch of
+  the Julia fork, in a worktree of its own. The branch starts at `fork-threads`. The trees
+  `julia-fork-threads` and `julia-compiler-server-1.14` do not change, and the new branch is not
+  pushed. The other code is in `documentation/study/one-server/holder-tree/`, on the branch
+  `one-server`. The folders of the sample are those of `/var/tmp/h8`.
 - **The list of the steps is fixed.** A new step needs the word of the owner.
 - **The owner judges the result.** This plan promises no number.
 
@@ -36,6 +44,12 @@
 
 - The **summary** of a code instance: its result type, the type of its exception, its constant
   result, its effects, and the escape facts of its arguments.
+- A **read**: what the compiler took from a callee when it made the code of a caller. There are
+  three kinds. The compiler read only the summary. Or the caller holds a **copy** of the body of
+  the callee. Or the caller holds a **value**: the result of a run of the callee at compile time.
+- The **trace** of a code instance: its callees with a copy, and its callees with a value. The
+  compiler writes it. It is the mark of the question to the owner. This plan uses the word "mark"
+  only for a call that a child marks for the compiler.
 - The **cone** of a change: each code instance that the change ended.
 - The **list**: the method instances of the cone that need new code.
 - A method instance of the cone that is not in the list is **kept**: its code becomes valid
@@ -45,78 +59,134 @@
 
 Each decision is proposed by the assistant.
 
-1. **The list comes from the data that Julia stores.** A method instance of the cone is in the
-   list when its ended code names a method instance of a changed method, names code of the cone
-   that the compiler can run at compile time, or holds a copy of code of a member of the list. A
-   copy shows in the debug information, or in a name of code with stored source. The list takes
-   both. *Rejected:* a mark that the compiler writes for each kind of read. It needs a change of
-   the compiler and new images. It can only make the list shorter.
-2. **The child and the holder each compute the list, with one function.** No new data goes from
-   the child to the holder. *Rejected:* a list in the file of changes. It is a new payload, and
-   an address of the child is not valid in a process that loads a stored file.
-3. **A compiler child ends the cone as today, and then makes the kept code valid again.** The
+1. **The compiler writes the trace.** When the compiler publishes a code instance, it stores the
+   trace with it. It adds an entry at each place where it takes more than the summary:
+   - **A copy:** the inline step takes the source of the callee (`resolve_todo`, and the inline
+     of a finalizer). The modify operation is a copy too, because the code generator copies its
+     function.
+   - **A value:** the compiler runs the callee with constant arguments (`_concrete_eval_call`,
+     and `concrete_eval_invoke` in the interpreter of the optimizer).
+   - **Work with no code instance of its own:** the compiler infers the callee again with
+     constant arguments, or interprets its body. The caller gets a copy of that callee, and each
+     entry of that work. A local proof (`LocalInferenceProof`) carries the callees of that work
+     to the caller today, and it carries the entries in the same way.
+
+   The trace is stored beside the escape facts, in `analysis_results`. The step that makes the
+   list of the callees flat (`materialize_inference_edges`) builds it. So the stored list `edges`
+   and each reader of it stay as they are. If a local proof can not carry the entries, each
+   callee of the proof counts as a value. That is safe, and the facts of S3 show its cost.
+   *Rejected:* an entry in `edges`. A reader of `edges` takes an entry that it does not know as
+   the signature of an `invoke`. *Rejected:* the rule over the stored data of the first probe. It
+   finds again a fact that the compiler had, and it is safe only when it knows each way in which
+   the compiler uses a callee.
+2. **The list comes from the trace.** A method instance of the cone is in the list when its ended
+   code:
+   - is of a changed method, or
+   - has callees and no trace, or
+   - holds a value of a callee that is in the cone or is of a changed method, or
+   - holds a copy of code of a member of the list.
+
+   The other code of the cone read only summaries. It is kept when decision 7 holds.
+3. **The child and the holder each compute the list, with one function.** The trace is in the
+   code instances of the package files and of the files of changes, so each process has it. No
+   new data goes from the child to the holder. *Rejected:* a list in the file of changes. It is a
+   new payload, and an address of the child is not valid in a process that loads a stored file.
+4. **A compiler child ends the cone as today, and then makes the kept code valid again.** The
    stock walk runs at each definition of the apply. After the apply, the child computes the list,
    writes the open last world into each kept code instance, and puts it back in the lists of the
    callers of its callees. This comes before the inference, so the inference of a member of the
    list finds its kept callees valid.
-4. **A holder does the same between the install and the check of the new code.** The install of
+5. **A holder does the same between the install and the check of the new code.** The install of
    a file of changes ends the cone in the holder. The stock check of the new code of the file
    comes after it. The holder of the study runs these steps itself, as
    `changes_install_restored!` does, with the keep step between them. *Rejected:* an install
-   with no walk. It needs a change of Julia.
-5. **A jump at each old entry.** For each member of the list with old machine code, and for each
+   with no walk. It needs a second change of Julia, in the C code of the walk.
+6. **A jump at each old entry.** For each member of the list with old machine code, and for each
    method instance of a changed method with old machine code, the holder writes a jump to the new
-   machine code of the file. It writes through `/proc/self/mem`.
-6. **A test of the summary, with a safe way back.** A member of the list keeps its callers only
+   machine code of the file. It writes through `/proc/self/mem`. A caller that read only the
+   summary of a changed method is kept, so it arrives in the new code through this jump.
+7. **A test of the summary, with a safe way back.** A member of the list keeps its callers only
    when its new code has an equal summary, the same form of the call, and machine code. If not,
-   its callers, and their callers, are not kept: they stay ended and get new code as today.
-7. **What a child compiles.** The recorded calls of the parts that have no valid code after the
+   its callers, and their callers, are not kept: they stay ended and get new code as today. The
+   trace is not a part of the summary: the test compares the escape facts of `analysis_results`,
+   and not the trace.
+8. **What a child compiles.** The recorded calls of the parts that have no valid code after the
    keep step, as the rule of H7 says, and each member of the list with old machine code. A kept
    caller can call that old machine code, so the new code must be in the file.
-8. **The reached parts stay those of today.** A part is reached when the change ended the code
+9. **The reached parts stay those of today.** A part is reached when the change ended the code
    of one of its recorded calls, before the keep step. A kept call can arrive in changed code
    through a jump, so the part must run.
-9. **A task of an old world gets the new code.** A jump is valid for each world. This follows the
-   statement of the owner "one version of a function in a process". No code of the project runs
-   in a holder at a load, and a part is a fork that starts after it.
+10. **A task of an old world gets the new code.** A jump is valid for each world. This follows
+    the statement of the owner "one version of a function in a process". No code of the project
+    runs in a holder at a load, and a part is a fork that starts after it.
 
 ## 4. The steps
 
 Each run is the run of the improvements plan (`drive.py server` with
 `config-platform-folders.json`, the store, only the reached parts, the level 1 of optimization,
 each core, the parts at one time), in one job of `bounded-run`. An option `--stop` of
-`holder_tree.jl` turns the stop on.
+`holder_tree.jl` turns the stop on. The runs of S1 use the Julia of `fork-threads`. Each later
+run uses the Julia of the new branch.
 
 ### S1 The base runs
 
 1. One run with an empty store, and one run with the full store, with no stop.
 2. **The check:** the numbers repeat those of section 5.
 
-### S2 The stop in a compiler child
+### S2 The compiler writes the trace
 
-1. A function makes the list from the cone, as decision 1 says. It is the count of the first
-   probe (`count_cone!`), with one result in place of three.
+1. Make the branch `read-trace` of the Julia fork from `fork-threads`, in the worktree
+   `/home/projectured/workspace/julia-read-trace`.
+2. Change `Compiler/src` as decision 1 says: the type of the trace, an entry at each place, and
+   the store of the trace with the code instance.
+3. Make one build of Julia in the worktree, in one job of `bounded-run`. The tests of the
+   compiler pass as they do on `fork-threads`.
+4. Write a small package that shows each kind of read, as the package of the jump probe does:
+
+   | The callee in `price` | What the compiler does | The trace of `price` |
+   | --- | --- | --- |
+   | `rate`, with `@noinline` | It keeps the call | No entry |
+   | `scale`, a small function | The inline step copies it | A copy of `scale` |
+   | `table(6)`, which can run at compile time | It runs the callee | A value of `table` |
+   | `pick(true, x)`, inferred again with `true` | Work with no code instance | A copy of `pick`, and the entries of that work |
+
+5. Make one new set of package files for the sample with the new Julia. The files of the base
+   stay.
+6. Do two runs with the new Julia and no stop: one with an empty store of its own, and one with
+   that store full. They give the cost of the trace.
+7. **The check:**
+   - The trace of each caller of the small package has the entries of the table.
+   - The trace stays after a load of a package file, and after a load of a file of changes.
+   - Each code instance of the package files with a stored list of callees has a trace.
+   - For each caller in the package files, each method that its debug information shows as a
+     copy is a callee with a copy or with a value in its trace.
+   - The size of the package files, the time of the first setup, and the numbers of section 5,
+     each against the base of S1.
+
+### S3 The stop in a compiler child
+
+1. A function makes the list from the cone and its traces, as decision 2 says.
 2. With `--stop`, a child makes the list after its apply, keeps the other code of the cone
-   (decision 3), marks what decision 7 names, infers, tests the summaries (decision 6), and
+   (decision 4), marks what decision 8 names, infers, tests the summaries (decision 7), and
    writes the file.
 3. The child writes its facts: the size of the cone, of the list and of the kept code, the
-   members that the test of the summary did not pass, the marks, the code instances of the file,
-   and its times.
+   members of the list for each reason of decision 2, the members that the test of the summary
+   did not pass, the marks, the code instances of the file, and its times.
 4. **The check:** the facts of the children of B1, B2, W1 and W2. The file of each has only the
    code of the list and what the recorded calls need. No part runs in this step.
 
-### S3 The stop in a holder
+### S4 The stop in a holder
 
 1. With `--stop`, a holder takes the world before the load, loads the file, installs it, makes
    the list, keeps the other code of the cone, runs the stock check of the new code, and writes
-   the jumps (decisions 4 and 5). Where decision 6 does not hold, it ends the callers again.
+   the jumps (decisions 5 and 6). Where decision 7 does not hold, it ends the callers again.
 2. The holder writes its facts: the list, the kept code, the jumps, the pages that the jumps
    made private, the members with no new machine code, and the valid code of the file.
 3. **The check:** the list of each holder has the size of the list of its child. Each new code
    instance of the file is valid after the load. No member of the list is without new machine
    code.
 
-### S4 The kept code is correct
+### S5 The kept code is correct
 
 1. Each part of each worktree passes before and after its change, as in each run of the study.
 2. One run with an option `--check-stop`. A child makes the list, and then does not keep: it
@@ -125,22 +195,25 @@ each core, the parts at one time), in one job of `bounded-run`. An option `--sto
    source when the old one has stored source. Two sources are equal when their statements are
    equal, with a code instance taken as its method instance.
 3. **The check:** no kept method instance has a different summary or a different source. A
-   difference is a case that the rule does not cover. Then the plan stops, and the report names
-   the case.
+   difference is a read that the trace does not have. Then the plan stops, and the report names
+   the place of the compiler.
 
-### S5 The measure
+### S6 The measure
 
 1. Two runs with the stop: one with an empty store of its own, and one with that store full.
 2. The measures are those of section 5, and for each compiler child its time, its processor
    time, its peak and the code instances of its file.
-3. **The result** is a table of the stop against the base of S1 and against the stock way.
+3. **The result** is a table of the stop against the runs of S2 with no stop, against the base
+   of S1, and against the stock way.
 
-### S6 The record
+### S7 The result goes into the study
 
 1. The study gets the result: `documentation/study/one-server/equal-summary/README.md`, the
    guide of the probe (`holder-tree/README.md`), and the records of the runs.
 2. This plan gets the result of each step and the facts found in the work, and moves to
    `plan/done`.
+3. The report names what stays for the owner to judge: the worktree of Julia, its branch, and
+   the new package files.
 
 ## 5. The measures and their bars
 
@@ -155,7 +228,8 @@ kB). Each run of this plan measures the same things.
 | The sum of Pss at rest | 8,585 MB | 903 to 929 MB |
 | The processor time, setup / after the edit | 946 / 301 s | 23 / 199 to 203 s, and 384 s in the first setup |
 
-The count of the first probe says what the stop can change:
+The count of the first probe says what the stop can change. It used the rule over the stored
+data. The count with the trace is not known, and S3 gives it:
 
 | The change | The cone, with the changed methods | Need new code | With old machine code, of the ended ones |
 | --- | ---: | ---: | ---: |
@@ -169,16 +243,22 @@ The count of the first probe says what the stop can change:
 When one of these is true, the work stops at that step, and the report says what Julia must
 change. The plan gets no new step for a way around it.
 
+- A place of the compiler or of the code generator takes a copy or a value, and no code of
+  `Compiler/src` can see it.
+- The list from the trace holds most of the cone of the large change. Then the stop gives no
+  gain, and the later steps do not run.
 - The stock check of the new code of a file refuses code that names kept code.
 - A member of the list has machine code that is shorter than the jump, or an image has more
   than one copy of a function for different processors.
-- The test of the summary fails for many members, so the way back of decision 6 ends most of the
+- The test of the summary fails for many members, so the way back of decision 7 ends most of the
   cone again.
-- The check of S4 finds a kept method instance with different code.
+- The check of S5 finds a kept method instance with different code.
 
 ## 7. Not in this plan
 
-- The mark of the compiler for each kind of read, and each other change of Julia.
+- Each other change of Julia: a walk that ends only the list, and a function of Julia for the
+  jump.
+- A push of the new branch of Julia, and a change of the tree `julia-compiler-server-1.14`.
 - The code of the product in `src/`.
 - A change of a signature, a deleted method, and a change of a binding or of a type: the stock
   walk stays for them.
