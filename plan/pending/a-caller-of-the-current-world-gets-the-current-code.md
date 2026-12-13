@@ -1,7 +1,8 @@
 # A caller of the current world gets the current code
 
 > **Status (2026-12-13): approved; in work.** The owner said "yes, implement the plan".
-> Steps done: J1 (the change of Julia, `579d3af441` on `current-code`, local), J2 (the probe).
+> Steps done: J1 (the change of Julia, `579d3af441` on `current-code`, local), J2 (the probe),
+> J3 (the stop with the new Julia, `current-3`).
 >
 > The owner said "yes, write the plan" to the
 > question "Do I write that plan now, and wait for your approval before I change any code?".
@@ -231,16 +232,44 @@ the options `--infer-threads 16` and `--stop`), in one job of `bounded-run`, now
    ended code of a method that stays takes the quick path of `jl_invoke` to the new code, with
    boxed arguments.
 
-### J3 The stop with the new Julia
+### J3 The stop with the new Julia — done (2026-12-13)
 
-1. Change `stop.jl` as decision 6 says. `check_rules.jl` passes.
-2. One run with an empty store (`current-3`).
-3. **The check:**
-   - Each test part passes.
-   - The stock check refuses no code. In `door-4` it refused 29 code instances below B1.
-   - No part compiles an old body, and no load adds one (`stop_loaded_old_code` is 0).
-   - No member fails the test of the summaries for a lack of machine code.
-4. **The result:** the counts of the stop against `door-2`, and the edit to the last result.
+1. ~~Change `stop.jl` as decision 6 says. `check_rules.jl` passes.~~ Done (commit `36f71bf`):
+   the forward and its parts are removed, and `check_rules.jl` passes 17 of 17.
+2. ~~One run with an empty store (`current-3`).~~ Done. The record is
+   `holder-tree/record/equal-summary/current-3`.
+3. **The check — each item holds:**
+   - Each test part passes: 45 of 45 part runs end with `done`, and none is broken.
+   - The stock check refuses no code: no holder writes `stop-refused.tsv`. `door-4` wrote three.
+   - No part compiles an old body: `old_code_new` and `old_code_compiled` are 0 in each part.
+     No load adds one: `file_old_code` and `stop_loaded_old_code` are 0 in each holder. In
+     `door-2` both were 1 in W2, and `jump_at_loaded_code` was 1. Now it is 0.
+   - No member fails the test of the summaries: `stop_failed` and `stop_ended_again` are 0 in
+     each holder, and `stop_members_with_no_new_machine_code` is 0.
+4. **The result:**
+   - The counts of the stop are equal to those of `door-2` in each holder: the cone, the kept
+     code (7,010 / 18,525 / 8,343 / 48,900 in B1 / B2 / W1 / W2), the list, the tested members.
+   - Three counts differ, and the facts below give the cause:
+
+     | The count | `door-2` | `current-3` |
+     | --- | --- | --- |
+     | The code instances of the file of R | 153,952 | 153,951 |
+     | `stop_cone_code` in B2 / W2 | 20,887 / 49,778 | 20,886 / 49,777 |
+     | `jumps` in W2 | 265 | 264 |
+
+     With the old Julia, the compiler child of R puts one code instance more into its file. That
+     code instance is in the cone of B2, and so in the cone of W2. The stop of `door-2` did not keep
+     it, because the kept counts are equal. `door-1b` has the same counts as `door-2`, so the
+     difference is not noise. Which code instance it is stays open: a probe must read the two
+     files of R. The jump of W2 that is gone is the jump at the old body that the load added in
+     `door-2`.
+   - The edit to the last result, W0 / W1 / W2: 2.3 / 8.2 / 18.8 s (`door-2`: 2.3 / 8.1 / 19.1 s).
+     The peak of the sum of Pss after the edit: 2,820 MB (`door-2`: 2,837 MB). The processor time
+     after the edit: 42 s (`door-2`: 43 s).
+   - The three worktrees are ready at 98.7 s (`door-2`: 59.5 s). The cause is the first run with
+     the new system image: the first load of R takes 45.3 s in place of 6.5 s, because it compiles
+     12 package images in 34 s and `CompilerServer` in 3 s again. After that load each step of the
+     setup takes the same time as in `door-2`. The runs of J5 have no such cost.
 
 ### J4 The check of the kept code
 

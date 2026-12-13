@@ -1,0 +1,121 @@
+R: the load of ProjecturedPlatformTest took 35.4 s
+R: the load of CompilerServer took 3.3 s
+R: 0 recorded calls, 0 resolve, in 0.0 s
+R: 160 source files of the kernel at /home/projectured/.cache/julia-work/projectured-julia
+R: the records of the parts have 18900 calls; 4 do not resolve
+R: the holder ran test_searching with the streams of a fork in 0.76 s
+R: after_Anonymous_kb=435308	after_Private_Clean_kb=183492	after_Private_Dirty_kb=438556	after_Pss_kb=622207	after_Rss_kb=625060	after_Shared_Clean_kb=2996	after_Shared_Dirty_kb=16	after_alone_kb=622048	before_Anonymous_kb=435308	before_Private_Clean_kb=183336	before_Private_Dirty_kb=438516	before_Pss_kb=622011	before_Rss_kb=624864	before_Shared_Clean_kb=2996	before_Shared_Dirty_kb=16	before_alone_kb=621852	empty_us=491	freeze_ms=77	frozen_bytes=132655936	leaf_entries_before_empty=3479	old_code=227	old_methods=5	old_note_us=52230
+R: the holder 2263670 waits
+R: memory -> status=ok	pid=2263670	Anonymous_kb=435308	Private_Clean_kb=183552	Private_Dirty_kb=438568	Pss_kb=622279	Rss_kb=625132	Shared_Clean_kb=2996	Shared_Dirty_kb=16	alone_kb=622120
+R: memory -> status=ok	pid=2263670	Anonymous_kb=435308	Private_Clean_kb=183552	Private_Dirty_kb=438728	Pss_kb=622439	Rss_kb=625292	Shared_Clean_kb=2996	Shared_Dirty_kb=16	alone_kb=622280
+Precompiling ProjecturedPlatformTest...
+  12 dependencies successfully precompiled in 34 seconds. 12 already precompiled.
+Precompiling CompilerServer...
+  1 dependency successfully precompiled in 3 seconds
+R: compile /var/tmp/h8/runs/current-3/changes/R -> status=ok	child_status=0	child_pid=2264570	child_ms=39205	child_peak_kb=7599540	child_cpu_ms=213584	link_ms=148	applied_Anonymous_kb=436452	applied_Private_Clean_kb=1980	applied_Private_Dirty_kb=60208	applied_Pss_kb=330902	applied_Rss_kb=601480	applied_Shared_Clean_kb=162548	applied_Shared_Dirty_kb=
+R: load /var/tmp/h8/runs/current-3/changes/R -> status=ok	after_Anonymous_kb=561984	after_Private_Clean_kb=188008	after_Private_Dirty_kb=577112	after_Pss_kb=765293	after_Rss_kb=768224	after_Shared_Clean_kb=3104	after_Shared_Dirty_kb=0	after_alone_kb=765120	before_Anonymous_kb=435308	before_Private_Clean_kb=186856	before_Private_Dirty_kb=435424	be
+R: holder /var/tmp/h8/s/current-3/W0 W0 -> status=ok	pid=2265218
+W0: the holder 2265218 waits
+W0: memory -> status=ok	pid=2265218	Anonymous_kb=561992	Private_Clean_kb=28	Private_Dirty_kb=256	Pss_kb=284679	Rss_kb=675044	Shared_Clean_kb=99496	Shared_Dirty_kb=575264	alone_kb=284
+W0: run test_searching /var/tmp/h8/runs/current-3/parts/W0-before-test_searching.result /var/tmp/h8/runs/current-3/parts/W0-before-test_searching.log -> status=ok	pid=2265224
+W0: run test_primitive /var/tmp/h8/runs/current-3/parts/W0-before-test_primitive.result /var/tmp/h8/runs/current-3/parts/W0-before-test_primitive.log -> status=ok	pid=2265229
+W0: run test_view_families /var/tmp/h8/runs/current-3/parts/W0-before-test_view_families.result /var/tmp/h8/runs/current-3/parts/W0-before-test_view_families.log -> status=ok	pid=2265234
+W0: run test_size_range_main_axis /var/tmp/h8/runs/current-3/parts/W0-before-test_size_range_main_axis.result /var/tmp/h8/runs/current-3/parts/W0-before-test_size_range_main_axis.log -> status=ok	pid=2265239
+W0: run test_widget_tree /var/tmp/h8/runs/current-3/parts/W0-before-test_widget_tree.result /var/tmp/h8/runs/current-3/parts/W0-before-test_widget_tree.log -> status=ok	pid=2265244
+W0: run test_roster_table /var/tmp/h8/runs/current-3/parts/W0-before-test_roster_table.result /var/tmp/h8/runs/current-3/parts/W0-before-test_roster_table.log -> status=ok	pid=2265249
+W0: run test_program_task /var/tmp/h8/runs/current-3/parts/W0-before-test_program_task.result /var/tmp/h8/runs/current-3/parts/W0-before-test_program_task.log -> status=ok	pid=2265254
+W0: run test_tooltip_note /var/tmp/h8/runs/current-3/parts/W0-before-test_tooltip_note.result /var/tmp/h8/runs/current-3/parts/W0-before-test_tooltip_note.log -> status=ok	pid=2265260
+W0: run test_file_workload /var/tmp/h8/runs/current-3/parts/W0-before-test_file_workload.result /var/tmp/h8/runs/current-3/parts/W0-before-test_file_workload.log -> status=ok	pid=2265266
+W0: run test_window_wrap /var/tmp/h8/runs/current-3/parts/W0-before-test_window_wrap.result /var/tmp/h8/runs/current-3/parts/W0-before-test_window_wrap.log -> status=ok	pid=2265273
+Precompiling ProjecturedPlatformTest...
+  12 dependencies successfully precompiled in 34 seconds. 12 already precompiled.
+Precompiling CompilerServer...
+  1 dependency successfully precompiled in 3 seconds
+R: compile /var/tmp/h8/runs/current-3/changes/B1 -> status=ok	child_status=0	child_pid=2265221	child_ms=2203	child_peak_kb=890628	child_cpu_ms=2451	link_ms=78	applied_Anonymous_kb=634716	applied_Private_Clean_kb=704	applied_Private_Dirty_kb=122032	applied_Pss_kb=242298	applied_Rss_kb=815536	applied_Shared_Clean_kb=165648	applied_Shared_Dirty_kb=52715
+R: holder /var/tmp/h8/s/current-3/B1 B1 -> status=ok	pid=2265469
+B1: the holder 2265469 waits
+B1: memory -> status=ok	pid=2265469	Anonymous_kb=561992	Private_Clean_kb=28	Private_Dirty_kb=236	Pss_kb=170966	Rss_kb=674980	Shared_Clean_kb=99432	Shared_Dirty_kb=575284	alone_kb=264
+B1: load /var/tmp/h8/runs/current-3/changes/B1 -> status=ok	after_Anonymous_kb=582428	after_Private_Clean_kb=28	after_Private_Dirty_kb=75380	after_Pss_kb=236235	after_Rss_kb=709676	after_Shared_Clean_kb=113352	after_Shared_Dirty_kb=520916	after_alone_kb=75408	before_Anonymous_kb=561992	before_Private_Clean_kb=28	before_Private_Dirty_kb=300	before_P
+B1: holder /var/tmp/h8/s/current-3/W1 W1 -> status=ok	pid=2265476
+W1: the holder 2265476 waits
+W1: memory -> status=ok	pid=2265476	Anonymous_kb=582436	Private_Clean_kb=28	Private_Dirty_kb=228	Pss_kb=129109	Rss_kb=695328	Shared_Clean_kb=99152	Shared_Dirty_kb=595920	alone_kb=256
+W1: run test_searching /var/tmp/h8/runs/current-3/parts/W1-before-test_searching.result /var/tmp/h8/runs/current-3/parts/W1-before-test_searching.log -> status=ok	pid=2265479
+W1: run test_primitive /var/tmp/h8/runs/current-3/parts/W1-before-test_primitive.result /var/tmp/h8/runs/current-3/parts/W1-before-test_primitive.log -> status=ok	pid=2265484
+W1: run test_view_families /var/tmp/h8/runs/current-3/parts/W1-before-test_view_families.result /var/tmp/h8/runs/current-3/parts/W1-before-test_view_families.log -> status=ok	pid=2265489
+W1: run test_size_range_main_axis /var/tmp/h8/runs/current-3/parts/W1-before-test_size_range_main_axis.result /var/tmp/h8/runs/current-3/parts/W1-before-test_size_range_main_axis.log -> status=ok	pid=2265494
+W1: run test_widget_tree /var/tmp/h8/runs/current-3/parts/W1-before-test_widget_tree.result /var/tmp/h8/runs/current-3/parts/W1-before-test_widget_tree.log -> status=ok	pid=2265499
+W1: run test_roster_table /var/tmp/h8/runs/current-3/parts/W1-before-test_roster_table.result /var/tmp/h8/runs/current-3/parts/W1-before-test_roster_table.log -> status=ok	pid=2265504
+W1: run test_program_task /var/tmp/h8/runs/current-3/parts/W1-before-test_program_task.result /var/tmp/h8/runs/current-3/parts/W1-before-test_program_task.log -> status=ok	pid=2265509
+W1: run test_tooltip_note /var/tmp/h8/runs/current-3/parts/W1-before-test_tooltip_note.result /var/tmp/h8/runs/current-3/parts/W1-before-test_tooltip_note.log -> status=ok	pid=2265515
+W1: run test_file_workload /var/tmp/h8/runs/current-3/parts/W1-before-test_file_workload.result /var/tmp/h8/runs/current-3/parts/W1-before-test_file_workload.log -> status=ok	pid=2265522
+W1: run test_window_wrap /var/tmp/h8/runs/current-3/parts/W1-before-test_window_wrap.result /var/tmp/h8/runs/current-3/parts/W1-before-test_window_wrap.log -> status=ok	pid=2265530
+Precompiling ProjecturedPlatformTest...
+  12 dependencies successfully precompiled in 34 seconds. 12 already precompiled.
+Precompiling CompilerServer...
+  1 dependency successfully precompiled in 3 seconds
+B1: compile /var/tmp/h8/runs/current-3/changes/B2 -> status=ok	child_status=0	child_pid=2265473	child_ms=3961	child_peak_kb=1134464	child_cpu_ms=5911	link_ms=85	applied_Anonymous_kb=638508	applied_Private_Clean_kb=256	applied_Private_Dirty_kb=167008	applied_Pss_kb=246650	applied_Rss_kb=820452	applied_Shared_Clean_kb=167020	applied_Shared_Dirty_kb=4861
+B1: holder /var/tmp/h8/s/current-3/B2 B2 -> status=ok	pid=2265593
+B2: the holder 2265593 waits
+B2: memory -> status=ok	pid=2265593	Anonymous_kb=582436	Private_Clean_kb=28	Private_Dirty_kb=228	Pss_kb=124963	Rss_kb=695328	Shared_Clean_kb=99152	Shared_Dirty_kb=595920	alone_kb=256
+B2: load /var/tmp/h8/runs/current-3/changes/B2 -> status=ok	after_Anonymous_kb=633496	after_Private_Clean_kb=28	after_Private_Dirty_kb=188120	after_Pss_kb=286005	after_Rss_kb=762020	after_Shared_Clean_kb=113408	after_Shared_Dirty_kb=460464	after_alone_kb=188148	before_Anonymous_kb=582436	before_Private_Clean_kb=28	before_Private_Dirty_kb=284	before
+B2: holder /var/tmp/h8/s/current-3/W2 W2 -> status=ok	pid=2265597
+W2: the holder 2265597 waits
+W2: memory -> status=ok	pid=2265597	Anonymous_kb=633504	Private_Clean_kb=28	Private_Dirty_kb=228	Pss_kb=174894	Rss_kb=747584	Shared_Clean_kb=99144	Shared_Dirty_kb=648184	alone_kb=256
+W2: run test_searching /var/tmp/h8/runs/current-3/parts/W2-before-test_searching.result /var/tmp/h8/runs/current-3/parts/W2-before-test_searching.log -> status=ok	pid=2265600
+W2: run test_primitive /var/tmp/h8/runs/current-3/parts/W2-before-test_primitive.result /var/tmp/h8/runs/current-3/parts/W2-before-test_primitive.log -> status=ok	pid=2265605
+W2: run test_view_families /var/tmp/h8/runs/current-3/parts/W2-before-test_view_families.result /var/tmp/h8/runs/current-3/parts/W2-before-test_view_families.log -> status=ok	pid=2265610
+W2: run test_size_range_main_axis /var/tmp/h8/runs/current-3/parts/W2-before-test_size_range_main_axis.result /var/tmp/h8/runs/current-3/parts/W2-before-test_size_range_main_axis.log -> status=ok	pid=2265615
+W2: run test_widget_tree /var/tmp/h8/runs/current-3/parts/W2-before-test_widget_tree.result /var/tmp/h8/runs/current-3/parts/W2-before-test_widget_tree.log -> status=ok	pid=2265620
+W2: run test_roster_table /var/tmp/h8/runs/current-3/parts/W2-before-test_roster_table.result /var/tmp/h8/runs/current-3/parts/W2-before-test_roster_table.log -> status=ok	pid=2265625
+W2: run test_program_task /var/tmp/h8/runs/current-3/parts/W2-before-test_program_task.result /var/tmp/h8/runs/current-3/parts/W2-before-test_program_task.log -> status=ok	pid=2265630
+W2: run test_tooltip_note /var/tmp/h8/runs/current-3/parts/W2-before-test_tooltip_note.result /var/tmp/h8/runs/current-3/parts/W2-before-test_tooltip_note.log -> status=ok	pid=2265636
+W2: run test_file_workload /var/tmp/h8/runs/current-3/parts/W2-before-test_file_workload.result /var/tmp/h8/runs/current-3/parts/W2-before-test_file_workload.log -> status=ok	pid=2265643
+W2: run test_window_wrap /var/tmp/h8/runs/current-3/parts/W2-before-test_window_wrap.result /var/tmp/h8/runs/current-3/parts/W2-before-test_window_wrap.log -> status=ok	pid=2265651
+Precompiling ProjecturedPlatformTest...
+  12 dependencies successfully precompiled in 34 seconds. 12 already precompiled.
+Precompiling CompilerServer...
+  1 dependency successfully precompiled in 3 seconds
+Precompiling ProjecturedPlatformTest...
+  12 dependencies successfully precompiled in 34 seconds. 12 already precompiled.
+Precompiling CompilerServer...
+  1 dependency successfully precompiled in 3 seconds
+W0: compile /var/tmp/h8/runs/current-3/changes/W0 -> status=ok	child_status=0	child_pid=2265848	child_ms=2003	child_peak_kb=877140	child_cpu_ms=2221	link_ms=81	applied_Anonymous_kb=634500	applied_Private_Clean_kb=28	applied_Private_Dirty_kb=109872	applied_Pss_kb=208134	applied_Rss_kb=815868	applied_Shared_Clean_kb=168164	applied_Shared_Dirty_kb=537804
+W1: compile /var/tmp/h8/runs/current-3/changes/W1 -> status=ok	child_status=0	child_pid=2265846	child_ms=2166	child_peak_kb=888100	child_cpu_ms=2466	link_ms=76	applied_Anonymous_kb=638468	applied_Private_Clean_kb=28	applied_Private_Dirty_kb=116836	applied_Pss_kb=212937	applied_Rss_kb=818648	applied_Shared_Clean_kb=166976	applied_Shared_Dirty_kb=534808
+W0: load /var/tmp/h8/runs/current-3/changes/W0 -> status=ok	after_Anonymous_kb=568932	after_Private_Clean_kb=28	after_Private_Dirty_kb=32160	after_Pss_kb=146538	after_Rss_kb=695888	after_Shared_Clean_kb=113688	after_Shared_Dirty_kb=550012	after_alone_kb=32188	before_Anonymous_kb=561992	before_Private_Clean_kb=28	before_Private_Dirty_kb=536	before_P
+W1: load /var/tmp/h8/runs/current-3/changes/W1 -> status=ok	after_Anonymous_kb=588208	after_Private_Clean_kb=28	after_Private_Dirty_kb=69868	after_Pss_kb=173821	after_Rss_kb=715716	after_Shared_Clean_kb=114196	after_Shared_Dirty_kb=531624	after_alone_kb=69896	before_Anonymous_kb=582436	before_Private_Clean_kb=28	before_Private_Dirty_kb=500	before_P
+W1: run test_primitive /var/tmp/h8/runs/current-3/parts/W1-after-test_primitive.result /var/tmp/h8/runs/current-3/parts/W1-after-test_primitive.log -> status=ok	pid=2265938
+W1: run test_widget_tree /var/tmp/h8/runs/current-3/parts/W1-after-test_widget_tree.result /var/tmp/h8/runs/current-3/parts/W1-after-test_widget_tree.log -> status=ok	pid=2265943
+W1: run test_roster_table /var/tmp/h8/runs/current-3/parts/W1-after-test_roster_table.result /var/tmp/h8/runs/current-3/parts/W1-after-test_roster_table.log -> status=ok	pid=2265948
+W1: run test_program_task /var/tmp/h8/runs/current-3/parts/W1-after-test_program_task.result /var/tmp/h8/runs/current-3/parts/W1-after-test_program_task.log -> status=ok	pid=2265953
+W1: run test_file_workload /var/tmp/h8/runs/current-3/parts/W1-after-test_file_workload.result /var/tmp/h8/runs/current-3/parts/W1-after-test_file_workload.log -> status=ok	pid=2265959
+W1: run test_window_wrap /var/tmp/h8/runs/current-3/parts/W1-after-test_window_wrap.result /var/tmp/h8/runs/current-3/parts/W1-after-test_window_wrap.log -> status=ok	pid=2265965
+Precompiling ProjecturedPlatformTest...
+  12 dependencies successfully precompiled in 34 seconds. 12 already precompiled.
+Precompiling CompilerServer...
+  1 dependency successfully precompiled in 3 seconds
+┌ Warning: Replacing docs for `ProjecturedKernel.FaultModule.make_fault_record :: Tuple{Symbol}` in module `ProjecturedKernel.FaultModule`
+└ @ Base.Docs docs/Docs.jl:256
+┌ Warning: Replacing docs for `Base.setindex! :: Tuple{ProjecturedKernel.CellModule.ReactiveCell{T}, Any} where T` in module `ProjecturedKernel.CellModule`
+└ @ Base.Docs docs/Docs.jl:256
+W2: compile /var/tmp/h8/runs/current-3/changes/W2 -> status=ok	child_status=0	child_pid=2265847	child_ms=11697	child_peak_kb=2170524	child_cpu_ms=23530	link_ms=93	applied_Anonymous_kb=667820	applied_Private_Clean_kb=628	applied_Private_Dirty_kb=195768	applied_Pss_kb=292785	applied_Rss_kb=851572	applied_Shared_Clean_kb=169440	applied_Shared_Dirty_kb=48
+W2: load /var/tmp/h8/runs/current-3/changes/W2 -> status=ok	after_Anonymous_kb=698616	after_Private_Clean_kb=4444	after_Private_Dirty_kb=270112	after_Pss_kb=398857	after_Rss_kb=881912	after_Shared_Clean_kb=177428	after_Shared_Dirty_kb=429928	after_alone_kb=274556	before_Anonymous_kb=633504	before_Private_Clean_kb=28	before_Private_Dirty_kb=616	befo
+W2: run test_searching /var/tmp/h8/runs/current-3/parts/W2-after-test_searching.result /var/tmp/h8/runs/current-3/parts/W2-after-test_searching.log -> status=ok	pid=2266218
+W2: run test_primitive /var/tmp/h8/runs/current-3/parts/W2-after-test_primitive.result /var/tmp/h8/runs/current-3/parts/W2-after-test_primitive.log -> status=ok	pid=2266223
+W2: run test_view_families /var/tmp/h8/runs/current-3/parts/W2-after-test_view_families.result /var/tmp/h8/runs/current-3/parts/W2-after-test_view_families.log -> status=ok	pid=2266228
+W2: run test_size_range_main_axis /var/tmp/h8/runs/current-3/parts/W2-after-test_size_range_main_axis.result /var/tmp/h8/runs/current-3/parts/W2-after-test_size_range_main_axis.log -> status=ok	pid=2266233
+W2: run test_widget_tree /var/tmp/h8/runs/current-3/parts/W2-after-test_widget_tree.result /var/tmp/h8/runs/current-3/parts/W2-after-test_widget_tree.log -> status=ok	pid=2266238
+W2: run test_roster_table /var/tmp/h8/runs/current-3/parts/W2-after-test_roster_table.result /var/tmp/h8/runs/current-3/parts/W2-after-test_roster_table.log -> status=ok	pid=2266243
+W2: run test_program_task /var/tmp/h8/runs/current-3/parts/W2-after-test_program_task.result /var/tmp/h8/runs/current-3/parts/W2-after-test_program_task.log -> status=ok	pid=2266248
+W2: run test_tooltip_note /var/tmp/h8/runs/current-3/parts/W2-after-test_tooltip_note.result /var/tmp/h8/runs/current-3/parts/W2-after-test_tooltip_note.log -> status=ok	pid=2266253
+W2: run test_file_workload /var/tmp/h8/runs/current-3/parts/W2-after-test_file_workload.result /var/tmp/h8/runs/current-3/parts/W2-after-test_file_workload.log -> status=ok	pid=2266258
+W2: run test_window_wrap /var/tmp/h8/runs/current-3/parts/W2-after-test_window_wrap.result /var/tmp/h8/runs/current-3/parts/W2-after-test_window_wrap.log -> status=ok	pid=2266266
+W2: stop -> status=ok
+W1: stop -> status=ok
+W0: stop -> status=ok
+B2: stop -> status=ok
+B1: stop -> status=ok
+R: stop -> status=ok
+Precompiling ProjecturedPlatformTest...
+  12 dependencies successfully precompiled in 34 seconds. 12 already precompiled.
+Precompiling CompilerServer...
+  1 dependency successfully precompiled in 3 seconds
