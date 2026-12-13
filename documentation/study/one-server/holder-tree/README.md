@@ -178,7 +178,7 @@ The runs together have the improvements 1, 2, 3, 4 and 6 of the table below. The
 | 4. All the cores for the machine code (no `--image-threads`) | `cores-1` | The child of W2 takes 32.1 s (39.1 s with 8 threads), and its last result comes after 38.9 s (46.0 s). The peak after the edit is 5,846 MB (5,344 MB), and the processor time after the edit 260 s (237 s). The child of W1 gains nothing. |
 | 5. Inference with the collector off (`--infer-gc off`) | `gcoff-1` | Not usable. The collector takes about half of the inference: 6.1 of 12.3 s in the child of R, 4.9 to 6.0 of 10.0 to 11.2 s in the child of W2. With the collector off, the child of W1 infers in 1.1 s (1.4 s) and its peak is 3,391 MB (1,895 MB). The child of W2 had 12.9 GB after 7 s, and the limit of the job (14 GB) stopped it. |
 | 6. All the parts of a worktree at one time (`parts_at_a_time` = 10) | `parts10-1` | The parts of a worktree take 5.7 to 5.8 s (6.2 to 6.5 s). The peak is 3,096 MB in the setup (2,944 MB) and 5,530 MB after the edit (5,344 MB). |
-| 7. The stop of a change at an equal summary | the count in each run | Not made: it needs a change of Julia. The count is in the table below. |
+| 7. The stop of a change at an equal summary | `stop-s6a`, `stop-s6b` | Made in a later plan, with a Julia that writes a trace of its reads (the branch `read-trace`). The last result of W1 comes after 7.9 to 8.1 s, and that of W2 after 18.1 to 18.2 s. The peak after the edit is 2,793 to 3,129 MB, and the processor time after the edit 40 to 41 s. The paragraph "The stop in the tree" below has more. |
 
 **The count for the stop at an equal summary.** A change of a method ends the code of each caller
 through the back edges, also when the result type and the effects of the method stay. With a
@@ -201,6 +201,29 @@ With the option `--count-cone`, a child also counts over each code instance that
 by a safe rule that reads only the stored data. For W2, about 9,700 of 49,676 method instances
 need new code. The study [equal-summary](../equal-summary/README.md) has the rule, the tables and
 the reading (`record/equal-summary`).
+
+**The stop in the tree.** The plan
+`plan/done/a-change-stops-at-an-equal-summary-in-the-tree-of-holders.md` made the stop in
+`stop.jl`. With the option `--stop`, a compiler child makes the list of the method instances that
+need new code, from the trace of each ended code instance. It makes the other code of the cone
+valid again, infers, and tests the summary of each member of the list. A holder does the same
+between the install of a file and the stock check of its code, and then writes a jump at each old
+entry. With the option `--check-stop`, a child does not keep: it infers the whole cone again and
+compares each kept method instance with its old code. The Julia of these runs is the branch
+`read-trace` of the fork, which is local.
+
+| | no stop (`stop-s2a`, `stop-s2b`) | the stop (`stop-s6a`, `stop-s6b`) |
+| --- | --- | --- |
+| the edit to the last result, W0 / W1 / W2 | 1.9 / 17.4 to 17.6 / 35.4 to 35.5 s | 2.1 / 7.9 to 8.1 / 18.1 to 18.2 s |
+| the three worktrees ready, empty store and full store | 86.8 and 12.5 s | 58.6 and 13.0 s |
+| the peak of the sum of Pss after the edit | 5,613 to 5,889 MB | 2,793 to 3,129 MB |
+| the sum of Pss 2 s after the last worktree is ready | 810 to 973 MB | 1,002 to 1,015 MB |
+| the processor time after the edit | 195 to 199 s | 40 to 41 s |
+| the compiler child of W2 | 29.0 to 29.3 s | 11.4 s |
+
+The study [equal-summary](../equal-summary/README.md), "The third probe", has the list, the
+tables and the check of the kept code. That check is not exact, so the proof that the kept code
+is correct is open.
 
 **The facts found in this work:**
 
@@ -445,6 +468,8 @@ for n in 0 1 2; do cp -a /var/tmp/h8/points/B$n /var/tmp/h8/work/W$n; done
 ## The files
 
 - `holder_tree.jl`: the holder, the compiler child, the part, and the trial of the reach.
+- `stop.jl`: the stop of a change at an equal summary, for the options `--stop` and
+  `--check-stop`.
 - `drive.py`: the driver of both ways, the sampler, and the changes.
 - `analyze.py`: the measures of runs.
 - `config-kernel.json`: the points, the worktrees, the changes, the parts and the limits.
@@ -470,7 +495,12 @@ for n in 0 1 2; do cp -a /var/tmp/h8/points/B$n /var/tmp/h8/work/W$n; done
   (`analysis.md`).
 - `record/equal-summary`: the runs `named-1` and `cone-1` of the count for a stop of a change at
   an equal summary, in the form of the runs above, and their tables (`analysis.md`). The run
-  `cone-1` has `"--count-cone"` in its `serve_args`.
+  `cone-1` has `"--count-cone"` in its `serve_args`. The runs of the stop are there too:
+  `stop-s1a` and `stop-s1b` (the base), `stop-s2a`, `stop-s2b` and `stop-s4a` (the trace, no
+  stop), `stop-s3f`, `stop-s3g` and `stop-s4h` (the stop in the work), `stop-s5a` and `stop-s5b`
+  (the check of the kept code, with the two sources and the reads of each difference), and
+  `stop-s6a` and `stop-s6b` (the measure). A run of the stop has the facts of each child
+  (`facts-*.tsv`), and the facts of each holder in the rows `loaded` of `events.tsv`.
 - `record/calls-platform`: the facts of the record of each platform part (`PART.tsv`), its log,
   the list of the fast parts and the sample. The calls themselves (16 MB) are not in the study:
   `holder_tree.jl record` makes them again.

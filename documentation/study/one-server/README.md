@@ -382,6 +382,12 @@ the ways for each part: [equal-summary](equal-summary/README.md). The stored
 callee. A safe rule over the stored data keeps about 80 % to 99 % of the code
 that a change ends, for the four changes of the platform sample.
 
+A third probe made the stop in the tree of holders, with a compiler that writes
+a trace of its reads. For the large change, 922 of 49,837 method instances get
+new code. Its last result comes 18.1 to 18.2 s after the edit, against 35.4 to
+35.5 s, and the peak of memory after the edit is 2,793 to 3,129 MB, against
+5,613 to 5,889 MB. The proof that the kept code is correct is open.
+
 ### The server
 
 - `serve(socket)` (`src/server.jl:118`) is one server for one source tree. A
@@ -766,11 +772,13 @@ with plain folders for the worktrees. Each cell gives the range of its runs:
 
 ## The probes that this study proposes next
 
-- The change of Julia for the stop of a change at an equal summary. The study
-  [equal-summary](equal-summary/README.md) splits it into probes. Its first
-  first two probes are done: a count, and the jump from old machine code to
-  new machine code in a test process. The stop with the stored data in the
-  tree of holders, and the record of the compiler, stay.
+- The proof that the code that the stop keeps is correct. The study
+  [equal-summary](equal-summary/README.md) has three probes: a count, the jump
+  from old machine code to new machine code, and the stop in the tree of
+  holders with a record of the compiler. Its check of the kept code is not
+  exact with the stock compiler.
+- The exit of a compiler child, which is the largest part of the time of the
+  large change with the stop.
 - Collector threads in a compiler child, which need a change of Julia.
 - What the long piece of the work of LLVM holds, and a split of it.
 - A compiler child that does not mark again the 187 calls that no file gives an

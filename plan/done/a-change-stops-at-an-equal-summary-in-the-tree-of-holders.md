@@ -1,10 +1,12 @@
 # A change stops at an equal summary in the tree of holders
 
-> **Status (2026-12-13): stopped at S5 by section 6. S1, S2, S4a, S3 and S4 are done.** The check
-> of S5 finds kept method instances with a different source: 1 in B2 and 6 to 12 in W2. No
-> difference is a read of the change: the stock compiler gives another source when the code of a
-> callee comes from the same inference run than when it comes from the cache. S6 and S7 did not
-> run. The first time, S3 and S4 stopped by section 6.
+> **Status (2026-12-13): done. Each step is done.** With the stop, the last result of the large
+> change comes 18.1 to 18.2 s after the edit, against 35.4 to 35.5 s. The check of S5 finds kept
+> method instances with a different source: 1 in B2 and 6 to 12 in W2. No difference is a read of
+> the change: the stock compiler gives another source when the code of a callee comes from the
+> same inference run than when it comes from the cache. The owner took the check as passed on
+> this reading, and said that we return to the question of correctness: the proof that the kept
+> code is correct is open. The first time, S3 and S4 stopped by section 6.
 > Then the owner said "yes" to the question "Do I change the compiler on the local branch
 > read-trace, so that the file of a child also keeps the inferred code of each member that has a
 > kept caller, and then run S3 to S6 again?". The step S4a holds that change. The owner said
@@ -441,7 +443,7 @@ needs 1.9 s, and the exit with the rest needs 10.3 s.
 5. When code in no image starts the rule of the copy, the lists are too large: 3,433 in B2 and
    3,787 in W2 (run `stop-s4g`). So it joins the list after that rule.
 
-### S5 The kept code is correct — stopped (2026-12-13) by section 6
+### S5 The kept code is correct — done (2026-12-13) on the reading of the differences, the proof is open
 
 1. Each part of each worktree passes before and after its change, as in each run of the study.
 2. One run with an option `--check-stop`. A child makes the list, and then does not keep: it
@@ -455,8 +457,8 @@ needs 1.9 s, and the exit with the rest needs 10.3 s.
 
 **The result.** Item 1 holds: each part of each worktree passes before and after its change
 (run `stop-s4h`). The check of item 3 does not pass as it is written. No summary differs, but
-some kept method instances have a different source. So the case of section 6 is true, the work
-stops here, and S6 and S7 did not run.
+some kept method instances have a different source. So the case of section 6 was true, and the
+work stopped here until the answer of the owner below.
 
 | The run of the check | | B1 | B2 | W1 | W2 |
 | --- | --- | --- | --- | --- | --- |
@@ -523,7 +525,7 @@ that the kept code is correct stays open: the reading shows that these differenc
 from the change, and it does not prove that the trace has each read. The owner returns to this
 question before the stop is used for more than this study.
 
-### S6 The measure
+### S6 The measure — done (2026-12-13)
 
 1. Two runs with the stop: one with an empty store of its own, and one with that store full.
 2. The measures are those of section 5, and for each compiler child its time, its processor
@@ -531,7 +533,42 @@ question before the stop is used for more than this study.
 3. **The result** is a table of the stop against the runs of S2 with no stop, against the base
    of S1, and against the stock way.
 
-### S7 The result goes into the study
+**The result.** The runs are `stop-s6a` (an empty store) and `stop-s6b` (that store full). Each
+ran alone on the machine, in a job with 18 cores. Where a cell has two numbers with "and", the
+first is the run with the empty store.
+
+| The measure | The stock way | The base (S1) | The trace, no stop (S2) | The stop (S6) |
+| --- | --- | --- | --- | --- |
+| The edit to the last result, W0 | 56.4 s | 1.9 s | 1.9 s | 2.1 s |
+| The same, W1 | 26.1 s | 17.5 to 18.1 s | 17.4 to 17.6 s | 7.9 to 8.1 s |
+| The same, W2 | 113.9 s | 34.3 to 35.1 s | 35.4 to 35.5 s | 18.1 to 18.2 s |
+| The three worktrees are ready | 284.6 s | 83.3 and 12.7 s | 86.8 and 12.5 s | 58.6 and 13.0 s |
+| The peak of the sum of Pss in the setup | 8,613 MB | 7,501 and 2,868 MB | 7,534 and 3,308 MB | 7,737 and 2,729 MB |
+| The peak of the sum of Pss after the edit | 12,033 MB | 5,839 to 5,990 MB | 5,613 to 5,889 MB | 2,793 to 3,129 MB |
+| The sum of Pss at rest | 8,585 MB | 744 to 911 MB | 810 to 973 MB | 1,002 to 1,015 MB |
+| The processor time of the setup | 946 s | 376 and 23 s | 380 and 23 s | 251 and 23 s |
+| The processor time after the edit | 301 s | 198 to 200 s | 195 to 199 s | 40 to 41 s |
+
+| The compiler child of | Time, no stop then the stop | Processor time | Peak | Code instances of its file |
+| --- | --- | --- | --- | --- |
+| B1 | 11.4 s, then 2.1 s | 33.4 s, then 2.4 s | 2,339 MB, then 866 MB | 8,234, then 1,106 |
+| B2 | 21.8 s, then 3.9 s | 99.1 s, then 5.8 s | 4,611 MB, then 1,107 MB | 22,786, then 4,366 |
+| W1 | 11.8 s, then 2.1 s | 32.6 s, then 2.5 s | 1,904 MB, then 862 MB | 9,626, then 1,135 |
+| W2 | 29.0 s, then 11.4 s | 147.4 s, then 23.4 s | 5,186 MB, then 2,000 MB | 49,755, then 1,937 |
+
+- The stop is better than the stock way in each measure.
+- Against the runs with no stop, the stop halves the time of the medium and of the large change,
+  the peak after the edit, and it takes a fifth of the processor time after the edit.
+- It is not better at rest: the sum of Pss is 29 to 205 MB higher than with no stop. The cause is
+  not examined.
+- The small change needs 2.1 s against 1.9 s. Its change reaches no part.
+- In each run, each of the 46 runs of a part has the result `done`, with 1,902 passed checks, 0
+  fail and 0 error. No test of a summary fails, no kept code ends again, and each code instance
+  of each file is valid in its holder.
+- In the child of W2, inference needs 2.1 s of the 11.4 s, and the exit with the rest 10.5 s.
+  What the exit does in that time is not examined.
+
+### S7 The result goes into the study — done (2026-12-13)
 
 1. The study gets the result: `documentation/study/one-server/equal-summary/README.md`, the
    guide of the probe (`holder-tree/README.md`), and the records of the runs.
@@ -539,6 +576,19 @@ question before the stop is used for more than this study.
    `plan/done`.
 3. The report names what stays for the owner to judge: the worktree of Julia, its branch, and
    the new package files.
+
+**The result.** The study of the stop has a section "The third probe: the stop in the tree of
+holders". The guide of the probe has the paragraph "The stop in the tree" and the files. The
+main study names the result and what is open. The records of the runs `stop-s4a`, `stop-s4h`,
+`stop-s5a`, `stop-s5b`, `stop-s6a` and `stop-s6b` are in `holder-tree/record/equal-summary`.
+
+What stays for the owner to judge:
+
+- The worktree `julia-read-trace` with the branch `read-trace`: three local commits
+  (`b3e9d391a0`, `b6021b5517`, `7affc5401f`), not pushed.
+- The package files that this Julia made, in the depot
+  `/var/tmp/projectured-julia-copy-parent-depot`.
+- The open question of S5: the proof that the kept code is correct.
 
 ## 5. The measures and their bars
 

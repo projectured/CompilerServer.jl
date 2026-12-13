@@ -2,7 +2,7 @@
 
 A method gets a new body. Its result type and its effects stay the same. Which
 code must Julia make again? This study reads the source of Julia to answer that
-question. It changes no code and it runs nothing.
+question, and three probes test the answer.
 
 The tree is `julia-fork-threads`: Julia 1.14 with the changes of the compiler
 server. Each line number in this document is a line of that tree.
@@ -43,7 +43,17 @@ Three words are used in one sense each:
 - **The count of the first probe gives the size of the gain.** With the safe
   rule and equal summaries, 0.6 % to about 20 % of the method instances of the
   cone need new code, for the four changes of the platform sample. For the
-  large change that is about 9,700 of 49,676. The time is not measured.
+  large change that is about 9,700 of 49,676.
+- **The third probe made the stop in the tree of holders, and it halves the
+  time of a change.** The compiler writes a trace of its reads, and the list of
+  part 2 comes from it: 922 of 49,837 method instances for the large change. The
+  last result of the large change comes 18.1 to 18.2 s after the edit, against
+  35.4 to 35.5 s. The peak of memory after the edit is 2,793 to 3,129 MB,
+  against 5,613 to 5,889 MB.
+- **The proof that the kept code is correct is open.** No summary differs for
+  82,613 kept method instances, and each test part passes. But a compare of the
+  old source with a new source is not exact, because the stock compiler does
+  not make one source for one method instance.
 
 ## The measure so far
 
@@ -70,7 +80,7 @@ equal summary").
 The time that a stop can remove is the time of a compiler child. With the
 improvements, the child of W2 needs 28.4 s: 10.3 s of inference, 9.5 s in LLVM
 on many threads, 1.4 s for the apply and the scans, and about 7 s for the rest.
-How much of that stays with a stop is not measured.
+The third probe measures what stays with a stop: 11.4 s.
 
 ## What Julia does when a method gets a new body
 
@@ -440,6 +450,154 @@ The limits of the probe:
   private in `/proc/self/smaps`. The state of the page comes from
   `/proc/self/pagemap`.
 
+## The third probe: the stop in the tree of holders
+
+The plan is `plan/done/a-change-stops-at-an-equal-summary-in-the-tree-of-holders.md`.
+The probe is `stop.jl` in [holder-tree](../holder-tree/README.md). It runs the
+platform sample with the four parts of the stop, in each compiler child and in
+each holder.
+
+### The compiler writes the trace
+
+The probe uses way 2a, the record of the read. The branch `read-trace` of the
+Julia fork has three commits, and none is pushed:
+
+- `b3e9d391a0`: a code instance stores a trace (`Base.Compiler.ReadTrace`)
+  beside its escape facts, in `analysis_results`. The trace names each callee
+  with a copy of its body, and each callee with a value of a run at compile
+  time. Work with no code instance of its own counts as a copy: an inference
+  with constant arguments, and an interpretation of a body.
+- `b6021b5517`: a code instance that gets the machine code of a second source
+  takes the reads of that source.
+- `7affc5401f`: an image keeps the inferred code of a requested method instance
+  that it compiles as another instance. Without it, the file of a child lacks
+  the new code of most members of the list, and a holder can not test their
+  summary.
+
+The compiler tests of the branch give 558,528 pass, 50 broken and 0 fail. The
+package files of the platform have 146,489,876 bytes with the branch.
+
+### The list
+
+A method instance of the cone is in the list, and gets new code, when its ended
+code:
+
+- is of a changed method, or has no trace;
+- holds a value of a callee that is in the cone or is of a changed method;
+- holds a copy of code of a member of the list;
+- is of a method that has no method in its place, names a binding that the
+  change set, or has a call that can find a method that the change added;
+- is in no image. A holder made such code in memory. The file of a child gets a
+  copy of it, and the stock check of a holder refuses that copy. Its body did
+  not change, so a caller with a copy of it is not in the list for that copy.
+
+The other method instances of the cone are kept. A kept method instance ends
+again when the test of the summary fails for a member that it names.
+
+| | B1 | B2 | W1 | W2 |
+| --- | ---: | ---: | ---: | ---: |
+| The cone, with no instance of a changed method | 7,010 | 20,784 | 8,379 | 49,355 |
+| The list | 6 | 2,776 | 102 | 922 |
+| Of a changed method | 6 | 517 | 66 | 482 |
+| With a copy | 0 | 2,205 | 36 | 273 |
+| With a value | 0 | 4 | 0 | 0 |
+| With a call that can find another method | 0 | 10 | 0 | 22 |
+| In no image | 0 | 40 | 0 | 145 |
+| Kept | 7,010 | 18,525 | 8,343 | 48,915 |
+| Members that the test compares | 6 | 2,262 | 71 | 765 |
+| The test fails, in the child and in the holder | 0 | 0 | 0 | 0 |
+| Jumps that the holder writes | 1 | 402 | 31 | 205 |
+| Pages that the jumps make private | 1 | 185 | 23 | 185 |
+
+The safe rule of the first probe gave about 9,700 for W2. The trace gives 922.
+
+### The measure
+
+Two runs with the stop: `stop-s6a` with an empty store, and `stop-s6b` with
+that store full. Each ran alone on the machine. The runs with no stop are
+`stop-s2a` and `stop-s2b`, with the same Julia. The base is `stop-s1a` and
+`stop-s1b`, with the Julia of `fork-threads`. Where a cell has two numbers with
+"and", the first is the run with the empty store. 1 MB is 1,024 kB.
+
+| The measure | The stock way | The base | The trace, no stop | The stop |
+| --- | --- | --- | --- | --- |
+| The edit to the last result, small change (W0) | 56.4 s | 1.9 s | 1.9 s | 2.1 s |
+| The same, medium change (W1) | 26.1 s | 17.5 to 18.1 s | 17.4 to 17.6 s | 7.9 to 8.1 s |
+| The same, large change (W2) | 113.9 s | 34.3 to 35.1 s | 35.4 to 35.5 s | 18.1 to 18.2 s |
+| The three worktrees are ready | 284.6 s | 83.3 and 12.7 s | 86.8 and 12.5 s | 58.6 and 13.0 s |
+| The peak of the sum of Pss in the setup | 8,613 MB | 7,501 and 2,868 MB | 7,534 and 3,308 MB | 7,737 and 2,729 MB |
+| The peak of the sum of Pss after the edit | 12,033 MB | 5,839 to 5,990 MB | 5,613 to 5,889 MB | 2,793 to 3,129 MB |
+| The sum of Pss at rest, 2 s after the last worktree is ready | 8,585 MB | 744 to 911 MB | 810 to 973 MB | 1,002 to 1,015 MB |
+| The processor time of the setup | 946 s | 376 and 23 s | 380 and 23 s | 251 and 23 s |
+| The processor time after the edit | 301 s | 198 to 200 s | 195 to 199 s | 40 to 41 s |
+
+The stop is better than the runs with no stop in the time of a change, in the
+peak after the edit and in the processor time. It is not better at rest: the
+sum of Pss is 29 to 205 MB higher than in the runs with no stop. The cause is
+not examined. Each of the 46
+runs of a part passed in each run, with 1,902 passed checks and no failure.
+
+The compiler children, with no stop (`stop-s2a`) and with the stop
+(`stop-s6a`):
+
+| The child of | Time | Processor time | Peak | Code instances of its file |
+| --- | --- | --- | --- | --- |
+| B1 | 11.4 s, then 2.1 s | 33.4 s, then 2.4 s | 2,339 MB, then 866 MB | 8,234, then 1,106 |
+| B2 | 21.8 s, then 3.9 s | 99.1 s, then 5.8 s | 4,611 MB, then 1,107 MB | 22,786, then 4,366 |
+| W1 | 11.8 s, then 2.1 s | 32.6 s, then 2.5 s | 1,904 MB, then 862 MB | 9,626, then 1,135 |
+| W2 | 29.0 s, then 11.4 s | 147.4 s, then 23.4 s | 5,186 MB, then 2,000 MB | 49,755, then 1,937 |
+
+In the child of W2, inference needs 2.1 s of the 11.4 s. The exit and the rest
+need 10.5 s, for 1,937 code instances. What the exit does in that time is not
+examined. A holder computes the list of W2 in 0.4 to 0.5 s and keeps the code in
+0.1 to 0.2 s.
+
+### The check of the kept code
+
+A run with the option `--check-stop` makes the list and then does not keep. The
+child infers the whole cone again, and compares each kept method instance with
+its old code: the summary, and the optimized source when the old code has
+stored source.
+
+| | B1 | B2 | W1 | W2 |
+| --- | ---: | ---: | ---: | ---: |
+| Kept method instances | 7,010 | 18,496 | 8,343 | 48,764 |
+| With an old stored source | 3,502 | 7,969 | 3,738 | 13,883 |
+| A different summary | 0 | 0 | 0 | 0 |
+| A different source, 16 inference threads, three runs | 0 | 1 | 0 | 6, 6 and 12 |
+| A different source, 1 inference thread | 0 | 1 | 0 | 6 |
+
+No difference comes from the change. The number changes between runs with equal
+input. The one difference of B2 has the reverse direction in W2. And in each
+difference, the statements that differ come from a callee that the change did
+not touch.
+
+The cause is in the stock compiler. The source that inference makes for a
+method instance depends on where the code of a callee comes from: from the same
+inference run, or from the cache. Two places do this:
+
+1. `const_prop_methodinstance_heuristic` in
+   `Compiler/src/abstractinterpretation.jl`. Inference gives the constant
+   arguments of a call to the callee only when it has the local result of the
+   callee, and it has that result only when the same run inferred the callee.
+   An example: `_is_no_edit(operation)` calls
+   `all(_is_no_edit, operation.operations)`. With the constant function, its
+   code calls `Base._all(_is_no_edit, ...)`. Without it, its code calls the
+   keyword body of `all`. Both are correct. This place gives 7 of the 12 method
+   instances.
+2. `retrieve_ir_for_inlining` for a local result, in
+   `Compiler/src/ssair/inlining.jl`. The inline step runs `cfg_simplify!` on a
+   local result before the copy, and it copies a stored source as it is. The
+   two sources then have equal statements in another order of the blocks. This
+   place gives the other 5.
+
+So this check is not exact. It can not tell a read that the trace lacks from
+this property of the compiler. What the runs show is less than a proof: each
+summary is equal, each difference has a cause that is not the change, and each
+part passes with the kept code. An exact check needs a compiler that makes one
+source for a method instance, from the cache or from a local result. That is a
+change of the two places, and a new build of each package file.
+
 ## What stays as today
 
 The stop is for one kind of change: a new body with an equal signature. The
@@ -467,22 +625,23 @@ the summary get new code, and the test runs again for each of them.
 - The memory that the old code instances keep.
 - The equality of two values of `analysis_results`.
 
-## The probes that this study proposes next
+## What is open after the three probes
 
-The count and the jump are done. Two probes stay.
+The count, the jump and the stop in the tree are done. The stop used the record
+of way 2a.
 
-1. The stop with the stored data: the parts 1, 3 and 4 with way 2b, in a
-   compiler child and in a holder. The compiler does not change. The platform
-   sample gives the times and the memory, and a compare of typed code, as in
-   P5, checks the list. The second probe did each part from a script, so this
-   probe can start with no change of Julia.
-2. The record of way 2a. It needs a change in `Compiler/src` and new images.
-   It is useful only when the list of way 2b is too long.
+1. The proof that the kept code is correct. The check of the third probe is
+   not exact with the stock compiler.
+2. The exit of a compiler child. With the stop, it is the largest part of the
+   time of the large change.
+3. The sum of Pss at rest, which is 29 to 205 MB higher with the stop.
 
 ## The sources
 
 Three surveys of `julia-fork-threads`, two runs of the platform sample
-(`named-1`, `cone-1`), and one run of the probe of the jump (`jump-2`). The lines of `gf.c`, `stmtinfo.jl`,
+(`named-1`, `cone-1`), one run of the probe of the jump (`jump-2`), and the
+runs of the third probe (`stop-s1a` to `stop-s6b` in
+`holder-tree/record/equal-summary`). The lines of `gf.c`, `stmtinfo.jl`,
 `inlining.jl`, `jitlayers.cpp`, `aotcompile.cpp`, `staticdata.c`, `codegen.cpp`
 and `julia.h` that this document names were read again after the surveys. The
 lines of `reinfer.jl`, `abstractinterpretation.jl`, `optimize.jl`,

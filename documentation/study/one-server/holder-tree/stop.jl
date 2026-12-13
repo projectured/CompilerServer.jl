@@ -1,5 +1,5 @@
 # The stop of a change at an equal summary: the plan
-# `plan/pending/a-change-stops-at-an-equal-summary-in-the-tree-of-holders.md`.
+# `plan/done/a-change-stops-at-an-equal-summary-in-the-tree-of-holders.md`.
 #
 # A change ends the code of each caller of a changed method, and of each caller of such a caller:
 # the cone. The compiler of the branch `read-trace` stores with each code instance a trace of its

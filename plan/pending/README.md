@@ -26,17 +26,15 @@
   the design of the owner of 2026-12-11: a tree of holder processes that only load from the
   store and fork, with the compiler, a test part and an application as a fork at each level.
   They measure time, memory and sharing. The study is `documentation/study/one-server/`.
-- `a-change-stops-at-an-equal-summary-in-the-tree-of-holders.md`: stopped at S5 by its
-  section 6 (2026-12-13); S1, S2, S4a, S3 and S4 are done. With the stop, the last result of the
-  large worktree comes 18.0 s after the edit, against 35.6 s. The check of S5 finds 1 and 6 to 12
-  kept method instances with a different source, none from the change: the stock compiler gives
-  another source when the code of a callee comes from the same inference run than when it comes
-  from the cache. S6 and S7 did not run. A change of the body of a method ends the code of each caller today. The plan
-  puts a stop into the compiler child and the holder of the study: a list of the code that needs
-  new code, the other code of the cone valid again, and a jump from old machine code to new
-  machine code. The list comes from a trace that the compiler writes for each caller: its callees
-  with a copy and its callees with a value. That is one change of Julia, on a new local branch.
-  The plan measures the time and the memory on the platform sample. The study is
+- The plan of the stop of a change at an equal summary is done (2026-12-13):
+  `plan/done/a-change-stops-at-an-equal-summary-in-the-tree-of-holders.md`. A change of the body
+  of a method ends the code of each caller today. The plan put a stop into the compiler child and
+  the holder of the study: a list of the code that needs new code, the other code of the cone
+  valid again, and a jump from old machine code to new machine code. The list comes from a trace
+  that the compiler writes for each caller, on a local branch of Julia. With the stop, the last
+  result of the large change comes 18.1 to 18.2 s after the edit, against 35.4 to 35.5 s, and the
+  peak of memory after the edit is 2,793 to 3,129 MB, against 5,613 to 5,889 MB. The proof that
+  the kept code is correct is open: the owner said that we return to it. The study is
   `documentation/study/one-server/equal-summary/`.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
