@@ -35,6 +35,7 @@ struct Stop
     ended_at::Base.IdDict{Any, UInt}                    # each kept code instance: its last world after the walk
     counts::Dict{String, Int}
     notes::Vector{String}                               # the first members that failed the test, with their code
+    current::Base.IdDict{Any, Any}                      # each method that dispatch does not find: the method in its place, or `nothing`
 end
 
 get_read_trace(result) = result isa Base.Compiler.ReadTrace ? result : nothing
@@ -68,11 +69,157 @@ function find_machine_code(codes::Vector{Core.CodeInstance})
     return nothing
 end
 
-# The method instance of the method that dispatch finds now for the signature of `old`.
-function find_new_instance(old::Core.MethodInstance)
-    match = Base._which(old.specTypes; raise = false)
-    match === nothing && return nothing
-    return Base.Compiler.specialize_method(match)
+# Whether dispatch finds the method `m` for its own signature.
+is_current(m::Method) = !iszero(m.dispatch_status & 0x1)
+
+# The method in the place of `m`: `m` when dispatch finds it for its own signature, else the
+# method with an equal signature that dispatch finds. `nothing` when an edit deleted `m` or gave it
+# another signature.
+function find_current_method(current::Base.IdDict{Any, Any}, m::Method)
+    is_current(m) && return m
+    found = get(current, m, missing)
+    found === missing || return found
+    match = Base._which(m.sig; raise = false)
+    found = match !== nothing && match.method.sig == m.sig ? match.method : nothing
+    current[m] = found
+    return found
+end
+
+# The method instance for the signature of `old` of the method in the place of its method: `old`
+# when dispatch finds its method, and `nothing` when no method has that place.
+function find_new_instance(current::Base.IdDict{Any, Any}, old::Core.MethodInstance)
+    method = old.def
+    method isa Method || return nothing
+    new = find_current_method(current, method)
+    new === nothing && return nothing
+    new === method && return old
+    found = ccall(:jl_type_intersection_with_env, Any, (Any, Any), old.specTypes, new.sig)::Core.SimpleVector
+    found[1] === Union{} && return nothing
+    return Base.Compiler.specialize_method(new, old.specTypes, found[2]::Core.SimpleVector)
+end
+
+find_new_instance(stop::Stop, old::Core.MethodInstance) = find_new_instance(stop.current, old)
+
+# The methods that the change added: each method that dispatch finds, that is newer than `world`,
+# and that has no method of `changed` with an equal signature before it.
+function find_added(methods::Vector{Any}, world::UInt, changed::Base.IdSet{Any})
+    added = Method[]
+    for m in methods
+        m = m::Method
+        (m.primary_world > world && is_current(m)) || continue
+        replaces = false
+        for old in changed
+            old.sig == m.sig && (replaces = true; break)
+        end
+        replaces || push!(added, m)
+    end
+    return added
+end
+
+# Whether a type of a called object is the type of one function, or of one type with no free
+# parameter. Two such types that are not one type have no value in common.
+function is_one_callee(@nospecialize(called))
+    called isa DataType || return false
+    isdefined(called, :instance) && return true
+    return called.name === Type.body.name && !Base.has_free_typevars(called)
+end
+
+# Whether a call with the signature `sig` can find a method of `added`.
+function can_find_added(@nospecialize(sig), added::Vector{Method})
+    isempty(added) && return false
+    tuple = Base.unwrap_unionall(sig)
+    (tuple isa DataType && !isempty(tuple.parameters)) || return true
+    called = tuple.parameters[1]
+    one = is_one_callee(called)
+    for method in added
+        own = (Base.unwrap_unionall(method.sig)::DataType).parameters[1]
+        called !== own && one && is_one_callee(own) && continue
+        typeintersect(sig, method.sig) === Union{} || return true
+    end
+    return false
+end
+
+# Whether the change set the binding: its partition of now starts after `world`.
+function is_set_since(binding::Core.Binding, world::UInt)
+    isdefined(binding, :partitions) || return false
+    return binding.partitions.min_world > world
+end
+
+# The instance of a method of `changed` that stands for the named instance `callee` of a method
+# that an earlier change replaced: the instance with an equal signature of the method of `changed`
+# with an equal signature. `callee` when no method of `changed` has that signature, and `nothing`
+# when the method has no such instance.
+function find_changed_instance(changed::Base.IdSet{Any}, callee::Core.MethodInstance)
+    method = callee.def::Method
+    for old in changed
+        old.sig == method.sig || continue
+        return ccall(:jl_specializations_lookup, Any, (Any, Any), old, callee.specTypes)
+    end
+    return callee
+end
+
+# Note that `caller` names `callee`. Answers "dispatch" when the method of `callee` has no method
+# in its place, or when no instance of a changed method stands for `callee`; else "".
+function note_callee!(callers::Base.IdDict{Any, Vector{Core.MethodInstance}}, caller::Core.MethodInstance,
+                      callee::Core.MethodInstance, changed::Base.IdSet{Any}, current::Base.IdDict{Any, Any})
+    method = callee.def
+    if method isa Method && !is_current(method) && !(method in changed)
+        find_current_method(current, method) === nothing && return "dispatch"
+        callee = find_changed_instance(changed, callee)
+        callee === nothing && return "dispatch"
+    end
+    push!(get!(Vector{Core.MethodInstance}, callers, callee), caller)
+    return ""
+end
+
+# Walk the callees of `edges`, in the form that `Base.Compiler.store_backedges` reads, and note
+# each named method instance for `caller`. Answers why the code needs new code for a reason that
+# is not a new body: "binding" when it names a binding that the change set, "dispatch" when one of
+# its calls can find a method that the change added, or names a method that has no method in its
+# place; else "". The stock walk stays for these changes, so the stop does not keep such code.
+function scan_edges!(callers::Base.IdDict{Any, Vector{Core.MethodInstance}}, caller::Core.MethodInstance,
+                     edges::Core.SimpleVector, world::UInt, changed::Base.IdSet{Any}, current::Base.IdDict{Any, Any},
+                     added::Vector{Method})
+    reason = ""
+    i = 1
+    while i <= length(edges)
+        if !isassigned(edges, i)
+            i += 1
+            continue
+        end
+        item = edges[i]
+        if item isa Int
+            # a lookup: the count and the signature; its callees follow as items of their own
+            can_find_added(edges[i + 1], added) && (reason = "dispatch")
+            i += 2
+        elseif item isa Core.Binding
+            isempty(reason) && is_set_since(item, world) && (reason = "binding")
+            i += 1
+        elseif item isa Method
+            find_current_method(current, item) === nothing && (reason = "dispatch")
+            i += 1
+        elseif item isa Core.CodeInstance || item isa Core.MethodInstance
+            callee = item isa Core.CodeInstance ? Base.get_ci_mi(item) : item
+            can_find_added(callee.specTypes, added) && (reason = "dispatch")
+            note_callee!(callers, caller, callee, changed, current) == "dispatch" && (reason = "dispatch")
+            i += 1
+        elseif !(item isa Type)
+            # an entry of no known form: the stop does not keep the code
+            reason = "dispatch"
+            i += 1
+        else
+            # a signature, then the method table for a call that the methods do not cover, or
+            # the callee of an `invoke`
+            can_find_added(item, added) && (reason = "dispatch")
+            target = edges[i + 1]
+            if target isa Core.CodeInstance || target isa Core.MethodInstance
+                callee = target isa Core.CodeInstance ? Base.get_ci_mi(target) : target
+                note_callee!(callers, caller, callee, changed, current) == "dispatch" && (reason = "dispatch")
+            end
+            i += 2
+        end
+    end
+    return reason
 end
 
 # The valid code instance of the native compiler of `mi`, or `nothing`.
@@ -89,7 +236,13 @@ end
 # The list and the kept code of the change that ended the code whose last world is `world` or
 # later. A method instance needs new code when it is of a changed method, or when its ended code
 # has no trace, holds a value of a run of a callee that is of the cone or of a changed method, or
-# holds a copy of a member of the list.
+# holds a copy of a member of the list. It also needs new code when the change is not a new body
+# for it: its method has no method in its place, it names a binding that the change set, or one
+# of its calls can find another method now (`scan_edges!`). And it needs new code when its ended
+# code is in no image: new code of a file can name kept code only as an object of an image. The
+# writer copies other code into the file, and the stock check of a holder refuses the copy,
+# because the copy names the ended code of a member. The body of such code did not change, so a
+# caller with a copy of it does not go into the list for that copy.
 function compute_stop(world::UInt, changed::Base.IdSet{Any})
     methods = Any[]
     Base.visit(Core.methodtable) do m
@@ -99,7 +252,11 @@ function compute_stop(world::UInt, changed::Base.IdSet{Any})
     old = Base.IdDict{Any, Core.CodeInstance}()
     list = Base.IdSet{Any}()
     counts = Dict{String, Int}("stop_of_changed" => 0, "stop_no_trace" => 0, "stop_value" => 0, "stop_copy" => 0,
-                               "stop_cone_code" => 0)
+                               "stop_cone_code" => 0, "stop_of_gone" => 0, "stop_binding" => 0, "stop_dispatch" => 0,
+                               "stop_in_no_image" => 0)
+    current = Base.IdDict{Any, Any}()
+    added = find_added(methods, world, changed)
+    counts["stop_added_methods"] = length(added)
     for m in methods
         of_changed = m in changed
         for mi in Base.specializations(m)
@@ -111,32 +268,37 @@ function compute_stop(world::UInt, changed::Base.IdSet{Any})
             else
                 cone[mi] = codes
                 counts["stop_cone_code"] += length(codes)
+                if find_current_method(current, m) === nothing
+                    push!(list, mi)
+                    counts["stop_of_gone"] += 1
+                end
             end
             compiled = find_machine_code(codes)
             compiled === nothing || (old[mi] = compiled)
         end
     end
     copiers = Base.IdDict{Any, Vector{Core.MethodInstance}}()   # each copied instance: the instances that hold a copy
+    in_no_image = Base.IdSet{Any}()
     callers = Base.IdDict{Any, Vector{Core.MethodInstance}}()
     for (mi, codes) in cone
         for ci in codes
+            iszero(ccall(:jl_object_in_image, Cint, (Any,), ci)) && push!(in_no_image, mi)
             trace = find_read_trace(ci)
             if trace === nothing
                 mi in list || (push!(list, mi); counts["stop_no_trace"] += 1)
             else
                 for callee in trace.values
-                    (haskey(cone, callee) || callee.def in changed) || continue
+                    (haskey(cone, callee) || is_of_replaced(callee, changed)) || continue
                     mi in list || (push!(list, mi); counts["stop_value"] += 1)
                 end
                 for callee in trace.copies
                     push!(get!(Vector{Core.MethodInstance}, copiers, callee), mi)
+                    is_of_replaced(callee, changed) && !(mi in list) && (push!(list, mi); counts["stop_copy"] += 1)
                 end
             end
             isdefined(ci, :edges) || continue
-            for edge in ci.edges
-                edge isa Core.CodeInstance && (edge = Base.get_ci_mi(edge))
-                edge isa Core.MethodInstance && push!(get!(Vector{Core.MethodInstance}, callers, edge), mi)
-            end
+            reason = scan_edges!(callers, mi, ci.edges, world, changed, current, added)
+            isempty(reason) || mi in list || (push!(list, mi); counts["stop_" * reason] += 1)
         end
     end
     queue = collect(list)
@@ -148,6 +310,11 @@ function compute_stop(world::UInt, changed::Base.IdSet{Any})
             counts["stop_copy"] += 1
             push!(queue, mi)
         end
+    end
+    for mi in in_no_image
+        mi in list && continue
+        push!(list, mi)
+        counts["stop_in_no_image"] += 1
     end
     # An instance with valid code now, which the apply made, stays in the cone for the rule of the
     # list: a caller can hold a copy of its ended code. It has code, so the stop does not keep it.
@@ -167,8 +334,12 @@ function compute_stop(world::UInt, changed::Base.IdSet{Any})
     end
     counts["stop_cone"], counts["stop_list"], counts["stop_kept"] = length(cone), length(list), length(kept)
     counts["stop_list_with_machine_code"] = length(old)
-    return Stop(world, changed, cone, old, list, kept, callers, Base.IdDict{Any, UInt}(), counts, String[])
+    return Stop(world, changed, cone, old, list, kept, callers, Base.IdDict{Any, UInt}(), counts, String[], current)
 end
+
+# Whether `callee` is of a method of `changed`, or of a method that dispatch does not find.
+is_of_replaced(callee::Core.MethodInstance, changed::Base.IdSet{Any}) =
+    callee.def in changed || (callee.def isa Method && !is_current(callee.def))
 
 # Whether a kept method instance names `mi`.
 function has_kept_caller(stop::Stop, mi::Core.MethodInstance)
@@ -179,8 +350,8 @@ function has_kept_caller(stop::Stop, mi::Core.MethodInstance)
 end
 
 # Make the ended code of each kept method instance valid again, and put it back in the lists of
-# the callers of its callees. A callee of a changed method gets it in the list of the instance of
-# the new method.
+# the callers of its callees. A callee of a method that dispatch does not find gets it in the list
+# of the instance of the method in its place.
 function keep!(stop::Stop)
     for mi in stop.kept, ci in stop.cone[mi]
         stop.ended_at[ci] = ci.max_world
@@ -188,8 +359,8 @@ function keep!(stop::Stop)
         isdefined(ci, :edges) || continue
         Base.Compiler.store_backedges(ci, ci.edges)
         for (signature, item) in Base.Compiler.ForwardToBackedgeIterator(ci.edges)
-            item isa Core.MethodInstance && item.def in stop.changed || continue
-            new = find_new_instance(item)
+            (item isa Core.MethodInstance && item.def isa Method && !is_current(item.def)) || continue
+            new = find_new_instance(stop, item)
             new === nothing || Base.Compiler.add_backedge!(ci, signature, new)
         end
     end
@@ -203,7 +374,7 @@ function list_members_to_compile(stop::Stop)
     found = Core.MethodInstance[]
     for mi in stop.list
         (haskey(stop.old, mi) || has_kept_caller(stop, mi)) || continue
-        new = mi.def in stop.changed ? find_new_instance(mi) : mi
+        new = find_new_instance(stop, mi)
         new === nothing || push!(found, new)
     end
     return found
@@ -224,7 +395,7 @@ end
 # The new code of a member of the list: the valid code of its instance, or of the instance of the
 # new method.
 function find_new_code(stop::Stop, mi::Core.MethodInstance)
-    new = mi.def in stop.changed ? find_new_instance(mi) : mi
+    new = find_new_instance(stop, mi)
     new === nothing && return nothing
     return find_valid_code(new)
 end
@@ -236,7 +407,7 @@ function find_summary_difference(old::Core.CodeInstance, new::Core.CodeInstance)
     old.exctype === new.exctype || return "exctype"
     old.ipo_purity_bits == new.ipo_purity_bits || return "effects"
     isdefined(old, :rettype_const) == isdefined(new, :rettype_const) || return "const_defined"
-    isdefined(old, :rettype_const) && !(old.rettype_const === new.rettype_const) && return "const"
+    isdefined(old, :rettype_const) && !has_equal_refined_result(old, new) && return "const"
     a, b = find_escape_facts(old), find_escape_facts(new)
     a === nothing && b === nothing && return ""
     a === nothing && return "escape_old_none"
@@ -248,11 +419,20 @@ end
 
 has_equal_summary(old::Core.CodeInstance, new::Core.CodeInstance) = isempty(find_summary_difference(old, new))
 
+# Whether two code instances have an equal refined result: the constant, the partial struct or the
+# condition that the compiler stores with the result type. Two partial structs are equal when
+# their fields are equal, also when they are two objects.
+function has_equal_refined_result(old::Core.CodeInstance, new::Core.CodeInstance)
+    lattice = Base.Compiler.fallback_ipo_lattice
+    return Base.Compiler.is_lattice_equal(lattice, Base.Compiler.cached_return_type(old),
+                                          Base.Compiler.cached_return_type(new))
+end
+
 # A line on a member that failed the test: the reason, the member, the instance of its new code,
 # and each code instance of that instance with its worlds, whether it has machine code, and
 # whether it has source.
 function describe_member(stop::Stop, mi::Core.MethodInstance, reason::String)
-    new = mi.def in stop.changed ? find_new_instance(mi) : mi
+    new = find_new_instance(stop, mi)
     line = string(reason, "\t", mi, "\t", new === mi ? "same instance" : string(new))
     new === nothing && return line
     method = new.def::Method
@@ -278,22 +458,12 @@ function describe_member(stop::Stop, mi::Core.MethodInstance, reason::String)
     end
 end
 
-# Whether the exit of a child compiles `mi` itself when a mark names it: the exit compiles a
-# method instance whose signature is not compileable as another instance, and an image stores the
-# code of an instance only when the exit compiled it or a compiled code instance names it.
-function is_compiled_as_itself(mi::Core.MethodInstance)
-    method = mi.def
-    method isa Method || return false
-    isdefined(method, :unspecialized) && mi === method.unspecialized && return true
-    return Base.Compiler.isa_compileable_sig(mi.specTypes, mi.sparam_vals, method)
-end
-
 # Test the summary of each member of the list that has a kept caller. With `machine_code` (the
 # holder), the new code must also have machine code when the old code has it, with the same form
-# of the call. Without it (the child), the exit must compile the member itself, so that its new
-# code is in the file for the test of the holder. A member that fails ends its kept callers again
-# through the walk of the runtime, which ends each code that depends on them. Answers the method
-# instances that end again.
+# of the call. The file of a child holds the new code of each member that the child marks, also
+# when the exit compiles the member as another instance, so the holder tests what the child tests.
+# A member that fails ends its kept callers again through the walk of the runtime, which ends
+# each code that depends on them. Answers the method instances that end again.
 function test_summaries!(stop::Stop, machine_code::Bool)
     failed = Core.MethodInstance[]
     tested = 0
@@ -312,12 +482,11 @@ function test_summaries!(stop::Stop, machine_code::Bool)
             UInt(getfield(new, :specptr)) == 0 && (reason = "no_new_machine_code")
             isempty(reason) && (old.flags & 0x1) != (new.flags & 0x1) && (reason = "call_form")
         end
-        isempty(reason) && !machine_code && !is_compiled_as_itself(Base.get_ci_mi(new)) && (reason = "not_in_file")
         isempty(reason) && continue
         push!(failed, mi)
         key = "stop_failed_" * reason
         stop.counts[key] = get(stop.counts, key, 0) + 1
-        length(stop.notes) < 20 && push!(stop.notes, describe_member(stop, mi, reason))
+        stop.counts[key] <= 5 && push!(stop.notes, describe_member(stop, mi, reason))
     end
     stop.counts["stop_tested"] = tested
     stop.counts["stop_failed"] = length(failed)
@@ -462,6 +631,34 @@ function stop_after_inference!(stop::Stop, marked::Vector{Core.MethodInstance}, 
     return more_stale, more
 end
 
+# A line for each of the first `limit` code instances of the file that the stock check did not
+# accept: the method instance, its worlds, and each code instance that it names and that is not
+# valid, with "file" when the file holds that one, and else whether its method instance is of the
+# cone, of the list and kept.
+function describe_refused(stop::Stop, internal::Vector{Any}, limit::Int)
+    of_file = Base.IdSet{Any}(internal)
+    lines = String[]
+    for item in internal
+        (item isa Core.CodeInstance && item.owner === nothing && item.max_world != OPEN) || continue
+        line = string(Base.get_ci_mi(item), "\t", item.min_world, ":", item.max_world)
+        edges = isdefined(item, :edges) ? item.edges : Core.svec()
+        for i in 1:length(edges)
+            isassigned(edges, i) || continue
+            edge = edges[i]
+            (edge isa Core.CodeInstance && edge.max_world != OPEN) || continue
+            callee = Base.get_ci_mi(edge)
+            line *= string("\t", callee, " ", edge.min_world, ":", edge.max_world,
+                           edge in of_file ? " file" : string(haskey(stop.cone, callee) ? " cone" : "",
+                                                             callee in stop.list ? " list" : "",
+                                                             callee in stop.kept ? " kept" : "",
+                                                             haskey(stop.ended_at, edge) ? " opened" : ""))
+        end
+        push!(lines, line)
+        length(lines) >= limit && break
+    end
+    return lines
+end
+
 # The stop in a holder, after the install of a file of changes and before the stock check of its
 # code. `world` is the world before the load, `replaced` the methods replaced before it.
 function stop_in_holder!(facts::Dict{String, Int}, world::UInt, replaced::Base.IdSet{Any}, internal::Vector{Any},
@@ -475,6 +672,8 @@ function stop_in_holder!(facts::Dict{String, Int}, world::UInt, replaced::Base.I
     started = time_ns()
     Base.ReinferUtils.insert_backedges_typeinf(internal)
     facts["stop_check_us"] = round(Int, (time_ns() - started) / 1000)
+    refused = describe_refused(stop, internal, 40)
+    isempty(refused) || write_atomic(joinpath(out, "stop-refused.tsv"), join(refused, '\n') * "\n")
     started = time_ns()
     test_summaries!(stop, true)
     facts["stop_test_us"] = round(Int, (time_ns() - started) / 1000)
@@ -517,8 +716,7 @@ end
 function normalize_statement(x, stop::Stop)
     x isa Core.CodeInstance && (x = Base.get_ci_mi(x))
     if x isa Core.MethodInstance
-        x.def in stop.changed || return x
-        new = find_new_instance(x)
+        new = find_new_instance(stop, x)
         return new === nothing ? x : new
     end
     x isa Expr || return x
@@ -538,6 +736,50 @@ function find_first_difference(a::Core.CodeInfo, b::Core.CodeInfo, stop::Stop)
 end
 
 show_statement(code::Vector{Any}, index::Int) = index <= length(code) ? first(replace(string(code[index]), r"\s+" => " "), 200) : "(none)"
+
+# The statements of a source as text, one statement in each line.
+function show_statements(code::Vector{Any}, stop::Stop)
+    lines = String[]
+    for index in 1:length(code)
+        push!(lines, string(index, "  ", replace(string(normalize_statement(code[index], stop)), r"\s+" => " ")))
+    end
+    return join(lines, '\n') * "\n"
+end
+
+# The place of a method instance in the stop, and the form of the source of its valid code.
+function describe_place(stop::Stop, mi::Core.MethodInstance)
+    place = mi.def in stop.changed ? "changed" : mi in stop.list ? "list" : mi in stop.kept ? "kept" :
+            haskey(stop.cone, mi) ? "cone" : "outside"
+    ci = find_valid_code(mi)
+    source = ci === nothing ? "no valid code" : ci.inferred isa String ? "stored source" :
+             ci.inferred isa Core.CodeInfo ? "source" : string("no source (", typeof(ci.inferred), ")")
+    return string(place, ", ", source)
+end
+
+# The reads of a code instance as text: each copy and each value of its trace, and each method
+# instance that its edges name, with the place of each one.
+function describe_reads(stop::Stop, ci::Core.CodeInstance)
+    lines = String[]
+    trace = find_read_trace(ci)
+    if trace === nothing
+        push!(lines, "no trace")
+    else
+        for callee in trace.copies
+            push!(lines, string("copy\t", callee, "\t", describe_place(stop, callee)))
+        end
+        for callee in trace.values
+            push!(lines, string("value\t", callee, "\t", describe_place(stop, callee)))
+        end
+    end
+    if isdefined(ci, :edges)
+        for (_, item) in Base.Compiler.ForwardToBackedgeIterator(ci.edges)
+            item isa Core.CodeInstance && (item = Base.get_ci_mi(item))
+            item isa Core.MethodInstance || continue
+            push!(lines, string("edge\t", item, "\t", describe_place(stop, item)))
+        end
+    end
+    return join(lines, '\n') * "\n"
+end
 
 # The check after the inference of the whole cone: for each kept method instance, compare its new
 # code with its ended code, the summary and the optimized source when the ended code has stored
@@ -573,6 +815,12 @@ function check_kept!(facts::Dict{String, Int}, stop::Stop, out::String)
         index == 0 && continue
         counts["check_source_different"] += 1
         push!(lines, string("source\t", mi, "\t", index, "\t", show_statement(a.code, index), "\t", show_statement(b.code, index)))
+        if counts["check_source_different"] <= 10
+            name = string("check-source-", counts["check_source_different"])
+            write_atomic(joinpath(out, name * "-old.txt"), string(mi, "\n", show_statements(a.code, stop)))
+            write_atomic(joinpath(out, name * "-new.txt"), string(mi, "\n", show_statements(b.code, stop)))
+            write_atomic(joinpath(out, name * "-reads.txt"), string(mi, "\nold code\n", describe_reads(stop, old), "new code\n", describe_reads(stop, new)))
+        end
     end
     write_atomic(joinpath(out, "check.tsv"), join(lines, '\n') * "\n")
     merge!(facts, counts)

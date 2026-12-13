@@ -1,0 +1,11 @@
+MethodInstance for is_undo_step(::ProjecturedKernel.EventModule.KeyDown, ::ProjecturedKernel.OperationModule.CompoundOperation)
+old code
+copy	MethodInstance for ProjecturedPlatform.UndoModule._is_no_edit(::ProjecturedKernel.OperationModule.CompoundOperation)	kept, stored source
+copy	MethodInstance for !(::Bool)	outside, stored source
+edge	MethodInstance for ProjecturedPlatform.UndoModule._is_no_edit(::ProjecturedKernel.OperationModule.CompoundOperation)	kept, stored source
+edge	MethodInstance for !(::Bool)	outside, stored source
+new code
+copy	MethodInstance for ProjecturedPlatform.UndoModule._is_no_edit(::ProjecturedKernel.OperationModule.CompoundOperation)	kept, stored source
+copy	MethodInstance for !(::Bool)	outside, stored source
+edge	MethodInstance for ProjecturedPlatform.UndoModule._is_no_edit(::ProjecturedKernel.OperationModule.CompoundOperation)	kept, stored source
+edge	MethodInstance for !(::Bool)	outside, stored source

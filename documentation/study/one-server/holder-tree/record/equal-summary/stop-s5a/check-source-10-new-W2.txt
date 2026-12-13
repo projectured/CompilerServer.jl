@@ -1,0 +1,17 @@
+MethodInstance for ProjecturedPlatform.UndoModule._is_no_edit(::ProjecturedKernel.OperationModule.CompoundOperation)
+1  nothing
+2  nothing
+3  nothing
+4  nothing
+5  nothing
+6  nothing
+7  Base.getfield(_2, :operations)
+8  Base.getfield(%7, :size)
+9  Base.getfield(%8, 1)
+10  Base.:(===)(%9, 0)
+11  Base.not_int(%10)
+12  goto %16 if not %11
+13  Base.getfield(_2, :operations)
+14  $(Expr(:invoke, MethodInstance for Base.var"#all#833"(::Colon, ::typeof(all), ::Function, ::Vector{Any}), BindingPartition(for Base.:(var"#all#833"): 25042:∞ - constant binding), BindingPartition(for Base.:(:): 1032:∞ [exported] - constant binding), BindingPartition(for ProjecturedPlatform.UndoModule.all: 44336:∞ - implicit `using` resolved to constant), BindingPartition(for ProjecturedPlatform.UndoModule._is_no_edit: 44336:∞ - constant binding), :(%13)))
+15  return %14
+16  return false

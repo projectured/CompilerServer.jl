@@ -1,0 +1,47 @@
+MethodInstance for concat_references(::ProjecturedKernel.ReferenceModule.EmptyReference, ::ProjecturedKernel.ReferenceModule.EmptyReference)
+1  ProjecturedKernel.ReferenceModule.getfield(_3, :type)
+2  $(Expr(:invoke, MethodInstance for getindex(::ProjecturedKernel.CellModule.Cell), BindingPartition(for Base.getindex: 909:∞ [exported] - constant binding), :(%1)))
+3  ProjecturedKernel.ReferenceModule.:(===)(%2, ProjecturedKernel.ReferenceModule.nothing)
+4  goto %8 if not %3
+5  ProjecturedKernel.ReferenceModule.getfield(_2, :type)
+6  $(Expr(:invoke, MethodInstance for getindex(::ProjecturedKernel.CellModule.Cell), BindingPartition(for Base.getindex: 909:∞ [exported] - constant binding), :(%5)))
+7  goto %10
+8  ProjecturedKernel.ReferenceModule.getfield(_3, :type)
+9  $(Expr(:invoke, MethodInstance for getindex(::ProjecturedKernel.CellModule.Cell), BindingPartition(for Base.getindex: 909:∞ [exported] - constant binding), :(%8)))
+10  φ (%7 => %6, %9 => %9)
+11  ProjecturedKernel.ReferenceModule.isa(%10, ProjecturedKernel.CellModule.AbstractCell)
+12  goto %15 if not %11
+13  Core.PiNode(:(%10), ProjecturedKernel.CellModule.AbstractCell)
+14  goto %32
+15  (isa)(%10, ProjecturedKernel.CellModule.Computation)
+16  goto %29 if not %15
+17  Core.PiNode(:(%10), ProjecturedKernel.CellModule.Computation)
+18  %new(ProjecturedKernel.CellModule.Cell)
+19  Base.setfield!(%18, :value, ProjecturedKernel.CellModule.nothing)
+20  Base.getfield(%17, :computation)
+21  Base.setfield!(%18, :computation, %20)
+22  Base.setfield!(%18, :state, ProjecturedKernel.CellModule._INVALID)
+23  Base.setfield!(%18, :is_provisional, false)
+24  Base.setfield!(%18, :is_asking_again, false)
+25  Base.setfield!(%18, :swept_length, 0x00000000)
+26  Base.setfield!(%18, :dependencies, ProjecturedKernel.CellModule.nothing)
+27  Base.setfield!(%18, :dependents, ProjecturedKernel.CellModule.nothing)
+28  goto %31
+29  %new(ProjecturedKernel.CellModule.Cell, %10, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule._VALID, false, false, 0x00000000, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule.nothing)
+30  goto %31
+31  φ (%28 => %18, %30 => %29)
+32  φ (%14 => %13, %31 => %31)
+33  %32 isa ProjecturedKernel.CellModule.Cell
+34  goto %36 if not %33
+35  goto %43
+36  (isa)(%32, ProjecturedKernel.CellModule.Cell)
+37  goto %40 if not %36
+38  Core.PiNode(:(%32), ProjecturedKernel.CellModule.Cell)
+39  goto %42
+40  Core.throw_methoderror(Base.convert, ProjecturedKernel.CellModule.Cell, %32)
+41  unreachable
+42  nothing
+43  φ (%35 => %32, %42 => %38)
+44  %new(ProjecturedKernel.ReferenceModule.EmptyReference, %43)
+45  goto %46
+46  return %44

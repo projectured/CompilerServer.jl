@@ -1,0 +1,93 @@
+R: the load of ProjecturedPlatformTest took 1.4 s
+R: the load of CompilerServer took 0.0 s
+R: 0 recorded calls, 0 resolve, in 0.0 s
+R: 160 source files of the kernel at /home/projectured/.cache/julia-work/projectured-julia
+R: the records of the parts have 18900 calls; 4 do not resolve
+R: the holder ran test_searching with the streams of a fork in 0.28 s
+R: after_Anonymous_kb=402312	after_Private_Clean_kb=191628	after_Private_Dirty_kb=402844	after_Pss_kb=594649	after_Rss_kb=597468	after_Shared_Clean_kb=2996	after_Shared_Dirty_kb=0	after_alone_kb=594472	before_Anonymous_kb=402312	before_Private_Clean_kb=191628	before_Private_Dirty_kb=402844	before_Pss_kb=594649	before_Rss_kb=597468	before_Shared_Clean_kb=2996	before_Shared_Dirty_kb=0	before_alone_kb=594472	empty_us=456	freeze_ms=73	frozen_bytes=121204672	leaf_entries_before_empty=2958
+R: the holder 1713453 waits
+R: memory -> status=ok	pid=1713453	Anonymous_kb=402312	Private_Clean_kb=191692	Private_Dirty_kb=402844	Pss_kb=594713	Rss_kb=597532	Shared_Clean_kb=2996	Shared_Dirty_kb=0	alone_kb=594536
+R: memory -> status=ok	pid=1713453	Anonymous_kb=402312	Private_Clean_kb=191756	Private_Dirty_kb=402844	Pss_kb=594777	Rss_kb=597596	Shared_Clean_kb=2996	Shared_Dirty_kb=0	alone_kb=594600
+R: compile /var/tmp/h8/runs/stop-s4a/changes/R -> status=ok	child_status=0	child_pid=1713584	child_ms=39142	child_peak_kb=7487156	child_cpu_ms=215463	link_ms=141	applied_Anonymous_kb=410392	applied_Private_Clean_kb=2528	applied_Private_Dirty_kb=60092	applied_Pss_kb=318904	applied_Rss_kb=577052	applied_Shared_Clean_kb=164024	applied_Shared_Dirty_kb=
+R: load /var/tmp/h8/runs/stop-s4a/changes/R -> status=ok	after_Anonymous_kb=539220	after_Private_Clean_kb=191892	after_Private_Dirty_kb=554372	after_Pss_kb=746444	after_Rss_kb=749324	after_Shared_Clean_kb=3060	after_Shared_Dirty_kb=0	after_alone_kb=746264	before_Anonymous_kb=402312	before_Private_Clean_kb=192240	before_Private_Dirty_kb=402420	be
+R: holder /var/tmp/h8/s/stop-s4a/W0 W0 -> status=ok	pid=1714215
+W0: the holder 1714215 waits
+W0: memory -> status=ok	pid=1714215	Anonymous_kb=539232	Private_Clean_kb=28	Private_Dirty_kb=256	Pss_kb=287910	Rss_kb=656564	Shared_Clean_kb=103768	Shared_Dirty_kb=552512	alone_kb=284
+W0: run test_searching /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_searching.result /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_searching.log -> status=ok	pid=1714221
+W0: run test_primitive /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_primitive.result /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_primitive.log -> status=ok	pid=1714226
+W0: run test_view_families /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_view_families.result /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_view_families.log -> status=ok	pid=1714231
+W0: run test_size_range_main_axis /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_size_range_main_axis.result /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_size_range_main_axis.log -> status=ok	pid=1714236
+W0: run test_widget_tree /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_widget_tree.result /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_widget_tree.log -> status=ok	pid=1714241
+W0: run test_roster_table /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_roster_table.result /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_roster_table.log -> status=ok	pid=1714246
+W0: run test_program_task /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_program_task.result /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_program_task.log -> status=ok	pid=1714251
+W0: run test_tooltip_note /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_tooltip_note.result /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_tooltip_note.log -> status=ok	pid=1714256
+W0: run test_file_workload /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_file_workload.result /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_file_workload.log -> status=ok	pid=1714264
+W0: run test_window_wrap /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_window_wrap.result /var/tmp/h8/runs/stop-s4a/parts/W0-before-test_window_wrap.log -> status=ok	pid=1714270
+R: compile /var/tmp/h8/runs/stop-s4a/changes/B1 -> status=ok	child_status=0	child_pid=1714218	child_ms=11234	child_peak_kb=2387552	child_cpu_ms=33710	link_ms=95	applied_Anonymous_kb=623500	applied_Private_Clean_kb=1176	applied_Private_Dirty_kb=126316	applied_Pss_kb=244722	applied_Rss_kb=806596	applied_Shared_Clean_kb=167532	applied_Shared_Dirty_kb=5
+R: holder /var/tmp/h8/s/stop-s4a/B1 B1 -> status=ok	pid=1714520
+B1: the holder 1714520 waits
+B1: memory -> status=ok	pid=1714520	Anonymous_kb=539232	Private_Clean_kb=28	Private_Dirty_kb=240	Pss_kb=218605	Rss_kb=656500	Shared_Clean_kb=103704	Shared_Dirty_kb=552528	alone_kb=268
+B1: load /var/tmp/h8/runs/stop-s4a/changes/B1 -> status=ok	after_Anonymous_kb=548212	after_Private_Clean_kb=40	after_Private_Dirty_kb=59360	after_Pss_kb=267383	after_Rss_kb=680088	after_Shared_Clean_kb=115936	after_Shared_Dirty_kb=504752	after_alone_kb=59400	before_Anonymous_kb=539232	before_Private_Clean_kb=28	before_Private_Dirty_kb=288	before_P
+B1: holder /var/tmp/h8/s/stop-s4a/W1 W1 -> status=ok	pid=1714524
+W1: the holder 1714524 waits
+W1: memory -> status=ok	pid=1714524	Anonymous_kb=548220	Private_Clean_kb=28	Private_Dirty_kb=244	Pss_kb=166326	Rss_kb=667188	Shared_Clean_kb=103416	Shared_Dirty_kb=563500	alone_kb=272
+W1: run test_searching /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_searching.result /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_searching.log -> status=ok	pid=1714530
+W1: run test_primitive /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_primitive.result /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_primitive.log -> status=ok	pid=1714535
+W1: run test_view_families /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_view_families.result /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_view_families.log -> status=ok	pid=1714540
+W1: run test_size_range_main_axis /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_size_range_main_axis.result /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_size_range_main_axis.log -> status=ok	pid=1714545
+W1: run test_widget_tree /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_widget_tree.result /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_widget_tree.log -> status=ok	pid=1714550
+W1: run test_roster_table /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_roster_table.result /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_roster_table.log -> status=ok	pid=1714555
+W1: run test_program_task /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_program_task.result /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_program_task.log -> status=ok	pid=1714560
+W1: run test_tooltip_note /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_tooltip_note.result /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_tooltip_note.log -> status=ok	pid=1714566
+W1: run test_file_workload /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_file_workload.result /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_file_workload.log -> status=ok	pid=1714573
+W1: run test_window_wrap /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_window_wrap.result /var/tmp/h8/runs/stop-s4a/parts/W1-before-test_window_wrap.log -> status=ok	pid=1714581
+B1: compile /var/tmp/h8/runs/stop-s4a/changes/B2 -> status=ok	child_status=0	child_pid=1714527	child_ms=21605	child_peak_kb=4698912	child_cpu_ms=100054	link_ms=107	applied_Anonymous_kb=629272	applied_Private_Clean_kb=912	applied_Private_Dirty_kb=169444	applied_Pss_kb=258570	applied_Rss_kb=814604	applied_Shared_Clean_kb=167916	applied_Shared_Dirty_kb=
+B1: holder /var/tmp/h8/s/stop-s4a/B2 B2 -> status=ok	pid=1715016
+B2: the holder 1715016 waits
+B2: memory -> status=ok	pid=1715016	Anonymous_kb=548616	Private_Clean_kb=28	Private_Dirty_kb=232	Pss_kb=141487	Rss_kb=667584	Shared_Clean_kb=116944	Shared_Dirty_kb=550380	alone_kb=260
+B2: load /var/tmp/h8/runs/stop-s4a/changes/B2 -> status=ok	after_Anonymous_kb=606556	after_Private_Clean_kb=92	after_Private_Dirty_kb=175316	after_Pss_kb=292296	after_Rss_kb=742596	after_Shared_Clean_kb=129516	after_Shared_Dirty_kb=437672	after_alone_kb=175408	before_Anonymous_kb=548624	before_Private_Clean_kb=28	before_Private_Dirty_kb=280	before
+B2: holder /var/tmp/h8/s/stop-s4a/W2 W2 -> status=ok	pid=1715020
+W2: the holder 1715020 waits
+W2: memory -> status=ok	pid=1715020	Anonymous_kb=606564	Private_Clean_kb=28	Private_Dirty_kb=224	Pss_kb=181299	Rss_kb=729384	Shared_Clean_kb=117000	Shared_Dirty_kb=612132	alone_kb=252
+W2: run test_searching /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_searching.result /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_searching.log -> status=ok	pid=1715023
+W2: run test_primitive /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_primitive.result /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_primitive.log -> status=ok	pid=1715028
+W2: run test_view_families /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_view_families.result /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_view_families.log -> status=ok	pid=1715033
+W2: run test_size_range_main_axis /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_size_range_main_axis.result /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_size_range_main_axis.log -> status=ok	pid=1715038
+W2: run test_widget_tree /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_widget_tree.result /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_widget_tree.log -> status=ok	pid=1715043
+W2: run test_roster_table /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_roster_table.result /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_roster_table.log -> status=ok	pid=1715048
+W2: run test_program_task /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_program_task.result /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_program_task.log -> status=ok	pid=1715053
+W2: run test_tooltip_note /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_tooltip_note.result /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_tooltip_note.log -> status=ok	pid=1715059
+W2: run test_file_workload /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_file_workload.result /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_file_workload.log -> status=ok	pid=1715066
+W2: run test_window_wrap /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_window_wrap.result /var/tmp/h8/runs/stop-s4a/parts/W2-before-test_window_wrap.log -> status=ok	pid=1715074
+W0: compile /var/tmp/h8/runs/stop-s4a/changes/W0 -> status=ok	child_status=0	child_pid=1715088	child_ms=1826	child_peak_kb=846284	child_cpu_ms=2068	link_ms=81	applied_Anonymous_kb=623284	applied_Private_Clean_kb=68	applied_Private_Dirty_kb=114116	applied_Pss_kb=210631	applied_Rss_kb=803616	applied_Shared_Clean_kb=180252	applied_Shared_Dirty_kb=509180
+W0: load /var/tmp/h8/runs/stop-s4a/changes/W0 -> status=ok	after_Anonymous_kb=540308	after_Private_Clean_kb=28	after_Private_Dirty_kb=17772	after_Pss_kb=118384	after_Rss_kb=670240	after_Shared_Clean_kb=129628	after_Shared_Dirty_kb=522812	after_alone_kb=17800	before_Anonymous_kb=539232	before_Private_Clean_kb=28	before_Private_Dirty_kb=676	before_P
+W1: compile /var/tmp/h8/runs/stop-s4a/changes/W1 -> status=ok	child_status=0	child_pid=1715085	child_ms=11381	child_peak_kb=1953600	child_cpu_ms=31744	link_ms=105	applied_Anonymous_kb=629244	applied_Private_Clean_kb=100	applied_Private_Dirty_kb=121680	applied_Pss_kb=216603	applied_Rss_kb=811640	applied_Shared_Clean_kb=182284	applied_Shared_Dirty_kb=5
+W1: load /var/tmp/h8/runs/stop-s4a/changes/W1 -> status=ok	after_Anonymous_kb=558492	after_Private_Clean_kb=28	after_Private_Dirty_kb=54136	after_Pss_kb=157340	after_Rss_kb=691504	after_Shared_Clean_kb=131736	after_Shared_Dirty_kb=505604	after_alone_kb=54164	before_Anonymous_kb=548468	before_Private_Clean_kb=28	before_Private_Dirty_kb=636	before_P
+W1: run test_primitive /var/tmp/h8/runs/stop-s4a/parts/W1-after-test_primitive.result /var/tmp/h8/runs/stop-s4a/parts/W1-after-test_primitive.log -> status=ok	pid=1715392
+W1: run test_widget_tree /var/tmp/h8/runs/stop-s4a/parts/W1-after-test_widget_tree.result /var/tmp/h8/runs/stop-s4a/parts/W1-after-test_widget_tree.log -> status=ok	pid=1715397
+W1: run test_roster_table /var/tmp/h8/runs/stop-s4a/parts/W1-after-test_roster_table.result /var/tmp/h8/runs/stop-s4a/parts/W1-after-test_roster_table.log -> status=ok	pid=1715402
+W1: run test_program_task /var/tmp/h8/runs/stop-s4a/parts/W1-after-test_program_task.result /var/tmp/h8/runs/stop-s4a/parts/W1-after-test_program_task.log -> status=ok	pid=1715407
+W1: run test_file_workload /var/tmp/h8/runs/stop-s4a/parts/W1-after-test_file_workload.result /var/tmp/h8/runs/stop-s4a/parts/W1-after-test_file_workload.log -> status=ok	pid=1715412
+W1: run test_window_wrap /var/tmp/h8/runs/stop-s4a/parts/W1-after-test_window_wrap.result /var/tmp/h8/runs/stop-s4a/parts/W1-after-test_window_wrap.log -> status=ok	pid=1715420
+┌ Warning: Replacing docs for `ProjecturedKernel.FaultModule.make_fault_record :: Tuple{Symbol}` in module `ProjecturedKernel.FaultModule`
+└ @ Base.Docs docs/Docs.jl:256
+┌ Warning: Replacing docs for `Base.setindex! :: Tuple{ProjecturedKernel.CellModule.ReactiveCell{T}, Any} where T` in module `ProjecturedKernel.CellModule`
+└ @ Base.Docs docs/Docs.jl:256
+W2: compile /var/tmp/h8/runs/stop-s4a/changes/W2 -> status=ok	child_status=0	child_pid=1715086	child_ms=29211	child_peak_kb=5661260	child_cpu_ms=148232	link_ms=124	applied_Anonymous_kb=657892	applied_Private_Clean_kb=984	applied_Private_Dirty_kb=186076	applied_Pss_kb=287793	applied_Rss_kb=846904	applied_Shared_Clean_kb=184156	applied_Shared_Dirty_kb=
+W2: load /var/tmp/h8/runs/stop-s4a/changes/W2 -> status=ok	after_Anonymous_kb=693036	after_Private_Clean_kb=1324	after_Private_Dirty_kb=259072	after_Pss_kb=394931	after_Rss_kb=880568	after_Shared_Clean_kb=179688	after_Shared_Dirty_kb=440484	after_alone_kb=260396	before_Anonymous_kb=606564	before_Private_Clean_kb=28	before_Private_Dirty_kb=936	befo
+W2: run test_searching /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_searching.result /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_searching.log -> status=ok	pid=1715839
+W2: run test_primitive /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_primitive.result /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_primitive.log -> status=ok	pid=1715844
+W2: run test_view_families /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_view_families.result /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_view_families.log -> status=ok	pid=1715849
+W2: run test_size_range_main_axis /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_size_range_main_axis.result /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_size_range_main_axis.log -> status=ok	pid=1715854
+W2: run test_widget_tree /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_widget_tree.result /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_widget_tree.log -> status=ok	pid=1715859
+W2: run test_roster_table /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_roster_table.result /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_roster_table.log -> status=ok	pid=1715864
+W2: run test_program_task /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_program_task.result /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_program_task.log -> status=ok	pid=1715869
+W2: run test_tooltip_note /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_tooltip_note.result /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_tooltip_note.log -> status=ok	pid=1715875
+W2: run test_file_workload /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_file_workload.result /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_file_workload.log -> status=ok	pid=1715882
+W2: run test_window_wrap /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_window_wrap.result /var/tmp/h8/runs/stop-s4a/parts/W2-after-test_window_wrap.log -> status=ok	pid=1715890
+W2: stop -> status=ok
+W1: stop -> status=ok
+W0: stop -> status=ok
+B2: stop -> status=ok
+B1: stop -> status=ok
+R: stop -> status=ok

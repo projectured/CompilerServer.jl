@@ -1,0 +1,40 @@
+MethodInstance for ProjecturedKernel.ReferenceModule._fold_reference_types(::ProjecturedKernel.ReferenceModule.EmptyReference, ::Nothing)
+1  nothing
+2  ProjecturedKernel.ReferenceModule.getfield(_2, :type)
+3  $(Expr(:invoke, MethodInstance for getindex(::ProjecturedKernel.CellModule.Cell), BindingPartition(for Base.getindex: 909:∞ [exported] - constant binding), :(%2)))
+4  ProjecturedKernel.ReferenceModule.isa(%3, ProjecturedKernel.CellModule.AbstractCell)
+5  goto %8 if not %4
+6  Core.PiNode(:(%3), ProjecturedKernel.CellModule.AbstractCell)
+7  goto %25
+8  (isa)(%3, ProjecturedKernel.CellModule.Computation)
+9  goto %22 if not %8
+10  Core.PiNode(:(%3), ProjecturedKernel.CellModule.Computation)
+11  %new(ProjecturedKernel.CellModule.Cell)
+12  Base.setfield!(%11, :value, ProjecturedKernel.CellModule.nothing)
+13  Base.getfield(%10, :computation)
+14  Base.setfield!(%11, :computation, %13)
+15  Base.setfield!(%11, :state, ProjecturedKernel.CellModule._INVALID)
+16  Base.setfield!(%11, :is_provisional, false)
+17  Base.setfield!(%11, :is_asking_again, false)
+18  Base.setfield!(%11, :swept_length, 0x00000000)
+19  Base.setfield!(%11, :dependencies, ProjecturedKernel.CellModule.nothing)
+20  Base.setfield!(%11, :dependents, ProjecturedKernel.CellModule.nothing)
+21  goto %24
+22  %new(ProjecturedKernel.CellModule.Cell, %3, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule._VALID, false, false, 0x00000000, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule.nothing)
+23  goto %24
+24  φ (%21 => %11, %23 => %22)
+25  φ (%7 => %6, %24 => %24)
+26  %25 isa ProjecturedKernel.CellModule.Cell
+27  goto %29 if not %26
+28  goto %36
+29  (isa)(%25, ProjecturedKernel.CellModule.Cell)
+30  goto %33 if not %29
+31  Core.PiNode(:(%25), ProjecturedKernel.CellModule.Cell)
+32  goto %35
+33  Core.throw_methoderror(Base.convert, ProjecturedKernel.CellModule.Cell, %25)
+34  unreachable
+35  nothing
+36  φ (%28 => %25, %35 => %31)
+37  %new(ProjecturedKernel.ReferenceModule.EmptyReference, %36)
+38  goto %39
+39  return %37
