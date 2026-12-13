@@ -556,6 +556,8 @@ function write_marked_changes!(out::String, facts::Dict{String, Int}, before::Ve
     seconds = @elapsed selection = Base.invokelatest(server.changes_select, modules, before)
     facts["select_ms"] = round(Int, seconds * 1000)
     facts["file_methods"], facts["file_code"] = length(selection.methods), length(selection.code)
+    # the code of old method instances that the selection takes: old bodies that the file carries
+    facts["select_old_code"] = Base.invokelatest(count_old_selected, selection.code)
     if INFER_THREADS[] > 0 && !isempty(marked)
         collector = Base.gc_num()
         INFER_GC[] || GC.enable(false)
@@ -1119,10 +1121,142 @@ function load_changes!(out::String)
     facts["load_compile_ms"] = round(Int, (Base.cumulative_compile_time_ns()[1] - compile_before) / 1e6)
     facts["file_code"], facts["file_code_valid"], facts["file_methods"] = counts.code, counts.valid, counts.methods
     facts["file_code_traced"] = Base.invokelatest(count_traced, restored[3]::Vector{Any})
+    Base.invokelatest(note_old_code!, facts)
+    facts["file_old_code"] = Base.invokelatest(count_old_file_code, world)
     add_memory!(facts, "loaded_")
     freeze!(facts)
     add_memory!(facts, "after_")
     return facts
+end
+
+# ── the count of old bodies ─────────────────────────────────────────────────
+#
+# An old method instance is a method instance of a method that an edit replaced: dispatch finds
+# another method with the same signature. Ended code is a code instance whose last world is closed.
+# Both hold a body from before an edit. A change of the sample changes no result, so a test part
+# can not tell an old body from a new body: these counts find one. At the end of each load, a
+# holder notes each code instance of each old method instance, and each ended code instance with no
+# pointer of the call, with its pointer of the call and its entry. A part counts at its end the
+# noted code instances that got another pointer or entry, and the code instances of old method
+# instances that it made. A holder counts the code instances of old method instances that a loaded
+# file carries.
+
+const OLD_METHODS = Ref(Base.IdSet{Any}())
+const OLD_CODE = Ref(Base.IdDict{Any, Tuple{UInt, UInt}}())   # each noted code instance: its pointer of the call and its entry
+
+# The pointer of the call of a code instance with a constant result: a call of it returns the
+# constant and compiles no body.
+get_constant_call() = UInt(unsafe_load(cglobal(:jl_fptr_const_return_addr, Ptr{Cvoid})))
+
+get_call_and_entry(ci::Core.CodeInstance) = (UInt(getfield(ci, :invoke)), UInt(getfield(ci, :specptr)))
+
+# The note of one method: whether it is old, and the code instances to note.
+struct NoteOldCode
+    state::Any   # `changes_method_state` of the server
+    methods::Base.IdSet{Any}
+    code::Base.IdDict{Any, Tuple{UInt, UInt}}
+end
+
+function (note::NoteOldCode)(m::Method)
+    old = note.state(m) === :replaced
+    old && push!(note.methods, m)
+    for mi in Base.specializations(m)
+        isdefined(mi, :cache) || continue
+        ci = mi.cache
+        while true
+            if ci.owner === nothing && (old || (ci.max_world != typemax(UInt) && getfield(ci, :invoke) == C_NULL))
+                note.code[ci] = get_call_and_entry(ci)
+            end
+            isdefined(ci, :next) || break
+            ci = ci.next
+        end
+    end
+    return nothing
+end
+
+# Note the old methods, each code instance of their method instances, and each ended code instance
+# with no pointer of the call.
+function note_old_code!(facts::Dict{String, Int})
+    started = time_ns()
+    note = NoteOldCode(SERVER[].changes_method_state, Base.IdSet{Any}(), Base.IdDict{Any, Tuple{UInt, UInt}}())
+    Base.visit(note, Core.methodtable)
+    OLD_METHODS[], OLD_CODE[] = note.methods, note.code
+    facts["old_methods"], facts["old_code"] = length(note.methods), length(note.code)
+    facts["old_note_us"] = round(Int, (time_ns() - started) / 1000)
+    return nothing
+end
+
+# The old bodies that this process made or compiled after the note:
+# - `old_code_new`: code instances of old method instances that it made, with a pointer of the call;
+# - `old_code_inferred`: those that it made with no pointer of the call: an inference took the old
+#   method as a callee, and no call ran the code;
+# - `old_code_compiled`: noted code instances that got another pointer of the call or entry;
+# - `old_code_constant`: those of them that got the call of a constant result.
+# `old_code_new` and `old_code_compiled` count an old body that this process compiled.
+function count_old_bodies!(facts::Dict{String, Int})
+    new = inferred = 0
+    for m in OLD_METHODS[], mi in Base.specializations(m), ci in list_code(mi, UInt(0), true)
+        haskey(OLD_CODE[], ci) && continue
+        if get_call_and_entry(ci) == (UInt(0), UInt(0))
+            inferred += 1
+        else
+            new += 1
+            describe_old_body("new", ci)
+        end
+    end
+    constant = get_constant_call()
+    compiled = constants = 0
+    for (ci, noted) in OLD_CODE[]
+        now = get_call_and_entry(ci)
+        now == noted && continue
+        if now[1] == constant
+            constants += 1
+        else
+            compiled += 1
+            describe_old_body("compiled", ci)
+        end
+    end
+    facts["old_code_new"], facts["old_code_inferred"] = new, inferred
+    facts["old_code_compiled"], facts["old_code_constant"] = compiled, constants
+    return nothing
+end
+
+# A line in the log of the part on an old body that the part compiled: its method instance, its
+# worlds, the world of the process, its result type, and whether it has a constant result, source
+# and machine code.
+function describe_old_body(kind::String, ci::Core.CodeInstance)
+    println("old body\t", kind, "\t", Base.get_ci_mi(ci), "\t", ci.min_world, ":",
+            ci.max_world == typemax(UInt) ? "open" : string(ci.max_world), "\tworld ", Base.get_world_counter(),
+            "\t", ci.rettype, isdefined(ci, :rettype_const) ? " constant" : "", has_source(ci) ? " source" : "",
+            UInt(getfield(ci, :specptr)) != 0 ? " machine" : "")
+    return nothing
+end
+
+# The code instances of `code` whose method instance is of a method that an edit replaced.
+function count_old_selected(code)
+    old = find_replaced()
+    count = 0
+    for x in code
+        (x isa Core.CodeInstance && Base.get_ci_mi(x).def in old) && (count += 1)
+    end
+    return count
+end
+
+# The code instances of old method instances that a load added: their first world is after `world`,
+# the world before the load. These are old bodies that the loaded file carries. The list of the
+# restore holds only the code of the method instances of the file, so the count walks the old
+# method instances, which also finds code of a method instance of another image.
+function count_old_file_code(world::UInt)
+    count = 0
+    for m in OLD_METHODS[], mi in Base.specializations(m), ci in list_code(mi, UInt(0), true)
+        ci.min_world > world || continue
+        count += 1
+        println(NAME[], ": old code of the file\t", mi, "\t", ci.min_world, ":",
+                ci.max_world == typemax(UInt) ? "open" : string(ci.max_world), "\t", ci.rettype,
+                isdefined(ci, :rettype_const) ? " constant" : "", has_source(ci) ? " source" : "",
+                UInt(getfield(ci, :specptr)) != 0 ? " machine" : "")
+    end
+    return count
 end
 
 # ── a part ──────────────────────────────────────────────────────────────────
@@ -1153,6 +1287,7 @@ function run_part_child(name::String, result::String, log::String)
         facts["gc_ms"] = round(Int, record.gc_seconds * 1000)
         facts["seconds_ms"] = round(Int, record.seconds * 1000)
         facts["peak_bytes"] = record.peak_bytes
+        count_old_bodies!(facts)
         write_atomic(result, string("part=", name, "\tholder=", NAME[], "\tresult=", record.result, "\t", facts_line(facts), "\n"))
         code = Cint(0)
     catch failure
@@ -1276,7 +1411,9 @@ function serve(socket::String)
                       Tuple{typeof(write_marked_changes!), String, Dict{String, Int}, Vector{Any}, Base.IdSet{Any}, Base.IdSet{Any}},
                       Tuple{typeof(find_lacking!), Dict{String, Int}, String},
                       Tuple{typeof(count_ended!), Dict{String, Int}, Vector{Any}, Base.IdSet{Any}}, Tuple{typeof(find_replaced)},
-                      Tuple{typeof(has_valid_code), Core.MethodInstance}, Tuple{typeof(count_traced), Vector{Any}})
+                      Tuple{typeof(has_valid_code), Core.MethodInstance}, Tuple{typeof(count_traced), Vector{Any}},
+                      Tuple{typeof(note_old_code!), Dict{String, Int}}, Tuple{typeof(count_old_bodies!), Dict{String, Int}},
+                      Tuple{typeof(count_old_file_code), UInt})
         precompile(signature)
     end
     if STOP[]
@@ -1291,6 +1428,7 @@ function serve(socket::String)
     seconds = @elapsed warm_output!(WARM[])
     println(NAME[], ": the holder ran ", WARM[], " with the streams of a fork in ", round(seconds; digits = 2), " s")
     facts = add_memory!(Dict{String, Int}(), "before_")
+    note_old_code!(facts)
     GC.gc(true)
     freeze!(facts)
     add_memory!(facts, "after_")

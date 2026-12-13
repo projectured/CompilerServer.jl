@@ -122,12 +122,16 @@ def summarize(run):
                           "reached_parts": number(facts, "reached_parts"), "ended": number(facts, "ended"),
                           "ended_direct": number(facts, "ended_direct"), "ended_inlined": number(facts, "ended_inlined"),
                           "ended_names": number(facts, "ended_names"), "ended_names_instance": number(facts, "ended_names_instance"),
-                          "ended_names_inlined": number(facts, "ended_names_inlined")})
+                          "ended_names_inlined": number(facts, "ended_names_inlined"),
+                          "select_old_code": number(facts, "select_old_code")})
             entry.update({key: int(value) for key, value in facts.items() if key.startswith("cone_") or key.startswith("ended_needs")})
         if what == "loaded" and "load_us" in facts:
             entry = summary["holders"].setdefault(holder, {})
             entry.update({"load_ms": round(int(facts["load_us"]) / 1000), "file_code": number(facts, "file_code"),
-                          "alone_mb": mb(int(facts["after_alone_kb"])), "stored": number(facts, "stored")})
+                          "alone_mb": mb(int(facts["after_alone_kb"])), "stored": number(facts, "stored"),
+                          "old_methods": number(facts, "old_methods"), "old_code": number(facts, "old_code"),
+                          "old_note_ms": round(int(facts["old_note_us"]) / 1000) if "old_note_us" in facts else "",
+                          "file_old_code": number(facts, "file_old_code")})
     for t, what, facts in events:
         if what in ("ready", "done") and facts.get("worktree") and "parts_ms" in facts:
             summary["worktrees"][facts["worktree"]]["parts_before_s" if what == "ready" else "parts_after_s"] = seconds(facts, "parts_ms")
@@ -138,6 +142,13 @@ def summarize(run):
             entry["edit_to_median_s"] = round(statistics.median(after) / 1000, 1)
         entry["parts_after"] = len(after)
         entry["parts_failed"] = sum(1 for p in parts if p["worktree"] == name and p.get("result") != "done")
+        # the count of old bodies (holder_tree.jl): the code of old method instances that a part made or compiled
+        old = [int(p.get("old_code_new", 0)) + int(p.get("old_code_compiled", 0)) for p in parts if p["worktree"] == name]
+        entry["old_bodies"] = sum(old)
+        entry["old_bodies_parts"] = sum(1 for count in old if count > 0)
+        entry["old_constants"] = sum(int(p.get("old_code_constant", 0)) for p in parts if p["worktree"] == name)
+        entry["old_inferred"] = sum(int(p.get("old_code_inferred", 0)) for p in parts if p["worktree"] == name)
+        entry["old_counted_parts"] = sum(1 for p in parts if p["worktree"] == name and "old_code_new" in p)
 
     # memory
     by_time = defaultdict(list)
@@ -226,8 +237,17 @@ def print_run(s):
                         "cone_needs_by_method", "cone_needs_by_source", "ended_needs", "ended_needs_by_source")
                 print(f"| {name} | " + " | ".join(str(e.get(key, "")) for key in keys) + " |")
             print()
+        if any("old_methods" in e and e["old_methods"] != "" for e in s["holders"].values()):
+            print("The note of old code at each load, holder: old methods / noted code instances / time of the note (ms) / "
+                  "code instances of old method instances that the load added / that the compiler child selected: "
+                  + ", ".join(f"{name} {e.get('old_methods', '')} / {e.get('old_code', '')} / {e.get('old_note_ms', '')} / {e.get('file_old_code', '')} / {e.get('select_old_code', '')}"
+                              for name, e in s["holders"].items()) + ".\n")
         print("The parts of each worktree, before / after its change (s): "
               + ", ".join(f"{name} {e.get('parts_before_s', '')} / {e.get('parts_after_s', '')}" for name, e in sorted(s["worktrees"].items())) + ".\n")
+    if any(e.get("old_counted_parts") for e in s["worktrees"].values()):
+        print("Old bodies that the parts made or compiled, worktree: count / parts with one / constant calls / inferred and not compiled / parts counted: "
+              + ", ".join(f"{name} {e['old_bodies']} / {e['old_bodies_parts']} / {e['old_constants']} / {e['old_inferred']} / {e['old_counted_parts']}"
+                          for name, e in sorted(s["worktrees"].items())) + ".\n")
     print("| phase | peak of the sum of Pss (MB) | peak of the sum alone (MB) | peak of Pss by label (MB) |")
     print("| --- | --- | --- | --- |")
     for phase, m in s["memory"].items():

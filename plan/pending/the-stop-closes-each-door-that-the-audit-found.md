@@ -1,7 +1,7 @@
 # The stop closes each door that the audit found
 
-> **Status (2026-12-13): written. Not approved for implementation, and no step started.** The
-> owner said "yes" to the question "Do I write that plan, with no change of code before you
+> **Status (2026-12-13): approved, in implementation.** The owner said "yes, implement the plan".
+> The owner said "yes" to the question "Do I write that plan, with no change of code before you
 > approve it?". Before that, the owner said "yes" to three questions: "Do I count what each rule
 > costs, with one run of the tree of holders that adds counts to the rule of the probe and changes
 > nothing else?", "Do I make a small probe that shows the door D3 in a run, with no change of the
@@ -116,6 +116,14 @@ Each decision is proposed by the assistant.
      each such code instance, and not only at the first (D5).
    - A code instance with no machine code gets the forward.
 
+   The rule also holds for each member of the list whose ended code a kept method instance names,
+   when the method of the member is current (the second form of D3, found in T1). The forward
+   then writes into the ended code, which keeps its last world.
+
+   A compiler child can not write a forward: it has no new machine code before its exit. T1
+   shows that the exit of a child can compile an old body into the file. That old body has
+   machine code, so the holder writes a jump at its entry, as at each old entry.
+
    The holder writes the jumps and the forwards after the test of the summaries, where it writes
    the jumps today. A compiler child and a part are forks of a holder, so they have them. When
    the holder can not make the rule true for a member, the way back runs for that member. The
@@ -136,17 +144,28 @@ Each decision is proposed by the assistant.
    with old machine code.
 9. **The test is a count of old bodies.** Three counts, always on:
    - At the end of each load, a holder notes each code instance of each old method instance,
-     with its entry and its pointer of the call.
+     with its entry and its pointer of the call. It also notes each ended code instance with no
+     pointer of the call (found in T1, see below).
    - At its end, a part counts the code instances of old method instances that are not in the
-     note, or that have another entry or pointer than in the note. These are the old bodies
-     that the part compiled. The count goes into the facts of the part.
-   - At a load, a holder counts the code instances of the file whose method instance is an old
-     one. These are the old bodies that a file carries. The count goes into the facts of the
-     holder.
+     note, and the noted code instances that have another entry or pointer than in the note.
+     These are the old bodies that the part compiled. A new code instance of an old method
+     instance with no pointer of the call is counted apart: inference made it, and no call ran
+     it (found in T1). The counts go into the facts of the part.
+   - At a load, a holder counts the code instances of old method instances whose first world is
+     after the world before the load. These are the old bodies that a file carries. The count
+     goes into the facts of the holder. The list of the restore holds only code of the method
+     instances of the file, so the count walks the old method instances (found in T1).
 
-   With the stock walk and no stop, no valid code names an old method instance, so each count
-   must be 0 there. The counts use the facts that a part and a holder write today. They add no
-   file and no message.
+   With the stock walk and no stop, no part compiles an old body, so each count of compiled old
+   bodies must be 0 there. The counts use the facts that a part and a holder write today. They
+   add no file and no message.
+
+   *Found in T1: a second form of the door D3.* Kept code can call the ended code of a member of
+   the list directly, also when the method of the member is current. The JIT then compiles that
+   ended code from its old source (`add_codeinsts_to_jit!`, `typeinfer.jl:2259`): it takes other
+   code of the method instance only when that code has no earlier first world
+   (`jl_codeinst_edges_sub`, `gf.c`). So the note holds ended code with no pointer of the call,
+   and decision 6 holds for each such member (see there).
 10. **The count of the rules goes away.** The option `--count-rules` and `count_rules!` leave
     `stop.jl` when the rules are in. Each rule has a count of the members that it adds. The
     record `rule-4` keeps the result of the count.
@@ -164,13 +183,46 @@ the options `--infer-threads 16` and `--stop`), in one job of `bounded-run`, wit
 `read-trace`. A run needs about 1.5 minutes. Each record goes into
 `holder-tree/record/equal-summary/`.
 
-### T1 The count of old bodies
+### T1 The count of old bodies — done (2026-12-13)
 
 1. Write the three counts of decision 9 in `holder_tree.jl` and `stop.jl`.
 2. One run with no stop (`door-1a`), and one run with the stop of today (`door-1b`).
 3. **The check:** with no stop, each count is 0 in each part and in each holder.
 4. **The result:** the counts with the stop of today. They say how many times the door D3 opens
    in the sample, and if a file carries an old body.
+
+**Done.** The counts are in `holder_tree.jl`, section "the count of old bodies", in the form that
+decision 9 now gives. The records are `record/equal-summary/door-1a` and `door-1b`, each with an
+empty store.
+
+| The count | `door-1a`, no stop | `door-1b`, the stop of today |
+| --- | --- | --- |
+| Old bodies that the parts compiled, W0 / W1 / W2 | 0 / 0 / 0 | 0 / 0 / 0 |
+| Old bodies that the parts only inferred, W0 / W1 / W2 | 0 / 2 / 2 | 0 / 0 / 0 |
+| Code of old method instances that a load added | 0 in each holder | 1 in W2 |
+| Code of old method instances that a compiler child selected, B2 / W2 | 1 / 7 | 1 / 7 |
+| Noted code instances in W2 | 55,730 | 4,211 |
+| Time of the note in a load | 87 to 126 ms | 95 to 161 ms |
+| Edit to the last result, W0 / W1 / W2 | 2.1 / 17.5 / 35.8 s | 2.2 / 8.2 / 18.7 s |
+
+- **The check passes.** With no stop, no part compiles an old body, and no load adds old code.
+- **The door D3 opens once in the sample, in the compiler child of W2.** The load of W2 adds
+  machine code of the old body of `setindex!(::Cell, ::MTaskExecution)`. The edit of W2 replaced
+  that method. The child did not select this code. Its exit compiled it, as the probe case
+  `later` shows: kept code with stored source calls the old method instance directly. So the
+  file carries an old body. No part compiles an old body.
+- **An old body that a part only infers.** With no stop, the part `test_file_workload` of W1 and
+  W2 makes one code instance of an old method instance, with no source and no machine code. No
+  call runs it. The cause is method lookup in this Julia. A replaced method stays in the method
+  table, and the newer method beats it only by recency (`gf.c`, "the recency tiebreak"). For the
+  signature `_apply_schema_parameters(::Core.TypeEgal{ListNode}, ::Type{ListNode{...}} where {...})`,
+  lookup finds both methods, and neither covers the signature. So inference infers both bodies as
+  possible callees. Dispatch at run time takes only the newer method. The count keeps such code
+  apart (`old_code_inferred`).
+- **A compiler child selects old code.** `changes_select` takes the valid code of each method
+  instance of each method that no image holds, also of an old method. These code instances come
+  from the processes of the holders. The load does not add them as new code. The count is the
+  fact `select_old_code` of the child.
 
 ### T2 The rules over the stored data, and a jump at each old entry
 
