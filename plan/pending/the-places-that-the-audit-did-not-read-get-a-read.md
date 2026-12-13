@@ -110,7 +110,7 @@ These decisions are proposed by the assistant.
    - The interpreter runs the lowered source of a method (`jl_code_or_ci_for_interpreter`,
      `interpreter.c:880-919`), and each call in it goes through dispatch in the current world. A
      statement `:invoke` comes to the interpreter only in an opaque closure from optimized IR,
-     which runs in its own world (line 990 on): as stock, and the section "A difference from stock
+     which runs in its own world (`jl_interpret_opaque_closure`, line 988): as stock, and the section "A difference from stock
      in an old world". A callee whose entry is the interpreter is reached through `jl_invoke`
      (the trampoline of the link), so the rule of `current-code` covers it.
 
