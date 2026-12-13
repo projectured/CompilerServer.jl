@@ -946,8 +946,8 @@ caller of each caller.
 ### The count of what each rule takes away
 
 One run of the tree of holders counted the rules: `rule-4`, with the platform
-sample and the option `--count-rules`. The count is `count_rules!` in
-`holder-tree/stop.jl`. It changes no list and no code: the counts of the
+sample and the option `--count-rules` of the study at that time. The count
+changed no list and no code: the counts of the
 cone, of the list, of the kept code and of the jumps are equal to those of the
 run `stop-s6b`, and each test part passes. A
 number below is a count of method instances that the stop keeps in one holder

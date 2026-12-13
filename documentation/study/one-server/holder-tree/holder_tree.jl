@@ -786,29 +786,9 @@ function count_cone!(facts::Dict{String, Int}, before::Vector{Any}, replaced::Ba
     return nothing
 end
 
-# The code instances of the native compiler of `mi`: each one when `each`, or only those whose last
-# valid world is `first` or later and not open.
-function list_code(mi::Core.MethodInstance, first::UInt, each::Bool)
-    found = Core.CodeInstance[]
-    isdefined(mi, :cache) || return found
-    ci = mi.cache
-    while true
-        ci.owner === nothing && (each || first <= ci.max_world < typemax(UInt)) && push!(found, ci)
-        isdefined(ci, :next) || return found
-        ci = ci.next
-    end
-end
-
 # Whether the effects of `ci` let the compiler run it, or interpret its code, at compile time: the
 # test of `_concrete_eval_eligible` of the compiler.
 can_fold(ci::Core.CodeInstance) = Base.Compiler.is_foldable(Base.Compiler.decode_effects(ci.ipo_purity_bits), true)
-
-# Whether `ci` has stored source, which a caller can copy.
-function has_source(ci::Core.CodeInstance)
-    isdefined(ci, :inferred) || return false
-    inferred = ci.inferred
-    return inferred isa String || inferred isa Core.CodeInfo
-end
 
 # Add to `needs` each method instance of `callers` whose ended code holds inlined code of a method
 # instance of `needs` or of a method of `changed`, until no one joins. With `by_method`, inlined
@@ -1605,7 +1585,6 @@ function main(arguments::Vector{String})
     COUNT_CONE[] = "--count-cone" in arguments
     STOP[] = "--stop" in arguments
     CHECK_STOP[] = "--check-stop" in arguments
-    COUNT_RULES[] = "--count-rules" in arguments
     if option("--parts-file") !== nothing
         append!(empty!(PARTS), filter(!isempty, String.(strip.(readlines(option("--parts-file"))))))
     end

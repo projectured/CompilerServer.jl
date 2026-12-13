@@ -102,7 +102,8 @@ Each decision is proposed by the assistant.
 3. **D2: a callee with no code instance.** A method instance of the cone that names a method
    instance of a changed method with no code instance from before the change goes into the list.
 4. **D4: a generator of its own.** A method instance of the cone whose method has a generator
-   that is not the standard one goes into the list.
+   that is not a standard one goes into the list. Each of the two lowerings of the front end makes
+   a standard generator of its own type (found in T2).
 5. **N1 and N2.** When a recursion group holds a member, each method instance of the group goes
    into the list. A method instance of the cone whose edge names a member as a method instance,
    and not as a code instance, goes into the list. The groups come from the stored edges of the
@@ -122,7 +123,9 @@ Each decision is proposed by the assistant.
 
    A compiler child can not write a forward: it has no new machine code before its exit. T1
    shows that the exit of a child can compile an old body into the file. That old body has
-   machine code, so the holder writes a jump at its entry, as at each old entry.
+   machine code, so the holder writes a jump at its entry, as at each old entry. The stock check
+   puts that code into the cache of its method instance, so the holder finds it after the check
+   (`add_loaded_old_code!`, found in T2).
 
    The holder writes the jumps and the forwards after the test of the summaries, where it writes
    the jumps today. A compiler child and a part are forks of a holder, so they have them. When
@@ -224,7 +227,7 @@ empty store.
   from the processes of the holders. The load does not add them as new code. The count is the
   fact `select_old_code` of the child.
 
-### T2 The rules over the stored data, and a jump at each old entry
+### T2 The rules over the stored data, and a jump at each old entry — done (2026-12-13)
 
 1. Write the rules of the decisions 2 to 5 in `compute_stop`, with the loop of decision 1 and a
    count for each rule.
@@ -238,6 +241,58 @@ empty store.
 6. **The check:** each test part passes, and the stock check accepts the code of each file. The
    rules add the members that the count `rule-4` gives: none for D1, D2 and D4, and 21 or fewer
    for N1 and N2 in W2. The holders of B2 and W2 write 17 and 57 more jumps.
+
+**Done.** The rules are in `compute_stop` (`add_by_rules!`, section "the rules of the list" of
+`stop.jl`). The jumps are in `write_jumps!`. The count of the rules left `stop.jl`. The check is
+`holder-tree/check_rules.jl`, and each of its 18 checks passes. The record is
+`record/equal-summary/door-2`, with an empty store.
+
+| The count | `door-1b`, the stop of T1 | `door-2`, the rules and the jumps |
+| --- | --- | --- |
+| Test parts: done / with a fail or an error | 46 / 0 | 46 / 0 |
+| Code that the stock check refused | none | none |
+| Members of the list, B1 / B2 / W1 / W2 | 6 / 2,776 / 102 / 922 | 6 / 2,776 / 102 / 937 |
+| Members by a rule: D1 / D2 / D4 / N1 / N2 | | 0 / 0 / 0 / 15 in W2 / 0 |
+| Recursion groups, B1 / B2 / W1 / W2 | | 5 / 43 / 2 / 68 |
+| Kept method instances of W2 | 48,915 | 48,900 |
+| Jumps, B1 / B2 / W1 / W2 | 1 / 402 / 31 / 205 | 1 / 419 / 31 / 265 |
+| Members with more than one old entry, B2 / W2 | | 9 / 20 |
+| Members that fail the test of the summaries | 0 | 0 |
+| Old bodies that the parts compiled | 0 | 0 |
+| Old bodies that the load added, and the jumps at them, W2 | 1, no jump | 1, 1 jump |
+| Edit to the last result, W0 / W1 / W2 | 2.2 / 8.2 / 18.7 s | 2.3 / 8.1 / 19.1 s |
+| Peak of the sum of Pss after the edit | | 2,837 MB |
+
+- **The check passes.** Each part passes, and the stock check refused no code. The rules add
+  what the count `rule-4` gave: none for D1, D2 and D4, and 15 members for N1 and N2 in W2. B2
+  writes 17 more jumps. W2 writes 57 more for the more entries, 2 for the 2 new members of N1
+  with machine code, and 1 for the old body that its file carries.
+- *Found in T2: the old body of a file gets its jump only after the stock check.* A file holds
+  the code of a foreign method instance that the exit of the child compiled (`new_ext` of
+  `staticdata.c`). The stock check puts that code into the cache of its method instance
+  (`scan_new_code!`, `jl_promote_ci_to_current`). `compute_stop` runs before the check, so it can
+  not see the code. A new step `add_loaded_old_code!` runs after the check. It adds each code
+  instance with machine code and a first world after the load to the old code of its method
+  instance, for each method that dispatch does not find. The test of the summaries and the jumps
+  then cover it. In `door-2` it adds 1 old body in W2, and W2 writes 1 jump at it.
+- *Found in T2: two standard generators.* This Julia has two lowerings of the front end, and each
+  one makes a standard generator of its own type: `Core.GeneratedFunctionStub` and
+  `Base.SyntaxGeneratedFunctionStub`, as `Base.may_invoke_generator` reads them. The rule D4 now
+  takes both as standard. The check found it: `@generated` in a script makes the second type. The
+  count `rule-4` took only the first type as standard, and it found no generator of its own, so
+  its numbers do not change.
+- *Found in T2: the way back of a member with no new machine code.* The test of the summaries
+  already ends the kept callers of a member with no new machine code or another form of the call
+  (`stop_failed_no_new_machine_code`, `stop_failed_call_form`). So `write_jumps!` sends only an
+  entry that takes no jump and a write that fails to the way back. A member with no kept caller
+  needs no way back.
+- *Found in T2: in one process no code is in an image.* So in `check_rules.jl` each caller of the
+  cone is quiet code in the list. The check reads that no rule reaches the caller of a changed
+  function with a plain result.
+- **The rule N2 adds no member in the sample.** When it runs for a member, each method instance
+  that names the member as an instance is in the list already, or there is none. The check of
+  the rule in `check_rules.jl` shows that the rule adds such a method instance when it is not in
+  the list.
 
 ### T3 The forward after a second change, in the small probe
 
@@ -256,7 +311,9 @@ empty store.
    no new machine code, and the members of the way back.
 2. One run (`door-4`).
 3. **The check:**
-   - Each count of old bodies is 0, in each part and in each holder (T1).
+   - Each count of old bodies that a part compiled is 0 (T1). Each old body that a load adds
+     gets a jump at its entry: the count `stop_loaded_old_code` equals the count
+     `jump_at_loaded_code` in each holder (T2).
    - The stock check accepts the code of each file. This covers a file of a later change that
      names a code instance with a forward: the file of B2 comes after the load of B1, and the
      files of W1 and W2 come after B1 and B2.

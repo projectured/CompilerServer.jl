@@ -224,10 +224,10 @@ compares each kept method instance with its old code. The Julia of these runs is
 The study [equal-summary](../equal-summary/README.md), "The third probe", has the list, the
 tables and the check of the kept code. That check is not exact, so the proof that the kept code
 is correct is open. The section "The audit: each place that reads a callee" of that study lists
-five doors, of which two are in the rule of `stop.jl`. With the option `--count-rules`, the stop
-also counts what each rule that the audit proposes takes away from the kept code (`count_rules!`).
-The count changes no list and no code. The run `rule-4` has the counts: only the rule for a call
-with the old method instance costs, 0.2 to 13.9 % of the kept method instances of a holder.
+five doors. The run `rule-4` counted what each rule that the audit proposes takes away from the
+kept code: only the rule for a call with the old method instance costs, 0.2 to 13.9 % of the kept
+method instances of a holder. The rules over the stored data are now in `stop.jl`
+(`add_by_rules!`), and `holder-tree/check_rules.jl` checks them on a small case.
 
 **The facts found in this work:**
 
@@ -472,8 +472,10 @@ for n in 0 1 2; do cp -a /var/tmp/h8/points/B$n /var/tmp/h8/work/W$n; done
 ## The files
 
 - `holder_tree.jl`: the holder, the compiler child, the part, and the trial of the reach.
-- `stop.jl`: the stop of a change at an equal summary, for the options `--stop`,
-  `--check-stop` and `--count-rules`.
+- `stop.jl`: the stop of a change at an equal summary, for the options `--stop` and
+  `--check-stop`.
+- `check_rules.jl`: a check of the rules of the list of the stop on a small case, in one
+  process.
 - `drive.py`: the driver of both ways, the sampler, and the changes.
 - `analyze.py`: the measures of runs.
 - `config-kernel.json`: the points, the worktrees, the changes, the parts and the limits.
