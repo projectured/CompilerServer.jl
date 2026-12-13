@@ -120,8 +120,9 @@ These decisions are proposed by the assistant.
    load fills in `staticdata.c`), from the survey.~~ Done, no new door.
    - The partitions put a caller and each callee of a direct call into one partition
      (`partitionModule`, `aotcompile.cpp:1843-1935`), and the pipeline has no inliner apart from
-     `AlwaysInlinerPass`. The only copy is the callee of an atomic modify, and the inline step
-     writes its copy entry each time it makes `:invoke_modify` (`inlining.jl:1596`).
+     `AlwaysInlinerPass`. The inline step writes a copy entry for the function of an atomic
+     modify each time it makes `:invoke_modify` (`inlining.jl:1596`). R6 shows that the pass of
+     the atomic modify copies more than that function.
    - The slot of a thunk gets `specptr.fptr` of a code instance of another image, one time at the
      load (`staticdata.c:2925-2931`). The link can take an equal code instance of the same method
      instance in place of the one that the edge names (`jl_get_ci_equiv_range`,
@@ -158,10 +159,54 @@ These decisions are proposed by the assistant.
    finalizer and writes no entry (`ssair/passes.jl:1647-1651`): class choice, the caller keeps a
    plain call.
 
-### R6 The function passes of LLVM and the back end
+### R6 The function passes of LLVM and the back end — done (2026-12-13)
 
-Read each function pass and loop pass of `src/pipeline.cpp`, the analyses that they use, and the
-lowering of a call in the back end of x86, from the survey: what each reads of a called function.
+1. ~~Read each function pass and loop pass of `src/pipeline.cpp`, the analyses that they use, and
+   the lowering of a call in the back end of x86, from the survey: what each reads of a called
+   function.~~ Done. **A door (D7).**
+   - The pipeline has no inliner apart from `AlwaysInlinerPass`, no `IPSCCP`, no inference of
+     function attributes, no `GlobalsAA` and no `TailCallElim` (`pipeline.cpp:339-395`, 588,
+     657). The walk of the call graph runs only when a plugin registers a pass, and Julia
+     registers none (lines 383-391). The alias analyses are `BasicAA`, `ScopedNoAliasAA` and
+     `TypeBasedAA` (lines 752-758). The target x86 adds none.
+   - The other passes and the back end read of a callee only its type, its calling convention,
+     its attributes, its linkage and its name. Julia sets the attributes of the function of a
+     code instance from the types of the arguments and the result type (`get_specsig_function`,
+     `codegen.cpp:8934-9160`), with no `nounwind`, `willreturn` or `memory`. The calling
+     convention is a part of the form of the entry. A match with a library function
+     (`TargetLibraryInfo::getLibFunc`) needs the exact name, and the name of a code instance has a
+     prefix such as `julia_` and a number, so it never matches. Class: summary.
+   - Two reads of a callee choose only how the caller is compiled: the inline candidates of the
+     loop unroll (`CodeMetrics.cpp:141-152`, a function with internal linkage and one use) and
+     the rule of `InstCombine` for two calling conventions that differ
+     (`InstCombineCalls.cpp:4947-4955`, only for a callee with a body in the module; Julia gives
+     the call and the function the same convention). Class: choice.
+   - `MultiVersioningPass` reads the bodies of the functions of an image to choose clones
+     (`llvm-multiversioning.cpp:98-118`, 277-360). It runs only for an image, and this build has
+     one image target, as R4 says.
+   - **`ExpandAtomicModifyPass` copies a body and writes no trace entry.** For each atomic modify,
+     it inlines the helper and then the function of the modify. Then, for at most two more
+     levels, it reads and inlines the function that the last one calls with the old value, if
+     that body is in the module (`llvm-expand-atomic-modify.cpp:359-396`). An image gives no
+     safepoint at the entry to a code instance with an inlining cost below `UINT16_MAX`, so that
+     the pass can inline it (`aotcompile.cpp:1259-1260`). A partition keeps a caller and its
+     callees together. The JIT gives each code instance a safepoint at its entry
+     (`jitlayers.h:445`, `codegen.cpp:9726`), and its fence and its call stop the match
+     (`canReorderWithRMW`, lines 180-206).
+   - The probe `trace/atomic_copy_probe/` shows the copy, output in
+     `holder-tree/record/equal-summary/unread-atomic-copy`. `change_through!` gives
+     `apply_noinline` to `@atomic`, and `apply_noinline` calls `add_value` with a call-site
+     `@noinline`. In the package file, the machine code of `change_through!` is `lock xadd` with
+     no call: the add of `add_value`. The trace of `change_through!` names `apply_noinline` as a
+     copy. The trace of `apply_noinline` is empty, and its inferred code holds
+     `invoke add_value`. So after a change of `add_value` with an equal summary, the stop keeps
+     the old add in `change_through!`, and the jump at the old entry of `add_value` is not on its
+     path. Stock ends `change_through!` through the back edges.
+   - The Julia of the probe reports `7affc5401f*`: it was built at 20:42 from the work tree that
+     became `579d3af441` at 21:00.
+   - The sparse copy of LLVM did not hold `AggressiveInstCombine` and `IPO`, so the read added
+     them. `AggressiveInstCombine` reads a callee only through `getLibFunc`
+     (`AggressiveInstCombine.cpp:2095-2101`). `GlobalOpt` is a module pass, in N4 of the audit.
 
 ### R7 The result
 
