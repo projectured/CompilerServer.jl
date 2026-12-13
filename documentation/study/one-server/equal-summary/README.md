@@ -1153,10 +1153,10 @@ boxed arguments. The change has no cache for it.
 `current-5a`, `current-5b`). Each test part passes. No part compiles an old
 body, no load adds one, the stock check refuses no code, and no member fails the
 test of the summaries. The stop keeps the same code as in `door-2`: 7,010 /
-18,525 / 8,343 / 48,900 method instances in B1 / B2 / W1 / W2. With the Julia
-of `read-trace`, the compiler child of R put one more code instance into its
-file. That code instance is in the cone of B2 and of W2, and the stop did not
-keep it. Which code instance it is was not examined. The check of the kept code
+18,525 / 8,343 / 48,900 method instances in B1 / B2 / W1 / W2. Two counts move
+between runs with either Julia: the code instances of the file of R (153,949 to
+153,968), and the code instances of the cone of B2 and W2 (by 1). The kept
+counts do not move. The check of the kept code
 (`current-4`) finds no different summary, and the same 1 and 12 different
 sources in B2 and W2 as `stop-s5a`, whose cause is in the stock compiler.
 

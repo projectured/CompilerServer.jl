@@ -251,7 +251,7 @@ the options `--infer-threads 16` and `--stop`), in one job of `bounded-run`, now
 4. **The result:**
    - The counts of the stop are equal to those of `door-2` in each holder: the cone, the kept
      code (7,010 / 18,525 / 8,343 / 48,900 in B1 / B2 / W1 / W2), the list, the tested members.
-   - Three counts differ, and the facts below give the cause:
+   - Three counts differ. Only one of them comes from the change of Julia:
 
      | The count | `door-2` | `current-3` |
      | --- | --- | --- |
@@ -259,12 +259,21 @@ the options `--infer-threads 16` and `--stop`), in one job of `bounded-run`, now
      | `stop_cone_code` in B2 / W2 | 20,887 / 49,778 | 20,886 / 49,777 |
      | `jumps` in W2 | 265 | 264 |
 
-     With the old Julia, the compiler child of R puts one code instance more into its file. That
-     code instance is in the cone of B2, and so in the cone of W2. The stop of `door-2` did not keep
-     it, because the kept counts are equal. `door-1b` has the same counts as `door-2`, so the
-     difference is not noise. Which code instance it is stays open: a probe must read the two
-     files of R. The jump of W2 that is gone is the jump at the old body that the load added in
-     `door-2`.
+     - The jump of W2 that is gone is the jump at the old body that the load added in `door-2`.
+       Each run with the new Julia (`current-3`, `current-5a`, `current-5b`) writes 264 jumps in
+       W2 and adds no old body.
+     - The other two counts move between runs with the same Julia, so they are not an effect of
+       the change. The file of R has 153,949 / 153,952 / 153,950 code instances in `door-1b` /
+       `door-2` / `door-4` with the Julia of `read-trace`, and 153,951 / 153,968 / 153,952 in
+       `current-3` / `current-4` / `current-5a` with the Julia of `current-code`. `stop_cone_code`
+       in B2 / W2 is 20,886 / 49,777 in `stop-s6a`, `stop-s6b` and `current-3`, and 20,887 /
+       49,778 in `door-1b`, `door-2`, `current-5a` and `current-5b`. The kept counts are equal in
+       each of these runs.
+     - *Corrected after the plan:* the first form of this item said that the file of R lost one
+       code instance through the change of Julia, because `door-1b` and `door-2` have the same
+       count. That compare took only two runs. The owner said "yes, make the probe" to a probe
+       that reads the two files of R. The counts of the other runs above showed before the probe
+       that there is no such code instance, so the probe did not run.
    - The edit to the last result, W0 / W1 / W2: 2.3 / 8.2 / 18.8 s (`door-2`: 2.3 / 8.1 / 19.1 s).
      The peak of the sum of Pss after the edit: 2,820 MB (`door-2`: 2,837 MB). The processor time
      after the edit: 42 s (`door-2`: 43 s).
