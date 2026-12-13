@@ -575,7 +575,7 @@ function write_marked_changes!(out::String, facts::Dict{String, Int}, before::Ve
     end
     if STOP[]
         started = time_ns()
-        more_stale, more = Base.invokelatest(stop_after_inference!, stop, marked)
+        more_stale, more = Base.invokelatest(stop_after_inference!, stop, marked, out)
         facts["stop_test_ms"] = round(Int, (time_ns() - started) / 1e6)
         facts["stop_infer_again"] = length(more)
         if !isempty(more)
@@ -1110,7 +1110,7 @@ function load_changes!(out::String)
     end
     restored === nothing && error("the folder ", out, " has no file of changes")
     counts = if STOP[]
-        Base.invokelatest(install_with_stop!, facts, restored, world, replaced)
+        Base.invokelatest(install_with_stop!, facts, restored, world, replaced, out)
     else
         Base.invokelatest(server.changes_install_restored!, restored)
     end

@@ -1,6 +1,7 @@
 # A change stops at an equal summary in the tree of holders
 
-> **Status (2026-12-13): in work. S1 and S2 are done.** The owner said "yes, implement the plan" on
+> **Status (2026-12-13): stopped at S3 and S4 by section 6. S1 and S2 are done.** The owner
+> decides the next step: see the result of S3 and S4. The owner said "yes, implement the plan" on
 > 2026-12-13. Before that, the owner said "yes" to the question
 > "Do I write that plan, for the stop of a change in the tree of holders with a measure on the
 > platform sample, into the plan folder of CompilerServer.jl?". Then the owner said "yes" to the
@@ -222,7 +223,7 @@ The compiler child of W2 needs 28.1 to 28.9 s, and writes 49,754 code instances.
    - The size of the package files, the time of the first setup, and the numbers of section 5,
      each against the base of S1.
 
-### S3 The stop in a compiler child
+### S3 The stop in a compiler child — stopped (2026-12-13), see the result of S3 and S4
 
 1. A function makes the list from the cone and its traces, as decision 2 says.
 2. With `--stop`, a child makes the list after its apply, keeps the other code of the cone
@@ -234,7 +235,7 @@ The compiler child of W2 needs 28.1 to 28.9 s, and writes 49,754 code instances.
 4. **The check:** the facts of the children of B1, B2, W1 and W2. The file of each has only the
    code of the list and what the recorded calls need. No part runs in this step.
 
-### S4 The stop in a holder
+### S4 The stop in a holder — stopped (2026-12-13), see the result of S3 and S4
 
 1. With `--stop`, a holder takes the world before the load, loads the file, installs it, makes
    the list, keeps the other code of the cone, runs the stock check of the new code, and writes
@@ -244,6 +245,77 @@ The compiler child of W2 needs 28.1 to 28.9 s, and writes 49,754 code instances.
 3. **The check:** the list of each holder has the size of the list of its child. Each new code
    instance of the file is valid after the load. No member of the list is without new machine
    code.
+
+### The result of S3 and S4
+
+The children keep most of the cone, and a child with the stop is faster. But a holder can not
+test most members of the list, because their new code is not in the file. Then the holder ends
+the kept callers again, and the parts compile them at run time. This is the case of section 6
+"the test of the summary fails for many members", so the work stops here.
+
+**The run `stop-s3f`** (the stop as the plan says it, with the corrections below):
+
+| | B1 | B2 | W1 | W2 |
+| --- | --- | --- | --- | --- |
+| The cone (method instances) | 7,010 | 16,683 | 2,800 | 32,396 |
+| The list: of a changed method / a copy / a value | 6 / 0 / 0 | 517 / 2,090 / 4 | 66 / 36 / 0 | 482 / 7 / 0 |
+| Kept in the child | 7,010 | 14,589 | 2,764 | 32,389 |
+| Members with a kept caller, tested | 6 | 2,094 | 69 | 373 |
+| The test fails in the child | 1 | 7 | 0 | 9 |
+| The test fails in the holder | 4 | 1,986 | 68 | 169 |
+| Ended again in the holder | 6,378 | 14,478 | 2,762 | 5,901 |
+| The compiler child, with the stop (`stop-s2a` with no stop) | 2.1 s (11.4 s) | 12.0 s (21.8 s) | 11.2 s (11.8 s) | 22.3 s (29.0 s) |
+| Marks of the child (no stop) | 194 (1,642) | 3,562 (3,300) | 1,551 (1,728) | 2,615 (6,687) |
+
+No member has no trace, so the trace of S2 gives each list. The holder computes the list of its
+child each time (decision 3). The parts of the worktrees need 13.3 s before and 8.2 s after the
+change in W1, and 47.9 s and 27.5 s in W2, against about 5.8 s in the base: they compile the
+callers that the holder ended again.
+
+**The cause.** In the holder, 1,979 of the 1,986 failed tests of B2 have no new code
+(`no_new`). An image stores in the cache of a method instance only the code instances that its
+exit compiled, and the code instances that a compiled code instance names in its `edges`
+(`typeinf_ext_toplevel` in `Compiler/src/typeinfer.jl`, then `jl_rewrite_mi_caches` in
+`src/staticdata.c`). The exit compiles a marked method instance whose signature is not
+compileable as another method instance (`process_method_instance_for_compilation`). Most members
+with a kept caller are such instances: inference made them for a call with exact types, for a
+method that does not specialize on these arguments. Their new code exists in the child, but the
+child does not compile it, and no compiled code names it, because the callers are kept. So the
+file does not carry it. A push of the code instance into the list of new code, as
+`changes_write!` does for its selection, does not change this (run `stop-s3f`).
+
+**The safe rule (run `stop-s3g`).** The child fails the test of a member whose signature is not
+compileable (reason `not_in_file`), so the child and the holder agree. Each part then passes (46
+parts, result `done`, 0 fail, 0 error). But the child ends most of the kept code again: W2 ends
+48,276 of 48,579 kept method instances again, and its child needs 32.9 s against 29.0 s with no
+stop. So the stop gives no gain with this rule.
+
+**What Julia must change** (section 6). The file must carry the new code instance of each member
+that has a kept caller, also when the exit does not compile it. The place is the list `cis` of
+`typeinf_ext_toplevel`: it gets the code instances that the child pushed with the tag of
+`changes_write!`. Then the holder finds the new summary of each member and tests it as the child
+does. The other way, the decisions of the child as data in the file, is the new payload that
+decision 3 rejected.
+
+**Facts found and corrections made in `stop.jl`:**
+
+1. The child marks a member as its method instance (`precompile(mi)`). A mark by its signature
+   faults in `egal_normalize_hint_types` of the runtime when the signature has free type
+   parameters (run `stop-s3a`, children of W1 and W2).
+2. A member can have more than one ended code instance, for example one that the apply made in a
+   world between two definitions. A kept caller can have read the summary of each, so the test
+   compares the new code with each of them.
+3. A method instance of the cone that has valid code now stays in the cone for the rule of the
+   list, because a caller can hold a copy of its ended code. The stop does not keep it. No run
+   had such an instance.
+4. A failed test ends the kept callers through `jl_invalidate_code_instance`. Its walk follows the
+   backedges that `keep!` stored again, so it also ends new code that depends on a kept caller:
+   code of a record call that the child inferred, or code of the file in the holder.
+5. The test also fails when two ended code instances have equal constant results that are two
+   objects (`===`): 7 members in B2, 9 to 111 in W2. The test stays strict.
+6. The reached parts of a worktree change when its holder ends code again: a call with no code
+   before the change does not count. With no failed test in the holder, they are those of the
+   base.
 
 ### S5 The kept code is correct
 

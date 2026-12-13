@@ -34,6 +34,7 @@ struct Stop
     callers::Base.IdDict{Any, Vector{Core.MethodInstance}}   # each named instance: the instances of the cone that name it
     ended_at::Base.IdDict{Any, UInt}                    # each kept code instance: its last world after the walk
     counts::Dict{String, Int}
+    notes::Vector{String}                               # the first members that failed the test, with their code
 end
 
 get_read_trace(result) = result isa Base.Compiler.ReadTrace ? result : nothing
@@ -148,16 +149,25 @@ function compute_stop(world::UInt, changed::Base.IdSet{Any})
             push!(queue, mi)
         end
     end
+    # An instance with valid code now, which the apply made, stays in the cone for the rule of the
+    # list: a caller can hold a copy of its ended code. It has code, so the stop does not keep it.
     kept = Base.IdSet{Any}()
+    with_valid_code = 0
     for mi in keys(cone)
-        mi in list || push!(kept, mi)
+        mi in list && continue
+        if find_valid_code(mi) === nothing
+            push!(kept, mi)
+        else
+            with_valid_code += 1
+        end
     end
+    counts["stop_cone_with_valid_code"] = with_valid_code
     for mi in keys(old)
         mi in list || delete!(old, mi)
     end
     counts["stop_cone"], counts["stop_list"], counts["stop_kept"] = length(cone), length(list), length(kept)
     counts["stop_list_with_machine_code"] = length(old)
-    return Stop(world, changed, cone, old, list, kept, callers, Base.IdDict{Any, UInt}(), counts)
+    return Stop(world, changed, cone, old, list, kept, callers, Base.IdDict{Any, UInt}(), counts, String[])
 end
 
 # Whether a kept method instance names `mi`.
@@ -199,13 +209,16 @@ function list_members_to_compile(stop::Stop)
     return found
 end
 
-# The old code of a member of the list, for the test of its summary: its old code with machine
-# code, or any of its ended code.
-function find_old_code(stop::Stop, mi::Core.MethodInstance)
-    haskey(stop.old, mi) && return stop.old[mi]
-    haskey(stop.cone, mi) && return first(stop.cone[mi])
-    codes = list_code(mi, stop.world, true)
-    return isempty(codes) ? nothing : first(codes)
+# The old code of a member of the list, for the test of its summary: each code instance that a kept
+# caller can have read. That is its ended code, or for an instance of a changed method each code
+# instance that was valid at the world before the change.
+function list_old_code(stop::Stop, mi::Core.MethodInstance)
+    haskey(stop.cone, mi) && return stop.cone[mi]
+    found = Core.CodeInstance[]
+    for ci in list_code(mi, stop.world, true)
+        ci.max_world >= stop.world && push!(found, ci)
+    end
+    return found
 end
 
 # The new code of a member of the list: the valid code of its instance, or of the instance of the
@@ -216,23 +229,70 @@ function find_new_code(stop::Stop, mi::Core.MethodInstance)
     return find_valid_code(new)
 end
 
-# Whether two code instances have an equal summary: the result type, the type of the exception,
-# the constant result, the effects and the escape facts.
-function has_equal_summary(old::Core.CodeInstance, new::Core.CodeInstance)
-    old.rettype === new.rettype || return false
-    old.exctype === new.exctype || return false
-    old.ipo_purity_bits == new.ipo_purity_bits || return false
-    isdefined(old, :rettype_const) == isdefined(new, :rettype_const) || return false
-    isdefined(old, :rettype_const) && !(old.rettype_const === new.rettype_const) && return false
+# The part of the summary in which two code instances differ, or "" when the summaries are equal:
+# the result type, the type of the exception, the effects, the constant result and the escape facts.
+function find_summary_difference(old::Core.CodeInstance, new::Core.CodeInstance)
+    old.rettype === new.rettype || return "rettype"
+    old.exctype === new.exctype || return "exctype"
+    old.ipo_purity_bits == new.ipo_purity_bits || return "effects"
+    isdefined(old, :rettype_const) == isdefined(new, :rettype_const) || return "const_defined"
+    isdefined(old, :rettype_const) && !(old.rettype_const === new.rettype_const) && return "const"
     a, b = find_escape_facts(old), find_escape_facts(new)
-    a === nothing && b === nothing && return true
-    (a === nothing || b === nothing) && return false
-    return a.argescapes == b.argescapes && a.argaliases == b.argaliases
+    a === nothing && b === nothing && return ""
+    a === nothing && return "escape_old_none"
+    b === nothing && return "escape_new_none"
+    a.argescapes == b.argescapes || return "escape_arguments"
+    a.argaliases == b.argaliases || return "escape_aliases"
+    return ""
 end
 
-# Test the summary of each member of the list that has a kept caller. With `machine_code`, the new
-# code must also have machine code when the old code has it, with the same form of the call. A
-# member that fails ends its kept callers again, and their kept callers. Answers the method
+has_equal_summary(old::Core.CodeInstance, new::Core.CodeInstance) = isempty(find_summary_difference(old, new))
+
+# A line on a member that failed the test: the reason, the member, the instance of its new code,
+# and each code instance of that instance with its worlds, whether it has machine code, and
+# whether it has source.
+function describe_member(stop::Stop, mi::Core.MethodInstance, reason::String)
+    new = mi.def in stop.changed ? find_new_instance(mi) : mi
+    line = string(reason, "\t", mi, "\t", new === mi ? "same instance" : string(new))
+    new === nothing && return line
+    method = new.def::Method
+    others = 0
+    with_code = 0
+    for other in Base.specializations(method)
+        other.specTypes == new.specTypes && other !== new || continue
+        others += 1
+        isdefined(other, :cache) && (with_code += 1)
+    end
+    line *= string("\tmethod world ", method.primary_world,
+                   ", instances ", length(collect(Base.specializations(method))), ", others of this signature ", others,
+                   ", with code ", with_code, ", match ", Base._which(mi.specTypes; raise = false) === nothing ? "none" :
+                   Base._which(mi.specTypes; raise = false).method === method ? "this method" : "another method")
+    isdefined(new, :cache) || return line * "\tno code"
+    ci = new.cache
+    while true
+        line *= string("\t", ci.owner === nothing ? "" : "owner ", ci.min_world, ":",
+                       ci.max_world == OPEN ? "open" : string(ci.max_world),
+                       UInt(getfield(ci, :specptr)) != 0 ? " machine" : "", has_source(ci) ? " source" : "")
+        isdefined(ci, :next) || return line
+        ci = ci.next
+    end
+end
+
+# Whether the exit of a child compiles `mi` itself when a mark names it: the exit compiles a
+# method instance whose signature is not compileable as another instance, and an image stores the
+# code of an instance only when the exit compiled it or a compiled code instance names it.
+function is_compiled_as_itself(mi::Core.MethodInstance)
+    method = mi.def
+    method isa Method || return false
+    isdefined(method, :unspecialized) && mi === method.unspecialized && return true
+    return Base.Compiler.isa_compileable_sig(mi.specTypes, mi.sparam_vals, method)
+end
+
+# Test the summary of each member of the list that has a kept caller. With `machine_code` (the
+# holder), the new code must also have machine code when the old code has it, with the same form
+# of the call. Without it (the child), the exit must compile the member itself, so that its new
+# code is in the file for the test of the holder. A member that fails ends its kept callers again
+# through the walk of the runtime, which ends each code that depends on them. Answers the method
 # instances that end again.
 function test_summaries!(stop::Stop, machine_code::Bool)
     failed = Core.MethodInstance[]
@@ -240,29 +300,39 @@ function test_summaries!(stop::Stop, machine_code::Bool)
     for mi in stop.list
         has_kept_caller(stop, mi) || continue
         tested += 1
-        old = find_old_code(stop, mi)
+        olds = list_old_code(stop, mi)
         new = find_new_code(stop, mi)
-        ok = old !== nothing && new !== nothing && has_equal_summary(old, new)
-        if ok && machine_code && haskey(stop.old, mi)
-            ok = UInt(getfield(new, :specptr)) != 0 && (old.flags & 0x1) == (new.flags & 0x1)
+        reason = isempty(olds) ? "no_old" : new === nothing ? "no_new" : ""
+        for old in olds
+            isempty(reason) || break
+            reason = find_summary_difference(old, new)
         end
-        ok || push!(failed, mi)
+        if isempty(reason) && machine_code && haskey(stop.old, mi)
+            old = stop.old[mi]
+            UInt(getfield(new, :specptr)) == 0 && (reason = "no_new_machine_code")
+            isempty(reason) && (old.flags & 0x1) != (new.flags & 0x1) && (reason = "call_form")
+        end
+        isempty(reason) && !machine_code && !is_compiled_as_itself(Base.get_ci_mi(new)) && (reason = "not_in_file")
+        isempty(reason) && continue
+        push!(failed, mi)
+        key = "stop_failed_" * reason
+        stop.counts[key] = get(stop.counts, key, 0) + 1
+        length(stop.notes) < 20 && push!(stop.notes, describe_member(stop, mi, reason))
     end
     stop.counts["stop_tested"] = tested
     stop.counts["stop_failed"] = length(failed)
-    ended = Core.MethodInstance[]
-    queue = copy(failed)
-    while !isempty(queue)
-        callee = pop!(queue)
-        for mi in get(stop.callers, callee, NO_CALLERS)
-            mi in stop.kept || continue
-            delete!(stop.kept, mi)
-            for ci in stop.cone[mi]
-                @atomic :monotonic ci.max_world = stop.ended_at[ci]
-            end
-            push!(ended, mi)
-            push!(queue, mi)
+    for callee in failed, mi in get(stop.callers, callee, NO_CALLERS)
+        mi in stop.kept || continue
+        for ci in stop.cone[mi]
+            ccall(:jl_invalidate_code_instance, Cvoid, (Any, UInt), ci, stop.ended_at[ci])
         end
+    end
+    ended = Core.MethodInstance[]
+    for mi in stop.kept
+        find_valid_code(mi) === nothing && push!(ended, mi)
+    end
+    for mi in ended
+        delete!(stop.kept, mi)
     end
     stop.counts["stop_ended_again"] = length(ended)
     return ended
@@ -345,7 +415,9 @@ function stop_in_child!(facts::Dict{String, Int}, replaced::Base.IdSet{Any})
 end
 
 # The calls of the records with no valid code, and with `members` the members of the list of
-# `list_members_to_compile`: their signatures and their method instances.
+# `list_members_to_compile`. Answers what to mark, and the method instances to infer. A call of the
+# records is marked by its signature. A member is marked as its method instance: its signature can
+# have free type parameters, which a mark by signature does not take.
 function find_calls_to_compile(stop::Stop, members::Bool)
     world = Base.get_world_counter()
     seen = Base.IdSet{Any}()
@@ -365,7 +437,7 @@ function find_calls_to_compile(stop::Stop, members::Bool)
     for mi in list_members_to_compile(stop)
         mi in seen && continue
         push!(seen, mi)
-        push!(stale, mi.specTypes)
+        push!(stale, mi)
         push!(marked, mi)
         count += 1
     end
@@ -375,8 +447,9 @@ end
 
 # After the inference of the child: test the summaries, and find the calls of the records that a
 # failed test left with no valid code. Answers their signatures and method instances.
-function stop_after_inference!(stop::Stop, marked::Vector{Core.MethodInstance})
+function stop_after_inference!(stop::Stop, marked::Vector{Core.MethodInstance}, out::String)
     test_summaries!(stop, false)
+    isempty(stop.notes) || write_atomic(joinpath(out, "stop-child.tsv"), join(stop.notes, '\n') * "\n")
     known = Base.IdSet{Any}(marked)
     stale, again = find_calls_to_compile(stop, false)
     more_stale = Any[]
@@ -391,7 +464,8 @@ end
 
 # The stop in a holder, after the install of a file of changes and before the stock check of its
 # code. `world` is the world before the load, `replaced` the methods replaced before it.
-function stop_in_holder!(facts::Dict{String, Int}, world::UInt, replaced::Base.IdSet{Any}, internal::Vector{Any})
+function stop_in_holder!(facts::Dict{String, Int}, world::UInt, replaced::Base.IdSet{Any}, internal::Vector{Any},
+                         out::String)
     started = time_ns()
     stop = compute_stop(world, find_changed(replaced))
     facts["stop_compute_us"] = round(Int, (time_ns() - started) / 1000)
@@ -414,6 +488,7 @@ function stop_in_holder!(facts::Dict{String, Int}, world::UInt, replaced::Base.I
     end
     stop.counts["stop_members_with_no_new_machine_code"] = no_new
     merge!(facts, stop.counts)
+    isempty(stop.notes) || write_atomic(joinpath(out, "stop-holder.tsv"), join(stop.notes, '\n') * "\n")
     return nothing
 end
 
@@ -510,7 +585,8 @@ end
 # The steps of `changes_install_restored!`, with the stop between the install and the stock check
 # of the code of the file. `world` is the world before the load, and `replaced` holds the methods
 # that were replaced before it.
-function install_with_stop!(facts::Dict{String, Int}, restored::Core.SimpleVector, world::UInt, replaced::Base.IdSet{Any})
+function install_with_stop!(facts::Dict{String, Int}, restored::Core.SimpleVector, world::UInt, replaced::Base.IdSet{Any},
+                            out::String)
     mod = (restored[1]::Vector{Any})[end]::Module
     internal = restored[3]::Vector{Any}
     SERVER[].changes_install!(mod)
@@ -518,7 +594,7 @@ function install_with_stop!(facts::Dict{String, Int}, restored::Core.SimpleVecto
     for x in internal
         x isa Core.CodeInstance && x.min_world < now && (@atomic x.min_world = now)
     end
-    stop_in_holder!(facts, world, replaced, internal)
+    stop_in_holder!(facts, world, replaced, internal, out)
     code = valid = 0
     for x in internal
         x isa Core.CodeInstance || continue
@@ -531,8 +607,8 @@ end
 
 # The functions of the stop that a holder runs at a load: it compiles them before its freeze.
 const HOLDER_STOP_CALLS = Any[
-    Tuple{typeof(install_with_stop!), Dict{String, Int}, Core.SimpleVector, UInt, Base.IdSet{Any}},
-    Tuple{typeof(stop_in_holder!), Dict{String, Int}, UInt, Base.IdSet{Any}, Vector{Any}},
+    Tuple{typeof(install_with_stop!), Dict{String, Int}, Core.SimpleVector, UInt, Base.IdSet{Any}, String},
+    Tuple{typeof(stop_in_holder!), Dict{String, Int}, UInt, Base.IdSet{Any}, Vector{Any}, String},
     Tuple{typeof(compute_stop), UInt, Base.IdSet{Any}}, Tuple{typeof(keep!), Stop},
     Tuple{typeof(test_summaries!), Stop, Bool}, Tuple{typeof(write_jumps!), Stop},
     Tuple{typeof(find_changed), Base.IdSet{Any}},
