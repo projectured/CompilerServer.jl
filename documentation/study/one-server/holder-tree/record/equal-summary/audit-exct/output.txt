@@ -1,0 +1,8 @@
+mode run
+thrower: rettype = Int64, exctype = ProbeError, trace = copies Any[MethodInstance for >(::Int64, ::Int64)] values Any[MethodInstance for ProbeError(::Int64)]
+catcher: rettype = Union{Nothing, Symbol}, exctype = Union{}, trace = copies Any[] values Any[MethodInstance for getproperty(::ProbeError, ::Symbol), MethodInstance for ==(::Int64, ::Int64)]
+catcher(1) = :one
+mode cache
+thrower: rettype = Int64, exctype = ProbeError, trace = copies Any[MethodInstance for >(::Int64, ::Int64)] values Any[MethodInstance for ProbeError(::Int64)]
+catcher: rettype = Union{Nothing, String, Symbol}, exctype = Union{}, trace = copies Any[MethodInstance for getproperty(::ProbeError, ::Symbol), MethodInstance for ==(::Int64, ::Int64)] values Any[]
+catcher(1) = :one

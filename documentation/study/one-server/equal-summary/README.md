@@ -50,10 +50,14 @@ Three words are used in one sense each:
   last result of the large change comes 18.1 to 18.2 s after the edit, against
   35.4 to 35.5 s. The peak of memory after the edit is 2,793 to 3,129 MB,
   against 5,613 to 5,889 MB.
-- **The proof that the kept code is correct is open.** No summary differs for
-  82,613 kept method instances, and each test part passes. But a compare of the
-  old source with a new source is not exact, because the stock compiler does
-  not make one source for one method instance.
+- **The kept code is not proved correct, and an audit found five doors.** No
+  summary differs for 82,613 kept method instances, and each test part passes.
+  But a compare of the old source with a new source is not exact, because the
+  stock compiler does not make one source for one method instance. The audit
+  read each place that reads a callee. A probe shows one door: a caller can
+  hold the value of the exception of a callee. Four more doors are read in the
+  code. None is a read of the code generator or of LLVM. This document proposes
+  a rule for each door, and no rule is in the code.
 
 ## The measure so far
 
@@ -598,6 +602,298 @@ part passes with the kept code. An exact check needs a compiler that makes one
 source for a method instance, from the cache or from a local result. That is a
 change of the two places, and a new build of each package file.
 
+## The audit: each place that reads a callee
+
+The kept code is correct when the program gives the same results with it as
+with code that is all compiled again. Three statements give that:
+
+1. **The trace is complete.** A caller that holds a copy of a body, or a value
+   of a run, has a trace entry for it.
+2. **The summary is complete.** A caller with no entry took only facts that
+   the test compares.
+3. **The machine code takes no more.** The code generator and LLVM read no
+   more of a callee than inference did, and each call from kept code reaches
+   the new code.
+
+The audit lists each place that reads a callee: in the compiler, in the code
+generator, in the passes of LLVM and in the runtime. It changes no code. Its
+tree is `julia-read-trace` at `7affc5401f`, and the line numbers of this
+section are lines of that tree. Three surveys gave the places. Each door, and
+each place that a result below rests on, was read again after the surveys. The
+other lines of the tables are from the surveys. The source of LLVM is not in
+the tree. What a pass of LLVM does with a body is from knowledge of LLVM, and
+not from its source.
+
+Each place has one class:
+
+- **summary**: it reads a field that the test compares.
+- **trace**: it takes a body or a value, and it writes a trace entry.
+- **choice**: it reads more than the summary only to decide. The decision
+  gives a copy with an entry, or a plain call.
+- **run time**: the machine code reads at run time. The jump or the lookup
+  then gives the new code.
+- **door**: the caller takes more than the summary with no entry, or kept code
+  reaches old code.
+- **not sure**: the read gave no answer.
+
+### The result of the audit
+
+**The audit found five doors. None is a read of the code generator or of
+LLVM.** Two
+are in the compiler, one is in the runtime, and two are in the rule of the
+probe (`stop.jl`). A probe shows the first door. The other four are read in the
+code, and no run shows them. The audit is not a proof: five places stay "not
+sure", and some lines were not read.
+
+| | The door | The place | The evidence |
+| --- | --- | --- | --- |
+| D1 | A caller takes the value of the exception of a callee | `typeinfer.jl:1424`, 1525, 1283 | a probe |
+| D2 | A caller takes facts from a frame that leaves no code instance | `typeinfer.jl:1397-1419`, `stop.jl:264` | read |
+| D3 | Kept code calls a changed method by its old method instance | `codegen.cpp:6250-6254`, 6272, 7836; `gf.c:4368`, 4698 | read |
+| D4 | A generated function with a generator of its own | `typeinfer.jl:1055`, `method.c:848-872` | read |
+| D5 | A jump that the holder does not write | `stop.jl:531-570` | read; the count is 0 in each run |
+
+**D1. The value of the exception.** When one inference run infers a caller and
+its callee, the caller gets the exception result of the callee as inference
+has it (`_schedule_edge_infer_task!`). That result can be a constant:
+`throw(ProbeError(1))` gives `Const(ProbeError(1))` (`abstract_throw`,
+`abstractinterpretation.jl:2680`). The handler of the caller then has that
+constant (`abstract_eval_the_exception`, line 3879), and the compiler folds the
+code of the handler on it. The code instance of the callee stores only the type
+(`typeinfer.jl:202`), and the test compares that type. `add_callee_read!`
+writes no entry for this result (`stmtinfo.jl:249`).
+
+The probe `trace/exct_probe.jl` shows the read. `thrower(x)` throws
+`ProbeError(1)` for a positive `x`. `catcher(x)` calls it in a `try`. It
+returns `:one` when the code of the caught exception is 1, and a string when
+not. The output is in `holder-tree/record/equal-summary/audit-exct`.
+
+| | The callee is a frame of the run of the caller | The callee is stored first |
+| --- | --- | --- |
+| The summary of `thrower(::Int64)` | `Int64`, exception `ProbeError` | the same |
+| The result type of `catcher(::Int64)` | `Union{Nothing, Symbol}` | `Union{Nothing, String, Symbol}` |
+| The trace entry of `catcher` for `thrower` | none | none |
+
+In the first column, the code of `catcher` holds the value 1 from the body of
+`thrower`. A new body that throws `ProbeError(2)` has an equal summary. So the
+stop keeps `catcher`, and it returns `:one` where new code returns the string.
+The probe does not run the stop on this case. The door needs a handler that
+can get one constant exception only: two different exceptions merge into a
+type. This is also a third place where the source of a method instance depends
+on where the code of a callee comes from (see "The check of the kept code").
+
+**D2. A fact from a frame that leaves no code instance.** A frame with a result
+that inference cut short leaves no code instance. Its caller keeps the facts of
+the frame, and the edges of the caller name the method instance
+(`needs_mi_edge`, `typeinfer.jl:1419`; `method_match_edge`, `stmtinfo.jl:404`).
+`compute_stop` puts a method instance of a changed method into the list only
+when it has a code instance (`stop.jl:264`), and `test_summaries!` tests only
+the members of the list. So a caller of such a method instance stays kept with
+no test.
+
+**D3. A call with the old method instance.** The machine code of a caller
+holds the method instance of the callee as a constant in three cases. The call
+needs the type parameters (`codegen.cpp:6250-6254`). The statement names a method
+instance and not a code instance (line 6272; `compileable_specialization`,
+`ssair/inlining.jl:786-794`). Or the callee had no machine code at the link
+(`emit_tojlinvoke`, `codegen.cpp:7836`). The call then goes through
+`jl_invoke`, which looks in that method instance for a valid code instance with
+machine code (`jl_method_compiled_callptr`, `gf.c:4368`).
+
+A changed method has a new method instance. The code instances of the old one
+stay valid, because the walk ends only the callers. When one of them has
+machine code, the call goes to the old entry, and the jump gives the new code.
+When none has, the runtime compiles the old method instance, which has the old
+body (`jl_compile_method_very_internal`, `gf.c:4698`). No step tests that its
+method is the method that dispatch finds. The holder tests the machine code of
+a member only when the member has old machine code (`stop.jl:480`).
+
+**D4. A generator of its own.** A generator that is not the standard one gets
+the inference world. It can read methods, and it can store edges in its result
+(`jl_code_for_staged`, `method.c:848-872`). Inference adds these edges to the
+edges of the code instance (`compute_edges!`, `typeinfer.jl:1055`). So the
+generated function is in the cone of what its generator read. It has no trace
+entry for that read, because the compiler did not do the read. The stop keeps
+it when the summary is equal, but its body can come from the body of that
+callee.
+
+The standard generator of `@generated` is not a door. It runs in the world of
+the definition of its method (`method.c:805`), and it stores only bindings
+(`base/expr.jl:1856-1866`). A change of a function that it calls does not reach
+the generated code, with the stop and without the stop.
+
+**D5. A jump that the holder does not write.** `write_jumps!` writes no jump
+when the old entry is not at a multiple of 16 bytes, or when the write fails.
+It counts the case, and the callers stay kept. They then run the old code. Both
+counts are 0 for each holder of the runs `stop-s4h`, `stop-s6a` and `stop-s6b`.
+
+`write_jumps!` also writes one jump for each member, at its first old code
+instance with machine code (`find_machine_code`, `stop.jl:65`). The link can
+bind a caller to each equal code instance of a method instance
+(`findCompatibleCI`, `jitlayers.cpp:2732`; `jl_get_ci_equiv_range`,
+`aotcompile.cpp:1071`). So a member with two such code instances keeps one old
+entry with no jump. No run counted these members.
+
+### The compiler
+
+| The place | What it reads of the callee | The class |
+| --- | --- | --- |
+| `return_cached_result`, `typeinfer.jl:1250` | the result type with the constant, the type of the exception, the effects, the worlds | summary |
+| `lookup_cached_edge`, `typeinfer.jl:1313-1321` | the cost of the stored source, to give the source to the inline step | choice |
+| `_schedule_edge_infer_task!`, `typeinfer.jl:1402-1431`; `typeinf_edge`, line 1525 | the result and the effects of a frame of the same run | summary |
+| the same two places, and `return_cached_result` for a local result, line 1283 | the exception result of that frame | **door D1** |
+| `_schedule_edge_infer_task!`, lines 1397-1419 | the facts of a frame with no code instance | **door D2** |
+| `MethodCallResult`, `typeinfer.jl:1338-1351` | the effect override of the method, and whether the call is in a recursion group | summary; not sure for a recursion group (N1) |
+| `const_prop_methodinstance_heuristic`, `abstractinterpretation.jl:1361` | the source of a local result, the inline mark of the method | choice |
+| inference with constant arguments, `const_prop_call`, `abstractinterpretation.jl:1488` | the body | trace: copy (`stmtinfo.jl:250`) |
+| `concrete_eval_call`, `abstractinterpretation.jl:1124-1150` | a run at compile time | trace: value (`stmtinfo.jl:255`) |
+| `semi_concrete_eval_call`, `abstractinterpretation.jl:1403` | the stored source, which the compiler interprets | trace: copy (`stmtinfo.jl:260`) |
+| `concrete_eval_invoke`, `ssair/irinterp.jl:17-50` | the effects; then a run, or the stored source | summary; trace: value (line 22), copy (line 38) |
+| `abstract_invoke` for a code instance that the program names, `abstractinterpretation.jl:2541-2568` | the result type, the type of the exception, the effects | summary |
+| `return_type`, `tfuncs.jl:3661` | what the call that it infers reads | the edges and the entries of that call |
+| the recursion relation of a method, `abstractinterpretation.jl:847` | a run of a function of the program, to limit a signature | choice; no edge, as stock |
+| `resolve_todo`, `ssair/inlining.jl:864-872` | the source, for the inline step | trace: copy |
+| `semiconcrete_result_item`, `ssair/inlining.jl:1511` | the interpreted source | trace: copy |
+| `handle_modifyop!_call!`, `ssair/inlining.jl:1597` | nothing here: the code generator copies the body later | trace: copy |
+| `try_inline_finalizer!`, `ssair/passes.jl:1628-1655` | the source of a finalizer | trace: copy |
+| `handle_finalizer_call!`, `ssair/inlining.jl:1604-1614` | the effects of a finalizer, to remove it | summary; it adds the edges and the entries of the call |
+| `src_inlining_policy`, the inline marks, the inline cost | the cost of a source | choice |
+| a constant in place of a call: `get_local_code`, `ssair/inlining.jl:802-812`; `inline_const_if_inlineable!`, line 1677; `ci_get_source`, `typeinfer.jl:1738` | the constant result, the effects | summary |
+| `GetNativeEscapeCache`, `optimize.jl:721-741` | the escape facts, the effects | summary |
+| `compute_edges!`, `typeinfer.jl:1055-1062`; `get_staged`, `utilities.jl:83` | what a generator read | **door D4** for a generator of its own |
+| `collectinvokes!`, `typeinfer.jl:2116`; `ci_has_source`, line 1713 | whether a callee has source or machine code | choice of what to compile |
+| `add_codeinsts_to_jit!`, `typeinfer.jl:2296`; `compile!`, line 2397 | a second source for one code instance | trace: the code instance takes the reads of that source |
+
+A read that is inside another read keeps its entry. Inference with constant
+arguments and the interpreter put their edges and their entries into a local
+proof (`const_prop_inference_proof`, `abstractinterpretation.jl:1458`;
+`ssair/irinterp.jl:42-48`). `compute_read_trace` reads each proof of the
+caller (`stmtinfo.jl:274-318`).
+
+The compiler runs code of the program at compile time in three places only:
+`concrete_eval_call`, `concrete_eval_invoke`, and the recursion relation. A
+search for `_call_in_world_total` in `Compiler/src` gives these places and no
+other. A generator is a fourth run, in the runtime.
+
+A run at compile time can reach code that no edge names: a call that inference
+did not resolve, in a function whose effects the program declares. Stock has
+the same gap, because its walk follows the same edges.
+
+### The code generator
+
+| The place | What it reads of the callee | The class |
+| --- | --- | --- |
+| `emit_invoke`, `codegen.cpp:6244-6245` | whether the code instance returns a constant, and the constant | summary: inference sets that state from the constant result and the effects (`typeinfer.jl:126-129`, 537; `gf.c:742-744`) |
+| `uses_specsig`, `codegen.cpp:3388`; `get_specsig_function`, lines 8934-9124 | the result type and the signature, for the form of the call and for `NoReturn` | summary, and the signature of the method instance |
+| `emit_call_specfun_other`, `codegen.cpp:5993` | it gets the effects and does not read them | no read |
+| `get_call_target`, `jitlayers.cpp:244` | a name to link | run time: the entry |
+| `emit_invoke` with the method instance as a constant, `codegen.cpp:6250-6254`, 6272; `emit_tojlinvoke`, line 7836 | nothing at compile time | run time: the lookup; **door D3** for a changed method |
+| `emit_modifyhelper`, `codegen.cpp:7764-7830`; `emit_always_inline`, lines 11078-11145 | the stored source of the function of an atomic modify, which it compiles into the module of the caller | trace: copy (`ssair/inlining.jl:1597`) |
+| `emit_invoke_modify`, `codegen.cpp:6285-6323`, for the other forms | the code instance as a constant | run time |
+| the adapters between two forms of a call, `codegen.cpp:8132-8216`; `jl_jit_abi_converter_impl`, `jitlayers.cpp:326-376` | the result type, the signature, the constant result, the entry | summary, and the entry |
+| the wrapper of `@cfunction`, `codegen.cpp:8259-8266` | nothing at compile time; it compares the world at each call | run time: the lookup |
+| `get_oc_function`, `codegen.cpp:7186` | the result type and the entry of the code of an opaque closure | summary, and the entry |
+| the link of a call, `jitlayers.cpp:2603-2783`, `aotcompile.cpp:1115-1210`; the thunk through a slot, `aotcompile.cpp:964-1046` | the entry of the code instance, or of an equal one | run time: the entry; see D5 for the equal one |
+
+The copy of the function of an atomic modify is the only body that the code
+generator reads. Only `emit_modifyhelper` asks for it (`codegen.cpp:7824`). The
+inline step writes the copy entry when it makes the `:invoke_modify` statement,
+and no other place makes that statement from a call.
+
+The summary gives the form of the call. Whether the code instance returns a
+constant comes from the constant result and the effects. The prototype comes
+from the result type and from the signature of the method instance, and a
+member of a changed method gets the method instance with an equal signature
+(`find_new_instance`, `stop.jl:90`). The holder also compares the flag of a
+specialized signature.
+
+### The passes of LLVM
+
+| The place | What it does with the body of a callee | The class |
+| --- | --- | --- |
+| The pipeline, `pipeline.cpp` | It has no inline pass but `AlwaysInlinerPass` (line 657), no pass that derives an attribute from a body, and no alias analysis of globals | no read |
+| `AlwaysInlinerPass` | It inlines the helper of an atomic modify, the only function with that attribute (`codegen.cpp:7783`) | trace: copy |
+| `ExpandAtomicModifyPass`, `llvm-expand-atomic-modify.cpp:369` | It inlines the function of an atomic modify | trace: copy |
+| The attributes of a function of a code instance | They come from the types and from the result type (`NoReturn`, `codegen.cpp:9118`). No attribute says that the function has no effect, that it returns, or that it does not throw | summary |
+| The partitions of an image, `aotcompile.cpp:683-687`, 2282-2286 | A function of another partition is a declaration. Its body stays only with an inline attribute, which only the copies of an atomic modify have | trace: copy |
+| `GlobalOptPass`, `pipeline.cpp:361`, 417 | It can change the form of the call of a function that is internal and whose address no code takes | not sure (N4) |
+| `MultiVersioningPass`, `pipeline.cpp:395` | In an image for more than one processor target, it selects a clone by the body of the callee | not examined |
+| The back end | No option for work across functions is set in the tree | not sure (N4) |
+
+So in a module that holds the caller and the callee, no pass reads the body of
+the callee for the caller, apart from the atomic modify.
+
+### The runtime
+
+| The place | What kept code reaches | The class |
+| --- | --- | --- |
+| A direct call; the slot of a thunk, which the load fills one time (`staticdata.c:2913-2933`); the pointers of an opaque closure (`opaque_closure.c:132-137`) | the old entry | run time: the jump |
+| `jl_invoke` with a method instance, `gf.c:4368` | the code that the lookup by world finds | run time: the lookup; **door D3** for a changed method |
+| Dispatch, `jl_apply_generic` | the method that dispatch finds now | run time: the lookup |
+| `jl_get_abi_converter` for `@cfunction`, `runtime_ccall.c:395` | the code of a new lookup, when the world changed | run time: the lookup |
+| The generator of `@generated`, `method.c:805` | it runs in the world of the definition of its method | as stock; see D4 |
+
+### The places that are not sure
+
+- **N1. A recursion group.** A member reads the facts of another member before
+  the group is complete (`typeinfer.jl:1413`). At the end, each member gets the
+  merged effects of the group (`finish_cycle`, `typeinfer.jl:433-448`). The
+  audit did not show that each fact that a member used is in the stored summary
+  of the other member.
+- **N2. An edge that names a method instance, when the callee also has a code
+  instance from another run.** The facts of the caller come from the frame, and
+  the test compares the code instance.
+- **N3. The form of the call.** The holder compares one flag. It does not
+  compare the form with type parameters, or a code instance with another
+  calling signature (`ABIOverride`). `uses_specsig` gives the same form for a
+  method with an equal signature and a method instance with equal types
+  (`codegen.cpp:3388-3400`), so the audit found no case.
+- **N4. `GlobalOptPass` and the back end.** The source of LLVM was not read.
+  Stock calls each entry of an image by its address from other images, so an
+  entry must keep the standard form of the call.
+- **N5. The equality of two refined results.** The test compares them as
+  lattice elements, and not as one object.
+
+### A difference from stock in an old world
+
+Code that runs in an old world reaches the new code through the jump. Stock
+runs the old code there. Four kinds of code run in an old world: the generator
+of `@generated`, a task from before the change, an opaque closure from before
+the change, and a call with `invoke_in_world`. This is not about the kept code.
+But with the stop, such code gets the new body when the callee has a jump, and
+the old body when it has none.
+
+### The rules that close the doors
+
+These rules are proposed by the assistant. None is in the code.
+
+| | The rule | What it needs |
+| --- | --- | --- |
+| D1 | The caller gets only the type of the exception of a frame of the same run. Or the compiler writes a value entry when that result is not a type | a change of the compiler, and a new build of each package file |
+| D2 | A caller that names a method instance of a changed method with no code instance from before the change goes into the list | the stored edges |
+| D3 | A member of a changed method with a kept caller needs old machine code with a jump, or an old constant result. If not, its kept callers end again | the stored code instances |
+| D4 | A method instance of the cone whose method has a generator of its own goes into the list | the method |
+| D5 | When the holder writes no jump for a member with old machine code, its kept callers end again. The holder writes a jump at each old entry of a member | the stored code instances |
+| N1 | Each member of a recursion group that holds a member of the list goes into the list | the stored edges of the cone |
+| N2 | A caller whose edge names a member of the list as a method instance goes into the list | the stored edges |
+
+For D1, no rule over the stored data is exact: the code instance does not store
+what the caller got. The first form makes a caller of the same run equal to a
+caller that reads the cache, which gets only the type today.
+
+The audit did not count what each rule costs.
+
+### What the audit did not read
+
+- The source of LLVM.
+- `emit_specsig_to_specsig` and `gen_invoke_wrapper` in `codegen.cpp`, and the
+  wrapper of `@cfunction` after line 8548.
+- The generator path of `JuliaLowering`.
+- The check of the code instances at the load of an image
+  (`staticdata_utils.c`), and the interpreter.
+- The parts of an image, apart from the link of a call.
+- `EscapeAnalysis.jl`, and the tfuncs apart from `return_type`.
+
 ## What stays as today
 
 The stop is for one kind of change: a new body with an equal signature. The
@@ -620,8 +916,7 @@ the summary get new code, and the test runs again for each of them.
 - The write to a page of code of an image on a system that forbids it.
 - An image for more than one processor target. It has clones of each function
   (`llvm-multiversioning.cpp`).
-- A group of functions that call each other, and its summary.
-- An opaque closure, a generated function, and a call with `invoke`.
+- What the audit did not read. Its section lists these places.
 - The memory that the old code instances keep.
 - The equality of two values of `analysis_results`.
 
@@ -631,7 +926,9 @@ The count, the jump and the stop in the tree are done. The stop used the record
 of way 2a.
 
 1. The proof that the kept code is correct. The check of the third probe is
-   not exact with the stock compiler.
+   not exact with the stock compiler. The audit found five doors and five
+   places that are not sure. The rules that close them are not in the code, and
+   no run counted what they cost.
 2. The exit of a compiler child. With the stop, it is the largest part of the
    time of the large change.
 3. The sum of Pss at rest, which is 29 to 205 MB higher with the stop.
@@ -647,6 +944,11 @@ and `julia.h` that this document names were read again after the surveys. The
 lines of `reinfer.jl`, `abstractinterpretation.jl`, `optimize.jl`,
 `typeinfer.jl`, `pipeline.cpp` and `staticdata_utils.c` were checked by the
 name of the function only.
+
+The audit read `julia-read-trace` at `7affc5401f`: three surveys (the code
+generator, the passes of LLVM, the runtime), a read of `Compiler/src` and of
+`holder-tree/stop.jl`, and one run of the probe `trace/exct_probe.jl`
+(`audit-exct` in `holder-tree/record/equal-summary`).
 
 - The replace of a method and the walk: `src/gf.c`.
 - What a caller holds of a callee: `Compiler/src/stmtinfo.jl`,

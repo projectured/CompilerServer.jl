@@ -223,7 +223,8 @@ compares each kept method instance with its old code. The Julia of these runs is
 
 The study [equal-summary](../equal-summary/README.md), "The third probe", has the list, the
 tables and the check of the kept code. That check is not exact, so the proof that the kept code
-is correct is open.
+is correct is open. The section "The audit: each place that reads a callee" of that study lists
+five doors, of which two are in the rule of `stop.jl`.
 
 **The facts found in this work:**
 

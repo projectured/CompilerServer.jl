@@ -34,8 +34,9 @@
   that the compiler writes for each caller, on a local branch of Julia. With the stop, the last
   result of the large change comes 18.1 to 18.2 s after the edit, against 35.4 to 35.5 s, and the
   peak of memory after the edit is 2,793 to 3,129 MB, against 5,613 to 5,889 MB. The proof that
-  the kept code is correct is open: the owner said that we return to it. The study is
-  `documentation/study/one-server/equal-summary/`.
+  the kept code is correct is open: the owner said that we return to it. An audit of each place
+  that reads a callee (2026-12-13) found five doors, and it proposes a rule for each; no rule is
+  in the code. The study is `documentation/study/one-server/equal-summary/`.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its

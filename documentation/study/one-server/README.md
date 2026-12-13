@@ -386,7 +386,9 @@ A third probe made the stop in the tree of holders, with a compiler that writes
 a trace of its reads. For the large change, 922 of 49,837 method instances get
 new code. Its last result comes 18.1 to 18.2 s after the edit, against 35.4 to
 35.5 s, and the peak of memory after the edit is 2,793 to 3,129 MB, against
-5,613 to 5,889 MB. The proof that the kept code is correct is open.
+5,613 to 5,889 MB. The proof that the kept code is correct is open. An audit
+of each place that reads a callee found five doors, and one of them is shown by
+a probe.
 
 ### The server
 
@@ -776,7 +778,9 @@ with plain folders for the worktrees. Each cell gives the range of its runs:
   [equal-summary](equal-summary/README.md) has three probes: a count, the jump
   from old machine code to new machine code, and the stop in the tree of
   holders with a record of the compiler. Its check of the kept code is not
-  exact with the stock compiler.
+  exact with the stock compiler. Its audit of each place that reads a callee
+  found five doors and five places that are not sure. The next probe is a
+  count of what the rules that close them cost.
 - The exit of a compiler child, which is the largest part of the time of the
   large change with the stop.
 - Collector threads in a compiler child, which need a change of Julia.
