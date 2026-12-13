@@ -49,6 +49,12 @@
   tried first, and it stopped: for some members it had nothing to copy. The proof that the kept
   code is correct stays open: three places that are not sure and the places that the audit did
   not read have no rule.
+- `the-three-places-that-are-not-sure-get-a-check-or-a-read.md`: written on the word of the owner
+  (2026-12-13), not approved, no step started. The form of the call (N3) and the equality of two
+  refined results (N5) get a check in the stop, from the stored data, at each load. The work of
+  LLVM (N4) gets a read of the public source of LLVM 23.1.4 of the fork of Julia and of the JIT
+  path of Julia, and a probe of the functions of code instances after the passes. It has six
+  fixed steps, K1 to K6. It gives no proof that the kept code is correct.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its

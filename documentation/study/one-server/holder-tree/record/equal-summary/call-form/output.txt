@@ -1,0 +1,11 @@
+the signatures are equal types: true
+--- f: a specialized entry before the change
+old: Tuple{typeof(f), Vector{Any}} sparams=svec() none flags=24
+old: Tuple{typeof(f), Vector} sparams=svec() specsig flags=27
+old: Tuple{typeof(f), Vector{Int64}} sparams=svec() none flags=24
+the second method replaces the first: true
+--- h: the entry form args before the change
+old: Tuple{typeof(h), Vector, Any, Any, Any} sparams=svec() args flags=26
+precompile of the new method for the old types: false
+the new instance for the old types: Tuple{typeof(h), Vector, Any, Any, Any} sparams=svec(svec(T, true))
+its code after inference: none flags=24
