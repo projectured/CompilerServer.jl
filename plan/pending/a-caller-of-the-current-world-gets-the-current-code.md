@@ -2,7 +2,8 @@
 
 > **Status (2026-12-13): approved; in work.** The owner said "yes, implement the plan".
 > Steps done: J1 (the change of Julia, `579d3af441` on `current-code`, local), J2 (the probe),
-> J3 (the stop with the new Julia, `current-3`), J4 (the check of the kept code, `current-4`).
+> J3 (the stop with the new Julia, `current-3`), J4 (the check of the kept code, `current-4`),
+> J5 (the measure, `current-5a` and `current-5b`).
 >
 > The owner said "yes, write the plan" to the
 > question "Do I write that plan now, and wait for your approval before I change any code?".
@@ -294,10 +295,20 @@ the options `--infer-threads 16` and `--stop`), in one job of `bounded-run`, now
    as the old Julia (48,900 in `door-2` and in `current-3`). The rules of the doors took away 15
    kept method instances of W2 with the old Julia, from `door-1b` (48,915) to `door-2`.
 
-### J5 The measure
+### J5 The measure — done (2026-12-13)
 
-1. One run with an empty store (`current-5a`), and one run with the full store (`current-5b`).
-2. **The result:** the table of section 6 with two more columns.
+1. ~~One run with an empty store (`current-5a`), and one run with the full store (`current-5b`).~~
+   Done. The records are `holder-tree/record/equal-summary/current-5a` and `current-5b`. Each of
+   the 46 part runs of each run ends with `done`. No load adds an old body, the stock check
+   refuses no code, and no member fails the test of the summaries.
+2. **The result:** the table of section 6 has the two columns. No condition of section 7 holds:
+   the last result of each worktree comes at most 0.1 s later than in `door-2` (W1: 8.2 s against
+   8.1 s), and earlier than with no stop.
+   - The time of the parts of W2 after the change is 5.8 s, as in `door-2`. So the cost of a call
+     through the rule (J2) does not show in the time of the parts.
+   - The compiler child of W2 takes 11.3 and 11.4 s (`door-2`: 11.7 s).
+   - The sum of Pss 2 s after the last worktree is ready: 1,066 and 1,009 MB (`stop-s6a`,
+     `stop-s6b`: 1,002 to 1,015 MB).
 
 ### J6 The result goes into the study
 
@@ -312,12 +323,12 @@ the options `--infer-threads 16` and `--stop`), in one job of `bounded-run`, now
 The numbers are those of the records (1 MB = 1,024 kB). The stock way is the bar in each
 measure.
 
-| The measure | The stock way | The tree with no stop (`stop-s2a`, `stop-s2b`) | The stop with the rules and the jumps (`door-2`) |
-| --- | --- | --- | --- |
-| The edit to the last result, W0 / W1 / W2 | 56.4 / 26.1 / 113.9 s | 1.9 / 17.4 to 17.6 / 35.4 to 35.5 s | 2.3 / 8.1 / 19.1 s |
-| The three worktrees are ready, empty store and full store | 284.6 s | 86.8 and 12.5 s | 59.5 s, empty store |
-| The peak of the sum of Pss after the edit | 12,033 MB | 5,613 to 5,889 MB | 2,837 MB |
-| The processor time after the edit | 301 s | 195 to 199 s | 43 s |
+| The measure | The stock way | The tree with no stop (`stop-s2a`, `stop-s2b`) | The stop with the rules and the jumps (`door-2`) | The stop with the change of Julia, empty store (`current-5a`) | The same, full store (`current-5b`) |
+| --- | --- | --- | --- | --- | --- |
+| The edit to the last result, W0 / W1 / W2 | 56.4 / 26.1 / 113.9 s | 1.9 / 17.4 to 17.6 / 35.4 to 35.5 s | 2.3 / 8.1 / 19.1 s | 2.2 / 8.2 / 18.3 s | 2.2 / 8.1 / 18.5 s |
+| The three worktrees are ready, empty store and full store | 284.6 s | 86.8 and 12.5 s | 59.5 s, empty store | 58.5 s | 13.5 s |
+| The peak of the sum of Pss after the edit | 12,033 MB | 5,613 to 5,889 MB | 2,837 MB | 2,812 MB | 2,974 MB |
+| The processor time after the edit | 301 s | 195 to 199 s | 43 s | 40 s | 41 s |
 
 What the change can change:
 
