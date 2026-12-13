@@ -49,7 +49,9 @@
   of the sample changes no result, so no test part can tell an old body from a new body: the plan
   adds a count of the old bodies that a process compiles, and that count is its test. It has
   seven fixed steps, T1 to T7, with no change of Julia and no change of the product. It gives no
-  proof that the kept code is correct.
+  proof that the kept code is correct. T1 to T3 are done. T4 stopped by its section 6: the way
+  back for members with no pointer of the call ends most of the kept code. The owner chose a
+  change of Julia as the way on, and that change needs a plan of its own.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its

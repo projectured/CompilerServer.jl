@@ -1,7 +1,8 @@
 # The stop closes each door that the audit found
 
 > **Status (2026-12-13): approved; stopped at T4 by section 6.** T1 to T3 are done. T4 meets two
-> conditions of section 6 (see T4). The owner said "yes, implement the plan".
+> conditions of section 6 (see T4). The owner chose a change of Julia as the way on (see T4); it
+> needs a plan of its own. The owner said "yes, implement the plan".
 > The owner said "yes" to the question "Do I write that plan, with no change of code before you
 > approve it?". Before that, the owner said "yes" to three questions: "Do I count what each rule
 > costs, with one run of the tree of holders that adds counts to the rule of the probe and changes
@@ -53,7 +54,10 @@
   that the probe of the forward does not show, and measures the time and the memory again.
 - **This plan gives no proof.** It closes each door that the audit found, and it adds a test
   that finds an old body. The places that the audit did not read stay open (section 7).
-- **No change of Julia, and no change of a product.** The code is in
+- **No change of Julia in this plan, and no change of a product.** After the stop of T4 the
+  owner changed the rule: "change the rule that no change in Julia, it depends on the
+  alternatives". So a change of Julia is an alternative that a comparison chooses or rejects,
+  and not a rule. The code of this plan is in
   `documentation/study/one-server/holder-tree/` (`stop.jl`, `holder_tree.jl`) and in
   `documentation/study/one-server/equal-summary/trace/`, on the branch `one-server`. The Julia is
   the local branch `read-trace` as it is. The code of `src/` does not change. Nothing is pushed.
@@ -390,6 +394,15 @@ ended entry of the member, as `write_jumps!` does, and the rule of decision 7
   method instance for "regular dispatch" (`ForwardToBackedgeIterator`), so an edge does not tell
   a direct call from a call through dispatch. Only the source of a kept caller shows its direct
   calls.
+
+**The way on, after the stop.** The assistant proposed a change of Julia in place of the forward:
+the runtime (`jl_compile_method_internal`, `src/gf.c`) and the JIT (`add_codeinsts_to_jit!`,
+`Compiler/`) compile only code that is valid in the world that they compile for. A caller of
+the current world that asks for an instance of a replaced method, or for ended code, gets the
+current code. A caller of an old world keeps the behaviour of stock. The jumps stay. The owner
+asked "I want to make it correct, why not a change in Julia?", and to the proposal said "I agree
+with the proposal". Section 6 gives this plan no new step, so the change of Julia needs a plan
+of its own.
 
 ### T5 The check of the kept code
 
