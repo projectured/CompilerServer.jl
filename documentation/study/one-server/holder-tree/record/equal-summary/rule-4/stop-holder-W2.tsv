@@ -1,0 +1,5 @@
+rule_d3	MethodInstance for Core.kwcall(::NamedTuple{(:origin, :reference, :exception, :traceback), <:Tuple{Any, Any, Any, Vector{Union{Ptr{Nothing}, Base.InterpreterIP}}}}, ::typeof(ProjecturedKernel.FaultModule.make_fault_record), ::Symbol)
+rule_d3	MethodInstance for Core.kwcall(::NamedTuple{(:origin, :reference, :exception), <:Tuple{Any, Any, Any}}, ::typeof(ProjecturedKernel.FaultModule.make_fault_record), ::Symbol)
+rule_d3	MethodInstance for Core.kwcall(::NamedTuple{(:origin, :reference, :exception, :traceback), <:Tuple{Any, Nothing, Any, Vector{Union{Ptr{Nothing}, Base.InterpreterIP}}}}, ::typeof(ProjecturedKernel.FaultModule.make_fault_record), ::Symbol)
+rule_d3	MethodInstance for Core.kwcall(::NamedTuple{(:origin, :reference, :exception, :traceback), <:Tuple{DataType, Nothing, Any, Vector{Union{Ptr{Nothing}, Base.InterpreterIP}}}}, ::typeof(ProjecturedKernel.FaultModule.make_fault_record), ::Symbol)
+rule_d3	MethodInstance for Core.kwcall(::NamedTuple{(:origin, :reference, :exception, :traceback), <:Tuple{Type, Nothing, Any, Vector{Union{Ptr{Nothing}, Base.InterpreterIP}}}}, ::typeof(ProjecturedKernel.FaultModule.make_fault_record), ::Symbol)

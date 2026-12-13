@@ -1,0 +1,3 @@
+rule_d3	MethodInstance for ProjecturedKernel.FaultModule._add_fault_record!(::ProjecturedKernel.FaultModule.FaultStore, ::ProjecturedKernel.FaultModule.FaultRecord)
+rule_d3	MethodInstance for ProjecturedKernel.DocumentModule._apply_schema_parameters(::Any, ::DataType)
+rule_d3	MethodInstance for ProjecturedKernel.DocumentModule._apply_schema_parameters(::Core.TypeEgal{ProjecturedPlatform.CollectionModule.ListNode}, ::Type{ProjecturedPlatform.CollectionModule.ListNode{var"#s958", ProjecturedKernel.CellModule.Cell, ProjecturedKernel.CellModule.Cell, var"#s9581", ProjecturedKernel.CellModule.Cell}} where {T, var"#s958"<:ProjecturedKernel.CellModule.AbstractCell{T}, T, var"#s9581"<:ProjecturedKernel.CellModule.AbstractCell{T}})

@@ -57,7 +57,10 @@ Three words are used in one sense each:
   read each place that reads a callee. A probe shows one door: a caller can
   hold the value of the exception of a callee. Four more doors are read in the
   code. None is a read of the code generator or of LLVM. This document proposes
-  a rule for each door, and no rule is in the code.
+  a rule for each door, and no rule is in the code. A count shows what each
+  rule takes away from the kept code. Each rule but one takes away 21 method
+  instances or fewer. The rule for a call with the old method instance takes
+  away 0.2 to 13.9 % of the kept method instances in its best form.
 
 ## The measure so far
 
@@ -648,10 +651,10 @@ sure", and some lines were not read.
 | | The door | The place | The evidence |
 | --- | --- | --- | --- |
 | D1 | A caller takes the value of the exception of a callee | `typeinfer.jl:1424`, 1525, 1283 | a probe |
-| D2 | A caller takes facts from a frame that leaves no code instance | `typeinfer.jl:1397-1419`, `stop.jl:264` | read |
+| D2 | A caller takes facts from a frame that leaves no code instance | `typeinfer.jl:1397-1419`, `stop.jl:266` | read |
 | D3 | Kept code calls a changed method by its old method instance | `codegen.cpp:6250-6254`, 6272, 7836; `gf.c:4368`, 4698 | read |
 | D4 | A generated function with a generator of its own | `typeinfer.jl:1055`, `method.c:848-872` | read |
-| D5 | A jump that the holder does not write | `stop.jl:531-570` | read; the count is 0 in each run |
+| D5 | A jump that the holder does not write | `stop.jl:535-586` | read; the count is 0 in each run |
 
 **D1. The value of the exception.** When one inference run infers a caller and
 its callee, the caller gets the exception result of the callee as inference
@@ -687,7 +690,7 @@ that inference cut short leaves no code instance. Its caller keeps the facts of
 the frame, and the edges of the caller name the method instance
 (`needs_mi_edge`, `typeinfer.jl:1419`; `method_match_edge`, `stmtinfo.jl:404`).
 `compute_stop` puts a method instance of a changed method into the list only
-when it has a code instance (`stop.jl:264`), and `test_summaries!` tests only
+when it has a code instance (`stop.jl:266`), and `test_summaries!` tests only
 the members of the list. So a caller of such a method instance stays kept with
 no test.
 
@@ -706,7 +709,7 @@ machine code, the call goes to the old entry, and the jump gives the new code.
 When none has, the runtime compiles the old method instance, which has the old
 body (`jl_compile_method_very_internal`, `gf.c:4698`). No step tests that its
 method is the method that dispatch finds. The holder tests the machine code of
-a member only when the member has old machine code (`stop.jl:480`).
+a member only when the member has old machine code (`stop.jl:484`).
 
 **D4. A generator of its own.** A generator that is not the standard one gets
 the inference world. It can read methods, and it can store edges in its result
@@ -728,11 +731,12 @@ It counts the case, and the callers stay kept. They then run the old code. Both
 counts are 0 for each holder of the runs `stop-s4h`, `stop-s6a` and `stop-s6b`.
 
 `write_jumps!` also writes one jump for each member, at its first old code
-instance with machine code (`find_machine_code`, `stop.jl:65`). The link can
+instance with machine code (`find_machine_code`, `stop.jl:67`). The link can
 bind a caller to each equal code instance of a method instance
 (`findCompatibleCI`, `jitlayers.cpp:2732`; `jl_get_ci_equiv_range`,
 `aotcompile.cpp:1071`). So a member with two such code instances keeps one old
-entry with no jump. No run counted these members.
+entry with no jump. The run `rule-4` counts these members (see "The count of
+what each rule takes away").
 
 ### The compiler
 
@@ -804,7 +808,7 @@ The summary gives the form of the call. Whether the code instance returns a
 constant comes from the constant result and the effects. The prototype comes
 from the result type and from the signature of the method instance, and a
 member of a changed method gets the method instance with an equal signature
-(`find_new_instance`, `stop.jl:90`). The holder also compares the flag of a
+(`find_new_instance`, `stop.jl:92`). The holder also compares the flag of a
 specialized signature.
 
 ### The passes of LLVM
@@ -870,8 +874,10 @@ These rules are proposed by the assistant. None is in the code.
 | | The rule | What it needs |
 | --- | --- | --- |
 | D1 | The caller gets only the type of the exception of a frame of the same run. Or the compiler writes a value entry when that result is not a type | a change of the compiler, and a new build of each package file |
+| D1, over the stored type | A kept caller of a member of the list goes into the list when old code of the member stores an exception type that is not `Any` | the stored code instances |
 | D2 | A caller that names a method instance of a changed method with no code instance from before the change goes into the list | the stored edges |
 | D3 | A member of a changed method with a kept caller needs old machine code with a jump, or an old constant result. If not, its kept callers end again | the stored code instances |
+| D3, with the list | For such a member with no old machine code and no old constant result, each kept method instance that names it goes into the list | the stored edges and code instances |
 | D4 | A method instance of the cone whose method has a generator of its own goes into the list | the method |
 | D5 | When the holder writes no jump for a member with old machine code, its kept callers end again. The holder writes a jump at each old entry of a member | the stored code instances |
 | N1 | Each member of a recursion group that holds a member of the list goes into the list | the stored edges of the cone |
@@ -879,9 +885,99 @@ These rules are proposed by the assistant. None is in the code.
 
 For D1, no rule over the stored data is exact: the code instance does not store
 what the caller got. The first form makes a caller of the same run equal to a
-caller that reads the cache, which gets only the type today.
+caller that reads the cache, which gets only the type today. The form over the
+stored type is safe and not exact. Inference holds more than the type of an
+exception only as a constant or as a struct with a known field, and the
+compiler never stores the type `Any` for such a result (`widenconst`,
+`typelattice.jl:734-744`). So a caller of a member that stores `Any` got only
+the type. The form also takes a caller that got only the type of a member that
+stores another type.
 
-The audit did not count what each rule costs.
+The second form of D3 puts the callers into the list before the inference, in
+place of an end after the test. The child then compiles them again, and the
+test of their summary decides for their callers. The first form ends each
+caller of each caller.
+
+### The count of what each rule takes away
+
+One run of the tree of holders counted the rules: `rule-4`, with the platform
+sample and the option `--count-rules`. The count is `count_rules!` in
+`holder-tree/stop.jl`. It changes no list and no code: the counts of the
+cone, of the list, of the kept code and of the jumps are equal to those of the
+run `stop-s6b`, and each test part passes. A
+number below is a count of method instances that the stop keeps in one holder
+after its load, and that the rule does not keep. No test of a summary failed
+in the run, so the first row is also the kept code after the test.
+
+| | B1 | B2 | W1 | W2 |
+| --- | --- | --- | --- | --- |
+| The stop keeps | 7,010 | 18,525 | 8,343 | 48,915 |
+| D1, each kept caller of a member that can throw | 7,006 | 18,480 | 8,343 | 41,047 |
+| D1, over the stored type | 0 | 0 | 0 | 0 |
+| D2 | 0 | 0 | 0 | 0 |
+| D3, the callers end again | 6,994 | 3,909 | 254 | 48,050 |
+| D3, with the list | 14 | 669 | 51 | 6,787 |
+| D4 | 0 | 0 | 0 | 0 |
+| D5, the callers of a member with no jump | 0 | 0 | 0 | 0 |
+| N1 | 0 | 0 | 0 | 15 |
+| N2 | 0 | 0 | 0 | 6 |
+| The rules together, with D1 over the stored type and D3 with the list | 14 | 669 | 51 | 6,878 |
+| Their part of the kept method instances | 0.2 % | 3.6 % | 0.6 % | 14.1 % |
+
+The row of the rules together is not a sum. A method instance that one rule
+puts into the list is a member of the list for the other rules
+(`add_lost_to_rules!`).
+
+**Each rule but D3 takes away 21 method instances or fewer.** The rules for D2
+and D4 take away none. The rule for D5 writes more jumps and takes away none.
+The rules for N1 and N2 take away 15 and 6 method instances of W2.
+
+**D1 has a rule over the stored data that takes away nothing in this sample.**
+4, 2,262, 71 and 556 members of the list have a kept caller and can throw.
+Each of them stores the exception type `Any`. So no kept caller got the value
+of an exception, and the rule over the stored type finds no caller. This rule
+needs no change of the compiler. The wide rule, each kept caller of a member
+that can throw, takes away 84 to 100 % of the kept method instances.
+
+**D3 is the rule that costs.** 6, 142, 37 and 457 method instances of a changed
+method have a kept caller. 1, 2, 0 and 65 of them have old machine code, and 2
+of B1 have an old constant result. The other 3, 140, 37 and 392 have none: the
+rule is for them. The cone is each caller of a caller of a changed method, so
+the first form takes away almost the whole cone when one such member is low in
+the cone: 3.0 to 99.8 % of the kept method instances. The form with the list
+takes away the 14, 669, 51 and 5,031 kept method instances that name such a
+member, and the holders of a copy of one of them: 0.2 to 13.9 %.
+
+**The stored data do not tell a direct call from a name.** A kept method
+instance names such a member in its edges, because inference read the summary
+of the member. Its code can call the member through dispatch, which finds the
+new method. Only a direct call (an `:invoke` statement) holds the old method
+instance. The stored source shows the kind of the call, but few code
+instances keep their source: 0, 0, 0 and 898 of the callers have one.
+Of the 898 callers of W2 with source, 1 holds a direct call of such a member.
+A rule that reads the source must take each caller with no source, so it takes
+away 6,693 method instances of W2 in place of 6,787. Of the callers, 1, 592,
+47 and 975 have machine code.
+
+**D5.** No holder has a member with old machine code and no jump. 9 members of
+B2 and 20 of W2 have more than one old entry: 17 and 57 more entries. A jump at
+each old entry writes these jumps.
+
+**N1 and N2.** The cone holds 5, 43, 2 and 68 recursion groups with 32, 241, 27
+and 325 method instances. The largest group has 15. 0, 1, 0 and 3 groups hold a
+member of the list. The edges of the cone name 171, 410, 153 and 865 callees
+as a method instance.
+
+**D2 and D4.** No method instance of the cone names an instance of a changed
+method that has no code instance. The cone of W2 holds one generated function,
+with the standard generator.
+
+**What the count does not show.** It is no measure of time. A method instance
+that a rule takes away is one more for the compiler child: 6,878 for W2,
+where the list has 922 members now. It is one sample with three changes. And a
+door that the count finds closed here can be open for other code: the rule for
+D1 takes away nothing only because each member stores `Any`. The count itself
+takes 10 to 249 ms in a holder.
 
 ### What the audit did not read
 
@@ -927,8 +1023,10 @@ of way 2a.
 
 1. The proof that the kept code is correct. The check of the third probe is
    not exact with the stock compiler. The audit found five doors and five
-   places that are not sure. The rules that close them are not in the code, and
-   no run counted what they cost.
+   places that are not sure. The rules that close them are not in the code.
+   One run counted what they take away: the rule for a call with the old
+   method instance (D3) is the only one that costs, and the stored data do not
+   tell which callers need it.
 2. The exit of a compiler child. With the stop, it is the largest part of the
    time of the large change.
 3. The sum of Pss at rest, which is 29 to 205 MB higher with the stop.
@@ -948,7 +1046,10 @@ name of the function only.
 The audit read `julia-read-trace` at `7affc5401f`: three surveys (the code
 generator, the passes of LLVM, the runtime), a read of `Compiler/src` and of
 `holder-tree/stop.jl`, and one run of the probe `trace/exct_probe.jl`
-(`audit-exct` in `holder-tree/record/equal-summary`).
+(`audit-exct` in `holder-tree/record/equal-summary`). The count of the rules
+is the run `rule-4` in that folder: the facts of each holder are in the rows
+`loaded` of `events.tsv`, with the keys `rule_*`, and the first members that
+the rule for D3 finds are in `stop-holder-*.tsv`.
 
 - The replace of a method and the walk: `src/gf.c`.
 - What a caller holds of a callee: `Compiler/src/stmtinfo.jl`,

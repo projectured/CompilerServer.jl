@@ -19,7 +19,9 @@
 
 const STOP = Ref(false)         # --stop
 const CHECK_STOP = Ref(false)   # --check-stop
+const COUNT_RULES = Ref(false)  # --count-rules
 const OPEN = typemax(UInt)
+const NO_CODE = Core.CodeInstance[]
 const O_RDWR = Cint(2)
 const PAGE = 4096
 const NO_CALLERS = Core.MethodInstance[]
@@ -334,7 +336,9 @@ function compute_stop(world::UInt, changed::Base.IdSet{Any})
     end
     counts["stop_cone"], counts["stop_list"], counts["stop_kept"] = length(cone), length(list), length(kept)
     counts["stop_list_with_machine_code"] = length(old)
-    return Stop(world, changed, cone, old, list, kept, callers, Base.IdDict{Any, UInt}(), counts, String[], current)
+    notes = String[]
+    COUNT_RULES[] && count_rules!(counts, notes, world, changed, cone, list, kept, callers, copiers, old, current, added)
+    return Stop(world, changed, cone, old, list, kept, callers, Base.IdDict{Any, UInt}(), counts, notes, current)
 end
 
 # Whether `callee` is of a method of `changed`, or of a method that dispatch does not find.
@@ -532,11 +536,13 @@ function write_jumps!(stop::Stop)
     counts = stop.counts
     counts["jumps"] = counts["jump_no_new_code"] = counts["jump_other_form"] = counts["jump_unaligned"] = 0
     counts["jump_failed"] = counts["jump_pages"] = counts["jump_pages_of_file"] = 0
+    COUNT_RULES[] && (counts["rule_d5_no_jump_lost"] = 0)
     isempty(stop.old) && return nothing
     memory = ccall(:open, Cint, (Cstring, Cint), "/proc/self/mem", O_RDWR)
     memory < 0 && error("the holder can not open /proc/self/mem")
     pagemap = open("/proc/self/pagemap")
     pages = Base.IdSet{Any}()
+    no_jump = Any[]   # the members with an old entry and a new entry of the same form, and no jump
     try
         for (mi, old) in stop.old
             new = find_new_code(stop, mi)
@@ -552,6 +558,7 @@ function write_jumps!(stop::Stop)
             entry = UInt(getfield(old, :specptr))
             if entry % 16 != 0
                 counts["jump_unaligned"] += 1
+                push!(no_jump, mi)
                 continue
             end
             page = entry ÷ PAGE
@@ -560,11 +567,20 @@ function write_jumps!(stop::Stop)
                 counts["jump_pages"] += 1
                 read_page(pagemap, entry) == 1 && (counts["jump_pages_of_file"] += 1)
             end
-            write_jump!(memory, entry, target) ? (counts["jumps"] += 1) : (counts["jump_failed"] += 1)
+            if write_jump!(memory, entry, target)
+                counts["jumps"] += 1
+            else
+                counts["jump_failed"] += 1
+                push!(no_jump, mi)
+            end
         end
     finally
         close(pagemap)
         ccall(:close, Cint, (Cint,), memory)
+    end
+    if COUNT_RULES[]
+        lost = add_lost_to_end!(Base.IdSet{Any}(), no_jump, stop.kept, stop.callers)
+        counts["rule_d5_no_jump_lost"] = length(lost)
     end
     return nothing
 end
@@ -853,6 +869,492 @@ function install_with_stop!(facts::Dict{String, Int}, restored::Core.SimpleVecto
     return (code = code, valid = valid, methods = methods)
 end
 
+# ── the count of the rules of the audit (--count-rules) ─────────────────────
+#
+# The study of the stop lists doors: places where kept code can differ from new code (README.md of
+# `equal-summary`, "The audit: each place that reads a callee"). It proposes a rule for each door.
+# With `--count-rules`, `compute_stop` and `write_jumps!` count what each rule takes away: the
+# method instances that the stop keeps now and that the rule does not keep. The counts change no
+# list and no code.
+
+# Add to `lost` and to `queue` each method instance of `members` that is kept and not lost.
+function add_kept!(lost::Base.IdSet{Any}, queue::Vector{Any}, members, kept::Base.IdSet{Any})
+    for mi in members
+        (mi in kept && !(mi in lost)) || continue
+        push!(lost, mi)
+        push!(queue, mi)
+    end
+    return nothing
+end
+
+# Add to `lost` each kept method instance of `added`, and each kept one that holds a copy of one
+# that is lost: a rule puts them into the list.
+function add_lost_to_list!(lost::Base.IdSet{Any}, added, kept::Base.IdSet{Any},
+                           copiers::Base.IdDict{Any, Vector{Core.MethodInstance}})
+    queue = Any[]
+    add_kept!(lost, queue, added, kept)
+    while !isempty(queue)
+        add_kept!(lost, queue, get(copiers, pop!(queue), NO_CALLERS), kept)
+    end
+    return lost
+end
+
+# Add to `lost` each kept method instance that names a member of `members`, and each kept one that
+# names one that is lost: a rule ends the callers again, and the walk ends each caller of ended code.
+function add_lost_to_end!(lost::Base.IdSet{Any}, members::Vector{Any}, kept::Base.IdSet{Any},
+                          callers::Base.IdDict{Any, Vector{Core.MethodInstance}})
+    queue = Any[]
+    for callee in members
+        add_kept!(lost, queue, get(callers, callee, NO_CALLERS), kept)
+    end
+    while !isempty(queue)
+        add_kept!(lost, queue, get(callers, pop!(queue), NO_CALLERS), kept)
+    end
+    return lost
+end
+
+# Note for `caller` each callee that `edges` name as a method instance, and not as a code instance.
+function note_instance_edges!(named::Base.IdDict{Any, Vector{Core.MethodInstance}}, caller::Core.MethodInstance,
+                              edges::Core.SimpleVector, changed::Base.IdSet{Any}, current::Base.IdDict{Any, Any})
+    i = 1
+    while i <= length(edges)
+        if !isassigned(edges, i)
+            i += 1
+            continue
+        end
+        item = edges[i]
+        if item isa Int
+            i += 2
+        elseif item isa Core.MethodInstance
+            note_callee!(named, caller, item, changed, current)
+            i += 1
+        elseif item isa Type
+            target = edges[i + 1]
+            target isa Core.MethodInstance && note_callee!(named, caller, target, changed, current)
+            i += 2
+        else
+            i += 1
+        end
+    end
+    return nothing
+end
+
+# The recursion groups: each set of two or more method instances of `nodes` that name each other,
+# in one step or in more. `callers` and `callers_of_changed` give, for a named method instance, the
+# method instances that name it. The search is the one of Tarjan, with a list in place of a stack
+# of calls.
+function find_recursion_groups(nodes::Vector{Any}, callers::Base.IdDict{Any, Vector{Core.MethodInstance}},
+                               callers_of_changed::Base.IdDict{Any, Vector{Core.MethodInstance}})
+    index = Base.IdDict{Any, Int}()
+    low = Base.IdDict{Any, Int}()
+    on_stack = Base.IdSet{Any}()
+    stack = Any[]
+    groups = Vector{Any}[]
+    counter = 0
+    work = Tuple{Any, Int}[]   # a method instance, and the place of the next one that names it
+    for root in nodes
+        haskey(index, root) && continue
+        push!(work, (root, 1))
+        while !isempty(work)
+            v, place = work[end]
+            if !haskey(index, v)
+                counter += 1
+                index[v] = low[v] = counter
+                push!(stack, v)
+                push!(on_stack, v)
+            end
+            first = get(callers, v, NO_CALLERS)
+            second = get(callers_of_changed, v, NO_CALLERS)
+            total = length(first) + length(second)
+            went_down = false
+            while place <= total
+                w = place <= length(first) ? first[place] : second[place - length(first)]
+                place += 1
+                if !haskey(index, w)
+                    work[end] = (v, place)
+                    push!(work, (w, 1))
+                    went_down = true
+                    break
+                elseif w in on_stack
+                    low[v] = min(low[v], index[w])
+                end
+            end
+            went_down && continue
+            pop!(work)
+            if !isempty(work)
+                parent = work[end][1]
+                low[parent] = min(low[parent], low[v])
+            end
+            low[v] == index[v] || continue
+            group = Any[]
+            while true
+                w = pop!(stack)
+                delete!(on_stack, w)
+                push!(group, w)
+                w === v && break
+            end
+            length(group) > 1 && push!(groups, group)
+        end
+    end
+    return groups
+end
+
+# Whether inference can hold more than the type `type` for an exception: a constant, or a struct
+# with a known field. The compiler never stores for such a result the type `Any`, a union, or an
+# abstract type that is not a tuple type or a type of types (`widenconst`).
+function can_hold_value(@nospecialize(type))
+    (type === Any || type === Union{} || type isa Union) && return false
+    type isa DataType || return true
+    return !isabstracttype(type) || type <: Tuple || type <: Type
+end
+
+# Whether a code instance of `codes` can throw (`kind` 1), can throw an exception whose value
+# inference can know (`kind` 2, `can_hold_value`), or stores an exception type that is not `Any`
+# (`kind` 3).
+function can_give_exception(codes::Vector{Core.CodeInstance}, kind::Int)
+    for ci in codes
+        type = ci.exctype
+        type === Union{} && continue
+        kind == 1 && return true
+        kind == 2 && can_hold_value(type) && return true
+        kind == 3 && type !== Any && return true
+    end
+    return false
+end
+
+# The old code of a member of the list or of a kept method instance: its ended code, or for an
+# instance of a changed method the code that was valid before the change.
+function find_old_codes(cone::Base.IdDict{Any, Vector{Core.CodeInstance}},
+                        old_codes::Base.IdDict{Any, Vector{Core.CodeInstance}}, @nospecialize(mi))
+    haskey(cone, mi) && return cone[mi]
+    return get(old_codes, mi, NO_CODE)
+end
+
+# The kept method instances that a rule over the stored type of the exception takes away: each kept
+# caller of a member of the list that can give an exception (`can_give_exception`), and for each
+# one that is lost, each kept one that holds a copy of it and, when it can give an exception, each
+# kept caller.
+function find_lost_to_exception(list::Base.IdSet{Any}, kept::Base.IdSet{Any},
+                                callers::Base.IdDict{Any, Vector{Core.MethodInstance}},
+                                copiers::Base.IdDict{Any, Vector{Core.MethodInstance}},
+                                cone::Base.IdDict{Any, Vector{Core.CodeInstance}},
+                                old_codes::Base.IdDict{Any, Vector{Core.CodeInstance}}, kind::Int)
+    lost = Base.IdSet{Any}()
+    queue = Any[]
+    for callee in list
+        can_give_exception(find_old_codes(cone, old_codes, callee), kind) || continue
+        add_kept!(lost, queue, get(callers, callee, NO_CALLERS), kept)
+    end
+    while !isempty(queue)
+        callee = pop!(queue)
+        add_kept!(lost, queue, get(copiers, callee, NO_CALLERS), kept)
+        can_give_exception(find_old_codes(cone, old_codes, callee), kind) || continue
+        add_kept!(lost, queue, get(callers, callee, NO_CALLERS), kept)
+    end
+    return lost
+end
+
+# Add to `lost` each kept method instance of a recursion group of `groups` that holds a member of
+# the list or a lost one, with the holders of a copy. Answers whether it added one.
+function add_lost_to_groups!(lost::Base.IdSet{Any}, groups::Vector{Vector{Any}}, list::Base.IdSet{Any},
+                             kept::Base.IdSet{Any}, copiers::Base.IdDict{Any, Vector{Core.MethodInstance}})
+    before = length(lost)
+    for group in groups
+        holds = false
+        for mi in group
+            (mi in list || mi in lost) && (holds = true; break)
+        end
+        holds && add_lost_to_list!(lost, group, kept, copiers)
+    end
+    return length(lost) > before
+end
+
+# Add to `lost` what the rules that put a method instance into the list take away together. A
+# method instance that one rule puts into the list is a member of the list for the other rules:
+# N1 over `groups`, N2 over `named`, and D1 with the stored type of the exception. `lost` holds at
+# the start what the rules D2, D3 and D4 take away.
+function add_lost_to_rules!(lost::Base.IdSet{Any}, list::Base.IdSet{Any}, kept::Base.IdSet{Any},
+                            callers::Base.IdDict{Any, Vector{Core.MethodInstance}},
+                            copiers::Base.IdDict{Any, Vector{Core.MethodInstance}},
+                            named::Base.IdDict{Any, Vector{Core.MethodInstance}}, groups::Vector{Vector{Any}},
+                            cone::Base.IdDict{Any, Vector{Core.CodeInstance}},
+                            old_codes::Base.IdDict{Any, Vector{Core.CodeInstance}})
+    while true
+        before = length(lost)
+        add_lost_to_groups!(lost, groups, list, kept, copiers)
+        for (callee, named_by) in named
+            (callee in list || callee in lost) && add_lost_to_list!(lost, named_by, kept, copiers)
+        end
+        members = collect(list)
+        append!(members, lost)
+        for callee in members
+            can_give_exception(find_old_codes(cone, old_codes, callee), 2) || continue
+            add_lost_to_list!(lost, get(callers, callee, NO_CALLERS), kept, copiers)
+        end
+        length(lost) > before || return lost
+    end
+end
+
+# Whether the stored source of a code instance of `codes` holds a direct call of a method instance
+# of `members`: an `:invoke` that names it, or names an instance that it stands for (`note_callee!`).
+# Answers `nothing` when no code instance of `codes` has source.
+function find_direct_call(codes::Vector{Core.CodeInstance}, members::Base.IdSet{Any}, changed::Base.IdSet{Any},
+                          current::Base.IdDict{Any, Any})
+    with_source = false
+    for ci in codes
+        source = read_source(ci)
+        source === nothing && continue
+        with_source = true
+        for statement in source.code
+            (statement isa Expr && statement.head === :invoke) || continue
+            target = statement.args[1]
+            callee = target isa Core.CodeInstance ? Base.get_ci_mi(target) : target
+            callee isa Core.MethodInstance || continue
+            method = callee.def
+            if method isa Method && !is_current(method) && !(method in changed)
+                find_current_method(current, method) === nothing && continue
+                callee = find_changed_instance(changed, callee)
+                callee === nothing && continue
+            end
+            callee in members && return true
+        end
+    end
+    return with_source ? false : nothing
+end
+
+# Count what each rule of the audit takes away from the kept method instances. Each count
+# `rule_*_lost` is a count of method instances that the stop keeps now.
+#
+# - D1, a rule over stored data in place of a change of the compiler: a kept caller of a member of
+#   the list that can throw goes into the list (`rule_d1_can_throw_lost`), or only when the stored
+#   type of the exception permits a known value (`rule_d1_value_lost`), or only when that type is
+#   not `Any` (`rule_d1_not_any_lost`).
+# - D2: a kept caller that names an instance of a changed method with no code goes into the list.
+# - D3: the kept callers of a member of a changed method end again, when the member has a kept
+#   caller, no old machine code and no old constant result (`rule_d3_lost`). In a second form, the
+#   kept method instances that name such a member go into the list (`rule_d3_to_list_lost`). In a
+#   third form, only those go into the list whose stored source holds a direct call of such a
+#   member, and those with no stored source (`rule_d3_direct_to_list_lost`).
+# - D4: a method instance of the cone whose method has a generator of its own goes into the list.
+# - D5: the members with more than one old entry (`rule_d5_more_entries`). `write_jumps!` counts
+#   the callers of a member with no jump (`rule_d5_no_jump_lost`).
+# - N1: each member of a recursion group that holds a member of the list goes into the list.
+# - N2: a kept caller that names a member of the list as a method instance goes into the list.
+#
+# `rule_all_lost` is what the rules D2, D3 in its first form, D4, N1 and N2 take away together.
+# `rule_all_to_list_lost` is the same for the rules that only put a method instance into the list:
+# D1 with the stored type, D2, D3 in its second form, D4, N1 and N2 (`add_lost_to_rules!`).
+function count_rules!(counts::Dict{String, Int}, notes::Vector{String}, world::UInt, changed::Base.IdSet{Any},
+                      cone::Base.IdDict{Any, Vector{Core.CodeInstance}}, list::Base.IdSet{Any},
+                      kept::Base.IdSet{Any}, callers::Base.IdDict{Any, Vector{Core.MethodInstance}},
+                      copiers::Base.IdDict{Any, Vector{Core.MethodInstance}},
+                      old::Base.IdDict{Any, Core.CodeInstance}, current::Base.IdDict{Any, Any}, added::Vector{Method})
+    started = time_ns()
+    # the edges in the form of a method instance, and the old code of the instances of a changed
+    # method with the callees that it names
+    named = Base.IdDict{Any, Vector{Core.MethodInstance}}()
+    for (mi, codes) in cone, ci in codes
+        isdefined(ci, :edges) && note_instance_edges!(named, mi, ci.edges, changed, current)
+    end
+    old_codes = Base.IdDict{Any, Vector{Core.CodeInstance}}()
+    callers_of_changed = Base.IdDict{Any, Vector{Core.MethodInstance}}()
+    for mi in list
+        mi = mi::Core.MethodInstance
+        mi.def in changed || continue
+        codes = Core.CodeInstance[]
+        for ci in list_code(mi, world, true)
+            ci.max_world >= world || continue
+            push!(codes, ci)
+            isdefined(ci, :edges) && scan_edges!(callers_of_changed, mi, ci.edges, world, changed, current, added)
+        end
+        old_codes[mi] = codes
+    end
+    lost_all = Base.IdSet{Any}()       # with D3 in its first form
+    lost_to_list = Base.IdSet{Any}()   # with D3 in its second form
+
+    # D2
+    members = 0
+    members_named = 0
+    to_list = Any[]
+    for (callee, named_by) in callers
+        callee = callee::Core.MethodInstance
+        (callee.def in changed && !(callee in list)) || continue
+        members += 1
+        haskey(named, callee) && (members_named += 1)
+        members <= 5 && push!(notes, string("rule_d2\t", callee, "\t", length(named_by), " callers"))
+        for mi in named_by
+            mi in kept && push!(to_list, mi)
+        end
+    end
+    lost = add_lost_to_list!(Base.IdSet{Any}(), to_list, kept, copiers)
+    counts["rule_d2_members"], counts["rule_d2_members_named_as_instance"] = members, members_named
+    counts["rule_d2_lost"] = length(lost)
+    union!(lost_all, lost)
+    union!(lost_to_list, lost)
+
+    # D3
+    to_end = Any[]
+    of_changed_with_caller = with_machine_code = with_constant = 0
+    for mi in list
+        mi = mi::Core.MethodInstance
+        mi.def in changed || continue
+        has_caller = false
+        for caller in get(callers, mi, NO_CALLERS)
+            caller in kept && (has_caller = true; break)
+        end
+        has_caller || continue
+        of_changed_with_caller += 1
+        if haskey(old, mi)
+            with_machine_code += 1
+            continue
+        end
+        constant = false
+        for ci in get(old_codes, mi, NO_CODE)
+            Base.Compiler.use_const_api(ci) && (constant = true; break)
+        end
+        if constant
+            with_constant += 1
+        else
+            push!(to_end, mi)
+            length(to_end) <= 5 && push!(notes, string("rule_d3\t", mi))
+        end
+    end
+    lost = add_lost_to_end!(Base.IdSet{Any}(), to_end, kept, callers)
+    counts["rule_d3_of_changed_with_caller"] = of_changed_with_caller
+    counts["rule_d3_with_machine_code"], counts["rule_d3_with_constant"] = with_machine_code, with_constant
+    counts["rule_d3_members"], counts["rule_d3_lost"] = length(to_end), length(lost)
+    union!(lost_all, lost)
+    direct = Base.IdSet{Any}()
+    for mi in to_end, caller in get(callers, mi, NO_CALLERS)
+        caller in kept && push!(direct, caller)
+    end
+    with_machine_code = 0
+    for caller in direct
+        find_machine_code(cone[caller]) === nothing || (with_machine_code += 1)
+    end
+    lost = add_lost_to_list!(Base.IdSet{Any}(), direct, kept, copiers)
+    counts["rule_d3_callers"], counts["rule_d3_callers_with_machine_code"] = length(direct), with_machine_code
+    counts["rule_d3_to_list_lost"] = length(lost)
+    union!(lost_to_list, lost)
+    members_to_end = Base.IdSet{Any}(to_end)
+    with_source = with_direct_call = with_direct_call_and_machine_code = 0
+    direct_or_no_source = Any[]
+    for caller in direct
+        found = find_direct_call(cone[caller], members_to_end, changed, current)
+        if found === nothing
+            push!(direct_or_no_source, caller)
+            continue
+        end
+        with_source += 1
+        found || continue
+        with_direct_call += 1
+        find_machine_code(cone[caller]) === nothing || (with_direct_call_and_machine_code += 1)
+        push!(direct_or_no_source, caller)
+    end
+    lost = add_lost_to_list!(Base.IdSet{Any}(), direct_or_no_source, kept, copiers)
+    counts["rule_d3_callers_with_source"], counts["rule_d3_callers_with_direct_call"] = with_source, with_direct_call
+    counts["rule_d3_callers_with_direct_call_and_machine_code"] = with_direct_call_and_machine_code
+    counts["rule_d3_direct_to_list_lost"] = length(lost)
+
+    # D4
+    to_list = Any[]
+    generated = own = 0
+    for mi in keys(cone)
+        method = (mi::Core.MethodInstance).def
+        (method isa Method && isdefined(method, :generator)) || continue
+        generated += 1
+        method.generator isa Core.GeneratedFunctionStub && continue
+        own += 1
+        own <= 5 && push!(notes, string("rule_d4\t", mi, "\t", typeof(method.generator)))
+        mi in kept && push!(to_list, mi)
+    end
+    lost = add_lost_to_list!(Base.IdSet{Any}(), to_list, kept, copiers)
+    counts["rule_d4_generated"], counts["rule_d4_own"], counts["rule_d4_lost"] = generated, own, length(lost)
+    union!(lost_all, lost)
+    union!(lost_to_list, lost)
+
+    # D5: the old entries of each member with old machine code
+    more_entries = extra_entries = old_not_valid = 0
+    for (mi, compiled) in old
+        compiled.max_world >= world || haskey(cone, mi) || (old_not_valid += 1)
+        entries = UInt[]
+        for ci in find_old_codes(cone, old_codes, mi)
+            entry = UInt(getfield(ci, :specptr))
+            (entry == 0 || entry in entries) || push!(entries, entry)
+        end
+        length(entries) > 1 || continue
+        more_entries += 1
+        extra_entries += length(entries) - 1
+    end
+    counts["rule_d5_more_entries"], counts["rule_d5_extra_entries"] = more_entries, extra_entries
+    counts["rule_d5_old_not_valid"] = old_not_valid
+
+    # N1
+    nodes = Any[]
+    for mi in keys(cone)
+        push!(nodes, mi)
+    end
+    for mi in keys(old_codes)
+        push!(nodes, mi)
+    end
+    groups = find_recursion_groups(nodes, callers, callers_of_changed)
+    in_groups = largest = with_member = 0
+    for group in groups
+        in_groups += length(group)
+        largest = max(largest, length(group))
+        for mi in group
+            mi in list && (with_member += 1; break)
+        end
+    end
+    lost = Base.IdSet{Any}()
+    while add_lost_to_groups!(lost, groups, list, kept, copiers)
+    end
+    counts["rule_n1_groups"], counts["rule_n1_in_groups"], counts["rule_n1_largest"] = length(groups), in_groups, largest
+    counts["rule_n1_groups_with_member"], counts["rule_n1_lost"] = with_member, length(lost)
+    union!(lost_all, lost)
+
+    # N2
+    to_list = Any[]
+    pairs = 0
+    for (callee, named_by) in named
+        pairs += length(named_by)
+        callee in list || continue
+        for mi in named_by
+            mi in kept && push!(to_list, mi)
+        end
+    end
+    lost = add_lost_to_list!(Base.IdSet{Any}(), to_list, kept, copiers)
+    counts["rule_n2_named"], counts["rule_n2_pairs"], counts["rule_n2_lost"] = length(named), pairs, length(lost)
+    union!(lost_all, lost)
+    counts["rule_all_lost"] = length(lost_all)
+
+    # D1, as a rule over stored data
+    can_throw = known_value = not_any = any_type = 0
+    for mi in list
+        has_caller = false
+        for caller in get(callers, mi, NO_CALLERS)
+            caller in kept && (has_caller = true; break)
+        end
+        has_caller || continue
+        codes = find_old_codes(cone, old_codes, mi)
+        can_give_exception(codes, 1) && (can_throw += 1)
+        can_give_exception(codes, 2) && (known_value += 1)
+        can_give_exception(codes, 3) && (not_any += 1)
+        for ci in codes
+            ci.exctype === Any && (any_type += 1; break)
+        end
+    end
+    counts["rule_d1_members_can_throw"], counts["rule_d1_members_value"] = can_throw, known_value
+    counts["rule_d1_members_any"], counts["rule_d1_members_not_any"] = any_type, not_any
+    counts["rule_d1_can_throw_lost"] = length(find_lost_to_exception(list, kept, callers, copiers, cone, old_codes, 1))
+    counts["rule_d1_value_lost"] = length(find_lost_to_exception(list, kept, callers, copiers, cone, old_codes, 2))
+    counts["rule_d1_not_any_lost"] = length(find_lost_to_exception(list, kept, callers, copiers, cone, old_codes, 3))
+    add_lost_to_rules!(lost_to_list, list, kept, callers, copiers, named, groups, cone, old_codes)
+    counts["rule_all_to_list_lost"] = length(lost_to_list)
+    counts["rule_count_us"] = round(Int, (time_ns() - started) / 1000)
+    return nothing
+end
+
 # The functions of the stop that a holder runs at a load: it compiles them before its freeze.
 const HOLDER_STOP_CALLS = Any[
     Tuple{typeof(install_with_stop!), Dict{String, Int}, Core.SimpleVector, UInt, Base.IdSet{Any}, String},
@@ -860,6 +1362,12 @@ const HOLDER_STOP_CALLS = Any[
     Tuple{typeof(compute_stop), UInt, Base.IdSet{Any}}, Tuple{typeof(keep!), Stop},
     Tuple{typeof(test_summaries!), Stop, Bool}, Tuple{typeof(write_jumps!), Stop},
     Tuple{typeof(find_changed), Base.IdSet{Any}},
+    Tuple{typeof(count_rules!), Dict{String, Int}, Vector{String}, UInt, Base.IdSet{Any},
+          Base.IdDict{Any, Vector{Core.CodeInstance}}, Base.IdSet{Any}, Base.IdSet{Any},
+          Base.IdDict{Any, Vector{Core.MethodInstance}}, Base.IdDict{Any, Vector{Core.MethodInstance}},
+          Base.IdDict{Any, Core.CodeInstance}, Base.IdDict{Any, Any}, Vector{Method}},
+    Tuple{typeof(add_lost_to_end!), Base.IdSet{Any}, Vector{Any}, Base.IdSet{Any},
+          Base.IdDict{Any, Vector{Core.MethodInstance}}},
 ]
 
 # The count of the code instances of a loaded file of changes that have a trace, with a Julia

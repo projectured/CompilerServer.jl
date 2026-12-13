@@ -224,7 +224,10 @@ compares each kept method instance with its old code. The Julia of these runs is
 The study [equal-summary](../equal-summary/README.md), "The third probe", has the list, the
 tables and the check of the kept code. That check is not exact, so the proof that the kept code
 is correct is open. The section "The audit: each place that reads a callee" of that study lists
-five doors, of which two are in the rule of `stop.jl`.
+five doors, of which two are in the rule of `stop.jl`. With the option `--count-rules`, the stop
+also counts what each rule that the audit proposes takes away from the kept code (`count_rules!`).
+The count changes no list and no code. The run `rule-4` has the counts: only the rule for a call
+with the old method instance costs, 0.2 to 13.9 % of the kept method instances of a holder.
 
 **The facts found in this work:**
 
@@ -469,8 +472,8 @@ for n in 0 1 2; do cp -a /var/tmp/h8/points/B$n /var/tmp/h8/work/W$n; done
 ## The files
 
 - `holder_tree.jl`: the holder, the compiler child, the part, and the trial of the reach.
-- `stop.jl`: the stop of a change at an equal summary, for the options `--stop` and
-  `--check-stop`.
+- `stop.jl`: the stop of a change at an equal summary, for the options `--stop`,
+  `--check-stop` and `--count-rules`.
 - `drive.py`: the driver of both ways, the sampler, and the changes.
 - `analyze.py`: the measures of runs.
 - `config-kernel.json`: the points, the worktrees, the changes, the parts and the limits.
@@ -501,7 +504,9 @@ for n in 0 1 2; do cp -a /var/tmp/h8/points/B$n /var/tmp/h8/work/W$n; done
   stop), `stop-s3f`, `stop-s3g` and `stop-s4h` (the stop in the work), `stop-s5a` and `stop-s5b`
   (the check of the kept code, with the two sources and the reads of each difference), and
   `stop-s6a` and `stop-s6b` (the measure). A run of the stop has the facts of each child
-  (`facts-*.tsv`), and the facts of each holder in the rows `loaded` of `events.tsv`.
+  (`facts-*.tsv`), and the facts of each holder in the rows `loaded` of `events.tsv`. The run
+  `rule-4` is the count of the rules of the audit: it has `"--count-rules"` in its `serve_args`,
+  the counts `rule_*` in the facts, and the notes of each holder (`stop-holder-*.tsv`).
 - `record/calls-platform`: the facts of the record of each platform part (`PART.tsv`), its log,
   the list of the fast parts and the sample. The calls themselves (16 MB) are not in the study:
   `holder_tree.jl record` makes them again.

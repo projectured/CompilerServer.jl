@@ -1,0 +1,5 @@
+rule_d3	MethodInstance for evaluate_reference_step(::ProjecturedKernel.ReferenceModule.ReferenceStep, ::Any)
+rule_d3	MethodInstance for evaluate_reference_step(::ProjecturedKernel.ReferenceModule.ReferenceStep, ::ProjecturedKernel.DocumentModule.Document)
+rule_d3	MethodInstance for evaluate_reference_step(::ProjecturedKernel.ReferenceModule.ReferenceStep, ::ProjecturedPlatform.WidgetModule.ContextMenuWindowState)
+rule_d3	MethodInstance for evaluate_reference_step(::ProjecturedKernel.ReferenceModule.ReferenceStep, ::ProjecturedPlatform.AppearanceModule.AppearanceDocument{ProjecturedKernel.CellModule.Cell, ProjecturedKernel.CellModule.Cell, ProjecturedKernel.CellModule.Cell, ProjecturedKernel.CellModule.Cell})
+rule_d3	MethodInstance for evaluate_reference_step(::ProjecturedKernel.ReferenceModule.ReferenceStep, ::ProjecturedPlatform.SerializationModule.File{ProjecturedPlatform.SerializationModule.TextFileFormat, ProjecturedKernel.CellModule.Cell, ProjecturedKernel.CellModule.Cell, ProjecturedKernel.CellModule.Cell, ProjecturedKernel.CellModule.Cell, ProjecturedKernel.CellModule.Cell})

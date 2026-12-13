@@ -1,0 +1,5 @@
+rule_d3	MethodInstance for Core.kwcall(::@NamedTuple{answer::Nothing}, ::typeof(ProjecturedKernel.GestureBindingModule.read_gesture), ::ProjecturedKernel.DocumentModule.Document, ::ProjecturedKernel.EventModule.KeyPress)
+rule_d3	MethodInstance for Core.kwcall(::@NamedTuple{answer::Nothing}, ::typeof(ProjecturedKernel.GestureBindingModule.read_gesture), ::ProjecturedKernel.DocumentModule.Document, ::ProjecturedKernel.EventModule.KeyDown)
+rule_d3	MethodInstance for Core.kwcall(::@NamedTuple{answer::Nothing}, ::typeof(ProjecturedKernel.GestureBindingModule.read_gesture), ::ProjecturedKernel.DocumentModule.Document, ::ProjecturedKernel.EventModule.MouseUp)
+rule_d3	MethodInstance for Core.kwcall(::@NamedTuple{answer::Nothing}, ::typeof(ProjecturedKernel.GestureBindingModule.read_gesture), ::ProjecturedKernel.DocumentModule.Document, ::ProjecturedKernel.GestureModule.MouseDwell)
+rule_d3	MethodInstance for Core.kwcall(::@NamedTuple{answer::Nothing}, ::typeof(ProjecturedKernel.GestureBindingModule.read_gesture), ::ProjecturedKernel.DocumentModule.Document, ::ProjecturedKernel.EventModule.KeyUp)
