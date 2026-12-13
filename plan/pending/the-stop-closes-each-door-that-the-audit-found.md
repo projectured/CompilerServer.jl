@@ -294,7 +294,7 @@ empty store.
   the rule in `check_rules.jl` shows that the rule adds such a method instance when it is not in
   the list.
 
-### T3 The forward after a second change, in the small probe
+### T3 The forward after a second change, in the small probe — done (2026-12-13)
 
 1. Add a case to `trace/old_instance_probe.jl`: a callee whose old body calls a second function
    directly. A first change gives the callee a new body, and the forward is written. A second
@@ -303,6 +303,28 @@ empty store.
 3. **The check:** with the rule, the kept caller returns the result of the two new bodies, and a
    call of the runtime with the old method instance does too. Without the rule, one of them
    returns an old result.
+
+**Done.** The case is `second` in `equal-summary/trace/old_instance_probe.jl`. The old second
+function and the old callee make the caller return 2. A new callee multiplies by 100, and a new
+second function by 10. In the mode `forward`, the probe writes the jump of decision 6 at the
+ended entry of the member, as `write_jumps!` does, and the rule of decision 7
+(`hold_old_code!`). The second argument `without-rule` leaves the rule out.
+
+| Mode | The kept caller returns | The runtime with the old method instance returns |
+| --- | --- | --- |
+| `stock` (the caller is not kept) | 2,000: the two new bodies | 10: the old callee |
+| `keep` | 20: the old callee | 10: the old callee |
+| `forward`, with the rule | 2,000: the two new bodies | 1,000: the two new bodies |
+| `forward without-rule` | 2,000: the two new bodies | 10: the old callee |
+
+- **The check passes.** With the rule, both calls run the two new bodies. Without the rule, the
+  call of the runtime runs the old body of the callee.
+- *Found in T3: the jump alone serves the kept caller.* After the second change, the old code of
+  the callee is ended and has the machine code of the forward. The JIT compiles the kept caller
+  with a call of that machine code, and the jump at its entry leads to the new code. Only the
+  call of the runtime with the old method instance needs the rule: it finds no valid code, so it
+  compiles the old body.
+- The four cases of before give the results that the study has.
 
 ### T4 The forward in the holder
 

@@ -12,12 +12,20 @@
 # types (`forward!`). Does the kept caller then run the new body?
 #
 # After the call of the caller, each mode also calls the runtime with each old method instance of
-# the callee (`jl_invoke`), as machine code does that holds the method instance. Run the probe
-# three times with the Julia of the branch read-trace:
+# the callee (`jl_invoke`), as machine code does that holds the method instance.
+#
+# The case `second` comes last. Its callee calls a second function, and a second change gives that
+# function a new body. The second change ends the old code of the callee. In the mode `forward`,
+# the probe writes a jump at each old entry of the instance of the new callee, as `write_jumps!` of
+# `holder-tree/stop.jl` does, and the rule of decision 7 of the plan of the doors: the ended code of
+# the old method instance becomes valid again and leads to the new code (`hold_old_code!`). The
+# second argument `without-rule` leaves the rule out. Run the probe with the Julia of the branch
+# read-trace:
 #
 #   julia --startup-file=no old_instance_probe.jl stock
 #   julia --startup-file=no old_instance_probe.jl keep
 #   julia --startup-file=no old_instance_probe.jl forward
+#   julia --startup-file=no old_instance_probe.jl forward without-rule
 
 # 1. ran: the caller and the callee ran before the change, so both have machine code.
 @noinline callee_ran(x::Int) = x
@@ -38,6 +46,13 @@ caller_compiled(run::Bool, x::Int) = run ? callee_compiled(x) * 2 : 0
 #    or the callee before the change.
 @noinline callee_later(x::Int) = x
 caller_later(x::Int) = callee_later(x) * 2
+
+# 5. second: as `later`, and the callee calls a second function directly. The old second function
+#    and the old callee make the caller return 2. A new callee multiplies by 100, and a new second
+#    function by 10.
+@noinline second(x::Int) = x
+@noinline callee_second(x::Int) = second(x)
+caller_second(x::Int) = callee_second(x) * 2
 
 const OPEN = typemax(UInt)
 
@@ -220,6 +235,11 @@ caller_dispatch(Base.RefValue{Any}(1))
 caller_compiled(false, 1)
 Base.Compiler.typeinf_ext_toplevel(Base.method_instance(caller_later, Tuple{Int}), Base.get_world_counter(),
                                    Base.Compiler.SOURCE_MODE_GET_SOURCE, Base.Compiler.TRIM_NO)
+Base.Compiler.typeinf_ext_toplevel(Base.method_instance(caller_second, Tuple{Int}), Base.get_world_counter(),
+                                   Base.Compiler.SOURCE_MODE_GET_SOURCE, Base.Compiler.TRIM_NO)
+const SECOND_CALLER = Base.method_instance(caller_second, Tuple{Int})
+const SECOND_OLD = which(callee_second, (Int,))
+const SECOND_OLD_INSTANCE = Base.method_instance(callee_second, Tuple{Int})
 
 const OLD_METHODS = Method[find_method(case.callee, case.callee_types) for case in CASES]
 for (case, old) in zip(CASES, OLD_METHODS)
@@ -262,4 +282,125 @@ for (case, old) in zip(CASES, OLD_METHODS)
     println(describe_runtime_calls(case.callee, old))
     println("    the summary of new code for each of them, against the old code:")
     println(describe_summaries(old, find_method(case.callee, case.callee_types)))
+end
+
+# ── the case `second`: a second change ends the old code of the callee ───────────────────────────
+
+const O_RDWR = Cint(2)
+
+# A jump of 14 bytes at `entry` to `target`, written through /proc/self/mem, as `write_jump!` of
+# `holder-tree/stop.jl` writes it. Answers what the probe did.
+function write_jump!(entry::UInt, target::UInt)
+    entry % 16 == 0 || return "no jump, the entry is not at a multiple of 16 bytes"
+    memory = ccall(:open, Cint, (Cstring, Cint), "/proc/self/mem", O_RDWR)
+    memory < 0 && return "no jump, the probe can not open /proc/self/mem"
+    bytes = UInt8[0xff, 0x25, 0x00, 0x00, 0x00, 0x00]
+    append!(bytes, reinterpret(UInt8, [UInt64(target)]))
+    written = ccall(:pwrite, Cssize_t, (Cint, Ptr{UInt8}, Csize_t, Int64), memory, bytes, length(bytes), Int64(entry))
+    ccall(:close, Cint, (Cint,), memory)
+    return written == length(bytes) ? "a jump" : "no jump, the write failed"
+end
+
+# The rule of decision 6 for each ended code instance of `mi` with machine code: a jump at its entry
+# to the entry of `new`. Answers a line for each code instance, and the entries with a jump.
+function jump_old_entries!(mi::Core.MethodInstance, new::Core.CodeInstance)
+    lines = String[]
+    entries = UInt[]
+    target = UInt(getfield(new, :specptr))
+    for ci in list_code(mi)
+        ci === new && continue
+        entry = UInt(getfield(ci, :specptr))
+        if ci.max_world == OPEN || entry == 0 || entry in entries
+            continue
+        elseif (ci.flags & FORM) != (new.flags & FORM)
+            push!(lines, "      no jump, the new code has another form of the call")
+        else
+            state = write_jump!(entry, target)
+            state == "a jump" && push!(entries, entry)
+            push!(lines, string("      ", state, " at an ended entry of ", mi.specTypes))
+        end
+    end
+    return join(lines, '\n'), entries
+end
+
+# The rule of decision 7: make the ended code of the old method instance `mi` valid again, and make
+# the rule of decision 6 true for it: an entry that has no jump gets one, and code with no machine
+# code gets the forward to `new`. Answers a line for each code instance.
+function hold_old_code!(mi::Core.MethodInstance, new::Core.CodeInstance, jumped::Vector{UInt})
+    lines = String[]
+    for ci in list_code(mi)
+        ci.max_world == OPEN && continue
+        @atomic :monotonic ci.max_world = OPEN
+        entry = UInt(getfield(ci, :specptr))
+        state = if entry == 0
+            @atomic ci.specptr = getfield(new, :specptr)
+            @atomic ci.flags = (ci.flags & ~FORM) | (new.flags & FORM)
+            @atomic ci.invoke = getfield(new, :invoke)
+            "valid again, with the forward"
+        elseif entry in jumped
+            "valid again, its entry has a jump"
+        elseif (ci.flags & FORM) != (new.flags & FORM)
+            "valid again, no jump: the new code has another form of the call"
+        else
+            "valid again, with " * write_jump!(entry, UInt(getfield(new, :specptr)))
+        end
+        push!(lines, string("      ", mi.specTypes, ": ", state))
+    end
+    return isempty(lines) ? "      no ended code" : join(lines, '\n')
+end
+
+name_second_result(result, unit) =
+    result == 1000 * unit ? "the two new bodies" : result == 100 * unit ? "the new callee and the old second function" :
+    result == 10 * unit ? "the old callee and the new second function" : result == unit ? "the two old bodies" : "unknown bodies"
+
+rule = !(length(ARGS) >= 2 && ARGS[2] == "without-rule")
+println("case second", mode == "forward" ? (rule ? ", with the rule of decision 7" : ", without the rule of decision 7") : "")
+println("  before the first change")
+println("    the code of the caller: ", join(map(describe_code, list_code(SECOND_CALLER)), "; "))
+println("    the method instances of the callee:")
+println(describe_instances(SECOND_OLD))
+
+@eval @noinline callee_second(x::Int) = second(x) * 100
+const SECOND_NEW = which(callee_second, (Int,))
+println("  after the first change")
+if mode == "forward"
+    println("    the forward for each old code instance of the callee:")
+    println(forward!(SECOND_OLD, SECOND_NEW))
+end
+mode == "stock" || keep!(SECOND_CALLER)
+println("    the code of the caller: ", join(map(describe_code, list_code(SECOND_CALLER)), "; "))
+
+@eval @noinline second(x::Int) = x * 10
+const SECOND_MEMBER = Base.specialize_method(SECOND_NEW, SECOND_OLD_INSTANCE.specTypes, SECOND_OLD_INSTANCE.sparam_vals)
+println("  after the second change")
+println("    the code of the caller: ", join(map(describe_code, list_code(SECOND_CALLER)), "; "))
+println("    the method instances of the old method of the callee:")
+println(describe_instances(SECOND_OLD))
+println("    the method instances of the new method of the callee:")
+println(describe_instances(SECOND_NEW))
+precompile(SECOND_MEMBER)
+let new = find_compiled(SECOND_MEMBER)
+    jumped = UInt[]
+    if new === nothing
+        println("    the member has no new machine code")
+    elseif mode == "forward"
+        lines, jumped = jump_old_entries!(SECOND_MEMBER, new)
+        println("    the jumps at the old entries of the member:")
+        println(isempty(lines) ? "      no ended entry" : lines)
+        if rule
+            println("    the rule of decision 7 for the old method instance of the callee:")
+            println(hold_old_code!(SECOND_OLD_INSTANCE, new, jumped))
+        end
+    end
+end
+mode == "stock" || keep!(SECOND_CALLER)
+let result = Base.invokelatest(caller_second, 1)
+    println("    the caller returns ", result, ": ", name_second_result(result, 2))
+end
+println("    the code of the caller after the call: ", join(map(describe_code, list_code(SECOND_CALLER)), "; "))
+println("    the method instances of the old method of the callee after the call:")
+println(describe_instances(SECOND_OLD))
+for (what, mi) in (("the old method instance", SECOND_OLD_INSTANCE), ("the member", SECOND_MEMBER))
+    result = Base.invokelatest(call_runtime, callee_second, mi, Any[1])
+    println("    a call of the runtime with ", what, " returns ", result, ": ", name_second_result(result, 1))
 end
