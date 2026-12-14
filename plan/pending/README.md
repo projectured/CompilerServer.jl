@@ -79,8 +79,7 @@
   a different summary, and each measure holds its bar: the last result of the large change comes
   18.8 to 18.9 s after the edit. The text is in the study `equal-summary`, "The rules of D6, D7
   and N6".
-- `the-exit-compiles-the-code-of-the-tests-at-level-0.md`: proposed (2026-12-14), not
-  approved. In the large change, the exit of the compiler child takes 7.0 s, and one partition of
+- `the-exit-compiles-the-code-of-the-tests-at-level-0.md`: approved (2026-12-14), in work. In the large change, the exit of the compiler child takes 7.0 s, and one partition of
   LLVM with one test function, `test_widget_tree`, takes 5.83 s of it on one thread. The compile
   of an image uses one level of optimization for the whole image, while the JIT uses the level
   that a module declares. The plan makes the compile of an image use the level of each function,

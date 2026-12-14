@@ -1,7 +1,9 @@
 # The exit of a compiler child compiles the code of the tests at level 0
 
-> **Status (2026-12-14): proposed, not approved.** The owner said "yes, write the plan for the
-> exit of the compiler child" to the question "Do you want me to write a plan for the next open
+> **Status (2026-12-14): approved, in work.** The owner said "yes, implement the plan" to the
+> question "Do you approve the plan, so that I implement it from step L1?".
+>
+> The owner said "yes, write the plan for the exit of the compiler child" to the question "Do you want me to write a plan for the next open
 > point, the exit of the compiler child? It is now the largest part of the time of the large
 > change."
 
@@ -155,7 +157,8 @@ The first call compiles it with the JIT. The output is `record/exit/level-probe/
 
 1. **The plan is for the exit of the compiler child (the owner's yes).**
 
-   The next decisions are proposed by the assistant.
+   The next decisions were proposed by the assistant, and are approved with the plan
+   (2026-12-14).
 2. **Alternative A.** It removes the work, not only moves it, and it keeps each part of the stop
    and of the records as it is. *Rejected:* B, because it changes how the tests call the code of
    the product, so the records of the calls and the rule of the reached parts would need a new
