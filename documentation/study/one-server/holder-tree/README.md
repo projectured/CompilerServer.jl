@@ -378,6 +378,73 @@ refuses none. The cone, the list and the kept code of each holder are those of `
 - The run `level-3` passed each check, but its times are not valid: another session ran three
   builds of C++ with `-j 16` each, and the load average was 54 to 95.
 
+## The waits of a workload
+
+**The problem.** After the exit of level 0, the part `test_file_workload` ends last after the
+medium and the large change. It takes 5.57 to 5.68 s in each holder, and the next longest part
+takes 1.65 to 1.77 s. A warm run of its workload takes 5.27 to 5.55 s of wall time, and 0.64 to
+0.95 s of processor time. So the part waits for about 90 % of its time:
+
+- Before each of its 12 steps, and after the last step, the workload waited until the window
+  stayed quiet for 0.25 s: 13 × 0.25 s = 3.3 s.
+- After each of its three clicks, the workload waits for the tooltip timer of the pointer (the
+  dwell), which fires after 0.5 s: 1.5 s.
+
+**The change** (projectured-julia, plan `a-workload-step-waits-only-for-what-the-window-declares.md`,
+branch `workload-waits`, not landed). A wait ends at the first look that sees the window quiet.
+The window is quiet when the last frame applied no input, and no wake, timer or input of the
+backend waits. These are what the editor and the backend declare. Probe 2 (`quiet_probe.jl`) ran
+the real workloads 32 times with the old wait: in 552 waits, no look saw the window busy again
+after the first quiet look.
+
+**The tooltip timer stays at 0.5 s.** The plan also gave the window of a workload the lowest
+pointer limits of `PointerSettings`, 0.1 s for the dwell and for the double click time. A check
+of the compiled code (`code_check.jl`, `code_check.py`) compares the lists of `--trace-compile`
+of the window workload and the file workload of each type, two processes for each side:
+
+| The side | Stable lines of before that it lacks | Its lines that no list of before holds |
+| --- | --- | --- |
+| The new wait and the pointer limits of 0.1 s | 5 | 657 |
+| The new wait only | 0 | 3, each a method of `Base` |
+| The pointer limits of 0.1 s only | 5 | 715 |
+| The new wait, a dwell of 0.2 s and a double click time of 0.1 s | 2 | 306 |
+
+A shorter dwell shows a tooltip in more places, and so changes the code that the workloads run.
+With 0.1 s for each, the two timers fire in one frame, and three join functions get other
+argument types. With a dwell of 0.2 s, these three come back, but a call of
+`annotate_reference_types` on two panes with a `ConcreteReference` stays lost. So the workload
+keeps the defaults, and only the new wait stays.
+
+**The probes after the change.** Probe 1 (`workload_probe.jl`, `record/workload/steps-2.log`): a
+warm run of the file workload of `TextFile` takes 2.02 and 2.06 s, against 5.27 and 5.55 s. The
+quiet time of the 12 waits before the steps is 0.14 to 0.15 s, against 3.07 to 3.10 s, and the
+three dwell waits keep their 1.50 s. Probe 2 with `--plain` (`record/workload/quiet-2.log`): a warm
+file workload of each of the 15 types takes 2.10 to 2.66 s, against 5.38 to 5.98 s, and a warm
+window workload takes 28.14 s, against 46.55 s. Each run ends with no error. The suite
+`test_platform` gives 306 parts, each `done`, with 0 fail, 0 error and 45 broken.
+
+**The tree** (`record/workload/workload-a` with an empty store, `workload-b` with the full
+store), with the Julia, the options, the parts and the points of `level-4a` and `level-4b`, from
+the worktree of the branch:
+
+| The measure | The stock way | `level-4a`, `level-4b` | `workload-a`, `workload-b` |
+| --- | --- | --- | --- |
+| The edit to the last result, W0 / W1 / W2, empty store | 56.4 / 26.1 / 113.9 s | 2.4 / 8.5 / 15.1 s | 2.3 / 5.3 / 11.4 s |
+| The same, full store | | 2.4 / 8.3 / 14.6 s | 2.4 / 5.1 / 11.3 s |
+| The three worktrees are ready, empty store and full store | 284.6 s | 61.9 and 14.2 s | 57.2 and 11.3 s |
+| The peak of the sum of Pss after the edit | 12,033 MB | 2,868 and 2,997 MB | 2,732 and 3,215 MB |
+| The processor time after the edit | 301 s | 37 and 35 s | 34 and 34 s |
+| `test_file_workload` in a holder | | 5,564 to 5,683 ms | 2,420 to 2,568 ms |
+
+- The last result of the medium change comes 3.2 s earlier, and that of the large change 3.3 to
+  3.7 s earlier.
+- `test_file_workload` stays the longest part after the edit. The next is `test_roster_table`,
+  with 1.72 and 1.83 s.
+- The peak of Pss after the edit of `workload-b` is 7.3 % above `level-4b`, and that of
+  `workload-a` is 4.7 % below `level-4a`.
+- Each run has 46 part runs, each `done`, with the counts of `level-4a` and `level-4b`. No part
+  made or compiled an old body, and `stop_failed`, `jump_failed` and `jump_other_form` are 0.
+
 ## The run
 
 **The versions.** The base point B0 is `main` of projectured-julia at `8982cf753`. The points B1
@@ -615,6 +682,12 @@ bounded-run start check-rules --memory 4G --time 10m -- \
   object, and of the compare of the form of the entry, on small cases, in one process.
 - `level_probe.jl`: the probe of the levels: the JIT compile and the run of five test functions
   of the platform sample at level 1, at level 0 and in the interpreter.
+- `workload_probe.jl`: probe 1 of the waits of a workload: where the time of the steps of
+  `run_file_workload(TextFile)` goes.
+- `quiet_probe.jl`: probe 2 of the waits of a workload: what the quiet time of 0.25 s catches,
+  and with `--plain` the time of each real workload.
+- `code_check.jl` and `code_check.py`: the check of the compiled code of the workloads, for the
+  sides `before`, `after`, `wait`, `pointer` and `apart`.
 - `drive.py`: the driver of both ways, the sampler, and the changes.
 - `analyze.py`: the measures of runs.
 - `config-kernel.json`: the points, the worktrees, the changes, the parts and the limits.
@@ -678,6 +751,11 @@ bounded-run start check-rules --memory 4G --time 10m -- \
   times of the passes of LLVM of W2 (`passes-W2.txt`), and `level-probe` the output of
   `level_probe.jl`. With the Julia of `image-levels` and `--test-level 0`: `level-3` (the checks)
   and `level-4a` and `level-4b` (the measure).
+- `record/workload`: the waits of a workload. `steps-1.log` and `steps-2.log` are probe 1
+  before and after the change, `quiet-1.log` and `quiet-2.log` probe 2. `code-check-1` holds the
+  lists of `--trace-compile` of each side, the lines that each side lacks (`missing.txt` for the
+  side `after`, `missing-SIDE.txt` for the others) and adds (`only-SIDE.txt`), and the times of the runs (`halves.log`). `workload-a` and
+  `workload-b` are the runs of the tree, in the form of the runs of the stop.
 - `record/calls-platform`: the facts of the record of each platform part (`PART.tsv`), its log,
   the list of the fast parts and the sample. The calls themselves (16 MB) are not in the study:
   `holder_tree.jl record` makes them again.
