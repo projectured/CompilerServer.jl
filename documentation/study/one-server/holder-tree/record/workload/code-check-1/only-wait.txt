@@ -1,0 +1,3 @@
+precompile(Tuple{typeof(Base.in), String, NTuple{4, String}})
+precompile(Tuple{typeof(Base.isequal), Tuple{UInt64, Int64, Int64}, Tuple{UInt64, Int64, Int64}})
+precompile(Tuple{typeof(Base.isequal), Tuple{UInt64, UInt64}, Tuple{UInt64, UInt64}})

@@ -1,0 +1,76 @@
+=== wait-1
+-- wait, window workload: 85.02 s
+-- wait, ProjecturedBook.BookModule.BookDocument: 3.7 s
+-- wait, ProjecturedChart.ChartModule.Chart: 3.28 s
+-- wait, ProjecturedGraph.GraphModule.GraphGraph: 5.51 s
+-- wait, ProjecturedPlatform.SerializationModule.File{ProjecturedJSON.JsonModule.JsonFileFormat}: 4.76 s
+-- wait, ProjecturedPlatform.SerializationModule.File{ProjecturedJulia.JuliaModule.JuliaFileFormat}: 15.62 s
+-- wait, ProjecturedPlatform.SerializationModule.File{ProjecturedMarkdown.MarkdownModule.MarkdownFileFormat}: 3.41 s
+-- wait, ProjecturedPlatform.SerializationModule.File{ProjecturedMath.MathModule.MathFileFormat}: 4.49 s
+-- wait, ProjecturedPlatform.SerializationModule.File{ProjecturedMermaid.MermaidModule.MermaidFileFormat}: 4.38 s
+-- wait, ProjecturedPlatform.SerializationModule.File{ProjecturedRST.RstModule.RstFileFormat}: 4.79 s
+-- wait, ProjecturedPlatform.SerializationModule.File{ProjecturedSQL.SqlModule.SqlFileFormat}: 4.5 s
+-- wait, ProjecturedPlatform.SerializationModule.File{ProjecturedXML.XmlModule.XmlFileFormat}: 3.19 s
+-- wait, ProjecturedPlatform.SerializationModule.File{ProjecturedYAML.YamlModule.YamlFileFormat}: 3.66 s
+-- wait, ProjecturedPlatform.SerializationModule.TextFile: 2.3 s
+-- wait, ProjecturedResearch.ResearchModule.ResearchQuestion: 3.37 s
+-- wait, ProjecturedWorkflow.WorkflowModule.WorkflowStep: 3.21 s
+failed runs 0
+=== wait-1 exit 0
+=== pointer-1
+-- pointer, window workload: 92.38 s
+-- pointer, ProjecturedBook.BookModule.BookDocument: 5.8 s
+-- pointer, ProjecturedChart.ChartModule.Chart: 5.78 s
+-- pointer, ProjecturedGraph.GraphModule.GraphGraph: 7.29 s
+-- pointer, ProjecturedPlatform.SerializationModule.File{ProjecturedJSON.JsonModule.JsonFileFormat}: 6.96 s
+-- pointer, ProjecturedPlatform.SerializationModule.File{ProjecturedJulia.JuliaModule.JuliaFileFormat}: 18.23 s
+-- pointer, ProjecturedPlatform.SerializationModule.File{ProjecturedMarkdown.MarkdownModule.MarkdownFileFormat}: 5.16 s
+-- pointer, ProjecturedPlatform.SerializationModule.File{ProjecturedMath.MathModule.MathFileFormat}: 6.47 s
+-- pointer, ProjecturedPlatform.SerializationModule.File{ProjecturedMermaid.MermaidModule.MermaidFileFormat}: 6.53 s
+-- pointer, ProjecturedPlatform.SerializationModule.File{ProjecturedRST.RstModule.RstFileFormat}: 7.19 s
+-- pointer, ProjecturedPlatform.SerializationModule.File{ProjecturedSQL.SqlModule.SqlFileFormat}: 6.25 s
+-- pointer, ProjecturedPlatform.SerializationModule.File{ProjecturedXML.XmlModule.XmlFileFormat}: 5.12 s
+-- pointer, ProjecturedPlatform.SerializationModule.File{ProjecturedYAML.YamlModule.YamlFileFormat}: 5.44 s
+-- pointer, ProjecturedPlatform.SerializationModule.TextFile: 4.58 s
+-- pointer, ProjecturedResearch.ResearchModule.ResearchQuestion: 5.57 s
+-- pointer, ProjecturedWorkflow.WorkflowModule.WorkflowStep: 5.02 s
+failed runs 0
+=== pointer-1 exit 0
+=== wait-2
+-- wait, window workload: 85.94 s
+-- wait, ProjecturedBook.BookModule.BookDocument: 3.74 s
+-- wait, ProjecturedChart.ChartModule.Chart: 3.25 s
+-- wait, ProjecturedGraph.GraphModule.GraphGraph: 5.37 s
+-- wait, ProjecturedPlatform.SerializationModule.File{ProjecturedJSON.JsonModule.JsonFileFormat}: 4.79 s
+-- wait, ProjecturedPlatform.SerializationModule.File{ProjecturedJulia.JuliaModule.JuliaFileFormat}: 15.29 s
+-- wait, ProjecturedPlatform.SerializationModule.File{ProjecturedMarkdown.MarkdownModule.MarkdownFileFormat}: 3.57 s
+-- wait, ProjecturedPlatform.SerializationModule.File{ProjecturedMath.MathModule.MathFileFormat}: 4.46 s
+-- wait, ProjecturedPlatform.SerializationModule.File{ProjecturedMermaid.MermaidModule.MermaidFileFormat}: 4.46 s
+-- wait, ProjecturedPlatform.SerializationModule.File{ProjecturedRST.RstModule.RstFileFormat}: 5.19 s
+-- wait, ProjecturedPlatform.SerializationModule.File{ProjecturedSQL.SqlModule.SqlFileFormat}: 4.16 s
+-- wait, ProjecturedPlatform.SerializationModule.File{ProjecturedXML.XmlModule.XmlFileFormat}: 3.16 s
+-- wait, ProjecturedPlatform.SerializationModule.File{ProjecturedYAML.YamlModule.YamlFileFormat}: 3.55 s
+-- wait, ProjecturedPlatform.SerializationModule.TextFile: 2.29 s
+-- wait, ProjecturedResearch.ResearchModule.ResearchQuestion: 3.45 s
+-- wait, ProjecturedWorkflow.WorkflowModule.WorkflowStep: 3.67 s
+failed runs 0
+=== wait-2 exit 0
+=== pointer-2
+-- pointer, window workload: 90.92 s
+-- pointer, ProjecturedBook.BookModule.BookDocument: 5.57 s
+-- pointer, ProjecturedChart.ChartModule.Chart: 5.74 s
+-- pointer, ProjecturedGraph.GraphModule.GraphGraph: 6.67 s
+-- pointer, ProjecturedPlatform.SerializationModule.File{ProjecturedJSON.JsonModule.JsonFileFormat}: 7.31 s
+-- pointer, ProjecturedPlatform.SerializationModule.File{ProjecturedJulia.JuliaModule.JuliaFileFormat}: 17.57 s
+-- pointer, ProjecturedPlatform.SerializationModule.File{ProjecturedMarkdown.MarkdownModule.MarkdownFileFormat}: 5.32 s
+-- pointer, ProjecturedPlatform.SerializationModule.File{ProjecturedMath.MathModule.MathFileFormat}: 6.85 s
+-- pointer, ProjecturedPlatform.SerializationModule.File{ProjecturedMermaid.MermaidModule.MermaidFileFormat}: 6.42 s
+-- pointer, ProjecturedPlatform.SerializationModule.File{ProjecturedRST.RstModule.RstFileFormat}: 6.69 s
+-- pointer, ProjecturedPlatform.SerializationModule.File{ProjecturedSQL.SqlModule.SqlFileFormat}: 6.86 s
+-- pointer, ProjecturedPlatform.SerializationModule.File{ProjecturedXML.XmlModule.XmlFileFormat}: 5.0 s
+-- pointer, ProjecturedPlatform.SerializationModule.File{ProjecturedYAML.YamlModule.YamlFileFormat}: 5.43 s
+-- pointer, ProjecturedPlatform.SerializationModule.TextFile: 4.29 s
+-- pointer, ProjecturedResearch.ResearchModule.ResearchQuestion: 5.51 s
+-- pointer, ProjecturedWorkflow.WorkflowModule.WorkflowStep: 5.11 s
+failed runs 0
+=== pointer-2 exit 0

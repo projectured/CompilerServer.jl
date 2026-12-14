@@ -1,13 +1,13 @@
 # The check of the code that the workloads run, step F4 of the plan
 # `a-workload-step-waits-only-for-what-the-window-declares.md` of projectured-julia. The probe
 # puts the bodies of `_wait_for_quiet_window` and of `run_application_workload` of before or of
-# after the change into the module, so that each process compiles both in the same way, and runs
+# after the change, or of one half of it, into the module, so that each process compiles both in the same way, and runs
 # the window workload and the file workload of each type one time. The list of `--trace-compile`
 # is the record:
 #
 #     bounded-run start NAME --memory 12G --cores 4 --time 40m -- \
 #       tool/julia-worktree run WORKTREE -- julia --startup-file=no --threads=2,1 \
-#       --trace-compile=LIST --project=environment/all $S/code_check.jl before|after
+#       --trace-compile=LIST --project=environment/all $S/code_check.jl before|after|wait|pointer
 #
 # `code_check.py` compares the lists.
 using ProjecturedAll
@@ -16,9 +16,22 @@ const AM = ProjecturedPlatform.ApplicationModule
 using ProjecturedPlatform.DisplayModule: collect_workload_file_types
 
 const SIDE = only(ARGS)
-SIDE in ("before", "after") || error("The argument is before or after.")
+SIDE in ("before", "after", "wait", "pointer") || error("The argument is before, after, wait or pointer.")
 
-if SIDE == "before"
+# Each half of the change on its own: `wait` has the new wait and the old pointer limits, and
+# `pointer` has the old wait and the new pointer limits.
+const NEW_WAIT = SIDE in ("after", "wait")
+const POINTER_LIMITS = SIDE in ("after", "pointer")
+
+if NEW_WAIT
+    @eval AM function _wait_for_quiet_window(editor, deadline::Float64)
+        while time() < deadline && !editor.has_loop_ended
+            _call_on_loop(() -> _is_window_busy(editor), editor, deadline) === false && return true
+            sleep(0.005)
+        end
+        false
+    end
+else
     @eval AM function _wait_for_quiet_window(editor, deadline::Float64)
         quiet_since = time()
         while time() < deadline && !editor.has_loop_ended
@@ -29,6 +42,8 @@ if SIDE == "before"
         end
         false
     end
+end
+if POINTER_LIMITS
     @eval AM function run_application_workload(files::AbstractVector{<:Pair}; steps::AbstractVector{<:WorkloadStep},
                                                llm = nothing, timeout::Real = 300,
                                                backend::Backend = WorkloadBackend(; events = Event[]))
@@ -38,6 +53,7 @@ if SIDE == "before"
                 write(joinpath(directory, name), text)
             end
             settings = make_application_settings(nothing; assistant = :none, mcp = false)
+            _set_lowest_pointer_limits!(settings)
             logger = Base.CoreLogging.ConsoleLogger(stderr, Base.CoreLogging.Warn)
             editor = Base.CoreLogging.with_logger(logger) do
                 run_editor!(; wait = false) do
@@ -53,13 +69,6 @@ if SIDE == "before"
         nothing
     end
 else
-    @eval AM function _wait_for_quiet_window(editor, deadline::Float64)
-        while time() < deadline && !editor.has_loop_ended
-            _call_on_loop(() -> _is_window_busy(editor), editor, deadline) === false && return true
-            sleep(0.005)
-        end
-        false
-    end
     @eval AM function run_application_workload(files::AbstractVector{<:Pair}; steps::AbstractVector{<:WorkloadStep},
                                                llm = nothing, timeout::Real = 300,
                                                backend::Backend = WorkloadBackend(; events = Event[]))
@@ -69,7 +78,6 @@ else
                 write(joinpath(directory, name), text)
             end
             settings = make_application_settings(nothing; assistant = :none, mcp = false)
-            _set_lowest_pointer_limits!(settings)
             logger = Base.CoreLogging.ConsoleLogger(stderr, Base.CoreLogging.Warn)
             editor = Base.CoreLogging.with_logger(logger) do
                 run_editor!(; wait = false) do
