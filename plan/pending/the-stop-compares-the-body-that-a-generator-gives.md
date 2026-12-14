@@ -458,11 +458,30 @@ What the step found:
   with each Julia: 4 with `atomic-copies`, 10 with `generated-bodies`. The holder does not mark
   these 6 calls, so a part compiles such a closure when it calls it.
 
-### E6 The check of the kept code
+### E6 The check of the kept code — done (2026-12-14)
 
-1. One run with `--check-stop` (`exact-6`).
-2. **The check:** the kept method instances with a different source are among those of
-   `current-4` (1 in B2, 12 in W2), and none has a different summary.
+1. ~~One run with `--check-stop` (`exact-6`).~~ The run needed 2 min 09 s. Each of the 46 part
+   runs ends with `done`, and no part compiles an old body.
+2. ~~**The check:** the kept method instances with a different source are among those of
+   `current-4` (1 in B2, 12 in W2), and none has a different summary.~~ The check holds:
+
+   | The count, B1 / B2 / W1 / W2 | `current-4` | `exact-6` |
+   | --- | --- | --- |
+   | `check_kept` | 7,010 / 18,496 / 8,343 / 48,754 | 7,010 / 18,496 / 8,343 / 48,754 |
+   | `check_source_compared` | 3,502 / 7,969 / 3,738 / 13,880 | 3,502 / 7,969 / 3,738 / 13,880 |
+   | `check_source_different` | 0 / 1 / 0 / 12 | 0 / 1 / 0 / 6 |
+   | `check_summary_different` | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
+
+   The 1 instance of B2 is the same, `_make_sized_picture_file`. The 6 instances of W2 are among
+   the 12 of `current-4`.
+
+What the step found:
+
+- **6 differences of `current-4` do not occur:** the 5 instances of `is_undo_step` with a
+  `CompoundOperation`, and `_is_no_edit`. In `current-4`, the kept source calls
+  `Base._all` and the new source calls `Base.var"#all#833"`. Step S5 of the plan of the stop
+  showed that such differences come from the stock compiler: a local result against a result of
+  the cache. I did not look for the cause that removes these 6 with the new Julia.
 
 ### E7 The measure
 
