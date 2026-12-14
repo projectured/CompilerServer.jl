@@ -297,11 +297,45 @@ The facts of L3 (run `level-3`, record `holder-tree/record/exit/level-3`):
   exit of W2 took 3.41 s of wall time, against 6.09 s in `exit-1`; its longest shards were
   `test_roster_table` (2.88 s) and `test_widget_tree` (2.77 s), both at level 0. The times of
   L3 come from `level-4a`, which runs the same configuration on a quiet machine.
+- **The result** (from `level-4a`, and `level-4b` in parentheses; `image-timings-W2.txt` and
+  `file-times.txt` of each record):
+
+  | The measure of W2 | `exit-1` | `level-4a` (`level-4b`) |
+  | --- | --- | --- |
+  | The LLVM step of the exit, wall time | 6.09 s | 1.68 s (1.51 s) |
+  | The longest partition | 5.83 s, `test_widget_tree` at level 1 | 1.37 s (1.22 s), `test_widget_tree` at level 0 |
+  | The other partitions of the tests, at level 0 | 1.04 to 2.15 s at level 1 | 0.43 to 0.83 s (0.44 to 0.74 s) |
+  | The 6 partitions of the product, at level 1 | 0.26 to 0.36 s, in 13 partitions | 0.48 to 0.51 s (0.44 to 0.56 s) |
+  | The exit: the write of `facts.tsv` to the write of `Changes.o.a` | 7.03 s | 2.70 s (2.60 s) |
+  | Of it, before LLVM | 0.76 s | 0.79 s (0.87 s) |
+  | The compiler child | 11.94 s | 7.82 s (7.5 s) |
+  | The edit to the last result | 19.0 s | 15.1 s (14.6 s) |
+
+  The edit to the last result of W0 and W1: 2.4 and 8.5 s (2.4 and 8.3 s).
 
 ### L4 The measure
 
-1. One run with an empty store (`level-4a`), and one run with the full store (`level-4b`).
-2. **The check:** each bar of section 6 holds.
+1. ~~One run with an empty store (`level-4a`), and one run with the full store (`level-4b`).~~
+   Done, on a quiet machine (load average 1.9 to 4.5 of the last minute; one foreign process
+   used one core). `level-4b` reads the store that `level-4a` filled.
+2. **The check:** each bar of section 6 holds. **Holds.** Both runs also pass each check of L3:
+   46 parts `done` with the counts of passes of `exact-7a` and `exact-7b`, no old code, no refused
+   code, `stop_failed` 0, `jump_other_form` 0, and the cone, the list and the kept code of
+   `exact-5`.
+
+   | The measure | The stock way | `exact-7a`, `exact-7b` | `level-4a`, `level-4b` |
+   | --- | --- | --- | --- |
+   | The edit to the last result, W0 / W1 / W2, empty store | 56.4 / 26.1 / 113.9 s | 2.3 / 8.3 / 18.9 s | 2.4 / 8.5 / 15.1 s |
+   | The same, full store | | 2.3 / 8.2 / 18.8 s | 2.4 / 8.3 / 14.6 s |
+   | The three worktrees are ready | 284.6 s | 59.9 and 13.8 s | 61.9 and 14.2 s |
+   | The peak of the sum of Pss after the edit | 12,033 MB | 2,805 and 2,957 MB | 2,868 and 2,997 MB |
+   | The processor time after the edit | 301 s | 43 and 42 s | 37 and 35 s |
+
+   - Each measure is better than the stock way.
+   - W2 comes 3.8 s earlier than in `exact-7a`, and 4.2 s earlier than in `exact-7b` (bar 3.0 s).
+   - W0 comes 0.1 s later (4 %), and W1 0.2 and 0.1 s later (2 % and 1 %); the bar is 10 %.
+   - The ready time is 3 % later, the peak of Pss 2 % and 1 % higher, and the processor time 14
+     % and 17 % lower; the bar is 10 %.
 
 ### L5 The result goes into the study
 
