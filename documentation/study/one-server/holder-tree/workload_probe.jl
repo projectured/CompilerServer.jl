@@ -27,6 +27,10 @@ function busy_reasons(editor)
     reasons
 end
 
+# The quiet time of the code that is loaded: 0.25 s before the plan of the waits, and none
+# after it, when the first quiet look ends a wait.
+const QUIET_SECONDS = isdefined(AM, :_QUIET_WINDOW_SECONDS) ? AM._QUIET_WINDOW_SECONDS : 0.0
+
 # The copy of `_wait_for_quiet_window` that records each change of the reasons.
 function wait_quiet(editor, deadline, log, t0)
     quiet_since = time()
@@ -40,8 +44,9 @@ function wait_quiet(editor, deadline, log, t0)
             push!(log, (round(time() - t0; digits = 3), reasons === nothing ? key : reasons))
             last = key
         end
-        (reasons !== nothing && isempty(reasons)) || (quiet_since = time())
-        time() - quiet_since >= AM._QUIET_WINDOW_SECONDS && return (true, polls, quiet_since)
+        quiet = reasons !== nothing && isempty(reasons)
+        quiet || (quiet_since = time())
+        quiet && time() - quiet_since >= QUIET_SECONDS && return (true, polls, quiet_since)
         sleep(0.005)
     end
     (false, polls, quiet_since)
@@ -78,6 +83,7 @@ function run_probe(round_index)
     t0 = time(); c0 = processor_seconds(); k0 = Base.cumulative_compile_time_ns()[1]
     write(joinpath(directory, file.name), file.text)
     settings = AM.make_application_settings(nothing; assistant = :none, mcp = false)
+    isdefined(AM, :_set_lowest_pointer_limits!) && AM._set_lowest_pointer_limits!(settings)
     logger = Base.CoreLogging.ConsoleLogger(stderr, Base.CoreLogging.Warn)
     editor = Base.CoreLogging.with_logger(logger) do
         AM.run_editor!(; wait = false) do
@@ -127,7 +133,7 @@ function run_probe(round_index)
     flush(stdout)
 end
 
-println("threads ", Threads.nthreads(), " + ", Threads.nthreads(:interactive))
+println("threads ", Threads.nthreads(), " + ", Threads.nthreads(:interactive), ", quiet time ", QUIET_SECONDS, " s")
 for i in 1:3
     run_probe(i)
 end

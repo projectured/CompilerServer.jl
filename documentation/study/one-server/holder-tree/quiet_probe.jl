@@ -6,7 +6,9 @@
 #       tool/julia-worktree run WORKTREE -- julia --startup-file=no --threads=2,1 \
 #       --project=environment/all $S/quiet_probe.jl
 #
-# The record of the first run is `record/workload/quiet-1.log`.
+# The record of the first run is `record/workload/quiet-1.log`. With `--plain`, the probe puts no
+# copy of the wait into the module, so each workload uses the wait of the code that is loaded,
+# and it gives only the time of each run.
 using ProjecturedAll
 using ProjecturedPlatform
 const AM = ProjecturedPlatform.ApplicationModule
@@ -14,6 +16,8 @@ using ProjecturedPlatform.DisplayModule: collect_workload_file_types
 
 const WAITS = Any[]
 const LABEL = Ref("")
+const PLAIN = "--plain" in ARGS
+const FAILED = Ref(0)
 
 function _look(editor)
     busy = AM._is_window_busy(editor)
@@ -29,7 +33,7 @@ function _look(editor)
     (busy, reasons, editor.frame_measurements.frame_count)
 end
 
-@eval AM function _wait_for_quiet_window(editor, deadline::Float64)
+PLAIN || @eval AM function _wait_for_quiet_window(editor, deadline::Float64)
     start = time()
     quiet_since = time()
     first_quiet = nothing
@@ -55,7 +59,7 @@ end
                 first_quiet = time()
             end
         end
-        if time() - quiet_since >= _QUIET_WINDOW_SECONDS
+        if time() - quiet_since >= 0.25  # the quiet time of the wait before the plan of the waits
             push!(Main.WAITS, (; label = Main.LABEL[], seconds = time() - start,
                                busy = first_quiet === nothing ? NaN : first_quiet - start,
                                looks, deltas_after, relapses))
@@ -86,16 +90,23 @@ end
 function run_labeled(label, f)
     LABEL[] = label
     empty!(WAITS)
-    t = @elapsed f()
+    t = @elapsed try
+        f()
+    catch exception
+        FAILED[] += 1
+        println("ERROR in ", label, ": ", first(sprint(showerror, exception), 4000))
+    end
     println("-- ", label, ": ", round(t; digits = 2), " s")
-    report(label, copy(WAITS))
+    PLAIN || report(label, copy(WAITS))
 end
 
 types = collect_workload_file_types()
-println("types ", length(types), ": ", join(nameof.(types), " "))
+println("types ", length(types), ": ", join(string.(types), " "))
 run_labeled("window workload, first", () -> AM.run_window_workload())
 run_labeled("window workload", () -> AM.run_window_workload())
 for type in types
-    run_labeled(string(nameof(type), ", first"), () -> AM.run_file_workload(type))
-    run_labeled(string(nameof(type)), () -> AM.run_file_workload(type))
+    run_labeled(string(type, ", first"), () -> AM.run_file_workload(type))
+    run_labeled(string(type), () -> AM.run_file_workload(type))
 end
+println("failed runs ", FAILED[])
+exit(FAILED[] == 0 ? 0 : 1)
