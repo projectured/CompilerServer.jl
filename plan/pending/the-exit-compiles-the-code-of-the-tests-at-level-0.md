@@ -207,11 +207,50 @@ the facts of each step.
 
 ### L1 The change of Julia
 
-1. Make the branch and the worktree of decision 6.
-2. Write the change of decision 3 and the check of decision 5.
-3. Build, and run the tests and the static analysis of decision 5.
+1. ~~Make the branch and the worktree of decision 6.~~ Done.
+2. ~~Write the change of decision 3 and the check of decision 5.~~ Done: commit `42d934bcb5` on
+   `image-levels` (local).
+3. ~~Build, and run the tests and the static analysis of decision 5.~~ Done.
 4. **The check:** each test passes as on `generated-bodies`, with the new check, and the static
-   analysis finds no fault.
+   analysis finds no fault. **Holds**, with the reading of the static analysis below.
+
+The facts of L1:
+
+- **The form of the check.** The new test `code levels of a package image` writes a package
+  `ImageLevels` whose submodule `Low` declares `@optlevel 0`. A function of `Low` calls a
+  function of the image level, and a function of the image level calls `Low`. The test compiles
+  the package with `JULIA_IMAGE_TIMINGS=1` and reads the line `Partition levels: [...]` of the
+  output: it holds the levels 0 and the level of the image. Then it calls both functions. These
+  are 4 checks.
+- **A group keeps its level.** `partitionModule` joins two globals into one group only through a
+  use in the initializer of a global (`ConstantUses<GlobalValue>`). A call does not join the
+  caller and the callee, so a callee of the code of the tests keeps the level of the image.
+- **An image with two levels has at least two shards.** A small package has one shard, and its
+  writer does not partition. So the writer now gives the image at least one shard for each level.
+  The count of partitions stays the count of the threads in each other case.
+- **The partition path found a fault of the fork.** Commit `5f32daadf3` (the writer that takes
+  code from the parts of a store) reads the arrays of indexes as `ConstantDataArray`. LLVM keeps
+  an array that holds only zeros, such as `{0}` for one slot, as a `ConstantAggregateZero`. Before
+  this change only a large image took the partition path, and a large image has many slots. The
+  first test run crashed in `get_fvars_gvars` (signal 11, package `BadInvalidations`). The change
+  reads both forms.
+- **Two modules of Julia declare a level.** `REPL` and `InteractiveUtils` declare `@optlevel 1`.
+  Their code in an image now gets level 1, as the JIT gives it.
+- **The parts of a store.** The module of a part takes the lowest level of its functions.
+- **The copied tree.** The build compiled the system image again, but not `basecompiler`, whose
+  copy named the sources of `julia-generated-bodies`. So `Compiler/special_loading` failed. With
+  `basecompiler` built again in the worktree (5 min 47 s), it passes. The system image of
+  `image-levels` is not the one of `generated-bodies`, so the depot needs new package files.
+- **The tests.** On `generated-bodies` and on `image-levels`: `cmdlineargs` gives 794 pass, 1 fail
+  and 5 broken on both; its fail is line 1970 (`--bug-report=rr-local`, which installs the package
+  `BugReporting` from the network). `precompile` gives 832 and 836 pass, 0 fail, 1 broken: the 4
+  more are the new check. `Compiler` gives no fail and the same broken checks. The counts of
+  `Compiler/tarjan` and `Compiler/datastructures` change from run to run of one build.
+- **The static analysis** of `aotcompile.cpp` gives the same 11 errors and 1 warning on
+  `generated-bodies` and on `image-levels`. They name the code of earlier commits of the fork (the
+  parts writer and the compile apart: `8fb638bb47`, `9f8bdf1394`, `5f32daadf3`, `ea0e7129f4`,
+  `7d68f4d404`, `bc5abf325c`) and one line of upstream. No error names a line of the change. The
+  check is read as for the tests: the change adds no fault.
 
 ### L2 The option of the tree
 
