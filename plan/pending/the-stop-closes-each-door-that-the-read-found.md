@@ -311,24 +311,99 @@ the options `--infer-threads 16` and `--stop`), in one job of `bounded-run`.
    - The mode `stop` of the atomic probe gives the result of stock: each caller returns
      `1 => 103`. `change_through!` and `change_chain!` are in the list by the rule of the copy.
 
-### C5 The tree with the rules
+### C5 The tree with the rules — done (2026-12-14)
 
-1. One run with an empty store (`close-5`). It is the first run with the new system image, so
-   its setup compiles the package files again.
-2. **The check:**
-   - Each test part ends with `done`.
-   - The stock check refuses no code, no part compiles an old body, and no load adds one.
-   - No member fails the test of the summaries.
-3. **The result:** the counts `stop_generator`, `stop_generator_copy` and `stop_copy`, and the
-   kept code of each holder, against `current-5a`.
+1. ~~One run with an empty store (`close-5`).~~ Done: the record `close-5`. It is the first run
+   with the new system image, so its setup compiles the package files again: the three worktrees
+   are ready at 99.7 s (58.5 s in `current-5a`). The compiler child of the root holder needs the
+   same time (38.7 s, 38.6 s in `current-5a`).
+2. **The check — each item holds:**
+   - Each of the 46 test parts ends with `done`.
+   - The stock check refuses no code (no file `stop-refused.tsv`). No part compiles an old body
+     (0 in each worktree), and no load adds one (`file_old_code` and `stop_loaded_old_code` are 0
+     in each holder).
+   - No member fails the test of the summaries (`stop_failed` and `stop_ended_again` are 0).
+3. **The result**, as `current-5a` → `close-5` for each holder:
 
-### C6 The way back when each jump fails
+   | The count | B1 | B2 | W1 | W2 |
+   | --- | --- | --- | --- | --- |
+   | The cone | 7,010 → 7,010 | 20,784 → 20,779 | 8,379 → 8,357 | 49,355 → 49,316 |
+   | `stop_generator` (part a) | 0 | 0 | 0 | 1 |
+   | `stop_generator_copy` (part b) | 23 | 50 | 2 | 64 |
+   | `stop_copy` | 0 → 0 | 2,205 → 2,224 | 36 → 36 | 273 → 321 |
+   | The list | 6 → 29 | 2,776 → 2,845 | 102 → 104 | 937 → 1,050 |
+   | The list members with old machine code | 1 → 18 | 402 → 432 | 31 → 33 | 207 → 245 |
+   | The kept code | 7,010 → 6,987 | 18,525 → 18,451 | 8,343 → 8,319 | 48,900 → 48,748 |
 
-1. One run with an empty store and `--refuse-jumps` (`close-6`).
-2. **The check:** each test part ends with `done`, the count `jumps` is 0, and the stock check
-   refuses no code.
-3. **The result:** the counts `jump_ended_again` and `stop_file_code_ended`, the kept code of
-   each holder, and the time of the last result of each worktree. This time has no bar.
+   The kept code is 0.3 to 0.4 % below `current-5a` in each holder, so the stop condition of 10 %
+   is not true.
+
+Facts of this step:
+
+- **A member of part b brings its copiers.** A caller that holds a copy of a new list member goes
+  into the list by the rule of the copy. So `stop_copy` grows by 19 in B2 and by 48 in W2. The
+  rule of D6 puts 23, 69, 2 and 113 method instances into the list of B1, B2, W1 and W2.
+- **The cone is not the same as in `current-5a`.** It is 5, 22 and 39 method instances smaller in
+  B2, W1 and W2. `current-5a` and `current-5b` have the same cone, from the same package files.
+  The new Julia compiled the package files again. The cause of the difference was not examined.
+- **The count is small, but the time is not.** The last result comes 2.3 / 11.1 / 19.3 s after
+  the edit in W0 / W1 / W2 (2.2 / 8.2 / 18.3 s in `current-5a`). The compiler child of W1 needs
+  5.0 s (2.1 s in `current-5a`), that of B1 4.5 s (2.1 s), that of B2 5.8 s (3.9 s), and that of
+  W2 12.3 s (11.3 s). In W1, part b adds 2 members with old machine code. One of them is the test
+  function `test_roster_table`: its machine code in the file of W1 has 384,126 bytes, and the
+  next largest function has 29,170 bytes. The file of B1 has the same function.
+- **This step has no bar for the time.** The bar is in C8: W1 at 11.1 s is 35 % later than in
+  `current-5a`, more than the 10 % of the bar. C8 measures it again.
+- The first inference of a generated method in a new process needs 14.6 ms (a run of a small
+  script). So a cold generator is not the cause of the time.
+- `stop.jl` now writes a note for each member of part b, with the instance of the copy
+  (`rule`, `stop_generator_copy`, the member, the instance). The notes are in the files
+  `stop-child.tsv` and `stop-holder.tsv` of each holder from `close-6` on.
+
+### C6 The way back when each jump fails — done (2026-12-14)
+
+1. ~~One run with an empty store and `--refuse-jumps` (`close-6`).~~ Done: the record `close-6`.
+2. **The check — each item holds:** each of the 45 test parts ends with `done`. The count
+   `jumps` is 0 in each holder, and each old entry is refused (`jump_refused`). The stock check
+   refuses no code (no file `stop-refused.tsv`), no part compiles an old body, and no load adds
+   one.
+3. **The result:**
+
+   | The count | B1 | B2 | W1 | W2 |
+   | --- | --- | --- | --- | --- |
+   | Old entries with no jump (`jump_refused`) | 18 | 448 | 32 | 234 |
+   | Kept members that end again (`jump_ended_again`) | 136 | 3,963 | 4 | 31,215 |
+   | Code instances of the file that end (`stop_file_code_ended`) | 0 | 21 | 2 | 3 |
+   | Members that join the set in a later round (`stop_no_jump_again`) | 0 | 0 | 0 | 0 |
+   | List members with no new machine code after the way back | 4 | 34 | 0 | 133 |
+   | The cone | 7,010 | 20,692 | 8,347 | 45,277 |
+   | The kept code of the stop | 6,987 | 18,365 | 8,310 | 44,841 |
+   | Of it, valid after the way back | 6,851 | 14,402 | 8,306 | 13,626 |
+
+   The last result comes 2.3 / 11.8 / 98.0 s after the edit in W0 / W1 / W2. The processor time
+   after the edit is 353 s, and the peak of the sum of Pss after the edit is 5,729 MB. These
+   numbers have no bar.
+
+Facts of this step:
+
+- **The round of the rule of N6 does not run here.** Each old entry is in the set from the start,
+  so no member can join it later. The checks of C3 on made data cover the round.
+- **The way back of a base holder changes the holders below it.** B2 ends 3,963 kept members
+  again, and W2 is a copy of B2. So the cone of W2 is smaller (45,277, and 49,316 in `close-5`),
+  and the compiler child of W2 compiles the calls with no valid code (16.3 s, and 12.3 s in
+  `close-5`). The parts of W2 compile the other ended code when they run: this is the 98.0 s.
+- **After a way back, the next change can select one part less.** The rule of the reached parts
+  counts a call whose code the change ended, and it does not count a call that had no valid code
+  before the change. In W2, the part `test_view_families` has 1 such call of 12 in `close-5`. In
+  `close-6`, the way back of B2 ended the code of this call before the change of W2, so the
+  count is 0, and W2 runs 9 parts after its edit in place of 10. The rule of the reached parts
+  is not a part of this plan. No run with all the jumps had an entry with no jump (`jump_failed`,
+  `jump_unaligned`, `jump_no_new_code` and `jump_other_form` are 0 in `close-5`), so this case
+  did not occur in a normal run.
+- **The generators of part b**, from the notes of `close-6`, as the count of the members in
+  B1 / B2 / W1 / W2: `Base.structdiff` 7 / 37 / 0 / 39, `ntuple` with a `Val` 13 / 8 / 0 / 13,
+  and `merge` of two named tuples 3 / 4 / 1 / 1. Each of the three is a method of `Base`. The
+  member `test_roster_table()` of B1 holds a copy of `Base.structdiff`.
 
 ### C7 The check of the kept code
 

@@ -48,7 +48,7 @@ struct Stop
     callers::Base.IdDict{Any, Vector{Core.MethodInstance}}   # each named instance: the instances of the cone that name it
     ended_at::Base.IdDict{Any, UInt}                    # each kept code instance: its last world after the walk
     counts::Dict{String, Int}
-    notes::Vector{String}                               # the first members that failed the test, with their code
+    notes::Vector{String}                               # the members that a rule put into the list, and the first members that failed the test
     current::Base.IdDict{Any, Any}                      # each method that dispatch does not find: the method in its place, or `nothing`
     old_methods::Vector{Method}                         # each method that dispatch does not find
 end
@@ -337,6 +337,7 @@ function compute_stop(world::UInt, changed::Base.IdSet{Any})
     named = Base.IdDict{Any, Vector{Core.MethodInstance}}()     # each instance that an edge names as an instance: the instances that name it so
     in_no_image = Base.IdSet{Any}()
     callers = Base.IdDict{Any, Vector{Core.MethodInstance}}()
+    notes = String[]                                            # each member with a copy of generated code, with the instance of the copy
     for (mi, codes) in cone
         for ci in codes
             iszero(ccall(:jl_object_in_image, Cint, (Any,), ci)) && push!(in_no_image, mi)
@@ -351,7 +352,11 @@ function compute_stop(world::UInt, changed::Base.IdSet{Any})
                 for callee in trace.copies
                     push!(get!(Vector{Core.MethodInstance}, copiers, callee), mi)
                     is_of_replaced(callee, changed) && !(mi in list) && (push!(list, mi); counts["stop_copy"] += 1)
-                    has_generator(callee.def) && !(mi in list) && (push!(list, mi); counts["stop_generator_copy"] += 1)
+                    if has_generator(callee.def) && !(mi in list)
+                        push!(list, mi)
+                        counts["stop_generator_copy"] += 1
+                        push!(notes, string("rule\tstop_generator_copy\t", mi, "\t", callee))
+                    end
                 end
             end
             isdefined(ci, :edges) || continue
@@ -377,7 +382,7 @@ function compute_stop(world::UInt, changed::Base.IdSet{Any})
         group_of[mi] = group
     end
     counts["stop_recursion_groups"] = length(groups)
-    work = ListWork(list, Base.IdSet{Any}(), Any[], counts, String[])
+    work = ListWork(list, Base.IdSet{Any}(), Any[], counts, notes)
     for mi in list
         push!(work.queue, mi)
     end
