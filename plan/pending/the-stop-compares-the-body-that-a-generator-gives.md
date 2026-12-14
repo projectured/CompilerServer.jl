@@ -411,21 +411,52 @@ What the step found:
   callers of `Base.structdiff` and `merge`. Their traces hold no generated entry: each caller
   takes the stored code of the callee, which the rule of the copy covers.
 
-### E5 The tree with the rule
+### E5 The tree with the rule — done (2026-12-14)
 
-1. One run with an empty store (`exact-5`). It is the first run with the new system image, so
-   its setup compiles the package files again.
-2. **The check — each item must hold:**
-   - Each test part ends with `done`.
-   - The stock check refuses no code, no part compiles an old body, and no load adds one.
-   - No member fails the test of the summaries.
-   - The count `stop_generator` is 0 in each holder.
-   - No entry of a generator of `Base` gives another body: the changes of the tree change no
-     code of `Base`.
-   - The counts of the compiler child and of the holder are the same in each holder.
-3. **The result:** the counts `stop_generator_body`, `stop_generator_limit`,
-   `stop_generator_runs` and `stop_generator_us`, and the list and the kept code of each holder,
-   against `current-5a` and `close-8a`.
+1. ~~One run with an empty store (`exact-5`). It is the first run with the new system image, so
+   its setup compiles the package files again.~~ The run needed 2 min 03 s. R loaded the test
+   package in 34.3 s, against 1.4 s in `current-5a`: the compile of the package files.
+2. ~~**The check — each item must hold:**~~ Each item holds:
+   - ~~Each test part ends with `done`.~~ 46 of 46 part runs.
+   - ~~The stock check refuses no code, no part compiles an old body, and no load adds one.~~
+   - ~~No member fails the test of the summaries.~~ `stop_failed` is 0 in each holder.
+   - ~~The count `stop_generator` is 0 in each holder.~~
+   - ~~No entry of a generator of `Base` gives another body.~~ No entry gives another body:
+     `stop_generator_body` and `stop_generator_limit` are 0 in each holder.
+   - ~~The counts of the compiler child and of the holder are the same in each holder.~~ The
+     20 counts of the rules are the same in each holder.
+3. **The result:**
+
+   | The count, B1 / B2 / W1 / W2 | `current-5a` | `close-8a` | `exact-5` |
+   | --- | --- | --- | --- |
+   | `stop_cone` | 7,010 / 20,784 / 8,379 / 49,355 | 7,010 / 20,779 / 8,357 / 49,316 | 7,010 / 20,784 / 8,379 / 49,355 |
+   | `stop_list` | 6 / 2,776 / 102 / 937 | 29 / 2,845 / 104 / 1,050 | 6 / 2,776 / 102 / 937 |
+   | `stop_kept` | 7,010 / 18,525 / 8,343 / 48,900 | 6,987 / 18,451 / 8,319 / 48,748 | 7,010 / 18,525 / 8,343 / 48,900 |
+   | `stop_copy` | 0 / 2,205 / 36 / 273 | 0 / 2,224 / 36 / 321 | 0 / 2,205 / 36 / 273 |
+   | `stop_generator_copy` | | 23 / 50 / 2 / 64 | |
+   | `stop_generator_runs` | | | 5 / 4 / 1 / 8 |
+   | `stop_generator_us` | | | 15,256 / 989 / 27 / 1,267 |
+   | `jumps` | 1 / 419 / 31 / 264 | 18 / 449 / 33 / 302 | 1 / 419 / 31 / 264 |
+   | `file_code` | 1,106 / 4,366 / 1,135 / 1,928 | 1,129 / 4,434 / 1,137 / 2,058 | 1,106 / 4,366 / 1,135 / 1,928 |
+
+   The cone, the list, the kept code, the jumps and the code of each file are the same as in
+   `current-5a`, the run before the rules of the doors. The last result of W0 / W1 / W2 came
+   2.3 / 8.4 / 19.3 s after the edit.
+
+What the step found:
+
+- **Few members of the cone hold a generated entry:** 5 / 4 / 1 / 8 runs. The members of part b
+  held a copy of the stored code of a generator of `Base`, and the rule of the copy keeps them
+  when that code stays valid.
+- **The first runs of a stop compile the generators.** B1 runs 5 generators in 15.3 ms, the later
+  stops run 1 to 8 in 0.03 to 1.3 ms.
+- **6 calls of the records do not resolve with the new Julia:** 10 in place of 4. Each one is a
+  call of a closure of the compiler, such as `Base.Compiler.var"#93#94"`, in the records of
+  `test_roster_table`, `test_file_workload` and `test_window_wrap`. The change adds one closure
+  to `collect_callee_reads!`, so each later closure of the compiler has another number, and the
+  records name the old numbers. A script that resolves the records as the holder does shows it
+  with each Julia: 4 with `atomic-copies`, 10 with `generated-bodies`. The holder does not mark
+  these 6 calls, so a part compiles such a closure when it calls it.
 
 ### E6 The check of the kept code
 
