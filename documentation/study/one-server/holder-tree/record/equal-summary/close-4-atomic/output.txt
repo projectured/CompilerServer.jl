@@ -1,0 +1,148 @@
+Julia: 579d3af441* (1.14.0-beta2.43)
+the runs of the package:
+mode: stock
+the trace of each code instance of the file:
+  Tuple{typeof(AtomicCopyProbe.change_direct!), AtomicCopyProbe.Box, Int64}: copies [MethodInstance for modifyproperty!(::AtomicCopyProbe.Box, ::Symbol, ::typeof(AtomicCopyProbe.add_value), ::Int64, ::Symbol), MethodInstance for AtomicCopyProbe.add_value(::Int64, ::Int64)], values [MethodInstance for getproperty(::Module, ::Symbol)]
+  Tuple{typeof(AtomicCopyProbe.change_through!), AtomicCopyProbe.Box, Int64}: copies [MethodInstance for modifyproperty!(::AtomicCopyProbe.Box, ::Symbol, ::typeof(AtomicCopyProbe.apply_noinline), ::Int64, ::Symbol), MethodInstance for AtomicCopyProbe.apply_noinline(::Int64, ::Int64), MethodInstance for AtomicCopyProbe.add_value(::Int64, ::Int64)], values [MethodInstance for getproperty(::Module, ::Symbol)]
+  Tuple{typeof(AtomicCopyProbe.change_chain!), AtomicCopyProbe.Box, Int64}: copies [MethodInstance for modifyproperty!(::AtomicCopyProbe.Box, ::Symbol, ::typeof(AtomicCopyProbe.apply_chain), ::Int64, ::Symbol), MethodInstance for AtomicCopyProbe.apply_chain(::Int64, ::Int64), MethodInstance for AtomicCopyProbe.level_1(::Int64, ::Int64), MethodInstance for AtomicCopyProbe.level_2(::Int64, ::Int64)], values [MethodInstance for getproperty(::Module, ::Symbol)]
+  Tuple{typeof(AtomicCopyProbe.apply_noinline), Int64, Int64}: copies [], values []
+  Tuple{typeof(AtomicCopyProbe.add_value), Int64, Int64}: copies [MethodInstance for +(::Int64, ::Int64)], values []
+  Tuple{typeof(AtomicCopyProbe.apply_chain), Int64, Int64}: copies [], values []
+  Tuple{typeof(AtomicCopyProbe.level_1), Int64, Int64}: copies [], values []
+  Tuple{typeof(AtomicCopyProbe.level_2), Int64, Int64}: copies [], values []
+  Tuple{typeof(AtomicCopyProbe.level_3), Int64, Int64}: copies [MethodInstance for +(::Int64, ::Int64)], values []
+the inferred code of apply_noinline:
+CodeInfo(
+1 ─ %1 =    invoke AtomicCopyProbe.add_value(a::Int64, b::Int64)::Int64
+└──      return %1
+) => Int64
+before the change: change_direct!(Box(1), 2) = 1 => 3, change_through!(Box(1), 2) = 1 => 3, change_chain!(Box(1), 2) = 1 => 3
+after the change: change_direct!(Box(1), 2) = 1 => 103, change_through!(Box(1), 2) = 1 => 103, change_chain!(Box(1), 2) = 1 => 103
+mode: stop
+before the change: change_direct!(Box(1), 2) = 1 => 3, change_through!(Box(1), 2) = 1 => 3, change_chain!(Box(1), 2) = 1 => 3
+the stop: jump_pages=1 jump_pages_of_file=1 jumps=5 stop_added_methods=86 stop_cone=9 stop_cone_code=9 stop_copy=4 stop_kept=5 stop_list=6 stop_list_with_machine_code=5 stop_of_changed=2 stop_tested=2
+  change_direct!: in the list
+  change_through!: in the list
+  change_chain!: in the list
+after the change: change_direct!(Box(1), 2) = 1 => 103, change_through!(Box(1), 2) = 1 => 103, change_chain!(Box(1), 2) = 1 => 103
+package files: 1
+the machine code of the file 0g2lM_rCE6C_f0b6249c7ef7d8d6.so:
+  julia_change_directNOT._0: 9 instructions
+    atomic instructions: 1
+      27c7:	lock xadd %rcx,(%rdi)
+    calls: 0
+    all instructions:
+      27c0:	push   %rbp
+      27c1:	mov    %rsp,%rbp
+      27c4:	mov    %rsi,%rcx
+      27c7:	lock xadd %rcx,(%rdi)
+      27cc:	add    %rcx,%rsi
+      27cf:	mov    %rcx,(%rax)
+      27d2:	mov    %rsi,0x8(%rax)
+      27d6:	pop    %rbp
+      27d7:	ret
+  julia_change_throughNOT._0: 9 instructions
+    atomic instructions: 1
+      25f7:	lock xadd %rcx,(%rdi)
+    calls: 0
+    all instructions:
+      25f0:	push   %rbp
+      25f1:	mov    %rsp,%rbp
+      25f4:	mov    %rsi,%rcx
+      25f7:	lock xadd %rcx,(%rdi)
+      25fc:	add    %rcx,%rsi
+      25ff:	mov    %rcx,(%rax)
+      2602:	mov    %rsi,0x8(%rax)
+      2606:	pop    %rbp
+      2607:	ret
+  julia_change_chainNOT._0: 27 instructions
+    atomic instructions: 1
+      2321:	lock cmpxchg %rcx,(%r15)
+    calls: 1
+      2316:	call   2570 <julia_level_3_0>
+    all instructions:
+      22f0:	push   %rbp
+      22f1:	mov    %rsp,%rbp
+      22f4:	push   %r15
+      22f6:	push   %r14
+      22f8:	push   %r12
+      22fa:	push   %rbx
+      22fb:	mov    (%rdi),%r12
+      22fe:	mov    %rsi,%r14
+      2301:	mov    %rdi,%r15
+      2304:	mov    %rax,%rbx
+      2307:	nopw   0x0(%rax,%rax,1)
+      2310:	mov    %r12,%rdi
+      2313:	mov    %r14,%rsi
+      2316:	call   2570 <julia_level_3_0>
+      231b:	mov    %rax,%rcx
+      231e:	mov    %r12,%rax
+      2321:	lock cmpxchg %rcx,(%r15)
+      2326:	mov    %rax,%r12
+      2329:	jne    2310 <julia_change_chainNOT._0+0x20>
+      232b:	mov    %r12,(%rbx)
+      232e:	mov    %rcx,0x8(%rbx)
+      2332:	pop    %rbx
+      2333:	pop    %r12
+      2335:	pop    %r14
+      2337:	pop    %r15
+      2339:	pop    %rbp
+      233a:	ret
+  julia_apply_noinline_0: 5 instructions
+    atomic instructions: 0
+    calls: 1
+      26c4:	call   2740 <julia_add_value_0>
+    all instructions:
+      26c0:	push   %rbp
+      26c1:	mov    %rsp,%rbp
+      26c4:	call   2740 <julia_add_value_0>
+      26c9:	pop    %rbp
+      26ca:	ret
+  julia_add_value_0: 5 instructions
+    atomic instructions: 0
+    calls: 0
+    all instructions:
+      2740:	push   %rbp
+      2741:	mov    %rsp,%rbp
+      2744:	lea    (%rdi,%rsi,1),%rax
+      2748:	pop    %rbp
+      2749:	ret
+  julia_apply_chain_0: 5 instructions
+    atomic instructions: 0
+    calls: 1
+      23f4:	call   2470 <julia_level_1_0>
+    all instructions:
+      23f0:	push   %rbp
+      23f1:	mov    %rsp,%rbp
+      23f4:	call   2470 <julia_level_1_0>
+      23f9:	pop    %rbp
+      23fa:	ret
+  julia_level_1_0: 5 instructions
+    atomic instructions: 0
+    calls: 1
+      2474:	call   24f0 <julia_level_2_0>
+    all instructions:
+      2470:	push   %rbp
+      2471:	mov    %rsp,%rbp
+      2474:	call   24f0 <julia_level_2_0>
+      2479:	pop    %rbp
+      247a:	ret
+  julia_level_2_0: 5 instructions
+    atomic instructions: 0
+    calls: 1
+      24f4:	call   2570 <julia_level_3_0>
+    all instructions:
+      24f0:	push   %rbp
+      24f1:	mov    %rsp,%rbp
+      24f4:	call   2570 <julia_level_3_0>
+      24f9:	pop    %rbp
+      24fa:	ret
+  julia_level_3_0: 5 instructions
+    atomic instructions: 0
+    calls: 0
+    all instructions:
+      2570:	push   %rbp
+      2571:	mov    %rsp,%rbp
+      2574:	lea    (%rdi,%rsi,1),%rax
+      2578:	pop    %rbp
+      2579:	ret

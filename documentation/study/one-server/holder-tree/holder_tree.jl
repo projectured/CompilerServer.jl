@@ -1581,6 +1581,7 @@ function main(arguments::Vector{String})
     COUNT_CONE[] = "--count-cone" in arguments
     STOP[] = "--stop" in arguments
     CHECK_STOP[] = "--check-stop" in arguments
+    REFUSE_JUMPS[] = "--refuse-jumps" in arguments
     if option("--parts-file") !== nothing
         append!(empty!(PARTS), filter(!isempty, String.(strip.(readlines(option("--parts-file"))))))
     end

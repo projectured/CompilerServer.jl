@@ -1,0 +1,41 @@
+Julia: 579d3af441* (1.14.0-beta2.43)
+=== JuliaLowering stock
+mode: stock
+the generator of made: Base.SyntaxGeneratedFunctionStub
+  the trace of made(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values []
+  the trace of made_apart(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values []
+  the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)]
+before the change: made(1) = 1, call_constant(2) = 3
+after the change: made(1) = 100, call_constant(2) = 102
+=== JuliaLowering stop
+mode: stop
+the generator of made: Base.SyntaxGeneratedFunctionStub
+  the trace of made(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values []
+  the trace of made_apart(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values []
+  the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)]
+before the change: made(1) = 1, call_constant(2) = 3
+the stop: jump_pages=1 jump_pages_of_file=1 jumps=3 stop_added_methods=86 stop_cone=2 stop_cone_code=2 stop_generator=1 stop_generator_copy=1 stop_list=3 stop_list_with_machine_code=3 stop_of_changed=1
+  made(::Int): in the list
+  made_apart(::Int): outside the cone
+  call_constant(::Int): in the list
+after the change: made(1) = 100, call_constant(2) = 102
+=== flisp stock
+mode: stock
+the generator of made: Core.GeneratedFunctionStub
+  the trace of made(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values []
+  the trace of made_apart(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values []
+  the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)]
+before the change: made(1) = 1, call_constant(2) = 3
+after the change: made(1) = 100, call_constant(2) = 102
+=== flisp stop
+mode: stop
+the generator of made: Core.GeneratedFunctionStub
+  the trace of made(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values []
+  the trace of made_apart(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values []
+  the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)]
+before the change: made(1) = 1, call_constant(2) = 3
+the stop: jump_pages=1 jump_pages_of_file=1 jumps=3 stop_added_methods=86 stop_cone=2 stop_cone_code=2 stop_generator=1 stop_generator_copy=1 stop_list=3 stop_list_with_machine_code=3 stop_of_changed=1
+  made(::Int): in the list
+  made_apart(::Int): outside the cone
+  call_constant(::Int): in the list
+after the change: made(1) = 100, call_constant(2) = 102

@@ -2,16 +2,17 @@
 #
 # The first part makes a change of a small program and computes the list with `compute_stop`. The
 # program has a changed function in a recursion group, a changed function that stores an exception
-# type, and a changed function with a plain result. The change gives each one an equal body, as a
-# change of the sample does.
+# type, and a changed function with a plain result. It has a generated function that calls the
+# changed function with a plain result, and a caller that holds a copy of a generated function.
+# The change gives each one an equal body, as a change of the sample does.
 #
 # The second part checks each rule alone, on data that the check makes: the recursion group, the
-# edge that names an instance, the exception, a quiet member, a callee with no code, and a
-# generator of its own.
+# edge that names an instance, the exception, a quiet member, a callee with no code, a
+# generator, and the new code of a file that names a member with no jump (N6).
 #
 # The third part checks the compare of a refined result as an object (N5 of the audit).
 #
-# Run it with the Julia of the branch `current-code`, whose compiler stores a trace and gives a
+# Run it with the Julia of the branch `atomic-copies`, whose compiler stores a trace and gives a
 # caller of the current world the current code, as the stop needs:
 #     julia --startup-file=no check_rules.jl
 
@@ -33,6 +34,14 @@ end
 @noinline calls_throws(x::Int) = throws(x) + 1
 @noinline plain(x::Int) = x + 1
 @noinline calls_plain(x::Int) = plain(x) * 2
+# D6: the generated body of `generated_caller` calls the changed `plain`. The generated body of
+# `generated_apart` calls no changed function, and `calls_generated_copy` holds a copy of it from
+# a frame with a constant argument. The effect of `count_call` stops a run at compile time.
+const CALLS = Ref(0)
+@noinline count_call(x::Int) = (CALLS[] += 1; x)
+@generated generated_caller(x) = :(plain(x) + 1)
+@generated generated_apart(x) = :(count_call(x) + 1)
+@noinline calls_generated_copy(y::Int) = generated_apart(1) + plain(y)
 
 instance(f) = Base.method_instance(f, Tuple{Int})
 
@@ -40,7 +49,7 @@ function describe(stop::Stop, mi::Core.MethodInstance)
     return mi in stop.list ? "list" : mi in stop.kept ? "kept" : haskey(stop.cone, mi) ? "cone" : "outside"
 end
 
-recursion_a(3), calls_throws(2), calls_plain(1)
+recursion_a(3), calls_throws(2), calls_plain(1), generated_caller(1), calls_generated_copy(1)
 const WORLD = Base.get_world_counter()
 const OLD_THROWS = instance(throws)
 const OLD_PLAIN = instance(plain)
@@ -69,6 +78,14 @@ let stop = compute_stop(WORLD, CHANGED)
           stop.counts["stop_in_no_image"] == 1 && !any(note -> endswith(note, string(caller_of_plain)), stop.notes))
     check("no method instance of the cone has no trace (stop_no_trace = $(stop.counts["stop_no_trace"]))",
           stop.counts["stop_no_trace"] == 0)
+    check("D6: a generated method instance of the cone is in the list for its generator " *
+          "(stop_generator = $(stop.counts["stop_generator"]))",
+          instance(generated_caller) in stop.list && stop.counts["stop_generator"] == 1)
+    check("D6: a generated method instance outside the cone stays outside " *
+          "($(describe(stop, instance(generated_apart))))", !haskey(stop.cone, instance(generated_apart)))
+    check("D6: a method instance of the cone that holds a copy of a generated instance is in the list " *
+          "(stop_generator_copy = $(stop.counts["stop_generator_copy"]))",
+          instance(calls_generated_copy) in stop.list && stop.counts["stop_generator_copy"] == 1)
 end
 
 # ── each rule alone ─────────────────────────────────────────────────────────
@@ -139,22 +156,58 @@ end
 
 @generated generated_plain(x) = :(x + 1)
 
-struct OwnGenerator
-    inner::Any
+check("D6: a method with a generator has one", has_generator(which(generated_plain, (Int,))))
+check("D6: a method with no generator has none", !has_generator(which(plain, (Int,))))
+check("D6: the definition of a method instance of a thunk has none", !has_generator(Main))
+
+# ── the new code of a file that names a member with no jump (N6) ────────────
+
+for name in (:file_1, :file_2, :file_3, :file_4, :file_5, :file_6, :file_7)
+    @eval @noinline $name(x::Int) = x
 end
 
-let m = which(generated_plain, (Int,))
-    check("D4: a standard generator is not one of its own", !has_own_generator(m))
-    check("D4: a method with no generator has none of its own", !has_own_generator(which(plain, (Int,))))
-    standard = m.generator
-    try
-        setfield!(m, :generator, OwnGenerator(standard))
-        check("D4: a generator of another type is one of its own", has_own_generator(m))
-    catch failure
-        println("not checked: D4 with a generator of its own: ", sprint(showerror, failure))
-    finally
-        setfield!(m, :generator, standard)
-    end
+# A code instance of `mi` that is valid from this world on, with the edges `edges`.
+make_code(mi::Core.MethodInstance, edges::Core.SimpleVector) =
+    Core.CodeInstance(mi, nothing, Any, Any, nothing, nothing, zero(Int32), Base.get_world_counter(), OPEN, zero(UInt32),
+                      Base.Compiler.NULL_ANALYSIS_RESULTS, nothing, edges)
+
+# The same, in the cache of `mi`, so that `find_valid_code` finds it.
+function make_cached_code(mi::Core.MethodInstance, edges::Core.SimpleVector)
+    code = make_code(mi, edges)
+    ccall(:jl_mi_cache_insert, Cvoid, (Any, Any), mi, code)
+    return code
+end
+
+let f = [instance(getfield(Main, Symbol("file_", i))) for i in 1:7]
+    # 1 and 2 are members with old machine code. 1 takes no jump. The new code of 2 names 1, and
+    # 6 is a kept caller of 2.
+    old_of_1 = make_code(f[1], Core.svec())
+    names_instance = make_cached_code(f[2], Core.svec(f[1]))
+    names_code = make_code(f[3], Core.svec(old_of_1))
+    names_other = make_code(f[4], Core.svec(f[5]))
+    kept_code = make_cached_code(f[6], Core.svec())
+    names_second = make_code(f[7], Core.svec(f[2]))
+    counts = Dict{String, Int}()
+    stop = Stop(Base.get_world_counter(), Base.IdSet{Any}(), Base.IdDict{Any, Vector{Core.CodeInstance}}(f[6] => [kept_code]),
+                Base.IdDict{Any, Vector{Core.CodeInstance}}(f[1] => [old_of_1], f[2] => [make_code(f[2], Core.svec())]),
+                Base.IdSet{Any}(Any[f[1], f[2]]), Base.IdSet{Any}(Any[f[6]]),
+                Base.IdDict{Any, Vector{Core.MethodInstance}}(f[2] => [f[6]]),
+                Base.IdDict{Any, UInt}(kept_code => Base.get_world_counter()), counts, String[], Base.IdDict{Any, Any}(),
+                Method[])
+    internal = Any[names_instance, names_code, names_other, names_second, "an item that is no code instance"]
+    end_file_code!(stop, internal, Core.MethodInstance[])
+    check("N6: with no member with no jump, no code of the file ends (stop_file_code_ended = $(counts["stop_file_code_ended"]))",
+          counts["stop_file_code_ended"] == 0 && names_instance.max_world == OPEN)
+    end_file_code!(stop, internal, [f[1]])
+    check("N6: a code instance of the file that names a member with no jump as an instance ends", names_instance.max_world != OPEN)
+    check("N6: a code instance of the file that names a code instance of that member ends", names_code.max_world != OPEN)
+    check("N6: a code instance of the file that names no such member stays valid", names_other.max_world == OPEN)
+    check("N6: a member whose new code ended is a member with no jump: its kept caller ends again",
+          !(f[6] in stop.kept) && kept_code.max_world != OPEN)
+    check("N6: the code of the file that names that member ends too", names_second.max_world != OPEN)
+    check("N6: the counts (stop_file_code_ended = $(counts["stop_file_code_ended"]), " *
+          "stop_no_jump_again = $(counts["stop_no_jump_again"]))",
+          counts["stop_file_code_ended"] == 3 && counts["stop_no_jump_again"] == 1)
 end
 
 # ── the refined result as an object (N5) ────────────────────────────────────

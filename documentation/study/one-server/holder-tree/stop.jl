@@ -13,7 +13,8 @@
 # closes the door of old machine code. The Julia of the branch `current-code` closes the door of
 # old code with no machine code: a call of the current world that names an instance of a replaced
 # method, or ended code, runs the code of the method in its place, and the JIT and the compile ahead
-# of time do not compile such a callee.
+# of time do not compile such a callee. The Julia of the branch `atomic-copies` closes the door of
+# a copy that LLVM makes for an atomic modify: the trace names each callee that LLVM can copy.
 #
 # The compiler child and the holder compute the list with one function, `compute_stop`. The child
 # keeps code before its inference (`keep!`), and the holder keeps code between the install of a
@@ -26,6 +27,7 @@
 
 const STOP = Ref(false)         # --stop
 const CHECK_STOP = Ref(false)   # --check-stop
+const REFUSE_JUMPS = Ref(false) # --refuse-jumps: a holder writes no jump, so each old entry takes the way back
 const OPEN = typemax(UInt)
 const NO_CODE = Core.CodeInstance[]
 const O_RDWR = Cint(2)
@@ -277,7 +279,8 @@ end
 # holds a copy of a member of the list. It also needs new code when the change is not a new body
 # for it: its method has no method in its place, it names a binding that the change set, or one
 # of its calls can find another method now (`scan_edges!`). It needs new code when its method has
-# a generator of its own (`has_own_generator`), and when it names an instance of a changed method
+# a generator, or its trace names a copy of an instance of a method with a generator
+# (`has_generator`), and when it names an instance of a changed method
 # that had no code before the change (`find_no_code_callers`). The rules of a member then add more
 # (`add_by_rules!`). And it needs new code when its ended code is in no image: new code of a file
 # can name kept code only as an object of an image. The writer copies other code into the file,
@@ -321,7 +324,7 @@ function compute_stop(world::UInt, changed::Base.IdSet{Any})
                 if find_current_method(current, m) === nothing
                     push!(list, mi)
                     counts["stop_of_gone"] += 1
-                elseif has_own_generator(m)
+                elseif has_generator(m)
                     push!(list, mi)
                     counts["stop_generator"] += 1
                 end
@@ -348,6 +351,7 @@ function compute_stop(world::UInt, changed::Base.IdSet{Any})
                 for callee in trace.copies
                     push!(get!(Vector{Core.MethodInstance}, copiers, callee), mi)
                     is_of_replaced(callee, changed) && !(mi in list) && (push!(list, mi); counts["stop_copy"] += 1)
+                    has_generator(callee.def) && !(mi in list) && (push!(list, mi); counts["stop_generator_copy"] += 1)
                 end
             end
             isdefined(ci, :edges) || continue
@@ -408,8 +412,8 @@ end
 
 # The counts of the reasons for which a method instance goes into the list.
 const STOP_REASONS = ("stop_of_changed", "stop_no_trace", "stop_value", "stop_copy", "stop_cone_code", "stop_of_gone",
-                      "stop_binding", "stop_dispatch", "stop_in_no_image", "stop_generator", "stop_no_code",
-                      "stop_exception", "stop_instance_edge", "stop_recursion")
+                      "stop_binding", "stop_dispatch", "stop_in_no_image", "stop_generator", "stop_generator_copy",
+                      "stop_no_code", "stop_exception", "stop_instance_edge", "stop_recursion")
 
 # ── the rules of the list ───────────────────────────────────────────────────
 #
@@ -417,15 +421,16 @@ const STOP_REASONS = ("stop_of_changed", "stop_no_trace", "stop_value", "stop_co
 # reads a callee") lists the places where kept code can differ from new code. These rules close
 # those that stored data can show.
 
-# Whether `m` has a generator that is not a standard one: such a generator can read more than the
-# trace of its code holds (the door D4). The two lowerings of the front end each make a standard
-# generator of their own type, as `Base.may_invoke_generator` reads them.
-function has_own_generator(m::Method)
-    isdefined(m, :generator) || return false
-    generator = m.generator
-    generator isa Core.GeneratedFunctionStub && return false
-    return !(isdefinedglobal(Base, :SyntaxGeneratedFunctionStub) && generator isa Base.SyntaxGeneratedFunctionStub)
-end
+# Whether the code of `m` comes from a generator. Each inference frame of a generated method runs
+# the generator again: the frame of the instance, and a frame with constant arguments in the
+# inference of a caller. The generated body then takes what no trace holds: a generator of the
+# user can read more than its arguments (the door D4), and the lowering of each generated body
+# expands its macros in the world of the frame (the door D6). So a method instance of a generated
+# method gets new code when the change ends its code, and so does a method instance whose trace
+# names a copy of one: the trace does not tell a copy of the stored source from a copy of a frame
+# with constant arguments.
+has_generator(m::Method) = isdefined(m, :generator)
+has_generator(@nospecialize(m)) = false
 
 # The method instances of the cone that name an instance of a changed method with no code that was
 # valid before the change: their inference read a frame of the callee, and no stored summary of
@@ -933,21 +938,22 @@ end
 
 # A jump at each old entry of a member of the list to the entry of its new code (the door D5). A
 # jump needs new machine code with the same form of the entry, and an old entry at a multiple of 16
-# bytes: the 14 bytes then end before the next function. The test of the summaries ends the kept
-# callers of a member with no new machine code or another form; the way back ends the kept
-# callers of a member with an old entry that takes no jump. The count `jump_at_loaded_code` is of
-# the jumps at old code that the load added: an old body that the exit of a compiler child compiled.
+# bytes: the 14 bytes then end before the next function. The way back ends the kept callers of
+# each member with an old entry that takes no jump, for each reason: no new machine code, another
+# form, an entry that is not aligned, a write that fails, and `REFUSE_JUMPS`. The count
+# `jump_at_loaded_code` is of the jumps at old code that the load added: an old body that the exit
+# of a compiler child compiled. Answers the members with an old entry that takes no jump.
 function write_jumps!(stop::Stop)
     counts = stop.counts
     counts["jumps"] = counts["jump_no_new_code"] = counts["jump_other_form"] = counts["jump_unaligned"] = 0
-    counts["jump_failed"] = counts["jump_pages"] = counts["jump_pages_of_file"] = 0
+    counts["jump_failed"] = counts["jump_pages"] = counts["jump_pages_of_file"] = counts["jump_refused"] = 0
     counts["jump_more_entries"] = counts["jump_ended_again"] = counts["jump_at_loaded_code"] = 0
-    isempty(stop.old) && return nothing
+    no_jump = Core.MethodInstance[]   # the members with an old entry that takes no jump
+    isempty(stop.old) && return no_jump
     memory = ccall(:open, Cint, (Cstring, Cint), "/proc/self/mem", O_RDWR)
     memory < 0 && error("the holder can not open /proc/self/mem")
     pagemap = open("/proc/self/pagemap")
     pages = Base.IdSet{Any}()
-    no_jump = Core.MethodInstance[]   # the members with an old entry that takes no jump
     try
         for (mi, olds) in stop.old
             length(olds) > 1 && (counts["jump_more_entries"] += 1)
@@ -955,11 +961,18 @@ function write_jumps!(stop::Stop)
             target = new === nothing ? UInt(0) : UInt(getfield(new, :specptr))
             if target == 0
                 counts["jump_no_new_code"] += 1
+                push!(no_jump, mi)
                 continue
             end
             for old in olds
                 if !isempty(find_form_difference(old, new))
                     counts["jump_other_form"] += 1
+                    push!(no_jump, mi)
+                    continue
+                end
+                if REFUSE_JUMPS[]
+                    counts["jump_refused"] += 1
+                    push!(no_jump, mi)
                     continue
                 end
                 entry = UInt(getfield(old, :specptr))
@@ -988,6 +1001,59 @@ function write_jumps!(stop::Stop)
         ccall(:close, Cint, (Cint,), memory)
     end
     counts["jump_ended_again"] = length(end_callers_again!(stop, no_jump))
+    return no_jump
+end
+
+# The method instances that the edges `edges` of a code instance name, as an instance or as one of
+# its code instances.
+function list_named_instances(edges::Core.SimpleVector)
+    found = Core.MethodInstance[]
+    for i in 1:length(edges)
+        isassigned(edges, i) || continue
+        item = edges[i]
+        callee = item isa Core.CodeInstance ? Base.get_ci_mi(item) : item
+        callee isa Core.MethodInstance && push!(found, callee)
+    end
+    return found
+end
+
+# The new code of the loaded file that names a member with an old entry that takes no jump (N6 of
+# the study). The link can bind such code to the old entry of the member: the slot of a thunk, or
+# an equal code instance. It is no kept caller, so the way back of `write_jumps!` does not end it.
+# `internal` holds the code instances of the file, and `no_jump` the members. Each code instance
+# of the file whose edges name such a member ends, through the walk of the runtime, which ends
+# each code that depends on it. Its last world is the world before its first, so no call runs it.
+# A member whose new code ends in this way leads to no valid code: its kept callers end again, and
+# the rule runs for it too, until no member is new.
+function end_file_code!(stop::Stop, internal::Vector{Any}, no_jump::Vector{Core.MethodInstance})
+    counts = stop.counts
+    counts["stop_file_code_ended"] = counts["stop_no_jump_again"] = 0
+    isempty(no_jump) && return nothing
+    namers = Base.IdDict{Any, Vector{Core.CodeInstance}}()   # each named instance: the code instances of the file that name it
+    for item in internal
+        (item isa Core.CodeInstance && item.owner === nothing && isdefined(item, :edges)) || continue
+        for callee in list_named_instances(item.edges)
+            push!(get!(Vector{Core.CodeInstance}, namers, callee), item)
+        end
+    end
+    seen = Base.IdSet{Any}(no_jump)
+    queue = copy(no_jump)
+    while !isempty(queue)
+        for member in queue, ci in get(namers, member, NO_CODE)
+            ci.max_world == OPEN || continue
+            ccall(:jl_invalidate_code_instance, Cvoid, (Any, UInt), ci, ci.min_world - 1)
+            counts["stop_file_code_ended"] += 1
+        end
+        empty!(queue)
+        for mi in keys(stop.old)
+            mi in seen && continue
+            find_new_code(stop, mi) === nothing || continue
+            push!(seen, mi)
+            push!(queue, mi)
+        end
+        counts["stop_no_jump_again"] += length(queue)
+        end_callers_again!(stop, queue)
+    end
     return nothing
 end
 
@@ -1101,7 +1167,8 @@ function stop_in_holder!(facts::Dict{String, Int}, world::UInt, replaced::Base.I
     test_summaries!(stop, true)
     facts["stop_test_us"] = round(Int, (time_ns() - started) / 1000)
     started = time_ns()
-    write_jumps!(stop)
+    no_jump = write_jumps!(stop)
+    end_file_code!(stop, internal, no_jump)
     facts["stop_jump_us"] = round(Int, (time_ns() - started) / 1000)
     no_new = 0
     for mi in keys(stop.old)
@@ -1285,6 +1352,8 @@ const HOLDER_STOP_CALLS = Any[
     Tuple{typeof(add_loaded_old_code!), Stop},
     Tuple{typeof(find_changed), Base.IdSet{Any}},
     Tuple{typeof(end_callers_again!), Stop, Vector{Core.MethodInstance}},
+    Tuple{typeof(end_file_code!), Stop, Vector{Any}, Vector{Core.MethodInstance}},
+    Tuple{typeof(list_named_instances), Core.SimpleVector},
 ]
 
 # The count of the code instances of a loaded file of changes that have a trace, with a Julia

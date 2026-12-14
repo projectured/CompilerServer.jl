@@ -229,25 +229,47 @@ the options `--infer-threads 16` and `--stop`), in one job of `bounded-run`.
 4. **The check:** the tests `Compiler`, `precompile`, `worlds` and `atomics` pass. The counts of
    J1 of the plan of the change of Julia are the base for the first three.
 
-### C3 The rules in the stop
+### C3 The rules in the stop — done (2026-12-14)
 
-1. Write part a and part b of decision 2 in `compute_stop`.
-2. Write the rule of decision 5 in `stop_in_holder!`, and the option of decision 6 in
-   `holder_tree.jl` and `drive.py`.
-3. Add the checks to `check_rules.jl`: part a, part b, a method instance of the cone with no
+1. ~~Write part a and part b of decision 2 in `compute_stop`.~~ Done: `has_generator` takes the
+   place of `has_own_generator`, and the scan of the traces counts `stop_generator_copy`.
+2. ~~Write the rule of decision 5 in `stop_in_holder!`, and the option of decision 6 in
+   `holder_tree.jl` and `drive.py`.~~ Done: `end_file_code!` runs after `write_jumps!`, which now
+   answers the members with no jump. `holder_tree.jl` reads `--refuse-jumps`. `drive.py` needs no
+   change: an option of the tree goes through `serve_args` of the configuration.
+3. ~~Add the checks to `check_rules.jl`: part a, part b, a method instance of the cone with no
    generator and no such copy stays out, and the rule of N6 with its repeat on data that the
-   check makes.
-4. **The check:** each check of `check_rules.jl` passes with the Julia of `atomic-copies`.
+   check makes.~~ Done: 13 new checks, and the 3 checks of a generator of its own are gone.
+4. **The check — it holds.** Each of the 40 checks of `check_rules.jl` passes with the Julia of
+   `atomic-copies`.
 
-### C4 The probes with the rules
+*Facts found in C3:*
 
-1. Run the generator probe with the rule of `stop.jl` in each case, with the two stubs.
-2. Run the atomic probe with the Julia of `atomic-copies`.
-3. **The check:**
-   - Each case of the generator probe gives the result of stock.
-   - The trace of `change_through!` names `add_value`. The trace of the caller of the chain
-     names the callees of level 1 and of level 2.
-   - The mode `keep` of the atomic probe gives the result of stock.
+- **The rule of N6 needs each reason for no jump.** `write_jumps!` had four cases with no jump,
+  and put only two of them into the way back: an entry that is not aligned and a write that
+  fails. For a member with no new machine code or with another form of the entry, the test of
+  the summaries ended the kept callers before. New code of the file is no kept caller, so the
+  rule of N6 needs these members too. `write_jumps!` now puts each of the four cases, and a
+  refused jump, into the way back.
+- **A code instance ends with the last world before its first.** The runtime checks that the
+  last world of ended code is not below its first world minus 1 (`invalidate_code_instance`,
+  `src/gf.c`). The plan said "the world before the load". A code instance of the file has the
+  world of the load as its first world, so the two are the same.
+
+### C4 The probes with the rules — done (2026-12-14)
+
+1. ~~Run the generator probe with the rule of `stop.jl` in each case, with the two stubs.~~ Done:
+   the record `close-4-generator`.
+2. ~~Run the atomic probe with the Julia of `atomic-copies`.~~ Done: the record `close-4-atomic`.
+3. **The check — each item holds:**
+   - Each case of the generator probe gives the result of stock: `made(1) = 100` and
+     `call_constant(2) = 102`, with each stub. `made` is in the list by part a, and
+     `call_constant` by part b (`stop_generator = 1`, `stop_generator_copy = 1`).
+   - The trace of `change_through!` names `add_value`. The trace of `change_chain!` names
+     `apply_chain`, `level_1` and `level_2`, and not `level_3`. The machine code of the file is
+     the same as in C1: the change of the compiler adds only to the trace.
+   - The mode `stop` of the atomic probe gives the result of stock: each caller returns
+     `1 => 103`. `change_through!` and `change_chain!` are in the list by the rule of the copy.
 
 ### C5 The tree with the rules
 
