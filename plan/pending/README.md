@@ -76,8 +76,7 @@
   gives the sources of a compile to the code generator. Each probe gets the cases of its rule,
   and the tree runs with the rules, with the check of the kept code, and with an option that
   makes each jump fail.
-- `the-stop-compares-the-body-that-a-generator-gives.md`: written (2026-12-14), not started; it
-  waits for the approval of the owner. It gives the rule of D6 its exact form, so that the bar
+- `the-stop-compares-the-body-that-a-generator-gives.md`: approved (2026-12-14), in work. It gives the rule of D6 its exact form, so that the bar
   of W1 holds again. The compiler stores, in the trace of a code instance, what each run of a
   generator gave: a new branch of Julia, `generated-bodies`. After a change, the stop runs the
   generator again and compares, and a member goes into the list only when the generator gives

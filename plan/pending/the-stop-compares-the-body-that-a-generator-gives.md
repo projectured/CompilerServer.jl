@@ -1,6 +1,6 @@
 # The stop compares the body that a generator gives
 
-> **Status (2026-12-14): written, not started.** It waits for the approval of the owner.
+> **Status (2026-12-14): approved, in work.** The owner said "yes, implement the plan".
 >
 > The owner said "yes, write the plan for the exact form" to the question "Do you want me to
 > write a plan for the exact form of the second part of the rule of D6, or do you accept the
@@ -220,14 +220,31 @@ The line numbers are those of the tree `julia-atomic-copies` (`54856e2c7e`).
 
 Each step ends with a commit. The plan gets the facts of each step.
 
-### E1 The probe gets its cases
+### E1 The probe gets its cases — done (2026-12-14)
 
-1. Add the two cases of decision 8 to `GeneratorProbe` and to its driver.
-2. Run the probe with the stop of today and the Julia of `atomic-copies`: the record
-   `exact-1-generator`.
-3. **The check:** each case gives the result of stock, with each stub.
+1. ~~Add the two cases of decision 8 to `GeneratorProbe` and to its driver.~~
+2. ~~Run the probe with the stop of today and the Julia of `atomic-copies`: the record
+   `exact-1-generator`.~~
+3. ~~**The check:** each case gives the result of stock, with each stub.~~ It holds for the
+   three cases with both stubs.
 4. **The result:** in the case "only the callee changes", part a and part b put `made` and
    `call_constant` into the list. This is the cost that the plan takes away.
+
+What the step made, and what it found:
+
+- The driver takes a case: `macro`, `callee` and `generator-call`. Each case gives `step` a new
+  body with an equal summary. The package has a new generated function, `made_weighted`, whose
+  generator calls the function `weight`. The case `generator-call` changes `weight` from 1 to
+  100.
+- The driver compares the results of the mode `stop` with the results of the mode `stock`, and
+  writes a line for each case and each stub.
+- **The fact of section 2 holds.** In the case `generator-call`, stock gives
+  `made_weighted(1) = 1` after the change. The change of `step` ended the code of
+  `made_weighted`, so stock made new code, and the new run of the generator called the old
+  `weight`.
+- **The cost of the rule of today.** In each case, the cone has 3 members, and the list has
+  each of them: `made` and `made_weighted` by part a, and `call_constant` by part b. In the
+  cases `callee` and `generator-call` no body changes, so the exact rule can keep the three.
 
 ### E2 The change of Julia
 
