@@ -483,10 +483,29 @@ What the step found:
   showed that such differences come from the stock compiler: a local result against a result of
   the cache. I did not look for the cause that removes these 6 with the new Julia.
 
-### E7 The measure
+### E7 The measure — done (2026-12-14)
 
-1. One run with an empty store (`exact-7a`), and one run with the full store (`exact-7b`).
-2. **The check:** each bar of section 6 holds.
+1. ~~One run with an empty store (`exact-7a`), and one run with the full store (`exact-7b`).~~
+   In each run, each of the 46 part runs ends with `done`, and no part compiles an old body.
+2. ~~**The check:** each bar of section 6 holds.~~ Each bar holds:
+
+   | The measure | The stock way | `current-5a` | `exact-7a` | `current-5b` | `exact-7b` |
+   | --- | --- | --- | --- | --- | --- |
+   | The edit to the last result, W0 / W1 / W2 | 56.4 / 26.1 / 113.9 s | 2.2 / 8.2 / 18.3 s | 2.3 / 8.3 / 18.9 s | 2.2 / 8.1 / 18.5 s | 2.3 / 8.2 / 18.8 s |
+   | The three worktrees are ready | 284.6 s | 58.5 s | 59.9 s | 13.5 s | 13.8 s |
+   | The peak of the sum of Pss after the edit | 12,033 MB | 2,812 MB | 2,805 MB | 2,974 MB | 2,957 MB |
+   | The processor time after the edit | 301 s | 40 s | 43 s | 41 s | 42 s |
+   | The compiler child, W0 / W1 / W2 | | 2.0 / 2.1 / 11.3 s | 2.0 / 2.1 / 11.8 s | 1.9 / 2.1 / 11.4 s | 2.0 / 2.2 / 11.6 s |
+
+   - **The first bar holds:** each measure of `exact-7a` and `exact-7b` is better than the stock
+     way.
+   - **The second bar holds:** the last result of W0 / W1 / W2 comes 5 / 1 / 3 % later than in
+     `current-5a`, and 5 / 1 / 2 % later than in `current-5b`. The bar is 10 %.
+   - **The cause of the stop of C8 is gone:** the compiler child of W1 needs 2.1 s and 2.2 s,
+     against 4.7 s and 4.6 s in `close-8a` and `close-8b`. In `close-8a`, part b put
+     `test_roster_table` and `var"#_make_application_editor#kw_body#17"` into the list of W1. In
+     `exact-5`, the three counts of the rule of the generators are 0 in W1, and its list has
+     102 members, as in `current-5a`. So the stop keeps the two.
 
 ### E8 The result goes into the study
 
