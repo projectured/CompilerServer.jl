@@ -1,0 +1,160 @@
+                   Time to optimize and emit LLVM module text
+===-------------------------------------------------------------------------===
+  Total Execution Time: 13.7266 seconds (13.7902 wall clock)
+
+   ---User Time---   --System Time--   --User+System--   ---Wall Time---  --- Name ---
+  12.8780 ( 98.3%)   0.6093 ( 98.2%)  13.4874 ( 98.3%)  13.5510 ( 98.3%)  Add outputs
+   0.1848 (  1.4%)   0.0110 (  1.8%)   0.1958 (  1.4%)   0.1958 (  1.4%)  Serialize module
+   0.0435 (  0.3%)   0.0000 (  0.0%)   0.0435 (  0.3%)   0.0435 (  0.3%)  Partition module
+  13.1063 (100.0%)   0.6203 (100.0%)  13.7266 (100.0%)  13.7902 (100.0%)  Total
+
+===-------------------------------------------------------------------------===
+                   shard_0 : Timings for text module shard 0                   
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.004  deserialize_0  Deserialize module
+0.115  materialize_0  Materialize declarations
+0.001  construct_0  Construct partitioned definitions
+3.413  optimize_0  Optimize shard
+3.405  obj_0  Emit object file
+6.938  total  Total time taken
+===-------------------------------------------------------------------------===
+                   shard_1 : Timings for text module shard 1                   
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.003  deserialize_1  Deserialize module
+0.102  materialize_1  Materialize declarations
+0.001  construct_1  Construct partitioned definitions
+1.379  optimize_1  Optimize shard
+2.265  obj_1  Emit object file
+3.750  total  Total time taken
+===-------------------------------------------------------------------------===
+                   shard_2 : Timings for text module shard 2                   
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.003  deserialize_2  Deserialize module
+0.093  materialize_2  Materialize declarations
+0.001  construct_2  Construct partitioned definitions
+0.852  optimize_2  Optimize shard
+1.823  obj_2  Emit object file
+2.772  total  Total time taken
+Partition weights: [207369, 207370, 207369]
+===-------------------------------------------------------------------------===
+                   Time to optimize and emit LLVM module data
+===-------------------------------------------------------------------------===
+  Total Execution Time: 0.0055 seconds (0.0055 wall clock)
+
+   ---User Time---   --System Time--   --User+System--   ---Wall Time---  --- Name ---
+   0.0045 (100.0%)   0.0010 (100.0%)   0.0055 (100.0%)   0.0055 (100.0%)  Add outputs
+   0.0045 (100.0%)   0.0010 (100.0%)   0.0055 (100.0%)   0.0055 (100.0%)  Total
+
+===-------------------------------------------------------------------------===
+                   shard_0 : Timings for data module shard 0                   
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.001  optimize_0  Optimize shard
+0.004  obj_0  Emit object file
+0.005  total  Total time taken
+┌ Warning: Replacing docs for `ProjecturedKernel.FaultModule.make_fault_record :: Tuple{Symbol}` in module `ProjecturedKernel.FaultModule`
+└ @ Base.Docs docs/Docs.jl:256
+┌ Warning: Replacing docs for `Base.setindex! :: Tuple{ProjecturedKernel.CellModule.ReactiveCell{T}, Any} where T` in module `ProjecturedKernel.CellModule`
+└ @ Base.Docs docs/Docs.jl:256
+===-------------------------------------------------------------------------===
+                          Pass execution timing report
+===-------------------------------------------------------------------------===
+  Total Execution Time: 19.9419 seconds (19.4361 wall clock)
+
+   ---User Time---   --System Time--   --User+System--   ---Wall Time---  --- Name ---
+   2.7422 ( 14.3%)   0.0034 (  0.5%)   2.7456 ( 13.8%)   2.7457 ( 14.1%)  InstCombinePass
+   2.7421 ( 14.3%)   0.0034 (  0.5%)   2.7455 ( 13.8%)   2.7454 ( 14.1%)  InstCombinePass
+   1.2163 (  6.3%)   0.0798 ( 11.0%)   1.2960 (  6.5%)   1.3432 (  6.9%)  Greedy Register Allocator #6
+   0.9378 (  4.9%)   0.0084 (  1.2%)   0.9462 (  4.7%)   0.9462 (  4.9%)  InstCombinePass
+   0.9377 (  4.9%)   0.0084 (  1.2%)   0.9461 (  4.7%)   0.9460 (  4.9%)  InstCombinePass
+   0.6848 (  3.6%)   0.0425 (  5.9%)   0.7273 (  3.6%)   0.7273 (  3.7%)  Greedy Register Allocator #8
+   0.4933 (  2.6%)   0.0329 (  4.5%)   0.5262 (  2.6%)   0.5261 (  2.7%)  X86 DAG->DAG Instruction Selection #4
+   0.4300 (  2.2%)   0.0376 (  5.2%)   0.4675 (  2.3%)   0.4675 (  2.4%)  X86 DAG->DAG Instruction Selection #5
+   0.4541 (  2.4%)   0.0129 (  1.8%)   0.4669 (  2.3%)   0.4674 (  2.4%)  InstCombinePass
+   0.4540 (  2.4%)   0.0128 (  1.8%)   0.4669 (  2.3%)   0.4672 (  2.4%)  InstCombinePass
+   0.4404 (  2.3%)   0.0206 (  2.8%)   0.4609 (  2.3%)   0.4618 (  2.4%)  Greedy Register Allocator #10
+   0.3735 (  1.9%)   0.0461 (  6.4%)   0.4196 (  2.1%)   0.4205 (  2.2%)  X86 DAG->DAG Instruction Selection #6
+   0.1409 (  0.7%)   0.0040 (  0.5%)   0.1449 (  0.7%)   0.1449 (  0.7%)  Machine Instruction Scheduler #3
+   0.1200 (  0.6%)   0.0057 (  0.8%)   0.1257 (  0.6%)   0.1257 (  0.6%)  LateLowerGCPass
+   0.1200 (  0.6%)   0.0057 (  0.8%)   0.1257 (  0.6%)   0.1257 (  0.6%)  LateLowerGCPass
+   0.1166 (  0.6%)   0.0018 (  0.2%)   0.1184 (  0.6%)   0.1184 (  0.6%)  Machine Instruction Scheduler #4
+   0.1647 (  0.9%)   0.0110 (  1.5%)   0.1757 (  0.9%)   0.1180 (  0.6%)  X86 DAG->DAG Instruction Selection
+   0.1040 (  0.5%)   0.0003 (  0.0%)   0.1043 (  0.5%)   0.1043 (  0.5%)  Machine code sinking #3
+   0.0976 (  0.5%)   0.0023 (  0.3%)   0.0999 (  0.5%)   0.1001 (  0.5%)  Machine Instruction Scheduler #5
+   0.0895 (  0.5%)   0.0000 (  0.0%)   0.0895 (  0.4%)   0.0895 (  0.5%)  LateLowerGCPass
+   0.0895 (  0.5%)   0.0000 (  0.0%)   0.0895 (  0.4%)   0.0894 (  0.5%)  LateLowerGCPass
+   0.0797 (  0.4%)   0.0001 (  0.0%)   0.0798 (  0.4%)   0.0800 (  0.4%)  LateLowerGCPass
+   0.0797 (  0.4%)   0.0001 (  0.0%)   0.0798 (  0.4%)   0.0800 (  0.4%)  LateLowerGCPass
+   0.0774 (  0.4%)   0.0015 (  0.2%)   0.0789 (  0.4%)   0.0789 (  0.4%)  SimplifyCFGPass
+   0.0773 (  0.4%)   0.0015 (  0.2%)   0.0788 (  0.4%)   0.0788 (  0.4%)  SimplifyCFGPass
+   0.0713 (  0.4%)   0.0073 (  1.0%)   0.0786 (  0.4%)   0.0786 (  0.4%)  X86 Assembly Printer #4
+   0.0771 (  0.4%)   0.0011 (  0.2%)   0.0783 (  0.4%)   0.0783 (  0.4%)  SROAPass
+   0.0771 (  0.4%)   0.0012 (  0.2%)   0.0783 (  0.4%)   0.0783 (  0.4%)  SROAPass
+   0.0709 (  0.4%)   0.0012 (  0.2%)   0.0721 (  0.4%)   0.0721 (  0.4%)  Merge disjoint stack slots #3
+   0.0811 (  0.4%)   0.0051 (  0.7%)   0.0862 (  0.4%)   0.0684 (  0.4%)  InstCombinePass
+   0.0667 (  0.3%)   0.0011 (  0.2%)   0.0679 (  0.3%)   0.0679 (  0.3%)  Live Interval Analysis #3
+   0.0576 (  0.3%)   0.0020 (  0.3%)   0.0597 (  0.3%)   0.0597 (  0.3%)  EarlyCSEPass
+   0.0576 (  0.3%)   0.0020 (  0.3%)   0.0596 (  0.3%)   0.0596 (  0.3%)  EarlyCSEPass
+   0.0441 (  0.2%)   0.0013 (  0.2%)   0.0454 (  0.2%)   0.0570 (  0.3%)  SCCPPass
+   0.0441 (  0.2%)   0.0013 (  0.2%)   0.0454 (  0.2%)   0.0569 (  0.3%)  SCCPPass
+   0.0510 (  0.3%)   0.0050 (  0.7%)   0.0560 (  0.3%)   0.0559 (  0.3%)  X86 Assembly Printer #5
+   0.0518 (  0.3%)   0.0031 (  0.4%)   0.0550 (  0.3%)   0.0550 (  0.3%)  SimplifyCFGPass
+   0.0518 (  0.3%)   0.0032 (  0.4%)   0.0550 (  0.3%)   0.0549 (  0.3%)  SimplifyCFGPass
+   0.0529 (  0.3%)   0.0019 (  0.3%)   0.0548 (  0.3%)   0.0547 (  0.3%)  Live Variable Analysis #3
+   0.0532 (  0.3%)   0.0011 (  0.1%)   0.0543 (  0.3%)   0.0543 (  0.3%)  CodeGen Prepare #3
+   0.0510 (  0.3%)   0.0018 (  0.2%)   0.0527 (  0.3%)   0.0527 (  0.3%)  Live Variable Analysis #4
+   0.0514 (  0.3%)   0.0010 (  0.1%)   0.0524 (  0.3%)   0.0524 (  0.3%)  Live DEBUG_VALUE analysis #4
+   0.0494 (  0.3%)   0.0013 (  0.2%)   0.0507 (  0.3%)   0.0507 (  0.3%)  Live Interval Analysis #4
+   0.0472 (  0.2%)   0.0033 (  0.5%)   0.0505 (  0.3%)   0.0505 (  0.3%)  Live Variable Analysis #5
+   0.0498 (  0.3%)   0.0000 (  0.0%)   0.0498 (  0.2%)   0.0498 (  0.3%)  RemoveJuliaAddrspacesPass
+   0.0498 (  0.3%)   0.0000 (  0.0%)   0.0498 (  0.2%)   0.0498 (  0.3%)  RemoveJuliaAddrspacesPass
+   0.0421 (  0.2%)   0.0066 (  0.9%)   0.0487 (  0.2%)   0.0487 (  0.3%)  X86 Assembly Printer #6
+   0.0453 (  0.2%)   0.0030 (  0.4%)   0.0483 (  0.2%)   0.0483 (  0.2%)  Module Verifier
+   0.0454 (  0.2%)   0.0020 (  0.3%)   0.0473 (  0.2%)   0.0474 (  0.2%)  SimplifyCFGPass
+   0.0454 (  0.2%)   0.0020 (  0.3%)   0.0474 (  0.2%)   0.0473 (  0.2%)  SimplifyCFGPass
+   0.0471 (  0.2%)   0.0002 (  0.0%)   0.0473 (  0.2%)   0.0473 (  0.2%)  GlobalOptPass
+   0.0471 (  0.2%)   0.0002 (  0.0%)   0.0473 (  0.2%)   0.0473 (  0.2%)  GlobalOptPass
+   0.0444 (  0.2%)   0.0016 (  0.2%)   0.0460 (  0.2%)   0.0460 (  0.2%)  EarlyCSEPass
+   0.0444 (  0.2%)   0.0016 (  0.2%)   0.0461 (  0.2%)   0.0460 (  0.2%)  EarlyCSEPass
+   0.0413 (  0.2%)   0.0034 (  0.5%)   0.0448 (  0.2%)   0.0448 (  0.2%)  EarlyCSEPass
+   0.0413 (  0.2%)   0.0034 (  0.5%)   0.0448 (  0.2%)   0.0447 (  0.2%)  EarlyCSEPass
+   0.0427 (  0.2%)   0.0020 (  0.3%)   0.0447 (  0.2%)   0.0447 (  0.2%)  Live Interval Analysis #5
+   0.0410 (  0.2%)   0.0030 (  0.4%)   0.0441 (  0.2%)   0.0440 (  0.2%)  Module Verifier #3
+   0.0425 (  0.2%)   0.0000 (  0.0%)   0.0425 (  0.2%)   0.0425 (  0.2%)  RemoveJuliaAddrspacesPass
+   0.0425 (  0.2%)   0.0000 (  0.0%)   0.0425 (  0.2%)   0.0425 (  0.2%)  RemoveJuliaAddrspacesPass
+   0.0361 (  0.2%)   0.0053 (  0.7%)   0.0414 (  0.2%)   0.0415 (  0.2%)  Module Verifier #5
+   0.0398 (  0.2%)   0.0007 (  0.1%)   0.0405 (  0.2%)   0.0405 (  0.2%)  Virtual Register Rewriter #3
+   0.0380 (  0.2%)   0.0012 (  0.2%)   0.0391 (  0.2%)   0.0391 (  0.2%)  Reaching Definitions Analysis #4
+   0.0369 (  0.2%)   0.0013 (  0.2%)   0.0381 (  0.2%)   0.0382 (  0.2%)  Reaching Definitions Analysis #5
+   0.0362 (  0.2%)   0.0020 (  0.3%)   0.0382 (  0.2%)   0.0382 (  0.2%)  CodeGen Prepare #4
+   0.0421 (  0.2%)   0.0040 (  0.6%)   0.0461 (  0.2%)   0.0369 (  0.2%)  Greedy Register Allocator #2
+   0.0346 (  0.2%)   0.0019 (  0.3%)   0.0365 (  0.2%)   0.0365 (  0.2%)  Reaching Definitions Analysis #3
+   0.0362 (  0.2%)   0.0000 (  0.0%)   0.0362 (  0.2%)   0.0363 (  0.2%)  RemoveJuliaAddrspacesPass
+   0.0362 (  0.2%)   0.0000 (  0.0%)   0.0362 (  0.2%)   0.0363 (  0.2%)  RemoveJuliaAddrspacesPass
+   0.0347 (  0.2%)   0.0014 (  0.2%)   0.0360 (  0.2%)   0.0360 (  0.2%)  Module Verifier #2
+   0.0331 (  0.2%)   0.0004 (  0.1%)   0.0335 (  0.2%)   0.0335 (  0.2%)  Machine Common Subexpression Elimination #3
+   0.0327 (  0.2%)   0.0009 (  0.1%)   0.0336 (  0.2%)   0.0335 (  0.2%)  Virtual Register Rewriter #4
+   0.0283 (  0.1%)   0.0017 (  0.2%)   0.0301 (  0.2%)   0.0300 (  0.2%)  X86 Domain Reassignment Pass #3
+   0.0289 (  0.2%)   0.0010 (  0.1%)   0.0299 (  0.1%)   0.0299 (  0.2%)  Live DEBUG_VALUE analysis #5
+   0.0292 (  0.2%)   0.0005 (  0.1%)   0.0298 (  0.1%)   0.0298 (  0.2%)  GlobalOptPass
+   0.0292 (  0.2%)   0.0005 (  0.1%)   0.0298 (  0.1%)   0.0297 (  0.2%)  GlobalOptPass
+   0.0280 (  0.1%)   0.0016 (  0.2%)   0.0296 (  0.1%)   0.0296 (  0.2%)  Module Verifier #4
+   0.0284 (  0.1%)   0.0011 (  0.1%)   0.0295 (  0.1%)   0.0295 (  0.2%)  Virtual Register Rewriter #5
+   0.0267 (  0.1%)   0.0011 (  0.1%)   0.0277 (  0.1%)   0.0277 (  0.1%)  Prologue/Epilogue Insertion & Frame Finalization #4
+   0.0272 (  0.1%)   0.0005 (  0.1%)   0.0277 (  0.1%)   0.0277 (  0.1%)  GlobalOptPass
+   0.0272 (  0.1%)   0.0005 (  0.1%)   0.0277 (  0.1%)   0.0277 (  0.1%)  GlobalOptPass
+   0.0273 (  0.1%)   0.0002 (  0.0%)   0.0275 (  0.1%)   0.0275 (  0.1%)  Merge disjoint stack slots #4
+   0.0264 (  0.1%)   0.0007 (  0.1%)   0.0272 (  0.1%)   0.0272 (  0.1%)  SROAPass
+   0.0264 (  0.1%)   0.0007 (  0.1%)   0.0272 (  0.1%)   0.0272 (  0.1%)  SROAPass
+   0.0260 (  0.1%)   0.0011 (  0.2%)   0.0271 (  0.1%)   0.0271 (  0.1%)  Live DEBUG_VALUE analysis #6
+   0.0251 (  0.1%)   0.0017 (  0.2%)   0.0268 (  0.1%)   0.0269 (  0.1%)  Module Verifier #6
+   0.0252 (  0.1%)   0.0015 (  0.2%)   0.0268 (  0.1%)   0.0268 (  0.1%)  CodeGen Prepare #5
+   0.0256 (  0.1%)   0.0015 (  0.2%)   0.0271 (  0.1%)   0.0266 (  0.1%)  Post RA top-down list latency scheduler
+   0.0251 (  0.1%)   0.0003 (  0.0%)   0.0255 (  0.1%)   0.0255 (  0.1%)  InstCombinePass
+   0.0244 (  0.1%)   0.0005 (  0.1%)   0.0249 (  0.1%)   0.0249 (  0.1%)  Machine Common Subexpression Elimination #4
+   0.0243 (  0.1%)   0.0005 (  0.1%)   0.0248 (  0.1%)   0.0248 (  0.1%)  Two-Address instruction pass #4
+   0.0235 (  0.1%)   0.0008 (  0.1%)   0.0243 (  0.1%)   0.0243 (  0.1%)  MemCpyOptPass
+   0.0235 (  0.1%)   0.0008 (  0.1%)   0.0243 (  0.1%)   0.0243 (  0.1%)  MemCpyOptPass

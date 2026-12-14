@@ -79,6 +79,14 @@
   a different summary, and each measure holds its bar: the last result of the large change comes
   18.8 to 18.9 s after the edit. The text is in the study `equal-summary`, "The rules of D6, D7
   and N6".
+- `the-exit-compiles-the-code-of-the-tests-at-level-0.md`: proposed (2026-12-14), not
+  approved. In the large change, the exit of the compiler child takes 7.0 s, and one partition of
+  LLVM with one test function, `test_widget_tree`, takes 5.83 s of it on one thread. The compile
+  of an image uses one level of optimization for the whole image, while the JIT uses the level
+  that a module declares. The plan makes the compile of an image use the level of each function,
+  on a new local branch of Julia `image-levels`, and the tree gives the module of the tests level
+  0. A probe shows the JIT compile of `test_widget_tree` at 2.06 s in place of 7.07 s, and the
+  same results for 11 test functions, of which six measure allocations.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its

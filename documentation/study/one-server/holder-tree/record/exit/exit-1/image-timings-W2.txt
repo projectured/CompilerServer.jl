@@ -1,0 +1,191 @@
+                   Time to optimize and emit LLVM module text
+===-------------------------------------------------------------------------===
+  Total Execution Time: 14.8821 seconds (6.0921 wall clock)
+
+   ---User Time---   --System Time--   --User+System--   ---Wall Time---  --- Name ---
+  14.4004 ( 98.4%)   0.2467 ( 97.3%)  14.6471 ( 98.4%)   5.8572 ( 96.1%)  Add outputs
+   0.1851 (  1.3%)   0.0070 (  2.7%)   0.1920 (  1.3%)   0.1920 (  3.2%)  Serialize module
+   0.0429 (  0.3%)   0.0000 (  0.0%)   0.0429 (  0.3%)   0.0429 (  0.7%)  Partition module
+  14.6284 (100.0%)   0.2537 (100.0%)  14.8821 (100.0%)   6.0921 (100.0%)  Total
+
+===-------------------------------------------------------------------------===
+                   shard_0 : Timings for text module shard 0                   
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.007  deserialize_0  Deserialize module
+0.111  materialize_0  Materialize declarations
+0.000  construct_0  Construct partitioned definitions
+3.283  optimize_0  Optimize shard
+2.428  obj_0  Emit object file
+5.829  total  Total time taken
+===-------------------------------------------------------------------------===
+                   shard_1 : Timings for text module shard 1                   
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.006  deserialize_1  Deserialize module
+0.012  materialize_1  Materialize declarations
+0.000  construct_1  Construct partitioned definitions
+0.052  optimize_1  Optimize shard
+0.196  obj_1  Emit object file
+0.267  total  Total time taken
+===-------------------------------------------------------------------------===
+                   shard_2 : Timings for text module shard 2                   
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.006  deserialize_2  Deserialize module
+0.064  materialize_2  Materialize declarations
+0.000  construct_2  Construct partitioned definitions
+0.981  optimize_2  Optimize shard
+1.098  obj_2  Emit object file
+2.149  total  Total time taken
+===-------------------------------------------------------------------------===
+                   shard_3 : Timings for text module shard 3                   
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.010  deserialize_3  Deserialize module
+0.017  materialize_3  Materialize declarations
+0.000  construct_3  Construct partitioned definitions
+0.062  optimize_3  Optimize shard
+0.177  obj_3  Emit object file
+0.267  total  Total time taken
+===-------------------------------------------------------------------------===
+                   shard_4 : Timings for text module shard 4                   
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.006  deserialize_4  Deserialize module
+0.014  materialize_4  Materialize declarations
+0.000  construct_4  Construct partitioned definitions
+0.050  optimize_4  Optimize shard
+0.221  obj_4  Emit object file
+0.291  total  Total time taken
+===-------------------------------------------------------------------------===
+                   shard_5 : Timings for text module shard 5                   
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.006  deserialize_5  Deserialize module
+0.012  materialize_5  Materialize declarations
+0.000  construct_5  Construct partitioned definitions
+0.047  optimize_5  Optimize shard
+0.193  obj_5  Emit object file
+0.259  total  Total time taken
+===-------------------------------------------------------------------------===
+                   shard_6 : Timings for text module shard 6                   
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.008  deserialize_6  Deserialize module
+0.073  materialize_6  Materialize declarations
+0.000  construct_6  Construct partitioned definitions
+0.428  optimize_6  Optimize shard
+0.681  obj_6  Emit object file
+1.191  total  Total time taken
+===-------------------------------------------------------------------------===
+                   shard_7 : Timings for text module shard 7                   
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.008  deserialize_7  Deserialize module
+0.019  materialize_7  Materialize declarations
+0.000  construct_7  Construct partitioned definitions
+0.071  optimize_7  Optimize shard
+0.195  obj_7  Emit object file
+0.293  total  Total time taken
+===-------------------------------------------------------------------------===
+                   shard_8 : Timings for text module shard 8                   
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.008  deserialize_8  Deserialize module
+0.021  materialize_8  Materialize declarations
+0.000  construct_8  Construct partitioned definitions
+0.067  optimize_8  Optimize shard
+0.197  obj_8  Emit object file
+0.293  total  Total time taken
+===-------------------------------------------------------------------------===
+                   shard_9 : Timings for text module shard 9                   
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.008  deserialize_9  Deserialize module
+0.019  materialize_9  Materialize declarations
+0.000  construct_9  Construct partitioned definitions
+0.070  optimize_9  Optimize shard
+0.187  obj_9  Emit object file
+0.285  total  Total time taken
+===-------------------------------------------------------------------------===
+                  shard_10 : Timings for text module shard 10                  
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.007  deserialize_10  Deserialize module
+0.014  materialize_10  Materialize declarations
+0.000  construct_10  Construct partitioned definitions
+0.055  optimize_10  Optimize shard
+0.180  obj_10  Emit object file
+0.257  total  Total time taken
+===-------------------------------------------------------------------------===
+                  shard_11 : Timings for text module shard 11                  
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.007  deserialize_11  Deserialize module
+0.014  materialize_11  Materialize declarations
+0.000  construct_11  Construct partitioned definitions
+0.056  optimize_11  Optimize shard
+0.239  obj_11  Emit object file
+0.316  total  Total time taken
+===-------------------------------------------------------------------------===
+                  shard_12 : Timings for text module shard 12                  
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.007  deserialize_12  Deserialize module
+0.014  materialize_12  Materialize declarations
+0.000  construct_12  Construct partitioned definitions
+0.054  optimize_12  Optimize shard
+0.210  obj_12  Emit object file
+0.284  total  Total time taken
+===-------------------------------------------------------------------------===
+                  shard_13 : Timings for text module shard 13                  
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.007  deserialize_13  Deserialize module
+0.013  materialize_13  Materialize declarations
+0.000  construct_13  Construct partitioned definitions
+0.055  optimize_13  Optimize shard
+0.216  obj_13  Emit object file
+0.291  total  Total time taken
+===-------------------------------------------------------------------------===
+                  shard_14 : Timings for text module shard 14                  
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.006  deserialize_14  Deserialize module
+0.040  materialize_14  Materialize declarations
+0.000  construct_14  Construct partitioned definitions
+0.388  optimize_14  Optimize shard
+0.601  obj_14  Emit object file
+1.036  total  Total time taken
+===-------------------------------------------------------------------------===
+                  shard_15 : Timings for text module shard 15                  
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.010  deserialize_15  Deserialize module
+0.026  materialize_15  Materialize declarations
+0.000  construct_15  Construct partitioned definitions
+0.123  optimize_15  Optimize shard
+0.203  obj_15  Emit object file
+0.363  total  Total time taken
+===-------------------------------------------------------------------------===
+                  shard_16 : Timings for text module shard 16                  
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.008  deserialize_16  Deserialize module
+0.020  materialize_16  Materialize declarations
+0.000  construct_16  Construct partitioned definitions
+0.077  optimize_16  Optimize shard
+0.205  obj_16  Emit object file
+0.311  total  Total time taken
+===-------------------------------------------------------------------------===
+                  shard_17 : Timings for text module shard 17                  
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.008  deserialize_17  Deserialize module
+0.058  materialize_17  Materialize declarations
+0.000  construct_17  Construct partitioned definitions
+0.449  optimize_17  Optimize shard
+0.583  obj_17  Emit object file
+1.099  total  Total time taken
+Partition weights: [139365, 17115, 87153, 17116, 17115, 17115, 64817, 17115, 17115, 17115, 17115, 17115, 17115, 17115, 58011, 17115, 17116, 50265]
