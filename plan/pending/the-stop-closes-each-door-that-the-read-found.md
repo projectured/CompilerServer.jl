@@ -1,9 +1,10 @@
 # The stop closes each door that the read found
 
-> **Status (2026-12-14): written, not started.** The owner said "yes, write the plan for the
-> rules" to the question "Do you want me to write a plan that puts the rules of D6, D7 (in the
-> compiler) and N6 into the stop, or go on to the exit of the compiler child first?". No step
-> starts before the owner approves this plan.
+> **Status (2026-12-14): approved, in work.** The owner said "yes, implement the plan".
+>
+> The owner said "yes, write the plan for the rules" to the question "Do you want me to write a
+> plan that puts the rules of D6, D7 (in the compiler) and N6 into the stop, or go on to the exit
+> of the compiler child first?".
 
 ## 1. What this plan does, and why
 
@@ -174,20 +175,50 @@ Each run of the tree is the run of the plan of the change of Julia (`drive.py se
 `config-platform-folders.json`, the store, only the reached parts, the level 1 of optimization,
 the options `--infer-threads 16` and `--stop`), in one job of `bounded-run`.
 
-### C1 The probes get the cases of the rules
+### C1 The probes get the cases of the rules — done (2026-12-14)
 
-1. In `trace/generator_macro_probe.jl`, add the case `constant`: a caller calls the generated
+1. ~~In `trace/generator_macro_probe.jl`, add the case `constant`: a caller calls the generated
    function with a constant argument, and calls the changed callee itself. The generated body
-   does not call the changed callee, so the generated instance is not in the cone.
-2. In `trace/atomic_copy_probe/`, add a chain: the function of the modify calls a callee of
+   does not call the changed callee, so the generated instance is not in the cone.~~ Done, in a
+   new probe: `trace/generator_stop_probe/`, with the package `GeneratorProbe` (see the facts).
+2. ~~In `trace/atomic_copy_probe/`, add a chain: the function of the modify calls a callee of
    level 1, which calls one of level 2, which calls one of level 3, each with a call-site
    `@noinline`. Add a mode `keep`: a process loads the package file, gives `add_value` a new
-   body with an equal summary, and applies the keep and the jumps of `stop.jl`.
-3. Run each probe with the Julia of `current-code` and store the output.
-4. **The check:** in the chain, the machine code of the caller holds the body of level 2 and a
-   call of level 3.
-5. **The result:** for each new case, the result of stock and the result of the keep, before a
-   rule.
+   body with an equal summary, and applies the keep and the jumps of `stop.jl`.~~ Done. The mode
+   has the name `stop`. The change gives `add_value` and `level_2` each a new body that adds 100.
+3. ~~Run each probe with the Julia of `current-code` and store the output.~~ Done: the records
+   `close-1-generator` and `close-1-atomic`.
+4. **The check — it holds.** The machine code of `change_chain!` has one call, of `level_3`, and
+   one `lock cmpxchg`. So the pass copied `apply_chain`, `level_1` and `level_2`, and level 3 is
+   a call.
+5. **The result:** each door shows with the code of `stop.jl` on code of a package file.
+
+   | The case | Before the change | Stock | The stop of today |
+   | --- | --- | --- | --- |
+   | `made(1)`, each stub | 1 | 100 | 1: `made` is kept |
+   | `call_constant(2)`, each stub | 3 | 102 | 3: `call_constant` is kept |
+   | `change_direct!(Box(1), 2)` | `1 => 3` | `1 => 103` | `1 => 103`: in the list by the copy |
+   | `change_through!(Box(1), 2)` | `1 => 3` | `1 => 103` | `1 => 3`: kept |
+   | `change_chain!(Box(1), 2)` | `1 => 3` | `1 => 103` | `1 => 3`: kept |
+
+*Facts found in C1:*
+
+- **The stop keeps only code of an image.** In one process, the code of a script is in no image,
+  so `compute_stop` puts it into the list as quiet code. The probe of the read
+  (`generator_macro_probe.jl`) made its code valid again by hand. So the cases of the rules go
+  into a probe with a package file, and the file `trace/stop_in_process.jl` applies the functions
+  of `stop.jl` in the order of a holder: `compute_stop`, `keep!`, new machine code for each
+  member, `test_summaries!`, `write_jumps!`.
+- **Part b of the rule of D6 is needed.** In the case `constant`, stock runs the generator again
+  for the frame with the constant argument, and `call_constant(2)` gives 102. The trace of
+  `call_constant` names `made_apart(::Int)` as a copy, and `made_apart` is outside the cone.
+- **A value of a run hides the case.** The first form of the case called `step(2)`. Inference ran
+  that call at compile time, so the trace had `step` as a value, and the rule of the value put
+  the caller into the list. The case now calls `step` with an argument that is not constant.
+- **A call in the probe must go through dispatch.** The first form of the atomic probe called the
+  callers from one function. After the change, Julia compiled that function again with a copy of
+  `change_through!`, so the machine code of the file did not run. The probe now calls each
+  caller with `Base.invokelatest`.
 
 ### C2 The change of Julia
 
