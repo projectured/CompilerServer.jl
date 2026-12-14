@@ -14,7 +14,9 @@
 # old code with no machine code: a call of the current world that names an instance of a replaced
 # method, or ended code, runs the code of the method in its place, and the JIT and the compile ahead
 # of time do not compile such a callee. The Julia of the branch `atomic-copies` closes the door of
-# a copy that LLVM makes for an atomic modify: the trace names each callee that LLVM can copy.
+# a copy that LLVM makes for an atomic modify: the trace names each callee that LLVM can copy. The
+# Julia of the branch `generated-bodies` writes into the trace what each run of a generator gave to
+# the inference, and the stop runs each such generator again (`find_generator_reason`).
 #
 # The compiler child and the holder compute the list with one function, `compute_stop`. The child
 # keeps code before its inference (`keep!`), and the holder keeps code between the install of a
@@ -278,9 +280,10 @@ end
 # has no trace, holds a value of a run of a callee that is of the cone or of a changed method, or
 # holds a copy of a member of the list. It also needs new code when the change is not a new body
 # for it: its method has no method in its place, it names a binding that the change set, or one
-# of its calls can find another method now (`scan_edges!`). It needs new code when its method has
-# a generator, or its trace names a copy of an instance of a method with a generator
-# (`has_generator`), and when it names an instance of a changed method
+# of its calls can find another method now (`scan_edges!`). It needs new code when a run of a
+# generator after the change gives another result than the run of its inference
+# (`find_generator_reason`), or its method has a generator and its trace holds no body of its own
+# instance, and when it names an instance of a changed method
 # that had no code before the change (`find_no_code_callers`). The rules of a member then add more
 # (`add_by_rules!`). And it needs new code when its ended code is in no image: new code of a file
 # can name kept code only as an object of an image. The writer copies other code into the file,
@@ -324,9 +327,6 @@ function compute_stop(world::UInt, changed::Base.IdSet{Any})
                 if find_current_method(current, m) === nothing
                     push!(list, mi)
                     counts["stop_of_gone"] += 1
-                elseif has_generator(m)
-                    push!(list, mi)
-                    counts["stop_generator"] += 1
                 end
             end
             compiled = list_machine_code(codes)
@@ -337,7 +337,8 @@ function compute_stop(world::UInt, changed::Base.IdSet{Any})
     named = Base.IdDict{Any, Vector{Core.MethodInstance}}()     # each instance that an edge names as an instance: the instances that name it so
     in_no_image = Base.IdSet{Any}()
     callers = Base.IdDict{Any, Vector{Core.MethodInstance}}()
-    notes = String[]                                            # each member with a copy of generated code, with the instance of the copy
+    notes = String[]                                            # each member of the rule of the generators, with the instance of its entry
+    runs = GeneratorRuns(Base.IdDict{Any, Any}(), current, 0, UInt64(0))
     for (mi, codes) in cone
         for ci in codes
             iszero(ccall(:jl_object_in_image, Cint, (Any,), ci)) && push!(in_no_image, mi)
@@ -345,6 +346,11 @@ function compute_stop(world::UInt, changed::Base.IdSet{Any})
             if trace === nothing
                 mi in list || (push!(list, mi); counts["stop_no_trace"] += 1)
             else
+                if has_generator(mi.def) && !has_own_body(trace, mi) && !(mi in list)
+                    push!(list, mi)
+                    counts["stop_generator"] += 1
+                    push!(notes, string("rule\tstop_generator\t", mi, "\t", mi))
+                end
                 for callee in trace.values
                     (haskey(cone, callee) || is_of_replaced(callee, changed)) || continue
                     mi in list || (push!(list, mi); counts["stop_value"] += 1)
@@ -352,10 +358,13 @@ function compute_stop(world::UInt, changed::Base.IdSet{Any})
                 for callee in trace.copies
                     push!(get!(Vector{Core.MethodInstance}, copiers, callee), mi)
                     is_of_replaced(callee, changed) && !(mi in list) && (push!(list, mi); counts["stop_copy"] += 1)
-                    if has_generator(callee.def) && !(mi in list)
+                end
+                if !(mi in list)
+                    reason, read_instance = find_generator_reason(runs, trace)
+                    if !isempty(reason)
                         push!(list, mi)
-                        counts["stop_generator_copy"] += 1
-                        push!(notes, string("rule\tstop_generator_copy\t", mi, "\t", callee))
+                        counts[reason] += 1
+                        push!(notes, string("rule\t", reason, "\t", mi, "\t", read_instance))
                     end
                 end
             end
@@ -365,6 +374,8 @@ function compute_stop(world::UInt, changed::Base.IdSet{Any})
             isempty(reason) || mi in list || (push!(list, mi); counts["stop_" * reason] += 1)
         end
     end
+    counts["stop_generator_runs"] = runs.count
+    counts["stop_generator_us"] = round(Int, runs.time_ns / 1000)
     for mi in find_no_code_callers(callers, changed, old_codes)
         mi in list || (push!(list, mi); counts["stop_no_code"] += 1)
     end
@@ -417,8 +428,8 @@ end
 
 # The counts of the reasons for which a method instance goes into the list.
 const STOP_REASONS = ("stop_of_changed", "stop_no_trace", "stop_value", "stop_copy", "stop_cone_code", "stop_of_gone",
-                      "stop_binding", "stop_dispatch", "stop_in_no_image", "stop_generator", "stop_generator_copy",
-                      "stop_no_code", "stop_exception", "stop_instance_edge", "stop_recursion")
+                      "stop_binding", "stop_dispatch", "stop_in_no_image", "stop_generator", "stop_generator_body",
+                      "stop_generator_limit", "stop_no_code", "stop_exception", "stop_instance_edge", "stop_recursion")
 
 # ── the rules of the list ───────────────────────────────────────────────────
 #
@@ -426,16 +437,125 @@ const STOP_REASONS = ("stop_of_changed", "stop_no_trace", "stop_value", "stop_co
 # reads a callee") lists the places where kept code can differ from new code. These rules close
 # those that stored data can show.
 
-# Whether the code of `m` comes from a generator. Each inference frame of a generated method runs
-# the generator again: the frame of the instance, and a frame with constant arguments in the
-# inference of a caller. The generated body then takes what no trace holds: a generator of the
-# user can read more than its arguments (the door D4), and the lowering of each generated body
-# expands its macros in the world of the frame (the door D6). So a method instance of a generated
-# method gets new code when the change ends its code, and so does a method instance whose trace
-# names a copy of one: the trace does not tell a copy of the stored source from a copy of a frame
-# with constant arguments.
+# Whether the code of `m` comes from a generator.
 has_generator(m::Method) = isdefined(m, :generator)
 has_generator(@nospecialize(m)) = false
+
+# ── the rule of the generators (D4, D6) ─────────────────────────────────────
+#
+# Each inference frame of a generated method runs the generator: the frame of the instance, and a
+# frame with constant arguments in the inference of a caller. A caller in a recursion also runs the
+# generator of a callee, to read the method for the limit of the recursion. A run can give another
+# result after a change: a generator of the user can read more than its arguments (the door D4),
+# and the lowering of a generated body expands its macros in the world of the frame (the door D6).
+# The trace holds an entry with what each run gave (`Base.Compiler.GeneratedRead`). A new inference
+# of a member runs the same generators for the same method instances, so the rule runs each one
+# again in the world after the change, and compares.
+
+# The runs of the generators in one stop: for each method instance, what a run in the world after
+# the change gave, and the count and the time of the runs.
+mutable struct GeneratorRuns
+    const results::Base.IdDict{Any, Any}
+    const current::Base.IdDict{Any, Any}   # each method that dispatch does not find: the method in its place, or `nothing`
+    count::Int
+    time_ns::UInt64
+end
+
+# What a new inference of a frame of `old` gets from the generator: the result of a run for the
+# method instance in the place of `old`, in the world after the change. `nothing` when the run
+# gives no body, and `missing` when no method with a generator has the place of the method of
+# `old`. Each method instance runs once in a stop.
+function run_generator!(runs::GeneratorRuns, old::Core.MethodInstance)
+    haskey(runs.results, old) && return runs.results[old]
+    new = find_new_instance(runs.current, old)
+    result = missing
+    if new !== nothing && has_generator(new.def)
+        started = time_ns()
+        result = Base.Compiler.get_staged(new, Base.get_world_counter())
+        runs.time_ns += time_ns() - started
+        runs.count += 1
+    end
+    runs.results[old] = result
+    return result
+end
+
+# The method for the limit of a recursion in the result of a run, as the compiler reads it
+# (`method_for_inference_heuristics`): the field of a body when it holds a method, else `nothing`.
+function get_limit_method(@nospecialize(result))
+    result isa Core.CodeInfo || return nothing
+    method = result.method_for_inference_limit_heuristics
+    return method isa Method ? method : nothing
+end
+
+# Whether `trace` holds the body of a frame of `mi` itself.
+function has_own_body(trace, mi::Core.MethodInstance)
+    for read in trace.generated
+        read.instance === mi && read.kind === Base.Compiler.READ_BODY && return true
+    end
+    return false
+end
+
+# The reason for which the rule of the generators puts the holder of `trace` into the list, and the
+# method instance of the entry; or "" when each run gives what the entry holds. A run that finds
+# no method in the place of the method of an entry gives another result.
+function find_generator_reason(runs::GeneratorRuns, trace)
+    for read in trace.generated
+        result = run_generator!(runs, read.instance)
+        if read.kind === Base.Compiler.READ_BODY
+            (result !== missing && is_same_body(read.value, result)) || return "stop_generator_body", read.instance
+        elseif read.kind === Base.Compiler.READ_LIMIT_METHOD
+            (result !== missing && get_limit_method(result) === read.value) || return "stop_generator_limit", read.instance
+        else
+            return "stop_generator_body", read.instance
+        end
+    end
+    return "", nothing
+end
+
+# Whether two results of a run of a generator are the same: both `nothing`, or two bodies that are
+# the same part by part. Two `CodeInfo` objects are the same when each field is the same. A field
+# that is a vector is the same when each element is the same as a statement
+# (`is_same_statement`). Each other field is the same when it is `===`: a `DebugInfo` is
+# immutable, so `===` compares each of its fields.
+function is_same_body(@nospecialize(old), @nospecialize(new))
+    old === nothing && return new === nothing
+    (old isa Core.CodeInfo && new isa Core.CodeInfo) || return false
+    for i in 1:fieldcount(Core.CodeInfo)
+        isdefined(old, i) == isdefined(new, i) || return false
+        isdefined(old, i) || continue
+        a, b = getfield(old, i), getfield(new, i)
+        if a isa Vector
+            (typeof(a) === typeof(b) && length(a) == length(b)) || return false
+            for j in 1:length(a)
+                isassigned(a, j) == isassigned(b, j) || return false
+                isassigned(a, j) && !is_same_statement(a[j], b[j]) && return false
+            end
+        elseif a !== b
+            return false
+        end
+    end
+    return true
+end
+
+# Whether two statements are the same: `===`, or two expressions with the same head and arguments
+# that are the same. A value that is not an expression is the same only when it is `===`, so two
+# arrays with equal elements are not the same: code can change one of them. One exception: the
+# runtime copies the expression under a `:copyast` at each run of the code, so no code sees its
+# identity, and it compares part by part.
+function is_same_statement(@nospecialize(a), @nospecialize(b))
+    a === b && return true
+    (a isa Expr && b isa Expr) || return false
+    (a.head === b.head && length(a.args) == length(b.args)) || return false
+    copied = a.head === :copyast
+    for i in 1:length(a.args)
+        x, y = a.args[i], b.args[i]
+        if copied && x isa QuoteNode && y isa QuoteNode
+            x, y = x.value, y.value
+        end
+        is_same_statement(x, y) || return false
+    end
+    return true
+end
 
 # The method instances of the cone that name an instance of a changed method with no code that was
 # valid before the change: their inference read a frame of the callee, and no stored summary of
@@ -1264,6 +1384,11 @@ function describe_reads(stop::Stop, ci::Core.CodeInstance)
         end
         for callee in trace.values
             push!(lines, string("value\t", callee, "\t", describe_place(stop, callee)))
+        end
+        for read in trace.generated
+            push!(lines, string("generated\t", read.instance, "\t",
+                                read.kind === Base.Compiler.READ_BODY ? "body" : "limit method", "\t",
+                                describe_place(stop, read.instance)))
         end
     end
     if isdefined(ci, :edges)

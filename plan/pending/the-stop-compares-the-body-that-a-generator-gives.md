@@ -246,29 +246,99 @@ What the step made, and what it found:
   each of them: `made` and `made_weighted` by part a, and `call_constant` by part b. In the
   cases `callee` and `generator-call` no body changes, so the exact rule can keep the three.
 
-### E2 The change of Julia
+### E2 The change of Julia — done (2026-12-14)
 
-1. Make the branch and the worktree of decision 6.
-2. Write the entry type, its two kinds, the field of the trace, and the two places
-   (decision 2).
-3. Write the five checks of decision 7.
-4. Build, and run the four tests of decision 7.
-5. **The check:** each test passes. The base is `atomic-copies`: `worlds` 235 pass, `precompile`
-   831 pass and 1 broken, `atomics` 12,333 pass and 1 broken, `Compiler` 554,518 pass and 50
-   broken.
-6. **The result:** the size of the new system image against 178,096,728 bytes.
+1. ~~Make the branch and the worktree of decision 6.~~ Done: the worktree
+   `/home/projectured/workspace/julia-generated-bodies` with no checkout, the built tree of
+   `julia-atomic-copies` copied into it, and the five links of `usr/share/julia` set to the new
+   tree.
+2. ~~Write the entry type, its two kinds, the field of the trace, and the two places
+   (decision 2).~~
+3. ~~Write the five checks of decision 7.~~
+4. ~~Build, and run the four tests of decision 7.~~ The build needed 5 min 24 s. The commit is
+   `161b4589bd` on `generated-bodies` (local, not pushed). The build reports `54856e2c7e*`: it is
+   from the work tree before the commit.
+5. ~~**The check:** each test passes.~~ It holds:
 
-### E3 The rule in the stop
+   | The tests | `atomic-copies` | `generated-bodies` |
+   | --- | --- | --- |
+   | `worlds` | 235 pass | 235 pass |
+   | `precompile` | 831 pass, 1 broken | 832 pass, 1 broken |
+   | `atomics` | 12,333 pass, 1 broken | 12,333 pass, 1 broken |
+   | `Compiler` | 554,518 pass, 50 broken | 559,161 pass, 50 broken |
 
-1. In `stop.jl`: the rule of decision 3, the compare of decision 4, the counts and the notes.
-   Part b goes away.
-2. In `check_rules.jl`:
-   - Checks of the compare: two runs of one generator, a body with another statement, an array
-     in a statement, an expression under `:copyast`, and `nothing` against a body.
-   - Checks of the rule on the small program: a member with the same body is kept, a member
+   - `precompile` has the 1 new check. `Compiler` has 18 new checks: 14 in the new test set,
+     and 4 in the test set of the trace of reused code. Its count moves between runs, because
+     two of its files check random graphs.
+   - The first run of `Compiler` gave 1 fail and 1 error, both in the new checks: the check
+     with an entry of `nothing` used `precompile` with an abstract type, which `precompile`
+     refuses for a method with a generator. The check now compiles a caller with an argument
+     of type `Any`, and its generator reads the type of the argument.
+6. **The result:** the system image has 185,932,704 bytes, 7,835,976 bytes (4.4 %) more than
+   178,096,728.
+
+What the step made, and what it found:
+
+- **The code.** `Compiler/src/types.jl`: the type `GeneratedRead(instance, kind, value)`, the
+  kinds `READ_BODY` and `READ_LIMIT_METHOD`, the union `ReadEntry`, and the third field
+  `generated` of `ReadTrace`. `Compiler/src/utilities.jl`: `retrieve_code_info_and_read` gives
+  the source and the entry of the body. Its value is `copy` of what `get_staged` gave, made
+  before `retrieve_code_info` sets the field `parent`. `retrieve_code_info` stays, for place 3
+  and for `OptimizationState`. `Compiler/src/inferencestate.jl`: the frame writes the entry into
+  its stream after it is made. `Compiler/src/abstractinterpretation.jl`:
+  `method_for_inference_heuristics` gets the frame of the caller as a fifth argument, and writes
+  the entry of the limit method into its stream. `Compiler/src/stmtinfo.jl`: the three walks of
+  `materialize_inference_edges` leave out each `ReadEntry`, `compute_read_trace` collects the
+  entries also through each local proof, and `add_read_trace!` and `add_copy_reads!` keep them.
+- **When no frame is made, no entry is written.** This is the case when the generator gives no
+  body and the method has no source. The caller then has no frame of the callee: it holds no
+  part of a body, and it takes the summary of an unknown call. So it needs no entry.
+- **The system image holds 1,442 bodies in 262 traces, but only 408 pairs of a trace and an
+  instance.** A trace holds the body of each frame of an instance, and a code instance with many
+  frames with constant arguments of one generated method holds many equal bodies. The traces of
+  the parser of `JuliaSyntax` hold up to 73 entries. The bodies have 345,267 statements in all.
+  25 entries have the value `nothing`, and no entry is of a limit method. The trace keeps each
+  entry: a step that keeps one entry of equal bodies needs the compare in the compiler, and it
+  is not in this plan.
+- **A field of a frame on the stack is also a read of a body.** The walk of the frames above a
+  call compares the limit method of the callee with the field of the body of a frame on the
+  stack (`method_for_inference_limit_heuristics(frame)`). That frame is of another method
+  instance, and its own entry holds its body. A new inference of a member runs with another
+  stack, so stock does not keep this read either. The read changes only how far inference
+  widens a call, so kept code with another limit is still correct code.
+
+### E3 The rule in the stop — done (2026-12-14)
+
+1. ~~In `stop.jl`: the rule of decision 3, the compare of decision 4, the counts and the notes.
+   Part b goes away.~~
+2. ~~In `check_rules.jl`:~~
+   - ~~Checks of the compare: two runs of one generator, a body with another statement, an array
+     in a statement, an expression under `:copyast`, and `nothing` against a body.~~
+   - ~~Checks of the rule on the small program: a member with the same body is kept, a member
      with another body goes into the list, and a member with a generator and no entry goes into
-     the list.
-3. **The check:** each check of `check_rules.jl` passes with the Julia of `generated-bodies`.
+     the list.~~
+3. ~~**The check:** each check of `check_rules.jl` passes with the Julia of `generated-bodies`.~~
+   It holds: each of the 60 checks passes.
+
+What the step made, and what it found:
+
+- **The functions.** `GeneratorRuns` holds the results of the runs of one stop.
+  `run_generator!` runs the generator of the method instance in the place of the instance of an
+  entry (`find_new_instance`), once for each instance. It gives `missing` when no method with a
+  generator has that place, and a `missing` result is "not the same". `find_generator_reason`
+  walks the entries of a trace and gives the first reason. `has_own_body` finds the entry of a
+  member itself. `is_same_body` and `is_same_statement` are the compare of decision 4.
+  `get_limit_method` reads the field for the limit of a recursion as the compiler reads it.
+- **The order in the scan of a code instance.** The check of the own body comes first, so the
+  count `stop_generator` counts each member with a generator and no own entry that no earlier
+  rule put into the list. The runs of the generators come last, and only for a member that is
+  not in the list yet, so a member in the list for another reason runs no generator.
+- **A program in one process keeps no code**, because no code is in an image. So the checks of
+  the small program show the rule by the notes: the two members whose generator gives the same
+  body get no note of a rule, and stay quiet code (`stop_in_no_image` = 3 in place of 1).
+- **The program of the check has a new macro**, `@check_scale`, in two generated bodies. The
+  change gives it the result 100 in place of 1. The stop runs 4 generators in 1,583 μs (the first
+  runs compile the generators).
 
 ### E4 The probe with the rule
 

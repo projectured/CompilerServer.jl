@@ -2,18 +2,21 @@
 #
 # The first part makes a change of a small program and computes the list with `compute_stop`. The
 # program has a changed function in a recursion group, a changed function that stores an exception
-# type, and a changed function with a plain result. It has a generated function that calls the
-# changed function with a plain result, and a caller that holds a copy of a generated function.
-# The change gives each one an equal body, as a change of the sample does.
+# type, and a changed function with a plain result. It has generated functions that call the
+# changed function with a plain result, and callers that hold a frame of a generated function
+# with a constant argument. The change gives each changed function an equal body, as a change of
+# the sample does, and it changes a macro of two generated bodies.
 #
 # The second part checks each rule alone, on data that the check makes: the recursion group, the
-# edge that names an instance, the exception, a quiet member, a callee with no code, a
-# generator, and the new code of a file that names a member with no jump (N6).
+# edge that names an instance, the exception, a quiet member, a callee with no code, the
+# generators, and the new code of a file that names a member with no jump (N6). It also checks the
+# compare of two results of a run of a generator.
 #
 # The third part checks the compare of a refined result as an object (N5 of the audit).
 #
-# Run it with the Julia of the branch `atomic-copies`, whose compiler stores a trace and gives a
-# caller of the current world the current code, as the stop needs:
+# Run it with the Julia of the branch `generated-bodies`, whose compiler stores a trace with the
+# results of the runs of the generators, and gives a caller of the current world the current
+# code, as the stop needs:
 #     julia --startup-file=no check_rules.jl
 
 include(joinpath(@__DIR__, "stop.jl"))
@@ -34,14 +37,23 @@ end
 @noinline calls_throws(x::Int) = throws(x) + 1
 @noinline plain(x::Int) = x + 1
 @noinline calls_plain(x::Int) = plain(x) * 2
-# D6: the generated body of `generated_caller` calls the changed `plain`. The generated body of
-# `generated_apart` calls no changed function, and `calls_generated_copy` holds a copy of it from
-# a frame with a constant argument. The effect of `count_call` stops a run at compile time.
+# D6: the generated bodies of `generated_caller` and `generated_scaled` call the changed `plain`.
+# The generated bodies of `generated_apart` and `generated_scaled_apart` call no changed function,
+# and `calls_generated_copy` and `calls_scaled_copy` hold a frame of one of them with a constant
+# argument. The bodies of `generated_scaled` and `generated_scaled_apart` use the macro
+# `@check_scale`, which the change gives another result. The effect of `count_call` stops a run at
+# compile time.
 const CALLS = Ref(0)
 @noinline count_call(x::Int) = (CALLS[] += 1; x)
+macro check_scale()
+    return 1
+end
 @generated generated_caller(x) = :(plain(x) + 1)
 @generated generated_apart(x) = :(count_call(x) + 1)
 @noinline calls_generated_copy(y::Int) = generated_apart(1) + plain(y)
+@generated generated_scaled(x) = :(plain(x) * @check_scale())
+@generated generated_scaled_apart(x) = :(count_call(x) * @check_scale())
+@noinline calls_scaled_copy(y::Int) = generated_scaled_apart(1) + plain(y)
 
 instance(f) = Base.method_instance(f, Tuple{Int})
 
@@ -49,15 +61,34 @@ function describe(stop::Stop, mi::Core.MethodInstance)
     return mi in stop.list ? "list" : mi in stop.kept ? "kept" : haskey(stop.cone, mi) ? "cone" : "outside"
 end
 
+# Whether a note of `stop` says that a rule put `mi` into the list for the reason `key`, with the
+# method instance `read` of an entry of the trace.
+function has_rule_note(stop::Stop, key::String, mi::Core.MethodInstance, read::Core.MethodInstance)
+    return string("rule\t", key, "\t", mi, "\t", read) in stop.notes
+end
+
+# Whether a note of `stop` names `mi` as a member that a rule of the generators put into the list.
+function has_generator_note(stop::Stop, mi::Core.MethodInstance)
+    for note in stop.notes
+        startswith(note, "rule\tstop_generator") && occursin(string("\t", mi, "\t"), note) && return true
+    end
+    return false
+end
+
 recursion_a(3), calls_throws(2), calls_plain(1), generated_caller(1), calls_generated_copy(1)
+generated_scaled(1), calls_scaled_copy(1)
 const WORLD = Base.get_world_counter()
 const OLD_THROWS = instance(throws)
 const OLD_PLAIN = instance(plain)
-const CHANGED = Base.IdSet{Any}(Any[which(recursion_a, (Int,)), which(throws, (Int,)), which(plain, (Int,))])
+const CHANGED = Base.IdSet{Any}(Any[which(recursion_a, (Int,)), which(throws, (Int,)), which(plain, (Int,)),
+                                    only(methods(var"@check_scale"))])
 
 @noinline recursion_a(x::Int) = (nothing; x > 0 ? recursion_b(x - 1) + 1 : 0)
 @noinline throws(x::Int) = (nothing; x > 0 ? x : throw(ArgumentError("not positive")))
 @noinline plain(x::Int) = (nothing; x + 1)
+macro check_scale()
+    return 100
+end
 
 let stop = compute_stop(WORLD, CHANGED)
     println("counts: ", join((string(key, "=", stop.counts[key]) for key in sort!(collect(keys(stop.counts)))), " "))
@@ -72,20 +103,30 @@ let stop = compute_stop(WORLD, CHANGED)
           "($(describe(stop, caller_of_throws)), stop_exception = $(stop.counts["stop_exception"]))",
           caller_of_throws in stop.list && stop.counts["stop_exception"] >= 1)
     # In one process no code is in an image, so each caller is in the list as quiet code. A rule
-    # makes quiet code a member, and the count of quiet code goes down for each one.
+    # makes quiet code a member, and the count of quiet code goes down for each one. The quiet code
+    # is the caller of `plain`, and the two members whose generators give the same body.
     check("no rule reaches the caller of a changed function with a plain result ($(describe(stop, caller_of_plain)), " *
           "stop_in_no_image = $(stop.counts["stop_in_no_image"]))",
-          stop.counts["stop_in_no_image"] == 1 && !any(note -> endswith(note, string(caller_of_plain)), stop.notes))
+          stop.counts["stop_in_no_image"] == 3 && !any(note -> endswith(note, string(caller_of_plain)), stop.notes))
     check("no method instance of the cone has no trace (stop_no_trace = $(stop.counts["stop_no_trace"]))",
           stop.counts["stop_no_trace"] == 0)
-    check("D6: a generated method instance of the cone is in the list for its generator " *
-          "(stop_generator = $(stop.counts["stop_generator"]))",
-          instance(generated_caller) in stop.list && stop.counts["stop_generator"] == 1)
-    check("D6: a generated method instance outside the cone stays outside " *
-          "($(describe(stop, instance(generated_apart))))", !haskey(stop.cone, instance(generated_apart)))
-    check("D6: a method instance of the cone that holds a copy of a generated instance is in the list " *
-          "(stop_generator_copy = $(stop.counts["stop_generator_copy"]))",
-          instance(calls_generated_copy) in stop.list && stop.counts["stop_generator_copy"] == 1)
+    check("D6: each generated method instance of the cone has the body of its own instance " *
+          "(stop_generator = $(stop.counts["stop_generator"]))", stop.counts["stop_generator"] == 0)
+    check("D6: the rule keeps a generated method instance of the cone whose generator gives the same body " *
+          "($(describe(stop, instance(generated_caller))))", !has_generator_note(stop, instance(generated_caller)))
+    check("D6: a generated method instance of the cone whose generator gives another body is in the list",
+          has_rule_note(stop, "stop_generator_body", instance(generated_scaled), instance(generated_scaled)))
+    check("D6: generated method instances outside the cone stay outside",
+          !haskey(stop.cone, instance(generated_apart)) && !haskey(stop.cone, instance(generated_scaled_apart)))
+    check("D6: the rule keeps a member with a frame of a generated instance whose generator gives the same body " *
+          "($(describe(stop, instance(calls_generated_copy))))", !has_generator_note(stop, instance(calls_generated_copy)))
+    check("D6: a member with a frame of a generated instance whose generator gives another body is in the list",
+          has_rule_note(stop, "stop_generator_body", instance(calls_scaled_copy), instance(generated_scaled_apart)))
+    check("D6: the counts of the rule (stop_generator_body = $(stop.counts["stop_generator_body"]), " *
+          "stop_generator_limit = $(stop.counts["stop_generator_limit"]), " *
+          "stop_generator_runs = $(stop.counts["stop_generator_runs"]))",
+          stop.counts["stop_generator_body"] == 2 && stop.counts["stop_generator_limit"] == 0 &&
+          stop.counts["stop_generator_runs"] == 4)
 end
 
 # ── each rule alone ─────────────────────────────────────────────────────────
@@ -159,6 +200,79 @@ end
 check("D6: a method with a generator has one", has_generator(which(generated_plain, (Int,))))
 check("D6: a method with no generator has none", !has_generator(which(plain, (Int,))))
 check("D6: the definition of a method instance of a thunk has none", !has_generator(Main))
+
+# ── the rule of the generators on data that the check makes ─────────────────
+
+make_runs() = GeneratorRuns(Base.IdDict{Any, Any}(), Base.IdDict{Any, Any}(), 0, UInt64(0))
+make_trace(reads::Base.Compiler.GeneratedRead...) = Base.Compiler.ReadTrace(Core.svec(), Core.svec(), Core.svec(reads...))
+
+let mi = instance(generated_plain), world = Base.get_world_counter()
+    body = Base.Compiler.get_staged(mi, world)
+    same = Base.Compiler.GeneratedRead(mi, Base.Compiler.READ_BODY, Base.Compiler.get_staged(mi, world))
+    other = copy(body)
+    other.code[1] = nothing
+    check("D6: a member with a generator and no body of its own instance has no own body",
+          !has_own_body(make_trace(), mi) && has_own_body(make_trace(same), mi))
+    runs = make_runs()
+    check("D6: an entry with the same body gives no reason", find_generator_reason(runs, make_trace(same)) == ("", nothing))
+    check("D6: an entry with another body gives the reason of the body",
+          find_generator_reason(runs, make_trace(Base.Compiler.GeneratedRead(mi, Base.Compiler.READ_BODY, other))) ==
+          ("stop_generator_body", mi))
+    check("D6: an entry of a run that gave no body, against a body, gives the reason of the body",
+          find_generator_reason(runs, make_trace(Base.Compiler.GeneratedRead(mi, Base.Compiler.READ_BODY, nothing))) ==
+          ("stop_generator_body", mi))
+    check("D6: an entry of the limit method with the method that the run gives gives no reason",
+          find_generator_reason(runs, make_trace(Base.Compiler.GeneratedRead(mi, Base.Compiler.READ_LIMIT_METHOD, nothing))) ==
+          ("", nothing))
+    check("D6: an entry of the limit method with another method gives the reason of the limit",
+          find_generator_reason(runs, make_trace(Base.Compiler.GeneratedRead(mi, Base.Compiler.READ_LIMIT_METHOD,
+                                                                             which(plain, (Int,))))) ==
+          ("stop_generator_limit", mi))
+    check("D6: the stop runs the generator of a method instance once (stop_generator_runs = $(runs.count))", runs.count == 1)
+end
+
+# ── the compare of two results of a run of a generator ──────────────────────
+
+@generated function generated_loop(x)
+    quote
+        s = 0
+        for i in 1:3
+            s += x * @check_scale()
+        end
+        s
+    end
+end
+@generated generated_array(x) = :(x, $([1, 2, 3]))
+@generated generated_copied(x) = :(x, :(a + b))
+@generated generated_quoted(x) = :(x, $(QuoteNode(:(a + b))))
+
+# The statement of `body` with the head `head`, or `nothing`.
+function find_statement(body::Core.CodeInfo, head::Symbol)
+    for statement in body.code
+        statement isa Expr && statement.head === head && return statement
+    end
+    return nothing
+end
+
+let world = Base.get_world_counter()
+    run_twice(f) = (Base.Compiler.get_staged(instance(f), world), Base.Compiler.get_staged(instance(f), world))
+    first_run, second_run = run_twice(generated_loop)
+    check("compare: two runs of one generator give the same body", first_run !== second_run && is_same_body(first_run, second_run))
+    other = copy(first_run)
+    other.code[1] = nothing
+    check("compare: a body with another statement is not the same", !is_same_body(first_run, other))
+    check("compare: a body with an array in a statement is not the same", !is_same_body(run_twice(generated_array)...))
+    copied_first, copied_second = run_twice(generated_copied)
+    a, b = find_statement(copied_first, :copyast), find_statement(copied_second, :copyast)
+    check("compare: the expressions under a :copyast of two runs are two objects",
+          a !== nothing && b !== nothing && a.args[1].value !== b.args[1].value)
+    check("compare: an expression under a :copyast compares part by part", is_same_body(copied_first, copied_second))
+    check("compare: an expression that the generator puts in as a value is not the same",
+          !is_same_body(run_twice(generated_quoted)...))
+    check("compare: nothing is not the same as a body", !is_same_body(nothing, first_run) && !is_same_body(first_run, nothing))
+    check("compare: nothing is the same as nothing", is_same_body(nothing, nothing))
+    check("compare: a DebugInfo is immutable, so === compares its fields", !ismutabletype(Core.DebugInfo))
+end
 
 # ── the new code of a file that names a member with no jump (N6) ────────────
 
