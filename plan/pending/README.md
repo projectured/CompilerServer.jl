@@ -89,8 +89,8 @@
   In the platform sample, each part gives the same result, the stop keeps the same code, and the
   last result of the large change comes 14.6 to 15.1 s after the edit, in place of 18.8 to
   18.9 s. The text is in the study `holder-tree`, "The exit of a compiler child".
-- The plan of the part `test_file_workload` is done (2026-12-14) on the branch `workload-waits`
-  of projectured-julia, not landed:
+- The plan of the part `test_file_workload` is done (2026-12-14), and its change is on `main` of
+  projectured-julia (`63869d9e4`):
   `plan/done/a-workload-step-waits-only-for-what-the-window-declares.md`. The part ended last in
   W1 and W2 and waited for about 90 % of its 5.6 s. A step now waits until one look sees the
   window quiet, in place of 0.25 s of quiet. A shorter tooltip delay changed the code that the

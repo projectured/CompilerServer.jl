@@ -391,7 +391,7 @@ takes 1.65 to 1.77 s. A warm run of its workload takes 5.27 to 5.55 s of wall ti
   dwell), which fires after 0.5 s: 1.5 s.
 
 **The change** (projectured-julia, plan `a-workload-step-waits-only-for-what-the-window-declares.md`,
-branch `workload-waits`, not landed). A wait ends at the first look that sees the window quiet.
+`main` at `63869d9e4`). A wait ends at the first look that sees the window quiet.
 The window is quiet when the last frame applied no input, and no wake, timer or input of the
 backend waits. These are what the editor and the backend declare. Probe 2 (`quiet_probe.jl`) ran
 the real workloads 32 times with the old wait: in 552 waits, no look saw the window busy again

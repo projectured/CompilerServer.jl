@@ -407,7 +407,7 @@ of D6, D7 and N6, and the parts give the same results
 The part `test_file_workload` then ended last after the medium and the large
 change, with 5.6 s, and it waited for about 90 % of that time. A step of a
 workload waited for 0.25 s of quiet. Now it waits until one look sees the
-window quiet (projectured-julia, branch `workload-waits`, not landed). The part
+window quiet (projectured-julia, `main` at `63869d9e4`). The part
 then takes 2.4 to 2.6 s. The last result comes 5.1 to 5.3 s after the medium
 change and 11.3 to 11.4 s after the large change, in place of 8.3 to 8.5 s and
 14.6 to 15.1 s, and the parts give the same results. A shorter tooltip delay
