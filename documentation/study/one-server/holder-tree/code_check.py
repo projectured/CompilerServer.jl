@@ -6,10 +6,11 @@ closures.
     python3 code_check.py FOLDER
 
 FOLDER holds `before-1.txt`, `before-2.txt`, `after-1.txt` and `after-2.txt`, the lists of
-`--trace-compile` of `code_check.jl`. The script writes `missing.txt` and `only-after.txt` into
-FOLDER and prints the counts.
+`--trace-compile` of `code_check.jl`, or each of them compressed (`.txt.gz`). The script
+writes `missing.txt` and `only-after.txt` into FOLDER and prints the counts.
 """
 
+import gzip
 import pathlib
 import sys
 
@@ -17,7 +18,11 @@ CHANGED = ("_wait_for_quiet_window", "run_application_workload", "_set_lowest_po
 
 
 def read_list(path):
-    return {line.rstrip("\n") for line in open(path) if line.startswith("precompile(")}
+    # A list of a record is compressed: `before-1.txt.gz`.
+    packed = pathlib.Path(str(path) + ".gz")
+    opened = gzip.open(packed, "rt") if packed.exists() else open(path)
+    with opened as lines:
+        return {line.rstrip("\n") for line in lines if line.startswith("precompile(")}
 
 
 def main():
