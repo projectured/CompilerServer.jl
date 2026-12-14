@@ -1,6 +1,8 @@
 # The stop closes each door that the read found
 
-> **Status (2026-12-14): approved, in work.** The owner said "yes, implement the plan".
+> **Status (2026-12-14): stopped at C8 by section 7.** C1 to C7 are done. In C8, the bar of 10 %
+> does not hold for W1: its last result comes 10.9 s and 10.7 s after the edit, and 8.2 s and
+> 8.1 s before the rules. C9 is not done. The owner said "yes, implement the plan".
 >
 > The owner said "yes, write the plan for the rules" to the question "Do you want me to write a
 > plan that puts the rules of D6, D7 (in the compiler) and N6 into the stop, or go on to the exit
@@ -424,10 +426,49 @@ Facts of this step:
   and in the mode of the stop the larger list of a base holder changes which code is valid
   before the next change. The exact cause was not examined.
 
-### C8 The measure
+### C8 The measure — stopped (2026-12-14): one bar does not hold
 
-1. One run with an empty store (`close-8a`), and one run with the full store (`close-8b`).
-2. **The check:** each bar of section 6 holds.
+1. ~~One run with an empty store (`close-8a`), and one run with the full store (`close-8b`).~~
+   Done: the records `close-8a` and `close-8b`. In each run, each of the 46 test parts ends with
+   `done`, the stock check refuses no code, no part compiles an old body, no load adds one, and
+   no member fails the test of the summaries. The counts of the stop are those of `close-5`.
+2. **The check:**
+
+   | The measure | The stock way | `current-5a` | `close-8a` | `current-5b` | `close-8b` |
+   | --- | --- | --- | --- | --- | --- |
+   | The edit to the last result, W0 / W1 / W2 | 56.4 / 26.1 / 113.9 s | 2.2 / 8.2 / 18.3 s | 2.3 / 10.9 / 19.2 s | 2.2 / 8.1 / 18.5 s | 2.3 / 10.7 / 19.0 s |
+   | The three worktrees are ready | 284.6 s | 58.5 s | 63.3 s | 13.5 s | 13.8 s |
+   | The peak of the sum of Pss after the edit | 12,033 MB | 2,812 MB | 3,133 MB | 2,974 MB | 3,145 MB |
+   | The processor time after the edit | 301 s | 40 s | 49 s | 41 s | 47 s |
+
+   - **The first bar holds:** each measure of `close-8a` and `close-8b` is better than the stock
+     way.
+   - **The second bar does not hold for W1.** Its last result comes 33 % later than in
+     `current-5a` and 32 % later than in `current-5b`. The bar is 10 %. W0 comes 5 % later in
+     each run, and W2 comes 5 % and 3 % later.
+3. **The cause:** the compiler child of W1 needs 4.7 s and 4.6 s (2.1 s in `current-5a` and in
+   `current-5b`). Part b of the rule of D6 puts 2 members into the list of W1:
+   - `test_roster_table()`, which holds a copy of an instance of `Base.structdiff`. Its machine
+     code has 384,126 bytes of the 544,532 bytes in the file of W1.
+   - `var"#_make_application_editor#kw_body#17"`, which holds a copy of an instance of `merge`.
+     Its machine code has 7,179 bytes.
+
+   Before the rules, the stop kept the two. The compiler child of W2 needs 12.1 s and 11.9 s
+   (11.3 s and 11.4 s): its file had large test functions before the rules too.
+4. **By section 7, the work stops here.** C9 is not done. The rules of D6 and N6 are in
+   `stop.jl`, and the rule of D7 is on the branch `atomic-copies`. The study and the other
+   documents still say that the rules are proposed.
+
+Facts of this step:
+
+- The generators of part b in `close-8a`, as the count of the members in B1 / B2 / W1 / W2:
+  `Base.structdiff` 7 / 38 / 1 / 44, `ntuple` with a `Val` 13 / 8 / 0 / 18, and `merge` of two
+  named tuples 3 / 4 / 1 / 2. No member holds a copy of a generated method of a package.
+- The one member of part a is in W2.
+- Part b has no fact about the body that the generator gives: a member goes into the list when
+  it holds a copy. The body that `Base.structdiff` and `merge` give has no macro
+  (`base/namedtuple.jl:448-459` and `331-340`). The body that `ntuple` gives has the macro
+  `@ntuple` of `Base.Cartesian` (`base/ntuple.jl:65-72`).
 
 ### C9 The result goes into the study
 

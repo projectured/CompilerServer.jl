@@ -60,8 +60,15 @@
   atomic modify into the caller, with no trace entry (D7). One case is not sure: new code of a
   file and a jump that fails (N6). Each has a proposed rule, which is not in the stop. The proof
   that the kept code is correct stays open.
-- `the-stop-closes-each-door-that-the-read-found.md`: written (2026-12-14), not started; it
-  waits for the approval of the owner. The plan gives D6, D7 and N6 a rule each. The rules of D6
+- `the-stop-closes-each-door-that-the-read-found.md`: approved (2026-12-14), and stopped at its
+  step C8 by its section 7. The steps C1 to C7 are done: each probe gives the result of stock
+  with the rules, the check of the kept code finds no new different source, and each part ends
+  with `done` when each jump fails. In C8, each measure is better than the stock way, but the
+  last result of W1 comes 10.9 s and 10.7 s after the edit, 33 % and 32 % later than before the
+  rules, and the bar is 10 %. The cause is the second part of the rule of D6: it puts a large
+  test function into the list, because the function holds a copy of `Base.structdiff`. The step
+  C9 is not done, so the study still says that the rules are proposed. The plan gives D6, D7 and
+  N6 a rule each. The rules of D6
   and N6 go into `stop.jl`. The rule of D7 is a change of the compiler on a new local branch of
   Julia: the trace of a caller names each callee that the pass of an atomic modify can copy. The
   plan gives two rules a more exact form than the study: the rule of D6 gets a second part, for a
