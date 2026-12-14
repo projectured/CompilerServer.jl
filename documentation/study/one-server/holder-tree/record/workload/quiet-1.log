@@ -1,0 +1,198 @@
+[bounded-run 12:35:41] start: tool/julia-worktree run ../projectured-julia-copy-parent -- julia --startup-file=no --threads=2,1 --project=environment/all /tmp/claude-1001/s/421217165284/scratchpad/quiet_window_probe.jl | folder /home/projectured/workspace/projectured-julia, cap 12.0G, cores 8-11, bound 1h00m
+Precompiling ProjecturedAll...
+  25 dependencies successfully precompiled in 15 seconds. 10 already precompiled.
+types 15: BookDocument Chart GraphGraph File File File File File File File File File File ResearchQuestion WorkflowStep
+┌ Warning: [frame] a frame took 3.21 s, 1.59 s of it in the drain of InboxFeed
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 3.94 s, 2.13 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 2.88 s, 2.11 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 6.28 s, 5.37 s of it in the operation compound(2): compound(2): InvokeAction + compound(4): set .layers = Array + set .shown = 0 + set .source = nothing + set .window = nothing + set .waiting = Tuple
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 3.49 s, 1.8 s of it in the drain of InboxFeed
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 5.91 s, 3.45 s of it in the drain of InboxFeed
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 5.58 s, 5.57 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 3.63 s, 3.62 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.24 s, 1.03 s of it in the drain of InboxFeed
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.72 s, 1.37 s of it in the operation OpenFile
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.21 s, 1.21 s of it in the operation OpenFile
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.55 s, 1.53 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.59 s, 1.58 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 5.35 s, 5.13 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 3.88 s, 3.86 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.91 s, 1.58 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.02 s, 1.01 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 2.84 s, 2.8 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 2.61 s, 1.8 s of it in the operation SubmitDraftTurn
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.16 s, 1.15 s of it in the drain of InboxFeed
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 2.83 s, 1.74 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.31 s, 1.31 s of it in the drain of InboxFeed
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 2.75 s, 2.18 s of it in the drain of AgentEventFeed
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 3.55 s, 2.82 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.09 s, 0.68 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 2.03 s, 0.77 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 2.52 s, 2.47 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.53 s, 1.52 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: The agent did not stop.
+│   exception =
+│    MethodError: no method matching stop_agent_connection!(::Nothing)
+│    The function `stop_agent_connection!` exists, but no method is defined for this combination of argument types.
+└ @ ProjecturedPlatform.AssistantModule ~/.cache/julia-work/projectured-julia/source/platform/assistant/ExternalAgentTurn.jl:790
+-- window workload, first: 205.97 s
+== window workload, first: waits 86, seconds 126.87, looks after the first quiet look 1481, frames between two of them [1 => 1481], busy looks after a quiet look 0
+┌ Warning: The agent did not stop.
+│   exception =
+│    MethodError: no method matching stop_agent_connection!(::Nothing)
+│    The function `stop_agent_connection!` exists, but no method is defined for this combination of argument types.
+└ @ ProjecturedPlatform.AssistantModule ~/.cache/julia-work/projectured-julia/source/platform/assistant/ExternalAgentTurn.jl:790
+-- window workload: 46.55 s
+== window workload: waits 76, seconds 45.12, looks after the first quiet look 1569, frames between two of them [1 => 1565, 2 => 4], busy looks after a quiet look 0
+   wait 60: busy 0.039 s, frames [2, 2, 1, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] relapses String[]
+┌ Warning: [frame] a frame took 1.39 s, 1.39 s of it in the operation OpenFile
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.05 s, 0.73 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.06 s, 0.74 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.28 s, 1.28 s of it in the operation SaveFile
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+-- BookDocument, first: 11.09 s
+== BookDocument, first: waits 13, seconds 9.95, looks after the first quiet look 257, frames between two of them [1 => 257], busy looks after a quiet look 0
+-- BookDocument: 5.46 s
+== BookDocument: waits 13, seconds 5.0, looks after the first quiet look 279, frames between two of them [1 => 279], busy looks after a quiet look 0
+┌ Warning: [frame] a frame took 1.36 s, 1.36 s of it in the operation OpenFile
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+-- Chart, first: 10.31 s
+== Chart, first: waits 13, seconds 9.69, looks after the first quiet look 264, frames between two of them [1 => 264], busy looks after a quiet look 0
+-- Chart: 5.87 s
+== Chart: waits 13, seconds 4.98, looks after the first quiet look 281, frames between two of them [1 => 281], busy looks after a quiet look 0
+┌ Warning: [frame] a frame took 5.16 s, 3.89 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.26 s, 0.58 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+-- GraphGraph, first: 14.12 s
+== GraphGraph, first: waits 13, seconds 13.51, looks after the first quiet look 254, frames between two of them [1 => 254], busy looks after a quiet look 0
+-- GraphGraph: 5.49 s
+== GraphGraph: waits 13, seconds 5.04, looks after the first quiet look 281, frames between two of them [1 => 281], busy looks after a quiet look 0
+┌ Warning: [frame] a frame took 1.03 s, 1.03 s of it in the operation OpenFile
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 4.7 s, 3.24 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.86 s, 1.32 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.1 s, 0.59 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 2.53 s, 2.53 s of it in the operation SaveFile
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+-- File, first: 17.55 s
+== File, first: waits 13, seconds 17.14, looks after the first quiet look 242, frames between two of them [1 => 242], busy looks after a quiet look 0
+-- File: 5.46 s
+== File: waits 13, seconds 5.05, looks after the first quiet look 276, frames between two of them [1 => 276], busy looks after a quiet look 0
+┌ Warning: [frame] a frame took 7.54 s, 7.54 s of it in the operation OpenFile
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 47.43 s, 45.88 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.74 s, 0.94 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.21 s, 1.07 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 20.63 s, 20.63 s of it in the operation SaveFile
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+-- File, first: 84.86 s
+== File, first: waits 13, seconds 84.37, looks after the first quiet look 242, frames between two of them [1 => 242], busy looks after a quiet look 0
+-- File: 5.53 s
+== File: waits 13, seconds 5.04, looks after the first quiet look 273, frames between two of them [1 => 273], busy looks after a quiet look 0
+┌ Warning: [frame] a frame took 1.27 s, 1.26 s of it in the operation SaveFile
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+-- File, first: 8.28 s
+== File, first: waits 13, seconds 7.78, looks after the first quiet look 259, frames between two of them [1 => 259], busy looks after a quiet look 0
+-- File: 5.98 s
+== File: waits 13, seconds 5.02, looks after the first quiet look 282, frames between two of them [1 => 282], busy looks after a quiet look 0
+┌ Warning: [frame] a frame took 4.62 s, 4.62 s of it in the operation OpenFile
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+-- File, first: 12.0 s
+== File, first: waits 13, seconds 11.57, looks after the first quiet look 257, frames between two of them [1 => 257], busy looks after a quiet look 0
+-- File: 5.4 s
+== File: waits 13, seconds 4.96, looks after the first quiet look 277, frames between two of them [1 => 277], busy looks after a quiet look 0
+┌ Warning: [frame] a frame took 1.24 s, 1.24 s of it in the operation OpenFile
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 5.34 s, 3.66 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+-- File, first: 13.4 s
+== File, first: waits 13, seconds 12.4, looks after the first quiet look 261, frames between two of them [1 => 261], busy looks after a quiet look 0
+-- File: 5.58 s
+== File: waits 13, seconds 5.06, looks after the first quiet look 280, frames between two of them [1 => 280], busy looks after a quiet look 0
+┌ Warning: [frame] a frame took 2.72 s, 2.72 s of it in the operation OpenFile
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.57 s, 1.01 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 2.39 s, 2.39 s of it in the operation SaveFile
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+-- File, first: 12.93 s
+== File, first: waits 13, seconds 12.38, looks after the first quiet look 256, frames between two of them [1 => 256], busy looks after a quiet look 0
+-- File: 5.5 s
+== File: waits 13, seconds 5.02, looks after the first quiet look 283, frames between two of them [1 => 283], busy looks after a quiet look 0
+┌ Warning: [frame] a frame took 2.93 s, 2.93 s of it in the operation OpenFile
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 2.2 s, 1.96 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.9 s, 1.9 s of it in the operation SaveFile
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+-- File, first: 13.03 s
+== File, first: waits 13, seconds 12.55, looks after the first quiet look 258, frames between two of them [1 => 258], busy looks after a quiet look 0
+-- File: 5.43 s
+== File: waits 13, seconds 5.0, looks after the first quiet look 279, frames between two of them [1 => 279], busy looks after a quiet look 0
+┌ Warning: [frame] a frame took 1.55 s, 0.98 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+-- File, first: 8.81 s
+== File, first: waits 13, seconds 8.37, looks after the first quiet look 255, frames between two of them [1 => 255], busy looks after a quiet look 0
+-- File: 5.38 s
+== File: waits 13, seconds 4.96, looks after the first quiet look 279, frames between two of them [1 => 279], busy looks after a quiet look 0
+┌ Warning: [frame] a frame took 1.81 s, 1.2 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+-- File, first: 9.43 s
+== File, first: waits 13, seconds 9.01, looks after the first quiet look 259, frames between two of them [1 => 259], busy looks after a quiet look 0
+-- File: 5.48 s
+== File: waits 13, seconds 4.98, looks after the first quiet look 280, frames between two of them [1 => 280], busy looks after a quiet look 0
+-- File, first: 5.55 s
+== File, first: waits 13, seconds 4.99, looks after the first quiet look 282, frames between two of them [1 => 282], busy looks after a quiet look 0
+-- File: 5.85 s
+== File: waits 13, seconds 5.01, looks after the first quiet look 280, frames between two of them [1 => 280], busy looks after a quiet look 0
+┌ Warning: [frame] a frame took 3.01 s, 2.33 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+-- ResearchQuestion, first: 9.86 s
+== ResearchQuestion, first: waits 13, seconds 9.38, looks after the first quiet look 251, frames between two of them [1 => 251], busy looks after a quiet look 0
+-- ResearchQuestion: 5.38 s
+== ResearchQuestion: waits 13, seconds 4.98, looks after the first quiet look 278, frames between two of them [1 => 278], busy looks after a quiet look 0
+┌ Warning: [frame] a frame took 2.01 s, 1.24 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+-- WorkflowStep, first: 8.27 s
+== WorkflowStep, first: waits 13, seconds 7.67, looks after the first quiet look 258, frames between two of them [1 => 258], busy looks after a quiet look 0
+-- WorkflowStep: 5.52 s
+== WorkflowStep: waits 13, seconds 5.02, looks after the first quiet look 281, frames between two of them [1 => 281], busy looks after a quiet look 0
+[bounded-run 12:45:51] end: exit, exit code 0, 10m10s, peak 3.2G
