@@ -76,6 +76,13 @@
   gives the sources of a compile to the code generator. Each probe gets the cases of its rule,
   and the tree runs with the rules, with the check of the kept code, and with an option that
   makes each jump fail.
+- `the-stop-compares-the-body-that-a-generator-gives.md`: written (2026-12-14), not started; it
+  waits for the approval of the owner. It gives the rule of D6 its exact form, so that the bar
+  of W1 holds again. The compiler stores, in the trace of a code instance, what each run of a
+  generator gave: a new branch of Julia, `generated-bodies`. After a change, the stop runs the
+  generator again and compares, and a member goes into the list only when the generator gives
+  another body. This one rule takes the place of the two parts of the rule of D6. The last two
+  steps of the plan are the measure and the text of the study of the plan above.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its
