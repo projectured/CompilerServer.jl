@@ -8,7 +8,8 @@ closures.
 FOLDER holds `before-1.txt`, `before-2.txt`, `after-1.txt` and `after-2.txt`, the lists of
 `--trace-compile` of `code_check.jl`, or each of them compressed (`.txt.gz`). The script
 writes `missing.txt` and `only-after.txt` into FOLDER and prints the counts. With SIDE
-(`wait` or `pointer`, a half of the change), it compares `SIDE-1.txt` and `SIDE-2.txt` in
+(`wait` or `pointer`, a half of the change, or `apart`, the change with a tooltip delay of 0.2 s
+and a double click time of 0.1 s), it compares `SIDE-1.txt` and `SIDE-2.txt` in
 place of the lists of after, and writes `missing-SIDE.txt` and `only-SIDE.txt`.
 """
 

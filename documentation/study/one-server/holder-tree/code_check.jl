@@ -7,7 +7,7 @@
 #
 #     bounded-run start NAME --memory 12G --cores 4 --time 40m -- \
 #       tool/julia-worktree run WORKTREE -- julia --startup-file=no --threads=2,1 \
-#       --trace-compile=LIST --project=environment/all $S/code_check.jl before|after|wait|pointer
+#       --trace-compile=LIST --project=environment/all $S/code_check.jl before|after|wait|pointer|apart
 #
 # `code_check.py` compares the lists.
 using ProjecturedAll
@@ -16,12 +16,21 @@ const AM = ProjecturedPlatform.ApplicationModule
 using ProjecturedPlatform.DisplayModule: collect_workload_file_types
 
 const SIDE = only(ARGS)
-SIDE in ("before", "after", "wait", "pointer") || error("The argument is before, after, wait or pointer.")
+SIDE in ("before", "after", "wait", "pointer", "apart") ||
+    error("The argument is before, after, wait, pointer or apart.")
 
 # Each half of the change on its own: `wait` has the new wait and the old pointer limits, and
-# `pointer` has the old wait and the new pointer limits.
-const NEW_WAIT = SIDE in ("after", "wait")
-const POINTER_LIMITS = SIDE in ("after", "pointer")
+# `pointer` has the old wait and the new pointer limits. `apart` has the new wait, a tooltip
+# delay of 0.2 s and a double click time of 0.1 s, so that the two timers fire in different
+# frames.
+const NEW_WAIT = SIDE in ("after", "wait", "apart")
+const POINTER_LIMITS = SIDE in ("after", "pointer", "apart")
+const SET_POINTER_LIMITS = SIDE == "apart" ?
+    :(let pointer = get_settings_group!(settings, PointerSettings)
+          pointer.dwell_delay = 0.2
+          pointer.multi_click_max_interval = 0.1
+      end) :
+    :(_set_lowest_pointer_limits!(settings))
 
 if NEW_WAIT
     @eval AM function _wait_for_quiet_window(editor, deadline::Float64)
@@ -53,7 +62,7 @@ if POINTER_LIMITS
                 write(joinpath(directory, name), text)
             end
             settings = make_application_settings(nothing; assistant = :none, mcp = false)
-            _set_lowest_pointer_limits!(settings)
+            $SET_POINTER_LIMITS
             logger = Base.CoreLogging.ConsoleLogger(stderr, Base.CoreLogging.Warn)
             editor = Base.CoreLogging.with_logger(logger) do
                 run_editor!(; wait = false) do
