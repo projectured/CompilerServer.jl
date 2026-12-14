@@ -1,0 +1,22 @@
+MethodInstance for ProjecturedPlatformTest._make_sized_picture_file(::String, ::Int64, ::Int64)
+1  %new(ProjecturedKernel.EditorModule.BackgroundSource, ProjecturedPlatformTest.var"#_make_sized_picture_file##0#_make_sized_picture_file##1"(), "the pixels of a sized test picture")
+2  %new(ProjecturedKernel.EditorModule.BackgroundSource, ProjecturedPlatformTest.var"#_make_sized_picture_file##2#_make_sized_picture_file##3"(), "the sizes of sized test pictures")
+3  $(Expr(:invoke, MethodInstance for ProjecturedPlatform.StyleModule._make_image(::String, ::ProjecturedKernel.EditorModule.BackgroundSource, ::ProjecturedKernel.EditorModule.BackgroundSource), ProjecturedPlatform.StyleModule._make_image, Core.Argument(2), :(%1), :(%2)))
+4  Core.tuple(_3, _4)
+5  Base.getfield(ProjecturedKernel.DocumentModule._DECLARED_TYPE_CHECK_MODE, :x)
+6  ProjecturedKernel.DocumentModule.:(===)(%5, :off)
+7  goto %9 if not %6
+8  goto %16
+9  Base.getfield(ProjecturedKernel.DocumentModule._DECLARED_TYPE_CHECK_MODE, :x)
+10  ProjecturedKernel.DocumentModule.:(===)(%9, :off)
+11  goto %13 if not %10
+12  goto %14
+13  goto %14
+14  φ (%12 => %4, %13 => %4)
+15  goto %16
+16  φ (%8 => %4, %15 => %14)
+17  ProjecturedPlatform.StyleModule.getfield(%3, :natural_size)
+18  $(Expr(:invoke, MethodInstance for setindex!(::ProjecturedKernel.CellModule.Cell, ::Tuple{Int64, Int64}), BindingPartition(for Base.setindex!: 999:∞ [exported] - constant binding), :(%17), :(%16)))
+19  goto %20
+20  $(Expr(:invoke, MethodInstance for (ProjecturedPlatform.SerializationModule.File{ProjecturedPlatform.StyleModule.ImageFileFormat})(::String, ::ProjecturedPlatform.StyleModule.Image{ProjecturedKernel.CellModule.Cell, ProjecturedKernel.CellModule.Cell, ProjecturedKernel.CellModule.Cell, ProjecturedKernel.CellModule.Cell, ProjecturedKernel.CellModule.Cell, ProjecturedKernel.CellModule.Cell, ProjecturedKernel.CellModule.Cell, ProjecturedKernel.CellModule.Cell, ProjecturedKernel.CellModule.Cell, ProjecturedKernel.CellModule.Cell}), BindingPartition(for ProjecturedPlatform.StyleModule.ImageFile: 44350:∞ [exported] - constant binding), Core.Argument(2), :(%3)))
+21  return %20

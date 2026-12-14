@@ -345,7 +345,7 @@ Facts of this step:
   rule of D6 puts 23, 69, 2 and 113 method instances into the list of B1, B2, W1 and W2.
 - **The cone is not the same as in `current-5a`.** It is 5, 22 and 39 method instances smaller in
   B2, W1 and W2. `current-5a` and `current-5b` have the same cone, from the same package files.
-  The new Julia compiled the package files again. The cause of the difference was not examined.
+  The Julia is not the cause (C7).
 - **The count is small, but the time is not.** The last result comes 2.3 / 11.1 / 19.3 s after
   the edit in W0 / W1 / W2 (2.2 / 8.2 / 18.3 s in `current-5a`). The compiler child of W1 needs
   5.0 s (2.1 s in `current-5a`), that of B1 4.5 s (2.1 s), that of B2 5.8 s (3.9 s), and that of
@@ -405,11 +405,24 @@ Facts of this step:
   and `merge` of two named tuples 3 / 4 / 1 / 1. Each of the three is a method of `Base`. The
   member `test_roster_table()` of B1 holds a copy of `Base.structdiff`.
 
-### C7 The check of the kept code
+### C7 The check of the kept code — done (2026-12-14)
 
-1. One run with `--check-stop` (`close-7`).
-2. **The check:** the kept method instances with a different source are among those of
-   `current-4` (1 in B2, 12 in W2), and none has a different summary.
+1. ~~One run with `--check-stop` (`close-7`).~~ Done: the record `close-7`, with the tables
+   `check-*.tsv` and the sources of each different method instance.
+2. **The check — it holds:** the kept method instances with a different source are 0 / 1 / 0 / 6
+   in B1 / B2 / W1 / W2. Each of them is among those of `current-4` (1 in B2, 12 in W2). No kept
+   method instance has a different summary, and each has new code and a new source to compare.
+   The check compares the source of 3,498 / 7,946 / 3,738 / 13,845 kept method instances.
+
+Facts of this step:
+
+- The other 6 method instances of W2 in `current-4` are `_is_no_edit` and five instances of
+  `is_undo_step`. They are not kept in `close-7`: the list of W2 has 113 members more.
+- The cone of each holder in `close-7` is the same as in `current-4` (7,010 / 20,755 / 8,379 /
+  49,201), with the same Julia and the same package files as in `close-5`. So the Julia is not
+  the cause of the smaller cone of W1 and W2 in `close-5`. W1 and W2 are copies of B1 and B2,
+  and in the mode of the stop the larger list of a base holder changes which code is valid
+  before the next change. The exact cause was not examined.
 
 ### C8 The measure
 

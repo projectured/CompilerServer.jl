@@ -1,0 +1,75 @@
+MethodInstance for ProjecturedKernel.ReferenceModule._make_copied_rest(::ProjecturedKernel.ReferenceModule.ConcreteReference)
+1  ProjecturedKernel.ReferenceModule.getfield(_2, :head)
+2  $(Expr(:invoke, MethodInstance for getindex(::ProjecturedKernel.CellModule.Cell), BindingPartition(for Base.getindex: 909:∞ [exported] - constant binding), :(%1)))
+3  ProjecturedKernel.ReferenceModule.getfield(_2, :tail)
+4  $(Expr(:invoke, MethodInstance for getindex(::ProjecturedKernel.CellModule.Cell), BindingPartition(for Base.getindex: 909:∞ [exported] - constant binding), :(%3)))
+5  %new(ProjecturedKernel.CellModule.Cell, ProjecturedKernel.ReferenceModule.nothing, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule._VALID, false, false, 0x00000000, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule.nothing)
+6  ProjecturedKernel.ReferenceModule.isa(%2, ProjecturedKernel.CellModule.AbstractCell)
+7  goto %10 if not %6
+8  Core.PiNode(:(%2), ProjecturedKernel.CellModule.AbstractCell)
+9  goto %27
+10  (isa)(%2, ProjecturedKernel.CellModule.Computation)
+11  goto %24 if not %10
+12  Core.PiNode(:(%2), ProjecturedKernel.CellModule.Computation)
+13  %new(ProjecturedKernel.CellModule.Cell)
+14  Base.setfield!(%13, :value, ProjecturedKernel.CellModule.nothing)
+15  Base.getfield(%12, :computation)
+16  Base.setfield!(%13, :computation, %15)
+17  Base.setfield!(%13, :state, ProjecturedKernel.CellModule._INVALID)
+18  Base.setfield!(%13, :is_provisional, false)
+19  Base.setfield!(%13, :is_asking_again, false)
+20  Base.setfield!(%13, :swept_length, 0x00000000)
+21  Base.setfield!(%13, :dependencies, ProjecturedKernel.CellModule.nothing)
+22  Base.setfield!(%13, :dependents, ProjecturedKernel.CellModule.nothing)
+23  goto %26
+24  %new(ProjecturedKernel.CellModule.Cell, %2, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule._VALID, false, false, 0x00000000, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule.nothing)
+25  goto %26
+26  φ (%23 => %13, %25 => %24)
+27  φ (%9 => %8, %26 => %26)
+28  %27 isa ProjecturedKernel.CellModule.Cell
+29  goto %31 if not %28
+30  goto %38
+31  (isa)(%27, ProjecturedKernel.CellModule.Cell)
+32  goto %35 if not %31
+33  Core.PiNode(:(%27), ProjecturedKernel.CellModule.Cell)
+34  goto %37
+35  Core.throw_methoderror(Base.convert, ProjecturedKernel.CellModule.Cell, %27)
+36  unreachable
+37  nothing
+38  φ (%30 => %27, %37 => %33)
+39  ProjecturedKernel.ReferenceModule.isa(%4, ProjecturedKernel.CellModule.AbstractCell)
+40  goto %43 if not %39
+41  Core.PiNode(:(%4), ProjecturedKernel.CellModule.AbstractCell)
+42  goto %60
+43  (isa)(%4, ProjecturedKernel.CellModule.Computation)
+44  goto %57 if not %43
+45  Core.PiNode(:(%4), ProjecturedKernel.CellModule.Computation)
+46  %new(ProjecturedKernel.CellModule.Cell)
+47  Base.setfield!(%46, :value, ProjecturedKernel.CellModule.nothing)
+48  Base.getfield(%45, :computation)
+49  Base.setfield!(%46, :computation, %48)
+50  Base.setfield!(%46, :state, ProjecturedKernel.CellModule._INVALID)
+51  Base.setfield!(%46, :is_provisional, false)
+52  Base.setfield!(%46, :is_asking_again, false)
+53  Base.setfield!(%46, :swept_length, 0x00000000)
+54  Base.setfield!(%46, :dependencies, ProjecturedKernel.CellModule.nothing)
+55  Base.setfield!(%46, :dependents, ProjecturedKernel.CellModule.nothing)
+56  goto %59
+57  %new(ProjecturedKernel.CellModule.Cell, %4, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule._VALID, false, false, 0x00000000, ProjecturedKernel.CellModule.nothing, ProjecturedKernel.CellModule.nothing)
+58  goto %59
+59  φ (%56 => %46, %58 => %57)
+60  φ (%42 => %41, %59 => %59)
+61  %60 isa ProjecturedKernel.CellModule.Cell
+62  goto %64 if not %61
+63  goto %71
+64  (isa)(%60, ProjecturedKernel.CellModule.Cell)
+65  goto %68 if not %64
+66  Core.PiNode(:(%60), ProjecturedKernel.CellModule.Cell)
+67  goto %70
+68  Core.throw_methoderror(Base.convert, ProjecturedKernel.CellModule.Cell, %60)
+69  unreachable
+70  nothing
+71  φ (%63 => %60, %70 => %66)
+72  %new(ProjecturedKernel.ReferenceModule.ConcreteReference, %5, %38, %71)
+73  goto %74
+74  return %72

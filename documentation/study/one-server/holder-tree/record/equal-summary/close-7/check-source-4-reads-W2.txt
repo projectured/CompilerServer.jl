@@ -1,0 +1,19 @@
+MethodInstance for ProjecturedKernel.ReferenceModule._fold_reference_types(::ProjecturedKernel.ReferenceModule.EmptyReference, ::Any)
+old code
+copy	MethodInstance for getproperty(::ProjecturedKernel.ReferenceModule.EmptyReference, ::Symbol)	list, stored source
+copy	MethodInstance for ProjecturedKernel.ReferenceModule.EmptyReference(::Any)	outside, no source (UInt8)
+edge	MethodInstance for getproperty(::ProjecturedKernel.ReferenceModule.EmptyReference, ::Symbol)	list, stored source
+edge	MethodInstance for getindex(::ProjecturedKernel.CellModule.Cell)	kept, stored source
+edge	MethodInstance for ProjecturedKernel.ReferenceModule.EmptyReference(::Any)	outside, no source (UInt8)
+new code
+copy	MethodInstance for getproperty(::ProjecturedKernel.ReferenceModule.EmptyReference, ::Symbol)	list, stored source
+copy	MethodInstance for ProjecturedKernel.CellModule.Cell(::ProjecturedKernel.CellModule.Computation)	outside, stored source
+copy	MethodInstance for ProjecturedKernel.CellModule.Cell(::Any)	outside, stored source
+copy	MethodInstance for convert(::Core.TypeEgal{ProjecturedKernel.CellModule.Cell}, ::ProjecturedKernel.CellModule.Cell)	outside, stored source
+copy	MethodInstance for ProjecturedKernel.ReferenceModule.EmptyReference(::Any)	outside, no source (UInt8)
+edge	MethodInstance for getproperty(::ProjecturedKernel.ReferenceModule.EmptyReference, ::Symbol)	list, stored source
+edge	MethodInstance for getindex(::ProjecturedKernel.CellModule.Cell)	kept, stored source
+edge	MethodInstance for ProjecturedKernel.ReferenceModule.EmptyReference(::Any)	outside, no source (UInt8)
+edge	MethodInstance for ProjecturedKernel.CellModule.Cell(::ProjecturedKernel.CellModule.Computation)	outside, stored source
+edge	MethodInstance for ProjecturedKernel.CellModule.Cell(::Any)	outside, stored source
+edge	MethodInstance for convert(::Core.TypeEgal{ProjecturedKernel.CellModule.Cell}, ::ProjecturedKernel.CellModule.Cell)	outside, stored source
