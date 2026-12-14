@@ -1423,6 +1423,14 @@ safepoint at the entry to each code instance, as the JIT does. But then the
 pass also stops at the function of the modify when the image compiles it as a
 code instance of its own, so stock code gets slower.
 
+The plan `plan/pending/the-stop-closes-each-door-that-the-read-found.md` gives
+two of these rules a more exact form. The rule of D6 gets a second part: a
+method instance of the cone whose trace names a copy of a generated instance
+also goes into the list, because a frame with constant arguments runs the
+generator again. The rule of D7 goes where the compiler gives the sources of a
+compile to the code generator, and not into the inline step: that place reads
+the sources that the code generator reads.
+
 **What the read did not read:**
 
 - an image for more than one processor target, with the clones of

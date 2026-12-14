@@ -60,6 +60,15 @@
   atomic modify into the caller, with no trace entry (D7). One case is not sure: new code of a
   file and a jump that fails (N6). Each has a proposed rule, which is not in the stop. The proof
   that the kept code is correct stays open.
+- `the-stop-closes-each-door-that-the-read-found.md`: written (2026-12-14), not started; it
+  waits for the approval of the owner. The plan gives D6, D7 and N6 a rule each. The rules of D6
+  and N6 go into `stop.jl`. The rule of D7 is a change of the compiler on a new local branch of
+  Julia: the trace of a caller names each callee that the pass of an atomic modify can copy. The
+  plan gives two rules a more exact form than the study: the rule of D6 gets a second part, for a
+  caller that holds a copy of a generated instance, and the rule of D7 goes where the compiler
+  gives the sources of a compile to the code generator. Each probe gets the cases of its rule,
+  and the tree runs with the rules, with the check of the kept code, and with an option that
+  makes each jump fail.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its
