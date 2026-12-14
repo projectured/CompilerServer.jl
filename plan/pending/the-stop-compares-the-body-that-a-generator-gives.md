@@ -1,6 +1,10 @@
 # The stop compares the body that a generator gives
 
-> **Status (2026-12-14): approved, in work.** The owner said "yes, implement the plan".
+> **Status (2026-12-14): approved, and stopped at its step E4 by its section 7.** The owner said
+> "yes, implement the plan". E1 to E3 are done. In E4, the members of the case "only the callee
+> changes" are not kept: one field of the body, `has_image_globalref`, holds whether the module
+> of a global is in an image, and it is `false` in the process that compiled the package file and
+> `true` in the process that loads it. E5 to E8 are not done.
 >
 > The owner said "yes, write the plan for the exact form" to the question "Do you want me to
 > write a plan for the exact form of the second part of the rule of D6, or do you accept the
@@ -340,15 +344,58 @@ What the step made, and what it found:
   change gives it the result 100 in place of 1. The stop runs 4 generators in 1,583 μs (the first
   runs compile the generators).
 
-### E4 The probe with the rule
+### E4 The probe with the rule — stopped (2026-12-14): one item of the check does not hold
 
-1. Run the probe with the rule and the Julia of `generated-bodies`: the record
-   `exact-4-generator`.
+1. ~~Run the probe with the rule and the Julia of `generated-bodies`: the record
+   `exact-4-generator`.~~
 2. **The check — each item must hold:**
-   - Each case gives the result of stock, with each stub.
+   - Each case gives the result of stock, with each stub. **It holds** for the three cases with
+     both stubs.
    - In the case "the macro changes", `made` and `call_constant` are in the list by
-     `stop_generator_body`.
-   - In the case "only the callee changes", `made` and `call_constant` are kept.
+     `stop_generator_body`. **It holds.**
+   - In the case "only the callee changes", `made` and `call_constant` are kept. **It does not
+     hold.** `made`, `call_constant` and `made_weighted` are in the list by
+     `stop_generator_body`, in the cases `callee` and `generator-call`, with both stubs.
+
+So section 7 stops the work at this step.
+
+The result of the probe:
+
+| The case | Stock after the change | The list of the stop |
+| --- | --- | --- |
+| `macro` | `made(1) = 100`, `call_constant(2) = 102`, `made_weighted(1) = 1` | `made`, `call_constant`, `made_weighted` by `stop_generator_body` |
+| `callee` | `made(1) = 1`, `call_constant(2) = 3`, `made_weighted(1) = 1` | the same three, by `stop_generator_body` |
+| `generator-call` | `made(1) = 1`, `call_constant(2) = 3`, `made_weighted(1) = 1` | the same three, by `stop_generator_body` |
+
+The stop gives the result of stock in each case. Each trace holds the entry of its body: the
+trace of `call_constant` holds the body of `made_apart`, from its frame with a constant argument.
+The stop runs 3 generators in 1.5 to 1.9 ms.
+
+What the step found:
+
+- **One field differs, and only one.** A script compared the stored body of `made` and of
+  `made_weighted` with a new run, field by field. Each field is the same except
+  `has_image_globalref`: `false` in the stored body, `true` in the new run.
+- **The field holds a fact of the process, not of the generator.** `jl_code_for_staged` calls
+  `jl_resolve_definition_effects_in_ir`, and that function sets the field when a statement is a
+  `GlobalRef` to a module that is in an image (`src/method.c:592-596`). The run that the trace
+  holds was in the process that compiled the package file, where the module `GeneratorProbe` is
+  not in an image yet. In the process that loads the file, the module is in an image. So each
+  body of a generator of a package, in the package file of that package, differs from each
+  later run in this field.
+- **The field is derived from the statements, which the compare also compares.** Two bodies
+  whose `GlobalRef` statements are `===` name the same modules, so they can differ in this field
+  only by the state of those modules in the process.
+- **No reader of a body that inference takes reads the field.** The only reader is
+  `scan_new_method!` (`Compiler/src/bindinginvalidations.jl:178`), through
+  `has_image_globalref(m::Method)` (`base/runtime_internals.jl:2115`). It reads the stored
+  source of a method, to choose which methods a load scans for bindings. The compressed form of
+  an inferred source also holds the flag (`src/ircode.c:1034`), and no code reads it there.
+- **The generators of `Base` are not touched.** A second script compiled a package file with
+  callers of `Base.structdiff` and `merge`. Their traces hold no generated entry: each caller
+  takes the stored code of the callee, which the rule of the copy covers.
+- **Not examined:** whether the cost of W1 goes back to the bar with the rule. The tree did not
+  run.
 
 ### E5 The tree with the rule
 

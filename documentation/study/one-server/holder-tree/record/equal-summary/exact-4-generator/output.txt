@@ -1,0 +1,163 @@
+Julia: 54856e2c7e* (1.14.0-beta2.44)
+=== macro JuliaLowering stock
+mode: stock, case: macro
+the generator of made: Base.SyntaxGeneratedFunctionStub
+  the trace of made(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made(::Int64) body: a body of 5 statements]
+  the trace of made_apart(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of made_weighted(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_weighted(::Int64) body: a body of 5 statements]
+before the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+after the change: made(1) = 100, call_constant(2) = 102, made_weighted(1) = 1
+=== macro JuliaLowering stop
+mode: stop, case: macro
+the generator of made: Base.SyntaxGeneratedFunctionStub
+  the trace of made(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made(::Int64) body: a body of 5 statements]
+  the trace of made_apart(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of made_weighted(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_weighted(::Int64) body: a body of 5 statements]
+before the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+the stop: jump_pages=1 jump_pages_of_file=1 jumps=4 stop_added_methods=94 stop_cone=3 stop_cone_code=3 stop_generator_body=3 stop_generator_runs=3 stop_generator_us=1621 stop_list=4 stop_list_with_machine_code=4 stop_of_changed=1
+  made(::Int): in the list
+  made_apart(::Int): outside the cone
+  call_constant(::Int): in the list
+  made_weighted(::Int): in the list
+  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made(::Int64) | MethodInstance for GeneratorProbe.made(::Int64)
+  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.call_constant(::Int64) | MethodInstance for GeneratorProbe.made_apart(::Int64)
+  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made_weighted(::Int64) | MethodInstance for GeneratorProbe.made_weighted(::Int64)
+after the change: made(1) = 100, call_constant(2) = 102, made_weighted(1) = 1
+=== macro JuliaLowering: the stop gives the result of stock: true
+=== macro flisp stock
+mode: stock, case: macro
+the generator of made: Core.GeneratedFunctionStub
+  the trace of made(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made(::Int64) body: a body of 5 statements]
+  the trace of made_apart(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of made_weighted(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_weighted(::Int64) body: a body of 5 statements]
+before the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+after the change: made(1) = 100, call_constant(2) = 102, made_weighted(1) = 1
+=== macro flisp stop
+mode: stop, case: macro
+the generator of made: Core.GeneratedFunctionStub
+  the trace of made(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made(::Int64) body: a body of 5 statements]
+  the trace of made_apart(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of made_weighted(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_weighted(::Int64) body: a body of 5 statements]
+before the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+the stop: jump_pages=1 jump_pages_of_file=1 jumps=4 stop_added_methods=94 stop_cone=3 stop_cone_code=3 stop_generator_body=3 stop_generator_runs=3 stop_generator_us=1938 stop_list=4 stop_list_with_machine_code=4 stop_of_changed=1
+  made(::Int): in the list
+  made_apart(::Int): outside the cone
+  call_constant(::Int): in the list
+  made_weighted(::Int): in the list
+  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made(::Int64) | MethodInstance for GeneratorProbe.made(::Int64)
+  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.call_constant(::Int64) | MethodInstance for GeneratorProbe.made_apart(::Int64)
+  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made_weighted(::Int64) | MethodInstance for GeneratorProbe.made_weighted(::Int64)
+after the change: made(1) = 100, call_constant(2) = 102, made_weighted(1) = 1
+=== macro flisp: the stop gives the result of stock: true
+=== callee JuliaLowering stock
+mode: stock, case: callee
+the generator of made: Base.SyntaxGeneratedFunctionStub
+  the trace of made(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made(::Int64) body: a body of 5 statements]
+  the trace of made_apart(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of made_weighted(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_weighted(::Int64) body: a body of 5 statements]
+before the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+after the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+=== callee JuliaLowering stop
+mode: stop, case: callee
+the generator of made: Base.SyntaxGeneratedFunctionStub
+  the trace of made(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made(::Int64) body: a body of 5 statements]
+  the trace of made_apart(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of made_weighted(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_weighted(::Int64) body: a body of 5 statements]
+before the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+the stop: jump_pages=1 jump_pages_of_file=1 jumps=4 stop_added_methods=94 stop_cone=3 stop_cone_code=3 stop_generator_body=3 stop_generator_runs=3 stop_generator_us=1526 stop_list=4 stop_list_with_machine_code=4 stop_of_changed=1
+  made(::Int): in the list
+  made_apart(::Int): outside the cone
+  call_constant(::Int): in the list
+  made_weighted(::Int): in the list
+  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made(::Int64) | MethodInstance for GeneratorProbe.made(::Int64)
+  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.call_constant(::Int64) | MethodInstance for GeneratorProbe.made_apart(::Int64)
+  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made_weighted(::Int64) | MethodInstance for GeneratorProbe.made_weighted(::Int64)
+after the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+=== callee JuliaLowering: the stop gives the result of stock: true
+=== callee flisp stock
+mode: stock, case: callee
+the generator of made: Core.GeneratedFunctionStub
+  the trace of made(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made(::Int64) body: a body of 5 statements]
+  the trace of made_apart(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of made_weighted(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_weighted(::Int64) body: a body of 5 statements]
+before the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+after the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+=== callee flisp stop
+mode: stop, case: callee
+the generator of made: Core.GeneratedFunctionStub
+  the trace of made(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made(::Int64) body: a body of 5 statements]
+  the trace of made_apart(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of made_weighted(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_weighted(::Int64) body: a body of 5 statements]
+before the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+the stop: jump_pages=1 jump_pages_of_file=1 jumps=4 stop_added_methods=94 stop_cone=3 stop_cone_code=3 stop_generator_body=3 stop_generator_runs=3 stop_generator_us=1804 stop_list=4 stop_list_with_machine_code=4 stop_of_changed=1
+  made(::Int): in the list
+  made_apart(::Int): outside the cone
+  call_constant(::Int): in the list
+  made_weighted(::Int): in the list
+  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made(::Int64) | MethodInstance for GeneratorProbe.made(::Int64)
+  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.call_constant(::Int64) | MethodInstance for GeneratorProbe.made_apart(::Int64)
+  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made_weighted(::Int64) | MethodInstance for GeneratorProbe.made_weighted(::Int64)
+after the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+=== callee flisp: the stop gives the result of stock: true
+=== generator-call JuliaLowering stock
+mode: stock, case: generator-call
+the generator of made: Base.SyntaxGeneratedFunctionStub
+  the trace of made(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made(::Int64) body: a body of 5 statements]
+  the trace of made_apart(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of made_weighted(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_weighted(::Int64) body: a body of 5 statements]
+before the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+after the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+=== generator-call JuliaLowering stop
+mode: stop, case: generator-call
+the generator of made: Base.SyntaxGeneratedFunctionStub
+  the trace of made(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made(::Int64) body: a body of 5 statements]
+  the trace of made_apart(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of made_weighted(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_weighted(::Int64) body: a body of 5 statements]
+before the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+the stop: jump_pages=1 jump_pages_of_file=1 jumps=4 stop_added_methods=94 stop_cone=3 stop_cone_code=3 stop_generator_body=3 stop_generator_runs=3 stop_generator_us=1588 stop_list=4 stop_list_with_machine_code=4 stop_of_changed=1
+  made(::Int): in the list
+  made_apart(::Int): outside the cone
+  call_constant(::Int): in the list
+  made_weighted(::Int): in the list
+  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made(::Int64) | MethodInstance for GeneratorProbe.made(::Int64)
+  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.call_constant(::Int64) | MethodInstance for GeneratorProbe.made_apart(::Int64)
+  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made_weighted(::Int64) | MethodInstance for GeneratorProbe.made_weighted(::Int64)
+after the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+=== generator-call JuliaLowering: the stop gives the result of stock: true
+=== generator-call flisp stock
+mode: stock, case: generator-call
+the generator of made: Core.GeneratedFunctionStub
+  the trace of made(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made(::Int64) body: a body of 5 statements]
+  the trace of made_apart(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of made_weighted(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_weighted(::Int64) body: a body of 5 statements]
+before the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+after the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+=== generator-call flisp stop
+mode: stop, case: generator-call
+the generator of made: Core.GeneratedFunctionStub
+  the trace of made(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made(::Int64) body: a body of 5 statements]
+  the trace of made_apart(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
+  the trace of made_weighted(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_weighted(::Int64) body: a body of 5 statements]
+before the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+the stop: jump_pages=1 jump_pages_of_file=1 jumps=4 stop_added_methods=94 stop_cone=3 stop_cone_code=3 stop_generator_body=3 stop_generator_runs=3 stop_generator_us=1848 stop_list=4 stop_list_with_machine_code=4 stop_of_changed=1
+  made(::Int): in the list
+  made_apart(::Int): outside the cone
+  call_constant(::Int): in the list
+  made_weighted(::Int): in the list
+  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made(::Int64) | MethodInstance for GeneratorProbe.made(::Int64)
+  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.call_constant(::Int64) | MethodInstance for GeneratorProbe.made_apart(::Int64)
+  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made_weighted(::Int64) | MethodInstance for GeneratorProbe.made_weighted(::Int64)
+after the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
+=== generator-call flisp: the stop gives the result of stock: true
