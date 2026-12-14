@@ -395,6 +395,15 @@ stop keeps the same code, and the last result of the large change comes 18.3
 to 18.5 s after the edit. The change is on a local branch of the fork,
 `current-code`.
 
+The exit of a compiler child was then the largest part of the time of the large
+change: one partition of LLVM held one large test function and took 5.83 s on
+one thread. A change of Julia on the local branch `image-levels` gives each
+function of an image the level of its module, as the JIT does, and the tree
+gives the module of the tests level 0. The last result of the large change then
+comes 14.6 to 15.1 s after the edit, in place of 18.8 to 18.9 s with the rules
+of D6, D7 and N6, and the parts give the same results
+([holder-tree](holder-tree/README.md), "The exit of a compiler child").
+
 ### The server
 
 - `serve(socket)` (`src/server.jl:118`) is one server for one source tree. A
@@ -793,10 +802,9 @@ with plain folders for the worktrees. Each cell gives the range of its runs:
   the rule of one more case that was not sure (N6), are in the stop and in two
   more local changes of the compiler. With them, each probe gives the result
   of stock, and the stop keeps the same code as before them.
-- The exit of a compiler child, which is the largest part of the time of the
-  large change with the stop.
 - Collector threads in a compiler child, which need a change of Julia.
-- What the long piece of the work of LLVM holds, and a split of it.
+- A split of one large function for the work of LLVM, and the level 0 for the
+  code of the product.
 - A compiler child that does not mark again the 187 calls that no file gives an
   entry point, and that leaves out the code that the root compiled with the JIT.
 - The whole platform suite, and the suites of the domains, in the tree.

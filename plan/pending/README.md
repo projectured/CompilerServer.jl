@@ -79,13 +79,16 @@
   a different summary, and each measure holds its bar: the last result of the large change comes
   18.8 to 18.9 s after the edit. The text is in the study `equal-summary`, "The rules of D6, D7
   and N6".
-- `the-exit-compiles-the-code-of-the-tests-at-level-0.md`: approved (2026-12-14), in work. In the large change, the exit of the compiler child takes 7.0 s, and one partition of
-  LLVM with one test function, `test_widget_tree`, takes 5.83 s of it on one thread. The compile
-  of an image uses one level of optimization for the whole image, while the JIT uses the level
-  that a module declares. The plan makes the compile of an image use the level of each function,
-  on a new local branch of Julia `image-levels`, and the tree gives the module of the tests level
-  0. A probe shows the JIT compile of `test_widget_tree` at 2.06 s in place of 7.07 s, and the
-  same results for 11 test functions, of which six measure allocations.
+- The plan of the exit of the compiler child is done (2026-12-14):
+  `plan/done/the-exit-compiles-the-code-of-the-tests-at-level-0.md`. In the large change, one
+  partition of LLVM with one test function, `test_widget_tree`, took 5.83 s of the 7.0 s of the
+  exit. A change of Julia on the local branch `image-levels` gives each function of an image the
+  level that its module declares, as the JIT does, with partitions of its own for each level.
+  The option `--test-level 0` gives the module of the tests level 0. The tests of Julia pass as
+  on `generated-bodies`, and a fault of the fork in the partition path is fixed on the branch.
+  In the platform sample, each part gives the same result, the stop keeps the same code, and the
+  last result of the large change comes 14.6 to 15.1 s after the edit, in place of 18.8 to
+  18.9 s. The text is in the study `holder-tree`, "The exit of a compiler child".
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its

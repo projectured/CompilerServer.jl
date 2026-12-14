@@ -270,6 +270,114 @@ study, "The rules of D6, D7 and N6"). With them, the stop keeps the same code as
   (`rest_seconds`) and give 903 to 929 MB. The 773 to 1,174 MB of step 4 came from a sample
   at that moment.
 
+## The exit of a compiler child
+
+The plan `the-exit-compiles-the-code-of-the-tests-at-level-0.md`. The exit of a compiler child
+now makes the machine code of the tests at level 0, and the code of the product at level 1. The
+last result of the large change comes 3.8 s earlier with an empty store (15.1 s, against 18.9 s
+in `exact-7a`), and 4.2 s earlier with the full store (14.6 s, against 18.8 s in `exact-7b`).
+Each part gives the same result, and the stop keeps the same code. Each other measure is at
+most 5 % worse, or better.
+
+**The problem.** In the large change (W2 of the run `exit-1`), the edit to the last result takes
+19.0 s: the compiler child 11.94 s, the link 0.10 s, the load and the stop 1.14 s, and the parts
+5.81 s. The child works 4.71 s before its exit. The exit takes 7.04 s: 0.76 s for the collections,
+`jl_create_native` and the write of `Changes.ji`, then 6.28 s of LLVM. LLVM makes 18 partitions
+on 16 threads. One partition holds only the test function `test_widget_tree`, with 735,824 bytes
+of machine code, and takes 5.83 s: 3.28 s for the optimization and 2.43 s for the object file.
+Four more test functions take 1.04 to 2.15 s each, and the 13 other partitions take 0.26 to
+0.36 s each. A run of `test_widget_tree` takes 0.31 s. With `-time-passes` (run `exit-2`), the
+largest passes are `InstCombinePass` (2.75 s), the greedy register allocator (1.30 s) and the
+instruction selection of x86 (0.53 s).
+
+**The cause.** The JIT gives the code of a module the level that the module declares with
+`Base.Experimental.@optlevel` (`selectOptLevel` in `jitlayers.cpp`). The compile of an image used
+one level for the whole image (`aotcompile.cpp`).
+
+**The probe** (`level_probe.jl`, `record/exit/level-probe`). The JIT compile of the five test
+functions, with their inference:
+
+| The function | Level 1 | Level 0 | The interpreter | A run at level 1 / level 0 / in the interpreter |
+| --- | --- | --- | --- | --- |
+| `test_widget_tree` | 7.07 s | 2.06 s | 0.39 s | 0.124 / 0.123 / 0.22 s |
+| `test_roster_table` | 2.90 s | 1.34 s | 0.69 s | 0.66 / 0.58 / 1.05 s |
+| `test_primitive` | 1.35 s | 0.54 s | 0.12 s | |
+| `test_window_wrap` | 1.25 s | 0.55 s | 0.13 s | |
+| `test_tooltip_note` | 1.45 s | 0.81 s | 0.48 s | |
+
+Each variant gives the same counts of passes. Six test functions that count allocations with
+`@allocated` give the same counts at each level.
+
+**The change of Julia** is on the local branch `image-levels` (commit `42d934bcb5`, from
+`generated-bodies`):
+
+- The level of a function in an image is the level of the image, or the level that its module
+  declares when that is lower, and not below `--min-optlevel`. This is the rule of the JIT.
+- `partitionModule` puts the code of each level into partitions of its own. Each level gets a
+  share of the partitions by its weight, and at least one. A group of globals takes the lowest
+  level of its functions. A call does not join two functions into a group, so a callee of the
+  tests keeps the level of the image.
+- An image whose code has two levels has at least two shards.
+- `add_output_impl` makes a partition with the passes and the code generation of its level.
+- `JULIA_IMAGE_TIMINGS` names the level of each shard, and prints the line `Partition levels`.
+- `get_fvars_gvars` reads an array of indexes that holds only zeros. LLVM keeps such an array as
+  a `ConstantAggregateZero`. Before the change, only a large image took the partition path, and
+  a large image has many slots. The first test run of the change crashed there (commit
+  `5f32daadf3` of the fork).
+
+The tests `precompile`, `cmdlineargs` and `Compiler` of Julia pass as on `generated-bodies`, with
+a new check of 4 tests in `test/precompile.jl`. The static analysis of `aotcompile.cpp` gives the
+same 11 errors and 1 warning on both branches, in older code of the fork, and none in the change.
+`REPL` and `InteractiveUtils` declare `@optlevel 1`, so their code in an image now gets level 1,
+as in the JIT.
+
+**The option of the tree.** With `--test-level N`, the root sets the level N for the module of
+the tests before its first compile, and each holder has it from the root.
+
+**The measure** (`record/exit/level-4a` with an empty store, `level-4b` with the full store, on
+a quiet machine):
+
+| The measure of W2 | `exit-1` | `level-4a` (`level-4b`) |
+| --- | --- | --- |
+| The LLVM step of the exit, wall time | 6.09 s | 1.68 s (1.51 s) |
+| The longest partition | 5.83 s, `test_widget_tree` at level 1 | 1.37 s (1.22 s), `test_widget_tree` at level 0 |
+| The other partitions of the tests | 1.04 to 2.15 s at level 1 | 0.43 to 0.83 s (0.44 to 0.74 s) at level 0 |
+| The partitions of the product, at level 1 | 0.26 to 0.36 s, 13 partitions | 0.44 to 0.56 s, 6 partitions |
+| The exit, from the write of `facts.tsv` to the write of `Changes.o.a` | 7.03 s | 2.70 s (2.60 s) |
+| Of it, before LLVM | 0.76 s | 0.79 s (0.87 s) |
+| The compiler child | 11.94 s | 7.82 s (7.5 s) |
+
+| The measure | The stock way | `exact-7a`, `exact-7b` | `level-4a`, `level-4b` |
+| --- | --- | --- | --- |
+| The edit to the last result, W0 / W1 / W2, empty store | 56.4 / 26.1 / 113.9 s | 2.3 / 8.3 / 18.9 s | 2.4 / 8.5 / 15.1 s |
+| The same, full store | | 2.3 / 8.2 / 18.8 s | 2.4 / 8.3 / 14.6 s |
+| The three worktrees are ready | 284.6 s | 59.9 and 13.8 s | 61.9 and 14.2 s |
+| The peak of the sum of Pss after the edit | 12,033 MB | 2,805 and 2,957 MB | 2,868 and 2,997 MB |
+| The processor time after the edit | 301 s | 43 and 42 s | 37 and 35 s |
+
+Each of the 46 part runs ends with `done`, with the counts of passes of `exact-7a` and
+`exact-7b`. No part makes or compiles an old body, the stock check refuses no code, no member
+fails the test of the summaries, and the check of the form of the entry (`jump_other_form`)
+refuses none. The cone, the list and the kept code of each holder are those of `exact-5`.
+
+**The facts found in this work:**
+
+- The share by weight gives level 0 twelve of the 18 partitions of W2, because the test
+  functions are large: 407 thousand of the weight, against 216 thousand for the product. Five of
+  the twelve hold only globals, and the product has 6 partitions of about 260 functions each.
+  The code of level 0 takes less time for each unit of weight, so the partitions of the product
+  (0.44 to 0.56 s) end well before the longest partition of the tests (1.22 to 1.37 s).
+- The machine code of a function at level 0 is about 1.5 times as large: `test_widget_tree` has
+  1,115,109 bytes, against 735,824.
+- The count of the code instances of the cone changes by one from run to run (20,886 or 20,887
+  in B2, 49,777 or 49,778 in W2), with the same method instances.
+- A copy of a built tree of Julia needs its own `basecompiler`: the build made the system image
+  again, but not `basecompiler`, whose copy named the sources of the other tree, and the test
+  `Compiler/special_loading` failed.
+- The new system image needs new package files in the depot: 12 packages in 1 min 30 s.
+- The run `level-3` passed each check, but its times are not valid: another session ran three
+  builds of C++ with `-j 16` each, and the load average was 54 to 95.
+
 ## The run
 
 **The versions.** The base point B0 is `main` of projectured-julia at `8982cf753`. The points B1
@@ -432,11 +540,14 @@ peak, nearly all in its compiler child.
 
 - Inference on more than one thread in the kernel run: H7 beat the bar there without it.
 - The whole platform suite, and the suites of the domains.
-- What the long piece of the work of LLVM holds, and a split of it.
+- A split of one large function for the work of LLVM. The section "The exit of a compiler child"
+  shows what the long piece holds.
 - Collector threads in a compiler child: they need a change of Julia.
 - A compiler child that does not mark the 187 calls with no entry point again, and a selection
   that leaves out the code that R compiled with the JIT.
-- The level 0 of optimization.
+- The level 0 for the code of the product, and a share of the partitions by the cost of each
+  level in place of its weight.
+- The 0.76 s of the exit before LLVM, and the time of `InstCombinePass` on a large function.
 - Two worktrees with the same change, which can share the file of changes.
 - The cause of the larger cost of the compiler children below B1.
 
@@ -502,6 +613,8 @@ bounded-run start check-rules --memory 4G --time 10m -- \
 - `check_rules.jl`: a check of the rules of the list of the stop, of the rule of the generators
   and its compare of two bodies, of the rule of N6, of the compare of a refined result as an
   object, and of the compare of the form of the entry, on small cases, in one process.
+- `level_probe.jl`: the probe of the levels: the JIT compile and the run of five test functions
+  of the platform sample at level 1, at level 0 and in the interpreter.
 - `drive.py`: the driver of both ways, the sampler, and the changes.
 - `analyze.py`: the measures of runs.
 - `config-kernel.json`: the points, the worktrees, the changes, the parts and the limits.
@@ -558,6 +671,13 @@ bounded-run start check-rules --memory 4G --time 10m -- \
   `close-1-generator`, `close-4-generator`, `exact-1-generator` and `exact-4-generator` have the
   output of the probe `equal-summary/trace/generator_stop_probe/`, and `close-1-atomic` and
   `close-4-atomic` that of `equal-summary/trace/atomic_copy_probe/` with a chain of callees.
+- `record/exit`: the runs of the exit of a compiler child, in the form of the runs of the stop,
+  with the image timings of W2 (`image-timings-W2.txt`), the times of the files that each child
+  wrote (`file-times.txt`) and the functions of each partition of W2 (`partitions-W2.txt`).
+  `exit-1` is the exit before the change (the Julia of `generated-bodies`), `exit-2` has the
+  times of the passes of LLVM of W2 (`passes-W2.txt`), and `level-probe` the output of
+  `level_probe.jl`. With the Julia of `image-levels` and `--test-level 0`: `level-3` (the checks)
+  and `level-4a` and `level-4b` (the measure).
 - `record/calls-platform`: the facts of the record of each platform part (`PART.tsv`), its log,
   the list of the fast parts and the sample. The calls themselves (16 MB) are not in the study:
   `holder_tree.jl record` makes them again.

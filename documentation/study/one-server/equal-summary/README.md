@@ -587,9 +587,11 @@ The compiler children, with no stop (`stop-s2a`) and with the stop
 | W2 | 29.0 s, then 11.4 s | 147.4 s, then 23.4 s | 5,186 MB, then 2,000 MB | 49,755, then 1,937 |
 
 In the child of W2, inference needs 2.1 s of the 11.4 s. The exit and the rest
-need 10.5 s, for 1,937 code instances. What the exit does in that time is not
-examined. A holder computes the list of W2 in 0.4 to 0.5 s and keeps the code in
-0.1 to 0.2 s.
+need 10.5 s, for 1,937 code instances. The study
+[holder-tree](../holder-tree/README.md), "The exit of a compiler child", shows
+what the exit does: one partition of LLVM holds one large test function. A
+holder computes the list of W2 in 0.4 to 0.5 s and keeps the code in 0.1 to
+0.2 s.
 
 ### The check of the kept code
 
@@ -1729,8 +1731,12 @@ of way 2a.
 2. The changes of Julia are local, on the branches `current-code`,
    `atomic-copies` and `generated-bodies`. The rule of `current-code` has no
    cache for a call through the rule.
-3. The exit of a compiler child. With the stop, it is the largest part of the
-   time of the large change.
+3. The exit of a compiler child makes the code of the tests at level 0 now
+   (the local branch `image-levels` of Julia, and the option `--test-level 0` of
+   the tree): the last result of the large change comes 14.6 to 15.1 s after
+   the edit ([holder-tree](../holder-tree/README.md), "The exit of a compiler
+   child"). A split of one large function for LLVM, and the level 0 for the
+   code of the product, are open.
 4. The sum of Pss at rest, which is 29 to 205 MB higher with the stop.
 5. After a way back, the rule of the reached parts can select one part less
    (section "The rules of D6, D7 and N6").

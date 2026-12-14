@@ -1,7 +1,12 @@
 # The exit of a compiler child compiles the code of the tests at level 0
 
-> **Status (2026-12-14): approved, in work.** The owner said "yes, implement the plan" to the
-> question "Do you approve the plan, so that I implement it from step L1?".
+> **Status (2026-12-14): done.** Each step L1 to L5 is done, and each bar of section 6 holds:
+> the last result of the large change comes 15.1 s (empty store) and 14.6 s (full store) after
+> the edit, in place of 18.9 and 18.8 s. The change of Julia is on the local branch
+> `image-levels` (`42d934bcb5`). Nothing is pushed.
+>
+> The owner said "yes, implement the plan" to the question "Do you approve the plan, so that I
+> implement it from step L1?".
 >
 > The owner said "yes, write the plan for the exit of the compiler child" to the question "Do you want me to write a plan for the next open
 > point, the exit of the compiler child? It is now the largest part of the time of the large
@@ -339,11 +344,11 @@ The facts of L3 (run `level-3`, record `holder-tree/record/exit/level-3`):
 
 ### L5 The result goes into the study
 
-1. Write the facts of section 2, the change, the probe and the measure into
-   `holder-tree/README.md`, in a section "The exit of a compiler child".
-2. Update the lines of `one-server/README.md`, `equal-summary/README.md` and
-   `plan/pending/README.md` that name the exit as open.
-3. Move this plan to `plan/done/`.
+1. ~~Write the facts of section 2, the change, the probe and the measure into
+   `holder-tree/README.md`, in a section "The exit of a compiler child".~~ Done.
+2. ~~Update the lines of `one-server/README.md`, `equal-summary/README.md` and
+   `plan/pending/README.md` that name the exit as open.~~ Done.
+3. ~~Move this plan to `plan/done/`.~~ Done.
 
 ## 6. The measures and their bars
 
