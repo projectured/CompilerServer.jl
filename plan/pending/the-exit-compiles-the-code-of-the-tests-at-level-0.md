@@ -273,6 +273,31 @@ The facts of L1:
 3. **The result:** the time of each partition of W2, the exit of the child of W2, and the edit to
    the last result of each worktree.
 
+The facts of L3 (run `level-3`, record `holder-tree/record/exit/level-3`):
+
+- Before the run, one job compiled the package files of the depot for the new system image, with
+  the command of the root: 12 packages in 1 min 30 s.
+- **Each check holds.** The 46 part runs end with `done`, with the counts of passes of `exact-7a`
+  (0 differences). No old code, no refused code, `stop_failed` 0 and `jump_other_form` 0 in
+  each holder. The cone, the list and the kept code of each holder equal those of `exact-5`. The
+  count of the code instances of the cone is one lower in B2 and in W2 (20,886 and 49,777); the
+  runs `current-3`, `proof-3`, `rule-4`, `stop-s6a` and `stop-s6b` have the same counts, so this
+  count changes by one from run to run.
+- **The partitions of W2** (`partitions-W2.txt`): each of the five test functions has a
+  partition of level 0 alone, and two helpers of the tests (`_press_string_leaf`) have one each.
+  The code of the product has 6 partitions of level 1, with about 260 functions each. Five
+  partitions of level 0 hold only globals. The share by weight gives level 0 twelve of the 18
+  partitions, because the test functions are large: 407 thousand of the weight, against 216
+  thousand for level 1. The machine code of a function at level 0 is about 1.5 times as large:
+  `test_widget_tree` has 1,115,109 bytes, against 735,824 at level 1.
+- **The times of this run are not valid.** From 2 minutes before the run, another session ran
+  three debug builds of a C++ project with `-j 16` each: the load average was 54 at the end of
+  the run and 95 two minutes later. Each step of each holder took 1.5 to 4 times as long as in
+  `exact-7a`, also the inference, which the level does not change. Even so, the LLVM step of the
+  exit of W2 took 3.41 s of wall time, against 6.09 s in `exit-1`; its longest shards were
+  `test_roster_table` (2.88 s) and `test_widget_tree` (2.77 s), both at level 0. The times of
+  L3 come from `level-4a`, which runs the same configuration on a quiet machine.
+
 ### L4 The measure
 
 1. One run with an empty store (`level-4a`), and one run with the full store (`level-4b`).

@@ -1,0 +1,21 @@
+# The functions of each partition of Changes.o.a of W2 in the run level-3: the object file, its level, its size, the count of functions, the two largest (bytes of machine code)
+text#0.o level=1 326208 functions=258 julia__print_eager_table_parts_0(49968) julia_set_0(7377)
+text#1.o level=1 338264 functions=260 julia_print_document_5(40854) julia_print_document_0(11340)
+text#2.o level=1 334336 functions=260 julia_print_document_3(47448) julia__close_lineNOT._2(9678)
+text#3.o level=1 314976 functions=262 julia__print_window_0(13040) julia__make_filter_header_0(11958)
+text#4.o level=1 336152 functions=261 julia__split_build_0(30089) julia__make_corner_region_0(11587)
+text#5.o level=1 330080 functions=260 julia_print_document_4(40854) julia_print_document_1(11974)
+text#6.o level=0 1575808 functions=1 julia_test_widget_tree_0(1115109)
+text#7.o level=0 23104 functions=1 julia__press_string_leaf_1(10164)
+text#8.o level=0 965048 functions=1 julia_test_roster_table_0(620862)
+text#9.o level=0 58216 functions=0 
+text#10.o level=0 23096 functions=1 julia__press_string_leaf_0(10152)
+text#11.o level=0 522992 functions=1 julia_test_window_wrap_0(337943)
+text#12.o level=0 618440 functions=1 julia_test_primitive_0(368754)
+text#13.o level=0 57776 functions=0 
+text#14.o level=0 58136 functions=0 
+text#15.o level=0 57408 functions=0 
+text#16.o level=0 57984 functions=0 
+text#17.o level=0 598488 functions=1 julia_test_tooltip_note_0(367676)
+metadata.o level=- 15408 functions=2 get_jl_RTLD_DEFAULT_handle_addr(8) pgcstack_default_func(3)
+sysimg.o level=- 872 functions=0 
