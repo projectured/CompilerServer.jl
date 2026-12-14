@@ -220,14 +220,54 @@ the options `--infer-threads 16` and `--stop`), in one job of `bounded-run`.
   `change_through!`, so the machine code of the file did not run. The probe now calls each
   caller with `Base.invokelatest`.
 
-### C2 The change of Julia
+### C2 The change of Julia — done (2026-12-14)
 
-1. Make the branch and its worktree (decision 7).
-2. Write the rule of decision 3 and decision 4 in `Compiler/src/typeinfer.jl`, and the two tests
-   of decision 8.
-3. Make one build of Julia.
-4. **The check:** the tests `Compiler`, `precompile`, `worlds` and `atomics` pass. The counts of
-   J1 of the plan of the change of Julia are the base for the first three.
+1. ~~Make the branch and its worktree (decision 7).~~ Done: the worktree
+   `/home/projectured/workspace/julia-atomic-copies` with no checkout, the built tree of
+   `julia-current-code` copied into it, and the five links of `usr/share/julia` set to the new
+   tree.
+2. ~~Write the rule of decision 3 and decision 4 in `Compiler/src/typeinfer.jl`, and the two tests
+   of decision 8.~~ Done:
+   - `Compiler/src/typeinfer.jl`: `trace_atomic_modify_copies!` with the constant
+     `ATOMIC_MODIFY_COPY_LEVELS = 2`. It runs at the end of the compile ahead of time
+     (`typeinf_ext_toplevel` for a list of methods), and in `add_codeinsts_to_jit!` before the
+     call of the code generator.
+   - `Compiler/src/stmtinfo.jl`: `add_copy_reads!` adds method instances to the copies of a
+     trace.
+   - `Compiler/test/inference.jl`: 8 checks, for the JIT step and for `add_copy_reads!`.
+     `test/precompile.jl`: 1 check, for a package file.
+3. ~~Make one build of Julia.~~ Done: 5 min 09 s. The commit is `54856e2c7e` on `atomic-copies`
+   (local, not pushed). The build reports `579d3af441*`: it is from the work tree before the
+   commit.
+4. **The check — it holds.** Each test passes:
+
+   | The tests | `current-code` | `atomic-copies` |
+   | --- | --- | --- |
+   | `worlds` | 235 pass | 235 pass |
+   | `precompile` | 828 pass, 1 broken | 831 pass, 1 broken |
+   | `atomics` | 12,333 pass, 1 broken | 12,333 pass, 1 broken |
+   | `Compiler` | 549,173 and 554,106 pass, 50 broken (J1) | 554,518 pass, 50 broken |
+
+   - `precompile` has 3 more checks: the new one, and 2 of the loop over the cache files of
+     the package `Test`, of which the new tree has 8 and the old tree 6.
+   - `Compiler` has the 8 new checks. Its count moves between runs, because two of its files
+     check random graphs.
+   - The first run did `worlds`, `precompile` and `atomics` in one job and gave 13,401 pass and
+     4 broken: 2 pass and 2 broken more than the sum of the three. The runs of each test alone
+     give the counts of the table. The cause was not examined. The loop over the cache files
+     of `Test` can be the cause: the other tests compiled `Test` at the same time.
+
+*Facts found in C2:*
+
+- **The rule runs after the whole compile, and finds a source by its method instance.** The
+  compile takes a caller from its queue before its callees. When a callee has no stored source,
+  the compile infers it again later, as another code instance of the same method instance. So
+  the sources of the callees are complete only at the end.
+- **The function of the modify can have no source in the list.** In the JIT, the always-inline
+  path reads the stored source of a function that is already compiled. The rule reads that source
+  too.
+- **The change adds only to the trace.** It changes no source and no machine code, so no C file
+  changed, and the static analysis has nothing to check.
 
 ### C3 The rules in the stop — done (2026-12-14)
 
