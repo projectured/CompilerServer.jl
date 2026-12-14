@@ -271,6 +271,9 @@ let world = Base.get_world_counter()
           !is_same_body(run_twice(generated_quoted)...))
     check("compare: nothing is not the same as a body", !is_same_body(nothing, first_run) && !is_same_body(first_run, nothing))
     check("compare: nothing is the same as nothing", is_same_body(nothing, nothing))
+    flag = copy(first_run)
+    flag.has_image_globalref = !first_run.has_image_globalref
+    check("compare: a body that differs only in the field has_image_globalref is the same", is_same_body(first_run, flag))
     check("compare: a DebugInfo is immutable, so === compares its fields", !ismutabletype(Core.DebugInfo))
 end
 

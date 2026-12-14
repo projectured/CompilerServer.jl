@@ -516,11 +516,18 @@ end
 # the same part by part. Two `CodeInfo` objects are the same when each field is the same. A field
 # that is a vector is the same when each element is the same as a statement
 # (`is_same_statement`). Each other field is the same when it is `===`: a `DebugInfo` is
-# immutable, so `===` compares each of its fields.
+# immutable, so `===` compares each of its fields. The compare leaves out the field
+# `has_image_globalref` (`IMAGE_GLOBAL_FIELD`): it holds whether the module of a global of a
+# statement is in an image in the process of the run, so a body that the file of a package
+# stores for a generator of that package has `false`, and each run after the load has `true`. The
+# statements compare by `===`, so the field adds only the state of the modules in the process.
+const IMAGE_GLOBAL_FIELD = Base.fieldindex(Core.CodeInfo, :has_image_globalref)
+
 function is_same_body(@nospecialize(old), @nospecialize(new))
     old === nothing && return new === nothing
     (old isa Core.CodeInfo && new isa Core.CodeInfo) || return false
     for i in 1:fieldcount(Core.CodeInfo)
+        i == IMAGE_GLOBAL_FIELD && continue
         isdefined(old, i) == isdefined(new, i) || return false
         isdefined(old, i) || continue
         a, b = getfield(old, i), getfield(new, i)

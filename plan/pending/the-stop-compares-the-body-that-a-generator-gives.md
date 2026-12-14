@@ -1,10 +1,10 @@
 # The stop compares the body that a generator gives
 
-> **Status (2026-12-14): approved, and stopped at its step E4 by its section 7.** The owner said
-> "yes, implement the plan". E1 to E3 are done. In E4, the members of the case "only the callee
-> changes" are not kept: one field of the body, `has_image_globalref`, holds whether the module
-> of a global is in an image, and it is `false` in the process that compiled the package file and
-> `true` in the process that loads it. E5 to E8 are not done.
+> **Status (2026-12-14): approved, in work.** The owner said "yes, implement the plan". E1 to E3
+> are done. The work stopped at E4 by section 7: one field of the body, `has_image_globalref`,
+> holds whether the module of a global is in an image, and it is `false` in the process that
+> compiled the package file and `true` in the process that loads it. The owner then said "yes,
+> leave it out and continue the plan" (decision 4), and the work goes on at E4.
 >
 > The owner said "yes, write the plan for the exact form" to the question "Do you want me to
 > write a plan for the exact form of the second part of the rule of D6, or do you accept the
@@ -181,6 +181,10 @@ The line numbers are those of the tree `julia-atomic-copies` (`54856e2c7e`).
    - One exception: the expression under `:copyast` compares part by part. The runtime copies
      it at each run, so no code sees its identity.
    - `nothing` is the same only as `nothing`.
+   - **The compare leaves out the field `has_image_globalref` (the owner's yes, 2026-12-14,
+     after the stop at E4).** The field holds whether the module of a global of a statement is
+     in an image in the process of the run. The compare compares those statements by `===`, so
+     the field can differ only by the state of the modules in the process.
    - *Rejected:* `==` and `isequal`. They take two different arrays with equal elements as the
      same, and code can change one of them.
 5. **The compiler child and the holder each compute the rule.** Both run the generators, in the
@@ -344,7 +348,7 @@ What the step made, and what it found:
   change gives it the result 100 in place of 1. The stop runs 4 generators in 1,583 μs (the first
   runs compile the generators).
 
-### E4 The probe with the rule — stopped (2026-12-14): one item of the check does not hold
+### E4 The probe with the rule — done (2026-12-14), after a stop by section 7
 
 1. ~~Run the probe with the rule and the Julia of `generated-bodies`: the record
    `exact-4-generator`.~~
@@ -357,9 +361,21 @@ What the step made, and what it found:
      hold.** `made`, `call_constant` and `made_weighted` are in the list by
      `stop_generator_body`, in the cases `callee` and `generator-call`, with both stubs.
 
-So section 7 stops the work at this step.
+So section 7 stopped the work at this step. The owner said "yes, leave it out and continue the
+plan": the compare leaves out the field `has_image_globalref` (decision 4), and
+`check_rules.jl` has a check for it (61 checks pass). The second run of the probe
+(`exact-4-generator/output.txt`) holds each item:
 
-The result of the probe:
+| The case | Stock after the change | The list of the stop | Kept |
+| --- | --- | --- | --- |
+| `macro` | `made(1) = 100`, `call_constant(2) = 102`, `made_weighted(1) = 1` | `made`, and `call_constant` by the body of `made_apart` | `made_weighted` |
+| `callee` | `made(1) = 1`, `call_constant(2) = 3`, `made_weighted(1) = 1` | none of the three | `made`, `call_constant`, `made_weighted` |
+| `generator-call` | `made(1) = 1`, `call_constant(2) = 3`, `made_weighted(1) = 1` | none of the three | `made`, `call_constant`, `made_weighted` |
+
+The stop gives the result of stock in each case, with both stubs. It runs 3 generators in 1.8
+to 2.0 ms. The list holds only `step`, the changed method, when no body changes.
+
+The result of the first run (`exact-4-generator/output-with-the-field.txt`):
 
 | The case | Stock after the change | The list of the stop |
 | --- | --- | --- |
@@ -394,8 +410,6 @@ What the step found:
 - **The generators of `Base` are not touched.** A second script compiled a package file with
   callers of `Base.structdiff` and `merge`. Their traces hold no generated entry: each caller
   takes the stored code of the callee, which the rule of the copy covers.
-- **Not examined:** whether the cost of W1 goes back to the bar with the rule. The tree did not
-  run.
 
 ### E5 The tree with the rule
 

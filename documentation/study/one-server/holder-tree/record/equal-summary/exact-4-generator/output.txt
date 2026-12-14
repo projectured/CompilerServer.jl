@@ -16,14 +16,13 @@ the generator of made: Base.SyntaxGeneratedFunctionStub
   the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
   the trace of made_weighted(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_weighted(::Int64) body: a body of 5 statements]
 before the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
-the stop: jump_pages=1 jump_pages_of_file=1 jumps=4 stop_added_methods=94 stop_cone=3 stop_cone_code=3 stop_generator_body=3 stop_generator_runs=3 stop_generator_us=1621 stop_list=4 stop_list_with_machine_code=4 stop_of_changed=1
+the stop: jump_pages=1 jump_pages_of_file=1 jumps=3 stop_added_methods=94 stop_cone=3 stop_cone_code=3 stop_generator_body=2 stop_generator_runs=3 stop_generator_us=1755 stop_kept=1 stop_list=3 stop_list_with_machine_code=3 stop_of_changed=1 stop_tested=1
   made(::Int): in the list
   made_apart(::Int): outside the cone
   call_constant(::Int): in the list
-  made_weighted(::Int): in the list
+  made_weighted(::Int): kept
   note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made(::Int64) | MethodInstance for GeneratorProbe.made(::Int64)
   note: rule | stop_generator_body | MethodInstance for GeneratorProbe.call_constant(::Int64) | MethodInstance for GeneratorProbe.made_apart(::Int64)
-  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made_weighted(::Int64) | MethodInstance for GeneratorProbe.made_weighted(::Int64)
 after the change: made(1) = 100, call_constant(2) = 102, made_weighted(1) = 1
 === macro JuliaLowering: the stop gives the result of stock: true
 === macro flisp stock
@@ -43,14 +42,13 @@ the generator of made: Core.GeneratedFunctionStub
   the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
   the trace of made_weighted(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_weighted(::Int64) body: a body of 5 statements]
 before the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
-the stop: jump_pages=1 jump_pages_of_file=1 jumps=4 stop_added_methods=94 stop_cone=3 stop_cone_code=3 stop_generator_body=3 stop_generator_runs=3 stop_generator_us=1938 stop_list=4 stop_list_with_machine_code=4 stop_of_changed=1
+the stop: jump_pages=1 jump_pages_of_file=1 jumps=3 stop_added_methods=94 stop_cone=3 stop_cone_code=3 stop_generator_body=2 stop_generator_runs=3 stop_generator_us=2041 stop_kept=1 stop_list=3 stop_list_with_machine_code=3 stop_of_changed=1 stop_tested=1
   made(::Int): in the list
   made_apart(::Int): outside the cone
   call_constant(::Int): in the list
-  made_weighted(::Int): in the list
+  made_weighted(::Int): kept
   note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made(::Int64) | MethodInstance for GeneratorProbe.made(::Int64)
   note: rule | stop_generator_body | MethodInstance for GeneratorProbe.call_constant(::Int64) | MethodInstance for GeneratorProbe.made_apart(::Int64)
-  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made_weighted(::Int64) | MethodInstance for GeneratorProbe.made_weighted(::Int64)
 after the change: made(1) = 100, call_constant(2) = 102, made_weighted(1) = 1
 === macro flisp: the stop gives the result of stock: true
 === callee JuliaLowering stock
@@ -70,14 +68,11 @@ the generator of made: Base.SyntaxGeneratedFunctionStub
   the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
   the trace of made_weighted(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_weighted(::Int64) body: a body of 5 statements]
 before the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
-the stop: jump_pages=1 jump_pages_of_file=1 jumps=4 stop_added_methods=94 stop_cone=3 stop_cone_code=3 stop_generator_body=3 stop_generator_runs=3 stop_generator_us=1526 stop_list=4 stop_list_with_machine_code=4 stop_of_changed=1
-  made(::Int): in the list
+the stop: jump_pages=1 jump_pages_of_file=1 jumps=1 stop_added_methods=94 stop_cone=3 stop_cone_code=3 stop_generator_runs=3 stop_generator_us=1872 stop_kept=3 stop_list=1 stop_list_with_machine_code=1 stop_of_changed=1 stop_tested=1
+  made(::Int): kept
   made_apart(::Int): outside the cone
-  call_constant(::Int): in the list
-  made_weighted(::Int): in the list
-  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made(::Int64) | MethodInstance for GeneratorProbe.made(::Int64)
-  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.call_constant(::Int64) | MethodInstance for GeneratorProbe.made_apart(::Int64)
-  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made_weighted(::Int64) | MethodInstance for GeneratorProbe.made_weighted(::Int64)
+  call_constant(::Int): kept
+  made_weighted(::Int): kept
 after the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
 === callee JuliaLowering: the stop gives the result of stock: true
 === callee flisp stock
@@ -97,14 +92,11 @@ the generator of made: Core.GeneratedFunctionStub
   the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
   the trace of made_weighted(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_weighted(::Int64) body: a body of 5 statements]
 before the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
-the stop: jump_pages=1 jump_pages_of_file=1 jumps=4 stop_added_methods=94 stop_cone=3 stop_cone_code=3 stop_generator_body=3 stop_generator_runs=3 stop_generator_us=1804 stop_list=4 stop_list_with_machine_code=4 stop_of_changed=1
-  made(::Int): in the list
+the stop: jump_pages=1 jump_pages_of_file=1 jumps=1 stop_added_methods=94 stop_cone=3 stop_cone_code=3 stop_generator_runs=3 stop_generator_us=1809 stop_kept=3 stop_list=1 stop_list_with_machine_code=1 stop_of_changed=1 stop_tested=1
+  made(::Int): kept
   made_apart(::Int): outside the cone
-  call_constant(::Int): in the list
-  made_weighted(::Int): in the list
-  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made(::Int64) | MethodInstance for GeneratorProbe.made(::Int64)
-  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.call_constant(::Int64) | MethodInstance for GeneratorProbe.made_apart(::Int64)
-  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made_weighted(::Int64) | MethodInstance for GeneratorProbe.made_weighted(::Int64)
+  call_constant(::Int): kept
+  made_weighted(::Int): kept
 after the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
 === callee flisp: the stop gives the result of stock: true
 === generator-call JuliaLowering stock
@@ -124,14 +116,11 @@ the generator of made: Base.SyntaxGeneratedFunctionStub
   the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
   the trace of made_weighted(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_weighted(::Int64) body: a body of 5 statements]
 before the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
-the stop: jump_pages=1 jump_pages_of_file=1 jumps=4 stop_added_methods=94 stop_cone=3 stop_cone_code=3 stop_generator_body=3 stop_generator_runs=3 stop_generator_us=1588 stop_list=4 stop_list_with_machine_code=4 stop_of_changed=1
-  made(::Int): in the list
+the stop: jump_pages=1 jump_pages_of_file=1 jumps=1 stop_added_methods=94 stop_cone=3 stop_cone_code=3 stop_generator_runs=3 stop_generator_us=1843 stop_kept=3 stop_list=1 stop_list_with_machine_code=1 stop_of_changed=1 stop_tested=1
+  made(::Int): kept
   made_apart(::Int): outside the cone
-  call_constant(::Int): in the list
-  made_weighted(::Int): in the list
-  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made(::Int64) | MethodInstance for GeneratorProbe.made(::Int64)
-  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.call_constant(::Int64) | MethodInstance for GeneratorProbe.made_apart(::Int64)
-  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made_weighted(::Int64) | MethodInstance for GeneratorProbe.made_weighted(::Int64)
+  call_constant(::Int): kept
+  made_weighted(::Int): kept
 after the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
 === generator-call JuliaLowering: the stop gives the result of stock: true
 === generator-call flisp stock
@@ -151,13 +140,10 @@ the generator of made: Core.GeneratedFunctionStub
   the trace of call_constant(::Int): copies [MethodInstance for GeneratorProbe.made_apart(::Int64), MethodInstance for GeneratorProbe.tick(::Int64), MethodInstance for getindex(::Base.RefValue{Int64}), MethodInstance for +(::Int64, ::Int64), MethodInstance for setindex!(::Base.RefValue{Int64}, ::Int64)], values [MethodInstance for *(::Int64, ::Int64)], generated [MethodInstance for GeneratorProbe.made_apart(::Int64) body: a body of 5 statements]
   the trace of made_weighted(::Int): copies [MethodInstance for *(::Int64, ::Int64)], values [], generated [MethodInstance for GeneratorProbe.made_weighted(::Int64) body: a body of 5 statements]
 before the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
-the stop: jump_pages=1 jump_pages_of_file=1 jumps=4 stop_added_methods=94 stop_cone=3 stop_cone_code=3 stop_generator_body=3 stop_generator_runs=3 stop_generator_us=1848 stop_list=4 stop_list_with_machine_code=4 stop_of_changed=1
-  made(::Int): in the list
+the stop: jump_pages=1 jump_pages_of_file=1 jumps=1 stop_added_methods=94 stop_cone=3 stop_cone_code=3 stop_generator_runs=3 stop_generator_us=1901 stop_kept=3 stop_list=1 stop_list_with_machine_code=1 stop_of_changed=1 stop_tested=1
+  made(::Int): kept
   made_apart(::Int): outside the cone
-  call_constant(::Int): in the list
-  made_weighted(::Int): in the list
-  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made(::Int64) | MethodInstance for GeneratorProbe.made(::Int64)
-  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.call_constant(::Int64) | MethodInstance for GeneratorProbe.made_apart(::Int64)
-  note: rule | stop_generator_body | MethodInstance for GeneratorProbe.made_weighted(::Int64) | MethodInstance for GeneratorProbe.made_weighted(::Int64)
+  call_constant(::Int): kept
+  made_weighted(::Int): kept
 after the change: made(1) = 1, call_constant(2) = 3, made_weighted(1) = 1
 === generator-call flisp: the stop gives the result of stock: true
