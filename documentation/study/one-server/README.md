@@ -789,8 +789,10 @@ with plain folders for the worktrees. Each cell gives the range of its runs:
   fifth door. Two more places have a check in the stop, and the passes of LLVM
   have a read and a probe. A read of the places that the audit did not read
   found two more doors: a macro in a generated body (D6), and a copy that a
-  pass of LLVM makes for an atomic modify in an image (D7). Their rules are
-  proposed and are not in the stop.
+  pass of LLVM makes for an atomic modify in an image (D7). Their rules, and
+  the rule of one more case that was not sure (N6), are in the stop and in two
+  more local changes of the compiler. With them, each probe gives the result
+  of stock, and the stop keeps the same code as before them.
 - The exit of a compiler child, which is the largest part of the time of the
   large change with the stop.
 - Collector threads in a compiler child, which need a change of Julia.

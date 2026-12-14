@@ -212,17 +212,20 @@ entry. With the option `--check-stop`, a child does not keep: it infers the whol
 compares each kept method instance with its old code. The runs `stop-s1a` to `door-4` use the
 branch `read-trace` of the fork. The runs from `current-3` on use the branch `current-code`,
 which adds a rule to Julia: a caller of the current world that asks for an instance of a
-replaced method, or for ended code, gets the current code. The stop needs that Julia. Both
-branches are local.
+replaced method, or for ended code, gets the current code. The stop needs that Julia. The runs
+`close-1-generator` to `close-8b` use the branch `atomic-copies`, whose compiler names in the
+trace each callee that the pass of an atomic modify can copy. The runs from `exact-1-generator`
+on use the branch `generated-bodies`, whose compiler writes into the trace each body that a
+generator gave. Each branch is local.
 
-| | no stop (`stop-s2a`, `stop-s2b`) | the stop (`stop-s6a`, `stop-s6b`) | the stop with the rules and the Julia of `current-code` (`current-5a`, `current-5b`) |
-| --- | --- | --- | --- |
-| the edit to the last result, W0 / W1 / W2 | 1.9 / 17.4 to 17.6 / 35.4 to 35.5 s | 2.1 / 7.9 to 8.1 / 18.1 to 18.2 s | 2.2 / 8.1 to 8.2 / 18.3 to 18.5 s |
-| the three worktrees ready, empty store and full store | 86.8 and 12.5 s | 58.6 and 13.0 s | 58.5 and 13.5 s |
-| the peak of the sum of Pss after the edit | 5,613 to 5,889 MB | 2,793 to 3,129 MB | 2,812 to 2,974 MB |
-| the sum of Pss 2 s after the last worktree is ready | 810 to 973 MB | 1,002 to 1,015 MB | 1,009 to 1,066 MB |
-| the processor time after the edit | 195 to 199 s | 40 to 41 s | 40 to 41 s |
-| the compiler child of W2 | 29.0 to 29.3 s | 11.4 s | 11.3 to 11.4 s |
+| | no stop (`stop-s2a`, `stop-s2b`) | the stop (`stop-s6a`, `stop-s6b`) | the stop with the rules and the Julia of `current-code` (`current-5a`, `current-5b`) | the stop with the rules of D6, D7 and N6 and the Julia of `generated-bodies` (`exact-7a`, `exact-7b`) |
+| --- | --- | --- | --- | --- |
+| the edit to the last result, W0 / W1 / W2 | 1.9 / 17.4 to 17.6 / 35.4 to 35.5 s | 2.1 / 7.9 to 8.1 / 18.1 to 18.2 s | 2.2 / 8.1 to 8.2 / 18.3 to 18.5 s | 2.3 / 8.2 to 8.3 / 18.8 to 18.9 s |
+| the three worktrees ready, empty store and full store | 86.8 and 12.5 s | 58.6 and 13.0 s | 58.5 and 13.5 s | 59.9 and 13.8 s |
+| the peak of the sum of Pss after the edit | 5,613 to 5,889 MB | 2,793 to 3,129 MB | 2,812 to 2,974 MB | 2,805 to 2,957 MB |
+| the sum of Pss 2 s after the last worktree is ready | 810 to 973 MB | 1,002 to 1,015 MB | 1,009 to 1,066 MB | 1,044 to 1,059 MB |
+| the processor time after the edit | 195 to 199 s | 40 to 41 s | 40 to 41 s | 42 to 43 s |
+| the compiler child of W2 | 29.0 to 29.3 s | 11.4 s | 11.3 to 11.4 s | 11.6 to 11.8 s |
 
 The study [equal-summary](../equal-summary/README.md), "The third probe", has the list, the
 tables and the check of the kept code. That check is not exact, so the proof that the kept code
@@ -235,8 +238,10 @@ whole form of the entry of the old and the new code, and the refined result as a
 (`find_form_difference`, `has_same_refined_result`), and `check_rules.jl` checks both on a small
 case (that study, "The checks of N3 and N5, and the read of N4"). A read of the places that the
 audit did not read found two more doors, D6 and D7, and one case that is not sure, N6 (that
-study, "The read of the places that the audit did not read"). Their rules are proposed and are
-not in `stop.jl`.
+study, "The read of the places that the audit did not read"). Their rules are in `stop.jl`
+(`find_generator_reason`, `end_file_code!`) and in the compilers of `atomic-copies` and
+`generated-bodies`, and `check_rules.jl` checks the rules of `stop.jl` on a small case (that
+study, "The rules of D6, D7 and N6"). With them, the stop keeps the same code as before them.
 
 **The facts found in this work:**
 
@@ -478,23 +483,25 @@ for n in 0 1 2; do cp -a /var/tmp/h8/points/B$n /var/tmp/h8/work/W$n; done
 ```
 
 A run of the stop adds `"--stop"` (or `"--check-stop"`) to `serve_args`, and runs on the Julia
-of the branch `current-code` with `JULIA_WORKTREE_JULIA=.../julia-current-code/usr/bin/julia`.
-The first run with a new build of Julia compiles the package files of the depot again, so its
-setup takes longer. The check of the rules runs in one process with the same Julia:
+of the branch `generated-bodies` with
+`JULIA_WORKTREE_JULIA=.../julia-generated-bodies/usr/bin/julia`. With `"--refuse-jumps"` in
+`serve_args` as well, a holder writes no jump, and each old entry takes the way back. The first
+run with a new build of Julia compiles the package files of the depot again, so its setup takes
+longer. The check of the rules runs in one process with the same Julia:
 
 ```bash
 bounded-run start check-rules --memory 4G --time 10m -- \
-  .../julia-current-code/usr/bin/julia --startup-file=no $S/check_rules.jl
+  .../julia-generated-bodies/usr/bin/julia --startup-file=no $S/check_rules.jl
 ```
 
 ## The files
 
 - `holder_tree.jl`: the holder, the compiler child, the part, and the trial of the reach.
-- `stop.jl`: the stop of a change at an equal summary, for the options `--stop` and
-  `--check-stop`.
-- `check_rules.jl`: a check of the rules of the list of the stop, of the compare of a refined
-  result as an object, and of the compare of the form of the entry, on small cases, in one
-  process.
+- `stop.jl`: the stop of a change at an equal summary, for the options `--stop`,
+  `--check-stop` and `--refuse-jumps`.
+- `check_rules.jl`: a check of the rules of the list of the stop, of the rule of the generators
+  and its compare of two bodies, of the rule of N6, of the compare of a refined result as an
+  object, and of the compare of the form of the entry, on small cases, in one process.
 - `drive.py`: the driver of both ways, the sampler, and the changes.
 - `analyze.py`: the measures of runs.
 - `config-kernel.json`: the points, the worktrees, the changes, the parts and the limits.
@@ -540,6 +547,17 @@ bounded-run start check-rules --memory 4G --time 10m -- \
   the probes `equal-summary/trace/call_form_probe.jl` and `equal-summary/trace/pass_probe/`. The
   folders `unread-generator` and `unread-atomic-copy` have the output of the probes
   `equal-summary/trace/generator_macro_probe.jl` and `equal-summary/trace/atomic_copy_probe/`.
+  The runs with the Julia of `atomic-copies` are `close-5` (the stop with the first form of the
+  rules of D6, D7 and N6), `close-6` (the same with `--refuse-jumps`), `close-7` (the check of
+  the kept code) and `close-8a` and `close-8b` (the measure). The runs with the Julia of
+  `generated-bodies` are `exact-5` (the stop with the exact rule of the generators), `exact-6`
+  (the check of the kept code) and `exact-7a` and `exact-7b` (the measure). A run of the stop
+  has the notes of the rules of a holder in `stop-child-*.tsv` and `stop-holder-*.tsv`: of each
+  holder in `close-6` and `close-8a`, of W1 and W2 in `close-8b`, and of W2 in the others. The
+  folders
+  `close-1-generator`, `close-4-generator`, `exact-1-generator` and `exact-4-generator` have the
+  output of the probe `equal-summary/trace/generator_stop_probe/`, and `close-1-atomic` and
+  `close-4-atomic` that of `equal-summary/trace/atomic_copy_probe/` with a chain of callees.
 - `record/calls-platform`: the facts of the record of each platform part (`PART.tsv`), its log,
   the list of the fast parts and the sample. The calls themselves (16 MB) are not in the study:
   `holder_tree.jl record` makes them again.

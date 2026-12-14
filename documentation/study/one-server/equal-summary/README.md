@@ -6,9 +6,11 @@ question, and three probes test the answer.
 
 The tree is `julia-fork-threads`: Julia 1.14 with the changes of the compiler
 server. Each line number in this document is a line of that tree. The stop in
-the tree of holders runs on two branches of that tree: `read-trace`, whose
-compiler writes a trace of its reads, and `current-code`, which adds a rule for
-the callers of the current world (section "The change of Julia").
+the tree of holders runs on four branches of that tree: `read-trace`, whose
+compiler writes a trace of its reads, `current-code`, which adds a rule for the
+callers of the current world (section "The change of Julia"), and
+`atomic-copies` and `generated-bodies`, whose compilers write more entries into
+the trace (section "The rules of D6, D7 and N6").
 
 Three words are used in one sense each:
 
@@ -83,8 +85,14 @@ Three words are used in one sense each:
   an old world (D6). After a change of the macro and of a callee with an equal
   summary, stock gives 100 and the stop gives 1. In an image, a pass of LLVM
   copies a callee of the function of an atomic modify into the caller, with no
-  trace entry (D7). Each door has a proposed rule, which is not in the stop. One
-  more case is not sure (N6).
+  trace entry (D7). One more case is not sure (N6).
+- **The rules of D6, D7 and N6 are in the stop, and they keep the bars.** The
+  compiler writes each body that a generator gave, and after a change the stop
+  runs the generator again and compares. The compiler also names each callee
+  that the pass of an atomic modify can copy. New code of a file that names a
+  member with no jump ends at the load. Each probe gives the result of stock.
+  In the platform sample, the stop keeps the same code as before the rules, and
+  the last result of the large change comes 18.8 to 18.9 s after the edit.
 
 ## The measure so far
 
@@ -970,8 +978,9 @@ taken in an image and the entry is external in the JIT.
   lattice elements, and the stop now also compares them as objects.
 - **N6. A jump that fails, and new code of the file.** The link can bind new
   code of the file to the old entry of a member that has no jump, and the rule
-  of D5 does not reach that code. Found by the read of the unread places, with a
-  proposed rule; the count of failed jumps is 0 in each run.
+  of D5 does not reach that code. Found by the read of the unread places. Its
+  rule is in the stop (section "The rules of D6, D7 and N6"). The count of
+  failed jumps is 0 in each run with the jumps.
 
 ### A difference from stock in an old world
 
@@ -985,7 +994,8 @@ the old body when it has none.
 ### The rules that close the doors
 
 These rules are proposed by the assistant. These rules are in `stop.jl`: D1 over
-the stored type, D2, D4, N1 and N2 in `add_by_rules!`, and D5 in `write_jumps!`.
+the stored type, D2, N1 and N2 in `add_by_rules!`, D4 in `compute_stop` (section
+"The rules of D6, D7 and N6"), and D5 in `write_jumps!`.
 `holder-tree/check_rules.jl` checks them on a small case. D3 is closed by a
 change of Julia (section "The change of Julia"). The other forms of D1 and D3
 are not in the code.
@@ -998,7 +1008,7 @@ are not in the code.
 | D3 | A member of a changed method with a kept caller needs old machine code with a jump, or an old constant result. If not, its kept callers end again | the stored code instances |
 | D3, with the list | For such a member with no old machine code and no old constant result, each kept method instance that names it goes into the list | the stored edges and code instances |
 | D3, with a forward | Each valid old code instance of such a member gets the machine code of the new code for the same types | new machine code of the member at the load, and a write of three fields of the code instance |
-| D4 | A method instance of the cone whose method has a generator of its own goes into the list | the method |
+| D4 | A method instance of the cone whose method has a generator goes into the list when its trace has no entry of its own body, or when the generator gives another body after the change (section "The rules of D6, D7 and N6") | the trace, and a change of the compiler |
 | D5 | When the holder writes no jump for a member with old machine code, its kept callers end again. The holder writes a jump at each old entry of a member | the stored code instances |
 | N1 | Each member of a recursion group that holds a member of the list goes into the list | the stored edges of the cone |
 | N2 | A caller whose edge names a member of the list as a method instance goes into the list | the stored edges |
@@ -1403,8 +1413,9 @@ or an equal code instance. That code is not yet a caller, because the check
 inserts its back edges after the stop. The count of failed jumps is 0 in each
 run.
 
-**The rules.** These rules are proposed by the assistant. No rule is in
-`stop.jl`, and no run counts what they take away.
+**The rules that the read proposed.** The read proposed these rules. The
+section "The rules of D6, D7 and N6" gives the rules that are in the stop, with
+their counts.
 
 | | The rule | What it needs |
 | --- | --- | --- |
@@ -1423,19 +1434,258 @@ safepoint at the entry to each code instance, as the JIT does. But then the
 pass also stops at the function of the modify when the image compiles it as a
 code instance of its own, so stock code gets slower.
 
-The plan `plan/pending/the-stop-closes-each-door-that-the-read-found.md` gives
-two of these rules a more exact form. The rule of D6 gets a second part: a
-method instance of the cone whose trace names a copy of a generated instance
-also goes into the list, because a frame with constant arguments runs the
-generator again. The rule of D7 goes where the compiler gives the sources of a
-compile to the code generator, and not into the inline step: that place reads
-the sources that the code generator reads.
+The stop has more exact forms of two of these rules. The rule of D6 also
+covers a frame with constant arguments, which runs the generator again, and it
+puts a member into the list only when the generator gives another body. The
+rule of D7 is where the compiler gives the sources of a compile to the code
+generator, and not in the inline step: that place reads the sources that the
+code generator reads.
 
 **What the read did not read:**
 
 - an image for more than one processor target, with the clones of
   `MultiVersioningPass`;
 - the passes that a plugin of LLVM registers. The tree registers none.
+
+### The rules of D6, D7 and N6
+
+Two plans put a rule for D6, D7 and N6 into the stop:
+`plan/done/the-stop-closes-each-door-that-the-read-found.md` and
+`plan/done/the-stop-compares-the-body-that-a-generator-gives.md`. Two of the
+rules need data that the compiler did not write. So each of them is a change of
+the compiler on a local branch of Julia:
+
+- `atomic-copies` (`54856e2c7e`), made from `current-code`: the trace of a
+  caller names each callee that the pass of an atomic modify can copy.
+- `generated-bodies` (`161b4589bd`), made from `atomic-copies`: the trace of a
+  code instance holds each body that a generator gave to its inference.
+
+With the three rules, each probe gives the result of stock, each test part
+ends with `done`, the check of the kept code finds no new different source, and
+each bar of the measure holds. The list and the kept code of the platform
+sample are the same as before the rules.
+
+**The rule of the generators (D4 and D6).** The compiler writes an entry
+`GeneratedRead(instance, kind, value)` into the internal edge stream of a
+frame, beside the entries `CalleeRead` of the trace:
+
+- *Kind `READ_BODY`.* Each frame of a generated method writes one, where it gets
+  its code (`retrieve_code_info_and_read`, `Compiler/src/utilities.jl`). The
+  value is a copy of what `get_staged` gave, or `nothing` when the generator
+  can not run.
+- *Kind `READ_LIMIT_METHOD`.* `method_for_inference_heuristics` runs the
+  generator of a callee in the frame of the caller, and reads one field of the
+  body: the method for the limit of a recursion. The entry goes into the stream
+  of the caller, with that method or `nothing`. This runs only for a generator
+  that is not a `Core.GeneratedFunctionStub`.
+- `ReadTrace` has a third field, `generated`. `compute_read_trace` collects the
+  entries, also through each local proof of a frame with constant arguments.
+  `materialize_inference_edges` leaves them out of the edges.
+
+The stop reads these entries for each code instance of a member of the cone
+that is not in the list yet (`find_generator_reason` in `stop.jl`):
+
+- A member whose method has a generator, and whose trace has no `READ_BODY`
+  entry for its own method instance, goes into the list (`stop_generator`).
+  This is the rule of D4.
+- For each entry, the stop calls `Base.Compiler.get_staged(instance, world)`
+  with the world after the change, once for each method instance in one stop
+  (`GeneratorRuns`). When the result is not the same as the value of the entry,
+  the member goes into the list (`stop_generator_body`,
+  `stop_generator_limit`).
+
+The rule is exact: the stop calls the function that a new inference calls, for
+the same method instance, in the same world. Stock infers a member again when
+an edge ended its code, and each frame of a generated method then calls
+`get_staged` in the new world. Stock does not end the code of a generated
+method when only a macro of its body changes, and the stop keeps that code too.
+
+The compare (`is_same_body`, `is_same_statement`) gives "not the same" for a
+doubt:
+
+- Two `CodeInfo` objects are the same when each field is the same. A vector is
+  the same when each element is the same. An `Expr` is the same when its head
+  and each argument are the same.
+- Each other value is the same only when it is `===`. So a different array with
+  equal elements is not the same. The expression under `:copyast` compares part
+  by part, because the runtime copies it at each run.
+- `nothing` is the same only as `nothing`.
+- The compare leaves out the field `has_image_globalref`. It holds whether the
+  module of a global of a statement is in an image in the process of the run
+  (`jl_resolve_definition_effects_in_ir`, `src/method.c:592-596`). So a body of
+  a generator of a package, in the package file of that package, has `false`,
+  and each later run has `true`. The compare compares the statements by `===`,
+  so the field can differ only by the state of the modules in the process. Its
+  one reader is `scan_new_method!` (`Compiler/src/bindinginvalidations.jl:178`),
+  which reads the stored source of a method and not a body that inference took.
+
+**The rule of D7.** `trace_atomic_modify_copies!`
+(`Compiler/src/typeinfer.jl`) runs at the end of the compile ahead of time and
+in `add_codeinsts_to_jit!` before the call of the code generator:
+
+- For each code instance of the list whose source has a statement
+  `:invoke_modify`, the trace gets a copy entry for each callee of level 1 and
+  of level 2 (`add_copy_reads!`).
+- Level 1 is each callee that a statement `:invoke` names in the source of the
+  function of the modify. Level 2 is the same for the source of each callee of
+  level 1. The depth is the depth of the pass, `ATOMIC_MODIFY_COPY_LEVELS = 2`.
+- The rule reads a source where the code generator reads it: the list of the
+  compile, or the stored source of the code instance. A callee with no source
+  there has no body in the module, so the walk does not go below it.
+- The rule runs after the whole compile. When a callee has no stored source,
+  the compile infers it again later, so the sources are complete only at the
+  end.
+- `stop.jl` needs no change: the rule of the copy reads the new entries.
+
+The pass can not report what it copied: `jl_create_system_image` writes the data
+of an image before the passes run (`src/precompile.c:142`, 173).
+
+**The rule of N6.** After `write_jumps!` in a holder, `end_file_code!` ends each
+code instance of the loaded file whose edges name a member with an old entry
+that takes no jump. Its last world is the world before the load, so no call
+runs it. A member whose new code ended in this way is a member with no jump
+too, and its kept callers end again. The rule repeats until it adds no member.
+`write_jumps!` puts each case with no jump into the way back: an entry that is
+not aligned, a write that fails, no new machine code, another form of the
+entry, and a refused jump. The counts are `stop_file_code_ended` and
+`stop_no_jump_again`. The option `--refuse-jumps` of the tree makes each jump
+fail, for a run of the way back.
+
+**The probes.** Each probe applies the functions of `stop.jl` to the code of a
+package file, in the order of a holder (`trace/stop_in_process.jl`). The stop
+keeps only code of an image, so a probe with the code of a script shows
+nothing.
+
+| The probe and the case | Stock after the change | The stop with the rules |
+| --- | --- | --- |
+| `generator_stop_probe`, the macro changes | `made(1) = 100`, `call_constant(2) = 102`, `made_weighted(1) = 1` | the same: `made` and `call_constant` are in the list by the bodies of `made` and `made_apart`, and `made_weighted` is kept |
+| `generator_stop_probe`, only the callee changes | `made(1) = 1`, `call_constant(2) = 3`, `made_weighted(1) = 1` | the same: the three are kept |
+| `generator_stop_probe`, a function that the generator calls changes | `made(1) = 1`, `call_constant(2) = 3`, `made_weighted(1) = 1` | the same: the three are kept |
+| `atomic_copy_probe`, `add_value` and `level_2` change | `change_direct!`, `change_through!` and `change_chain!` each give `1 => 103` | the same: each is in the list by the rule of the copy |
+
+- Each case of `generator_stop_probe` runs with the two stubs, and gives the
+  same results with each. Before the rules, the stop gave `made(1) = 1` and
+  `call_constant(2) = 3` in the first case.
+- `call_constant` calls the generated function with a constant argument. Its
+  trace holds the body of `made_apart` from the frame with that argument, and
+  `made_apart` is not in the cone.
+- In the third case, stock gives `made_weighted(1) = 1`: the generator runs in
+  the world of the definition, so a change of a function that it calls does not
+  reach the body.
+- In `atomic_copy_probe`, the machine code of `change_chain!` has one call, of
+  `level_3`, and one `lock cmpxchg`. So the pass copied `apply_chain`, `level_1`
+  and `level_2`, and the trace names these three and not `level_3`. Before the
+  rules, the stop gave `1 => 3` for `change_through!` and `change_chain!`.
+
+**The counts in the tree.** The run of the platform sample with an empty store,
+before the rules, with the first form of the rule of D6, and with the exact
+rule:
+
+| The count, B1 / B2 / W1 / W2 | before the rules (`current-5a`) | the first form (`close-8a`) | the exact rule (`exact-5`) |
+| --- | --- | --- | --- |
+| The cone | 7,010 / 20,784 / 8,379 / 49,355 | 7,010 / 20,779 / 8,357 / 49,316 | 7,010 / 20,784 / 8,379 / 49,355 |
+| The list | 6 / 2,776 / 102 / 937 | 29 / 2,845 / 104 / 1,050 | 6 / 2,776 / 102 / 937 |
+| The kept code | 7,010 / 18,525 / 8,343 / 48,900 | 6,987 / 18,451 / 8,319 / 48,748 | 7,010 / 18,525 / 8,343 / 48,900 |
+| `stop_copy` | 0 / 2,205 / 36 / 273 | 0 / 2,224 / 36 / 321 | 0 / 2,205 / 36 / 273 |
+| The jumps | 1 / 419 / 31 / 264 | 18 / 449 / 33 / 302 | 1 / 419 / 31 / 264 |
+| The runs of a generator | | | 5 / 4 / 1 / 8 |
+| Their time | | | 15.3 / 1.0 / 0.03 / 1.3 ms |
+
+- The first form had two parts. Part a put each generated method instance of
+  the cone into the list. Part b put each member whose trace names an instance
+  of a generated method as a copy into the list: 23 / 50 / 2 / 64 members, and
+  their holders of a copy followed them. The generators were `Base.structdiff`,
+  `ntuple` with a `Val`, and `merge` of two named tuples.
+- With the exact rule, `stop_generator`, `stop_generator_body` and
+  `stop_generator_limit` are 0 in each holder: after each change of the sample,
+  each generator gives the body that the trace holds. The counts of the
+  compiler child and of the holder are the same in each holder.
+- The first stop of a process compiles the generators that it runs: B1 needs
+  15.3 ms for 5 runs, and a later stop 0.03 to 1.3 ms.
+
+**The way back when each jump fails** (`close-6`, with `--refuse-jumps` and the
+first form of the rule of D6). Each of the 45 test parts ends with `done`, the
+stock check refuses no code, no part compiles an old body, and no load adds
+one:
+
+| The count | B1 | B2 | W1 | W2 |
+| --- | --- | --- | --- | --- |
+| Old entries with no jump (`jump_refused`) | 18 | 448 | 32 | 234 |
+| Kept members that end again (`jump_ended_again`) | 136 | 3,963 | 4 | 31,215 |
+| Code instances of the file that end (`stop_file_code_ended`) | 0 | 21 | 2 | 3 |
+| Members that join the set in a later round (`stop_no_jump_again`) | 0 | 0 | 0 | 0 |
+
+The last result comes 2.3 / 11.8 / 98.0 s after the edit in W0 / W1 / W2. The
+way back of B2 ends 3,963 kept members, and W2 is a copy of B2, so the parts of
+W2 compile that code when they run. Each old entry is in the set from the
+start, so the repeat of the rule of N6 does not run here. `check_rules.jl`
+checks the repeat on data that it makes.
+
+**The check of the kept code** (`exact-6`, with `--check-stop`). No kept method
+instance has a different summary. The kept method instances with a different
+source are 0 / 1 / 0 / 6 in B1 / B2 / W1 / W2. Each of them is among those of
+`current-4` (1 in B2, 12 in W2). The other 6 of W2 in `current-4` are
+`_is_no_edit` and five instances of `is_undo_step`: their kept source called
+`Base._all`, and their new source `Base.var"#all#833"`. With the new Julia,
+their two sources are the same. The cause was not examined.
+
+**The measure.** Each run is the platform sample, with an empty store (`a`) and
+with the full store of that run (`b`). The numbers are those of the records
+(1 MB = 1,024 kB):
+
+| The measure | The stock way | before the rules (`current-5a`, `current-5b`) | the first form (`close-8a`, `close-8b`) | the exact rule (`exact-7a`, `exact-7b`) |
+| --- | --- | --- | --- | --- |
+| The edit to the last result, W0 / W1 / W2, empty store | 56.4 / 26.1 / 113.9 s | 2.2 / 8.2 / 18.3 s | 2.3 / 10.9 / 19.2 s | 2.3 / 8.3 / 18.9 s |
+| The same, full store | | 2.2 / 8.1 / 18.5 s | 2.3 / 10.7 / 19.0 s | 2.3 / 8.2 / 18.8 s |
+| The three worktrees are ready, empty store and full store | 284.6 s | 58.5 and 13.5 s | 63.3 and 13.8 s | 59.9 and 13.8 s |
+| The peak of the sum of Pss after the edit | 12,033 MB | 2,812 and 2,974 MB | 3,133 and 3,145 MB | 2,805 and 2,957 MB |
+| The processor time after the edit | 301 s | 40 and 41 s | 49 and 47 s | 43 and 42 s |
+| The compiler child of W1 | | 2.1 and 2.1 s | 4.7 and 4.6 s | 2.1 and 2.2 s |
+
+- Each measure of the exact rule is better than the stock way.
+- The last result of W0 / W1 / W2 comes 5 / 1 / 3 % later than before the
+  rules with an empty store, and 5 / 1 / 2 % later with the full store.
+- With the first form, the last result of W1 came 33 % and 32 % later. Part b
+  put the test function `test_roster_table()` into the list of W1, because it
+  holds a copy of `Base.structdiff`. Its machine code has 384,126 of the
+  544,532 bytes of the file of W1. The exact rule keeps it.
+
+**Facts found in this work:**
+
+- **When no frame is made, no entry is written.** This is the case when the
+  generator gives no body and the method has no source. The caller then holds
+  no part of a body, and it takes the summary of an unknown call.
+- **The system image holds 1,442 bodies in 262 traces, in 408 pairs of a trace
+  and an instance.** A code instance with many frames with constant arguments
+  of one generated method holds many equal bodies. The bodies have 345,267
+  statements. The system image of `generated-bodies` has 185,932,704 bytes,
+  4.4 % more than that of `atomic-copies`.
+- **A field of a frame on the stack is also a read of a body.** The walk of the
+  frames above a call compares the limit method of the callee with the field of
+  the body of a frame on the stack. That frame has its own entry. A new
+  inference runs with another stack, so stock does not keep this read either.
+  The read changes only how far inference widens a call.
+- **6 calls of the records of the parts do not resolve with the Julia of
+  `generated-bodies`:** 10 in place of 4. Each is a call of a closure of the
+  compiler, such as `Base.Compiler.var"#93#94"`. The change adds one closure to
+  `collect_callee_reads!`, so the later closures of the compiler get other
+  numbers. A part compiles such a closure when it calls it.
+- **A new system image compiles the package files of the depot again.** The
+  first run with each new Julia has the three worktrees ready after 99.7 s
+  (`close-5`) and 99.0 s (`exact-5`), against 58.5 s in `current-5a`.
+
+**Open after the rules:**
+
+- **After a way back, the rule of the reached parts can select one part less.**
+  The rule counts a call whose code the change ended, and it does not count a
+  call that had no valid code before the change. In `close-6`, the way back of
+  B2 ended the code of one call of the part `test_view_families` before the
+  change of W2, so W2 ran 9 parts after its edit in place of 10. No run with
+  the jumps had an entry with no jump, so this case did not occur in a normal
+  run.
+- **The trace keeps each equal body.** A step that keeps one body for equal
+  bodies needs the compare in the compiler.
+- **The branches `atomic-copies` and `generated-bodies` are local.**
 
 ## What stays as today
 
@@ -1474,13 +1724,16 @@ of way 2a.
    check in the stop, and N4 has a read and a probe. Two inputs that the stop
    does not compare can change an entry: an option in `JULIA_LLVM_ARGS`, and
    `gcstack_arg = 0`. The read of the places that the audit did not read found
-   two doors, D6 and D7, and one case that is not sure, N6. Their rules are
-   proposed and are not in the stop.
-2. The change of Julia is local, on the branch `current-code`. It has no cache
-   for a call through the rule.
+   two doors, D6 and D7, and one case that is not sure, N6. Their rules are in
+   the stop and in the compiler (section "The rules of D6, D7 and N6").
+2. The changes of Julia are local, on the branches `current-code`,
+   `atomic-copies` and `generated-bodies`. The rule of `current-code` has no
+   cache for a call through the rule.
 3. The exit of a compiler child. With the stop, it is the largest part of the
    time of the large change.
 4. The sum of Pss at rest, which is 29 to 205 MB higher with the stop.
+5. After a way back, the rule of the reached parts can select one part less
+   (section "The rules of D6, D7 and N6").
 
 ## The sources
 
@@ -1535,6 +1788,19 @@ probes `trace/generator_macro_probe.jl` (`unread-generator`) and
 it covers `InstCombineCalls.cpp`, `CodeMetrics.cpp`, `TargetLibraryInfo.cpp`,
 `BasicAliasAnalysis.cpp`, `AggressiveInstCombine.cpp` and the registration of
 the passes of x86.
+
+The rules of D6, D7 and N6: the runs `close-1-generator` to `close-8b` and
+`exact-1-generator` to `exact-7b` in `holder-tree/record/equal-summary`, and the
+probes `trace/generator_stop_probe/`, `trace/atomic_copy_probe/` and
+`trace/stop_in_process.jl`. The change of `atomic-copies` (`54856e2c7e`) is in
+`Compiler/src/typeinfer.jl` and `Compiler/src/stmtinfo.jl`, with tests in
+`Compiler/test/inference.jl` and `test/precompile.jl`. The change of
+`generated-bodies` (`161b4589bd`) is in `Compiler/src/types.jl`,
+`Compiler/src/stmtinfo.jl`, `Compiler/src/utilities.jl`,
+`Compiler/src/inferencestate.jl` and `Compiler/src/abstractinterpretation.jl`,
+with tests in the same two files. The Julia of each branch reports the commit
+of the branch before it with a `*`, because it was built from the work tree
+before the commit.
 
 - The replace of a method and the walk: `src/gf.c`.
 - What a caller holds of a callee: `Compiler/src/stmtinfo.jl`,

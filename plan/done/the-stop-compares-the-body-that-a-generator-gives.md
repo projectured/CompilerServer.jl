@@ -1,10 +1,10 @@
 # The stop compares the body that a generator gives
 
-> **Status (2026-12-14): approved, in work.** The owner said "yes, implement the plan". E1 to E3
-> are done. The work stopped at E4 by section 7: one field of the body, `has_image_globalref`,
-> holds whether the module of a global is in an image, and it is `false` in the process that
-> compiled the package file and `true` in the process that loads it. The owner then said "yes,
-> leave it out and continue the plan" (decision 4), and the work goes on at E4.
+> **Status (2026-12-14): done.** The owner said "yes, implement the plan". The work stopped at
+> E4 by section 7: one field of the body, `has_image_globalref`, holds whether the module of a
+> global is in an image, and it is `false` in the process that compiled the package file and
+> `true` in the process that loads it. The owner then said "yes, leave it out and continue the
+> plan" (decision 4). E4 to E8 are done: each check holds, and each bar of section 6 holds.
 >
 > The owner said "yes, write the plan for the exact form" to the question "Do you want me to
 > write a plan for the exact form of the second part of the rule of D6, or do you accept the
@@ -507,17 +507,20 @@ What the step found:
      `exact-5`, the three counts of the rule of the generators are 0 in W1, and its list has
      102 members, as in `current-5a`. So the stop keeps the two.
 
-### E8 The result goes into the study
+### E8 The result goes into the study — done (2026-12-14)
 
-1. Write into `equal-summary/README.md`: the rules of D6, D7 and N6 as they are in the code, the
+1. ~~Write into `equal-summary/README.md`: the rules of D6, D7 and N6 as they are in the code, the
    probes, the counts, the measure, and the facts of section 2 of both plans that the study does
    not have. The fact of step C6 of the earlier plan goes there as an open point: after a way
-   back, the rule of the reached parts can select one part less.
-2. Update the lines of `holder-tree/README.md`, `one-server/README.md`,
+   back, the rule of the reached parts can select one part less.~~ The new section "The rules of
+   D6, D7 and N6". The rule of D4 is now a part of the rule of the generators, so the table of
+   the rules of the audit says so.
+2. ~~Update the lines of `holder-tree/README.md`, `one-server/README.md`,
    `design/tour-server.md` and `plan/pending/README.md` that say that the rules are proposed.
    `holder-tree/README.md` gets the option `--refuse-jumps`, the two branches of Julia, the new
-   probes and the new records.
-3. Move this plan and the earlier plan to `plan/done/`.
+   probes and the new records.~~ `holder-tree/README.md` also gets a column of `exact-7a` and
+   `exact-7b` in the table of the stop.
+3. ~~Move this plan and the earlier plan to `plan/done/`.~~
 
 ## 6. The measures and their bars
 

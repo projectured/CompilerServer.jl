@@ -1,8 +1,10 @@
 # The stop closes each door that the read found
 
-> **Status (2026-12-14): stopped at C8 by section 7.** C1 to C7 are done. In C8, the bar of 10 %
-> does not hold for W1: its last result comes 10.9 s and 10.7 s after the edit, and 8.2 s and
-> 8.1 s before the rules. C9 is not done. The owner said "yes, implement the plan".
+> **Status (2026-12-14): done.** The owner said "yes, implement the plan". C1 to C7 are done. In
+> C8, the bar of 10 % did not hold for W1: its last result came 10.9 s and 10.7 s after the edit,
+> and 8.2 s and 8.1 s before the rules. So the work stopped at C8 by section 7. The plan
+> `plan/done/the-stop-compares-the-body-that-a-generator-gives.md` gave the rule of D6 its exact
+> form, and its steps E7 and E8 did the measure and the text of C8 and C9. Each bar holds there.
 >
 > The owner said "yes, write the plan for the rules" to the question "Do you want me to write a
 > plan that puts the rules of D6, D7 (in the compiler) and N6 into the stop, or go on to the exit
@@ -470,7 +472,7 @@ Facts of this step:
   (`base/namedtuple.jl:448-459` and `331-340`). The body that `ntuple` gives has the macro
   `@ntuple` of `Base.Cartesian` (`base/ntuple.jl:65-72`).
 
-### C9 The result goes into the study
+### C9 The result goes into the study — done (2026-12-14) by step E8 of the next plan
 
 1. Write the rules, the probes, the counts and the measure into `equal-summary/README.md`. The
    facts of section 2 that the study does not have go there too. Update the lines of

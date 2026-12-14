@@ -58,33 +58,27 @@
   doors, and a probe shows each. A generated body keeps the expansion of a macro of an old world
   (D6). In an image, `ExpandAtomicModifyPass` of Julia copies a callee of the function of an
   atomic modify into the caller, with no trace entry (D7). One case is not sure: new code of a
-  file and a jump that fails (N6). Each has a proposed rule, which is not in the stop. The proof
-  that the kept code is correct stays open.
-- `the-stop-closes-each-door-that-the-read-found.md`: approved (2026-12-14), and stopped at its
-  step C8 by its section 7. The steps C1 to C7 are done: each probe gives the result of stock
-  with the rules, the check of the kept code finds no new different source, and each part ends
-  with `done` when each jump fails. In C8, each measure is better than the stock way, but the
-  last result of W1 comes 10.9 s and 10.7 s after the edit, 33 % and 32 % later than before the
-  rules, and the bar is 10 %. The cause is the second part of the rule of D6: it puts a large
-  test function into the list, because the function holds a copy of `Base.structdiff`. The step
-  C9 is not done, so the study still says that the rules are proposed. The plan gives D6, D7 and
-  N6 a rule each. The rules of D6
-  and N6 go into `stop.jl`. The rule of D7 is a change of the compiler on a new local branch of
-  Julia: the trace of a caller names each callee that the pass of an atomic modify can copy. The
-  plan gives two rules a more exact form than the study: the rule of D6 gets a second part, for a
-  caller that holds a copy of a generated instance, and the rule of D7 goes where the compiler
-  gives the sources of a compile to the code generator. Each probe gets the cases of its rule,
-  and the tree runs with the rules, with the check of the kept code, and with an option that
-  makes each jump fail.
-- `the-stop-compares-the-body-that-a-generator-gives.md`: approved (2026-12-14), in work. It
-  stopped at its step E4 by its section 7, because one field of a generated body,
-  `has_image_globalref`, holds a fact of the process. The owner said to leave the field out of
-  the compare and to continue. It gives the rule of D6 its exact form, so that the bar
-  of W1 holds again. The compiler stores, in the trace of a code instance, what each run of a
-  generator gave: a new branch of Julia, `generated-bodies`. After a change, the stop runs the
-  generator again and compares, and a member goes into the list only when the generator gives
-  another body. This one rule takes the place of the two parts of the rule of D6. The last two
-  steps of the plan are the measure and the text of the study of the plan above.
+  file and a jump that fails (N6). The two plans below put a rule for each into the stop. The
+  proof that the kept code is correct stays open.
+- The plan of the rules of D6, D7 and N6 is done (2026-12-14):
+  `plan/done/the-stop-closes-each-door-that-the-read-found.md`. The rule of N6 is in `stop.jl`:
+  new code of the loaded file that names a member with no jump ends at the load. The rule of D7
+  is a change of the compiler on the local branch `atomic-copies`: the trace of a caller names
+  each callee that the pass of an atomic modify can copy. Each probe gives the result of stock
+  with the rules, and each part ends with `done` when each jump fails (option
+  `--refuse-jumps`). The plan stopped at its measure: the first form of the rule of D6 put a
+  large test function into the list, and the last result of W1 came 33 % later. The plan below
+  did its measure and its text.
+- The plan of the exact form of the rule of D6 is done (2026-12-14):
+  `plan/done/the-stop-compares-the-body-that-a-generator-gives.md`. The compiler stores, in the
+  trace of a code instance, each body that a generator gave: the local branch
+  `generated-bodies`. After a change, the stop runs the generator again and compares, and a
+  member goes into the list only when the generator gives another body. The compare leaves out
+  the field `has_image_globalref`, which holds a fact of the process (the owner's yes). In the
+  platform sample, the stop keeps the same code as before the rules, no kept method instance has
+  a different summary, and each measure holds its bar: the last result of the large change comes
+  18.8 to 18.9 s after the edit. The text is in the study `equal-summary`, "The rules of D6, D7
+  and N6".
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its

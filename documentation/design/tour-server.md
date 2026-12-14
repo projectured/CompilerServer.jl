@@ -538,7 +538,9 @@ take about 7 s.
   Rules over the stored data close four of them, and the rule of `current-code` closes the
   fifth. A read of the places that the audit did not read found two more: a macro in a
   generated body, and a copy that a pass of LLVM makes for an atomic modify in an image. Their
-  rules are proposed and are not in the stop.
+  rules are in the stop and in two more local changes of the compiler: the compiler writes each
+  body that a generator gave, and the stop runs the generator again and compares. With them,
+  the stop keeps the same code as before them.
 - **A test part that reads more than its code.** The rule of the reached parts holds only for
   a part whose result follows from the code that it calls. A part that reads a data file or
   the clock needs a declaration.
