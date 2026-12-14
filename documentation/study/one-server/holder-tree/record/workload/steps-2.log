@@ -1,0 +1,248 @@
+[bounded-run 15:36:27] start: tool/julia-worktree run /home/projectured/workspace/projectured-julia-workload-waits -- julia --startup-file=no --threads=2,1 --project=environment/all /home/projectured/workspace/CompilerServer.jl-one-server/documentation/study/one-server/holder-tree/workload_probe.jl | folder /home/projectured/workspace/projectured-julia-workload-waits, cap 6.0G, cores 8-11, bound 20m00s
+threads 2 + 1, quiet time 0.0 s
+┌ Warning: [frame] a frame took 4.34 s, 1.76 s of it in the drain of InboxFeed
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 4.7 s, 2.72 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 3.86 s, 3.17 s of it in the operation compound(2): RunCommand + set .waiting = Tuple
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 2.52 s, 1.52 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.59 s, 0.94 s of it in the operation OpenFile
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.03 s, 0.78 s of it in the read of the input
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+┌ Warning: [frame] a frame took 1.01 s, 0.71 s of it in the print and the paint
+└ @ ProjecturedKernel.EditorModule ~/.cache/julia-work/projectured-julia/source/kernel/editor/Feeds.jl:329
+== round 1: total 52.568 s, processor 54.57 s, compile 25.069 s, start of the editor 26.613 s
+-- at 26.614 s: ProjecturedPlatform.ApplicationModule.WorkloadClick(ProjecturedPlatform.ApplicationModule.DrawnPart(ProjecturedPlatform.ApplicationModule.var"#_make_tool_target##0#_make_tool_target##1"{String}("Files")), :left): 4.606 s, processor 4.89 s
+     wait: busy 0.0 s, total 1.912 s, polls 1
+     find: 2.599 s, found true
+     28.621 quiet
+-- at 31.22 s: ProjecturedPlatform.ApplicationModule.WorkloadClick(ProjecturedPlatform.ApplicationModule.DrawnText("a.txt", :leftmost), :left): 10.649 s, processor 11.24 s
+     wait: busy 9.516 s, total 10.025 s, polls 5
+     find: 0.624 s, found true
+     31.282 inputs
+     36.002 operation CompoundOperation, inputs
+     40.737 operation CompoundOperation
+     41.245 quiet
+-- at 41.869 s: ProjecturedPlatform.ApplicationModule.WorkloadKey(:return, ProjecturedKernel.EventModule.ModifierKeys(false, false, false, false)): 3.633 s, processor 3.7 s
+     wait: busy 3.469 s, total 3.48 s, polls 5
+     find: 0.102 s, found true
+     41.921 inputs
+     44.447 operation ReplaceViewStateOperation, inputs
+     45.388 operation CompoundOperation
+     45.4 quiet
+-- at 45.502 s: ProjecturedPlatform.ApplicationModule.WorkloadWait(ProjecturedPlatform.ApplicationModule.DrawnText(r"four", :first)): 3.117 s, processor 3.16 s
+     wait: busy 2.114 s, total 3.039 s, polls 4
+     find: 0.024 s, found true
+     45.56 inputs
+     47.67 operation OpenFileOperation, inputs
+     48.595 quiet
+-- at 48.62 s: ProjecturedPlatform.ApplicationModule.WorkloadClick(ProjecturedPlatform.ApplicationModule.DrawnText(r"four", :first), :left): 0.005 s, processor 0.0 s
+     wait: busy 0.0 s, total 0.002 s, polls 1
+     find: 0.003 s, found true
+     48.622 quiet
+-- at 48.624 s: ProjecturedPlatform.ApplicationModule.WorkloadTyping("x"): 0.866 s, processor 0.88 s
+     wait: busy 0.762 s, total 0.773 s, polls 4
+     find: 0.068 s, found true
+     48.9 operation CompoundOperation, timer gesture_tracking_3 in 0.225, inputs
+     49.191 operation CompoundOperation, inputs
+     49.41 operation CompoundOperation
+     49.422 quiet
+-- at 49.49 s: ProjecturedPlatform.ApplicationModule.WorkloadKey(:s, ProjecturedKernel.EventModule.ModifierKeys(true, false, false, false)): 0.422 s, processor 0.42 s
+     wait: busy 0.396 s, total 0.419 s, polls 3
+     find: 0.003 s, found true
+     49.602 inputs
+     49.886 operation RecordUndoOperation, inputs
+     49.909 quiet
+-- at 49.912 s: ProjecturedPlatform.ApplicationModule.WorkloadKey(:z, ProjecturedKernel.EventModule.ModifierKeys(true, false, false, false)): 0.43 s, processor 0.46 s
+     wait: busy 0.416 s, total 0.428 s, polls 5
+     find: 0.002 s, found true
+     49.924 inputs
+     50.214 operation RecordUndoOperation, inputs
+     50.327 inputs
+     50.34 quiet
+-- at 50.343 s: ProjecturedPlatform.ApplicationModule.WorkloadKey(:t, ProjecturedKernel.EventModule.ModifierKeys(true, false, false, false)): 0.155 s, processor 0.14 s
+     wait: busy 0.141 s, total 0.153 s, polls 4
+     find: 0.002 s, found true
+     50.346 inputs
+     50.442 operation RecordUndoOperation, inputs
+     50.484 inputs
+     50.495 quiet
+-- at 50.498 s: ProjecturedPlatform.ApplicationModule.WorkloadTyping("a"): 0.698 s, processor 0.68 s
+     wait: busy 0.683 s, total 0.696 s, polls 4
+     find: 0.003 s, found true
+     50.501 inputs
+     51.099 operation RecordUndoOperation, inputs
+     51.181 inputs
+     51.193 quiet
+-- at 51.196 s: ProjecturedPlatform.ApplicationModule.WorkloadKey(:escape, ProjecturedKernel.EventModule.ModifierKeys(false, false, false, false)): 1.035 s, processor 1.09 s
+     wait: busy 1.024 s, total 1.033 s, polls 3
+     find: 0.002 s, found true
+     51.211 inputs
+     52.22 operation CompoundOperation, inputs
+     52.229 quiet
+-- at 52.231 s: ProjecturedPlatform.ApplicationModule.WorkloadKey(:w, ProjecturedKernel.EventModule.ModifierKeys(true, false, false, false)): 0.087 s, processor 0.08 s
+     wait: busy 0.073 s, total 0.085 s, polls 2
+     find: 0.002 s, found true
+     52.304 operation CompoundOperation, inputs
+     52.316 quiet
+-- end wait 0.153 s, stop 0.096 s
+     52.33 inputs
+     52.448 operation RecordUndoOperation, inputs
+     52.46 inputs
+     52.472 quiet
+== round 2: total 2.02 s, processor 0.46 s, compile 0.013 s, start of the editor 0.195 s
+-- at 0.195 s: ProjecturedPlatform.ApplicationModule.WorkloadClick(ProjecturedPlatform.ApplicationModule.DrawnPart(ProjecturedPlatform.ApplicationModule.var"#_make_tool_target##0#_make_tool_target##1"{String}("Files")), :left): 0.01 s, processor 0.0 s
+     wait: busy 0.0 s, total 0.002 s, polls 1
+     find: 0.007 s, found true
+     0.197 quiet
+-- at 0.204 s: ProjecturedPlatform.ApplicationModule.WorkloadClick(ProjecturedPlatform.ApplicationModule.DrawnText("a.txt", :leftmost), :left): 0.517 s, processor 0.06 s
+     wait: busy 0.497 s, total 0.514 s, polls 44
+     find: 0.004 s, found true
+     0.208 operation CompoundOperation, timer gesture_tracking_3 in 0.497, inputs
+     0.236 timer gesture_tracking_3 in 0.468
+     0.718 quiet
+-- at 0.722 s: ProjecturedPlatform.ApplicationModule.WorkloadKey(:return, ProjecturedKernel.EventModule.ModifierKeys(false, false, false, false)): 0.523 s, processor 0.03 s
+     wait: busy 0.5 s, total 0.52 s, polls 45
+     find: 0.002 s, found true
+     0.726 operation CompoundOperation, timer gesture_tracking_3 in 0.496, inputs
+     0.738 operation ReplaceViewStateOperation, timer gesture_tracking_3 in 0.483, inputs
+     0.752 operation CompoundOperation, timer gesture_tracking_3 in 0.47
+     0.763 timer gesture_tracking_3 in 0.458
+     1.242 quiet
+-- at 1.244 s: ProjecturedPlatform.ApplicationModule.WorkloadWait(ProjecturedPlatform.ApplicationModule.DrawnText(r"four", :first)): 0.02 s, processor 0.02 s
+     wait: busy 0.003 s, total 0.017 s, polls 2
+     find: 0.003 s, found true
+     1.248 inputs
+     1.261 quiet
+-- at 1.264 s: ProjecturedPlatform.ApplicationModule.WorkloadClick(ProjecturedPlatform.ApplicationModule.DrawnText(r"four", :first), :left): 0.014 s, processor 0.0 s
+     wait: busy 0.0 s, total 0.011 s, polls 1
+     find: 0.003 s, found true
+     1.275 quiet
+-- at 1.278 s: ProjecturedPlatform.ApplicationModule.WorkloadTyping("x"): 0.517 s, processor 0.05 s
+     wait: busy 0.502 s, total 0.514 s, polls 43
+     find: 0.003 s, found true
+     1.282 operation CompoundOperation, timer gesture_tracking_3 in 0.496, inputs
+     1.309 operation CompoundOperation, timer gesture_tracking_3 in 0.469
+     1.327 timer gesture_tracking_3 in 0.453
+     1.792 quiet
+-- at 1.795 s: ProjecturedPlatform.ApplicationModule.WorkloadKey(:s, ProjecturedKernel.EventModule.ModifierKeys(true, false, false, false)): 0.034 s, processor 0.0 s
+     wait: busy 0.018 s, total 0.032 s, polls 3
+     find: 0.003 s, found true
+     1.799 inputs
+     1.814 operation RecordUndoOperation, inputs
+     1.827 quiet
+-- at 1.829 s: ProjecturedPlatform.ApplicationModule.WorkloadKey(:z, ProjecturedKernel.EventModule.ModifierKeys(true, false, false, false)): 0.024 s, processor 0.02 s
+     wait: busy 0.01 s, total 0.021 s, polls 3
+     find: 0.002 s, found true
+     1.833 inputs
+     1.851 quiet
+-- at 1.853 s: ProjecturedPlatform.ApplicationModule.WorkloadKey(:t, ProjecturedKernel.EventModule.ModifierKeys(true, false, false, false)): 0.041 s, processor 0.01 s
+     wait: busy 0.027 s, total 0.038 s, polls 4
+     find: 0.003 s, found true
+     1.856 inputs
+     1.869 operation RecordUndoOperation, inputs
+     1.881 inputs
+     1.891 quiet
+-- at 1.894 s: ProjecturedPlatform.ApplicationModule.WorkloadTyping("a"): 0.039 s, processor 0.01 s
+     wait: busy 0.024 s, total 0.036 s, polls 4
+     find: 0.003 s, found true
+     1.897 inputs
+     1.907 operation RecordUndoOperation, inputs
+     1.918 inputs
+     1.93 quiet
+-- at 1.933 s: ProjecturedPlatform.ApplicationModule.WorkloadKey(:escape, ProjecturedKernel.EventModule.ModifierKeys(false, false, false, false)): 0.032 s, processor 0.01 s
+     wait: busy 0.016 s, total 0.029 s, polls 3
+     find: 0.002 s, found true
+     1.937 inputs
+     1.95 operation CompoundOperation, inputs
+     1.962 quiet
+-- at 1.965 s: ProjecturedPlatform.ApplicationModule.WorkloadKey(:w, ProjecturedKernel.EventModule.ModifierKeys(true, false, false, false)): 0.017 s, processor 0.0 s
+     wait: busy 0.003 s, total 0.014 s, polls 2
+     find: 0.002 s, found true
+     1.968 operation CompoundOperation, inputs
+     1.979 quiet
+-- end wait 0.036 s, stop 0.002 s
+     1.985 inputs
+     1.994 operation RecordUndoOperation, inputs
+     2.005 inputs
+     2.017 quiet
+== round 3: total 2.06 s, processor 0.41 s, compile 0.0 s, start of the editor 0.188 s
+-- at 0.188 s: ProjecturedPlatform.ApplicationModule.WorkloadClick(ProjecturedPlatform.ApplicationModule.DrawnPart(ProjecturedPlatform.ApplicationModule.var"#_make_tool_target##0#_make_tool_target##1"{String}("Files")), :left): 0.01 s, processor 0.01 s
+     wait: busy 0.0 s, total 0.002 s, polls 1
+     find: 0.007 s, found true
+     0.191 quiet
+-- at 0.198 s: ProjecturedPlatform.ApplicationModule.WorkloadClick(ProjecturedPlatform.ApplicationModule.DrawnText("a.txt", :leftmost), :left): 0.517 s, processor 0.04 s
+     wait: busy 0.498 s, total 0.513 s, polls 45
+     find: 0.004 s, found true
+     0.202 operation CompoundOperation, timer gesture_tracking_3 in 0.497, inputs
+     0.227 timer gesture_tracking_3 in 0.471
+     0.711 quiet
+-- at 0.715 s: ProjecturedPlatform.ApplicationModule.WorkloadKey(:return, ProjecturedKernel.EventModule.ModifierKeys(false, false, false, false)): 0.515 s, processor 0.03 s
+     wait: busy 0.502 s, total 0.513 s, polls 45
+     find: 0.002 s, found true
+     0.72 operation CompoundOperation, timer gesture_tracking_3 in 0.496, inputs
+     0.732 operation ReplaceViewStateOperation, timer gesture_tracking_3 in 0.483, inputs
+     0.745 operation CompoundOperation, timer gesture_tracking_3 in 0.47
+     0.756 timer gesture_tracking_3 in 0.459
+     1.228 quiet
+-- at 1.231 s: ProjecturedPlatform.ApplicationModule.WorkloadWait(ProjecturedPlatform.ApplicationModule.DrawnText(r"four", :first)): 0.041 s, processor 0.01 s
+     wait: busy 0.025 s, total 0.038 s, polls 3
+     find: 0.003 s, found true
+     1.242 inputs
+     1.269 quiet
+-- at 1.272 s: ProjecturedPlatform.ApplicationModule.WorkloadClick(ProjecturedPlatform.ApplicationModule.DrawnText(r"four", :first), :left): 0.014 s, processor 0.0 s
+     wait: busy 0.0 s, total 0.011 s, polls 1
+     find: 0.003 s, found true
+     1.283 quiet
+-- at 1.286 s: ProjecturedPlatform.ApplicationModule.WorkloadTyping("x"): 0.522 s, processor 0.03 s
+     wait: busy 0.502 s, total 0.515 s, polls 45
+     find: 0.007 s, found true
+     1.29 operation CompoundOperation, timer gesture_tracking_3 in 0.496, inputs
+     1.316 operation CompoundOperation, timer gesture_tracking_3 in 0.47
+     1.328 timer gesture_tracking_3 in 0.458
+     1.801 quiet
+-- at 1.808 s: ProjecturedPlatform.ApplicationModule.WorkloadKey(:s, ProjecturedKernel.EventModule.ModifierKeys(true, false, false, false)): 0.037 s, processor 0.01 s
+     wait: busy 0.02 s, total 0.034 s, polls 3
+     find: 0.003 s, found true
+     1.813 inputs
+     1.829 operation RecordUndoOperation, inputs
+     1.842 quiet
+-- at 1.845 s: ProjecturedPlatform.ApplicationModule.WorkloadKey(:z, ProjecturedKernel.EventModule.ModifierKeys(true, false, false, false)): 0.028 s, processor 0.01 s
+     wait: busy 0.012 s, total 0.025 s, polls 3
+     find: 0.003 s, found true
+     1.849 inputs
+     1.87 quiet
+-- at 1.873 s: ProjecturedPlatform.ApplicationModule.WorkloadKey(:t, ProjecturedKernel.EventModule.ModifierKeys(true, false, false, false)): 0.05 s, processor 0.02 s
+     wait: busy 0.032 s, total 0.045 s, polls 4
+     find: 0.004 s, found true
+     1.878 inputs
+     1.893 operation RecordUndoOperation, inputs
+     1.906 inputs
+     1.919 quiet
+-- at 1.923 s: ProjecturedPlatform.ApplicationModule.WorkloadTyping("a"): 0.041 s, processor 0.01 s
+     wait: busy 0.025 s, total 0.038 s, polls 4
+     find: 0.003 s, found true
+     1.927 inputs
+     1.937 operation RecordUndoOperation, inputs
+     1.949 inputs
+     1.962 quiet
+-- at 1.965 s: ProjecturedPlatform.ApplicationModule.WorkloadKey(:escape, ProjecturedKernel.EventModule.ModifierKeys(false, false, false, false)): 0.033 s, processor 0.02 s
+     wait: busy 0.017 s, total 0.03 s, polls 3
+     find: 0.003 s, found true
+     1.969 inputs
+     1.982 operation CompoundOperation, inputs
+     1.995 quiet
+-- at 1.998 s: ProjecturedPlatform.ApplicationModule.WorkloadKey(:w, ProjecturedKernel.EventModule.ModifierKeys(true, false, false, false)): 0.019 s, processor 0.0 s
+     wait: busy 0.004 s, total 0.017 s, polls 2
+     find: 0.003 s, found true
+     2.002 operation CompoundOperation, inputs
+     2.015 quiet
+-- end wait 0.039 s, stop 0.003 s
+     2.021 inputs
+     2.032 operation RecordUndoOperation, inputs
+     2.043 inputs
+     2.057 quiet
+[bounded-run 15:37:48] end: exit, exit code 0, 1m21s, peak 1.9G
