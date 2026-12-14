@@ -1,0 +1,465 @@
+R: the load of ProjecturedPlatformTest took 1.5 s
+R: the load of CompilerServer took 0.0 s
+R: 0 recorded calls, 0 resolve, in 0.0 s
+R: 160 source files of the kernel at /home/projectured/.cache/julia-work/projectured-julia
+R: the records of the parts have 18894 calls; 10 do not resolve
+R: the holder ran test_searching with the streams of a fork in 0.35 s
+R: after_Anonymous_kb=448260	after_Private_Clean_kb=200756	after_Private_Dirty_kb=454644	after_Pss_kb=655933	after_Rss_kb=659812	after_Shared_Clean_kb=4412	after_Shared_Dirty_kb=0	after_alone_kb=655400	before_Anonymous_kb=448072	before_Private_Clean_kb=200464	before_Private_Dirty_kb=454304	before_Pss_kb=655301	before_Rss_kb=659180	before_Shared_Clean_kb=4412	before_Shared_Dirty_kb=0	before_alone_kb=654768	empty_us=455	freeze_ms=80	frozen_bytes=141434112	leaf_entries_before_empty=3478	old_code=227	old_methods=5	old_note_us=42420
+R: the holder 3445526 waits
+R: memory -> status=ok	pid=3445526	Anonymous_kb=448340	Private_Clean_kb=200944	Private_Dirty_kb=454832	Pss_kb=656309	Rss_kb=660188	Shared_Clean_kb=4412	Shared_Dirty_kb=0	alone_kb=655776
+R: memory -> status=ok	pid=3445526	Anonymous_kb=448340	Private_Clean_kb=200944	Private_Dirty_kb=454832	Pss_kb=656309	Rss_kb=660188	Shared_Clean_kb=4412	Shared_Dirty_kb=0	alone_kb=655776
+R: load /var/tmp/h8/store-workload/R -> status=ok	after_Anonymous_kb=603944	after_Private_Clean_kb=216264	after_Private_Dirty_kb=610532	after_Pss_kb=827329	after_Rss_kb=831208	after_Shared_Clean_kb=4412	after_Shared_Dirty_kb=0	after_alone_kb=826796	before_Anonymous_kb=448340	before_Private_Clean_kb=200944	before_Private_Dirty_kb=454832	be
+R: holder /var/tmp/h8/s/workload-b/W0 W0 -> status=ok	pid=3445960
+W0: the holder 3445960 waits
+R: holder /var/tmp/h8/s/workload-b/B1 B1 -> status=ok	pid=3445963
+W0: memory -> status=ok	pid=3445960	Anonymous_kb=603952	Private_Clean_kb=28	Private_Dirty_kb=240	Pss_kb=311246	Rss_kb=718916	Shared_Clean_kb=114928	Shared_Dirty_kb=603720	alone_kb=268
+B1: the holder 3445963 waits
+W0: run test_searching /var/tmp/h8/runs/workload-b/parts/W0-before-test_searching.result /var/tmp/h8/runs/workload-b/parts/W0-before-test_searching.log -> status=ok	pid=3445966
+B1: memory -> status=ok	pid=3445963	Anonymous_kb=603952	Private_Clean_kb=28	Private_Dirty_kb=244	Pss_kb=179644	Rss_kb=718828	Shared_Clean_kb=114840	Shared_Dirty_kb=603716	alone_kb=272
+W0: run test_primitive /var/tmp/h8/runs/workload-b/parts/W0-before-test_primitive.result /var/tmp/h8/runs/workload-b/parts/W0-before-test_primitive.log -> status=ok	pid=3445971
+W0: run test_view_families /var/tmp/h8/runs/workload-b/parts/W0-before-test_view_families.result /var/tmp/h8/runs/workload-b/parts/W0-before-test_view_families.log -> status=ok	pid=3445976
+W0: run test_size_range_main_axis /var/tmp/h8/runs/workload-b/parts/W0-before-test_size_range_main_axis.result /var/tmp/h8/runs/workload-b/parts/W0-before-test_size_range_main_axis.log -> status=ok	pid=3445981
+W0: run test_widget_tree /var/tmp/h8/runs/workload-b/parts/W0-before-test_widget_tree.result /var/tmp/h8/runs/workload-b/parts/W0-before-test_widget_tree.log -> status=ok	pid=3445986
+W0: run test_roster_table /var/tmp/h8/runs/workload-b/parts/W0-before-test_roster_table.result /var/tmp/h8/runs/workload-b/parts/W0-before-test_roster_table.log -> status=ok	pid=3445991
+W0: run test_program_task /var/tmp/h8/runs/workload-b/parts/W0-before-test_program_task.result /var/tmp/h8/runs/workload-b/parts/W0-before-test_program_task.log -> status=ok	pid=3445996
+W0: run test_tooltip_note /var/tmp/h8/runs/workload-b/parts/W0-before-test_tooltip_note.result /var/tmp/h8/runs/workload-b/parts/W0-before-test_tooltip_note.log -> status=ok	pid=3446002
+W0: run test_file_workload /var/tmp/h8/runs/workload-b/parts/W0-before-test_file_workload.result /var/tmp/h8/runs/workload-b/parts/W0-before-test_file_workload.log -> status=ok	pid=3446009
+W0: run test_window_wrap /var/tmp/h8/runs/workload-b/parts/W0-before-test_window_wrap.result /var/tmp/h8/runs/workload-b/parts/W0-before-test_window_wrap.log -> status=ok	pid=3446017
+B1: load /var/tmp/h8/store-workload/B1 -> status=ok	after_Anonymous_kb=616984	after_Private_Clean_kb=1120	after_Private_Dirty_kb=83000	after_Pss_kb=165514	after_Rss_kb=790612	after_Shared_Clean_kb=172424	after_Shared_Dirty_kb=534068	after_alone_kb=84120	before_Anonymous_kb=603952	before_Private_Clean_kb=28	before_Private_Dirty_kb=292	before
+B1: holder /var/tmp/h8/s/workload-b/W1 W1 -> status=ok	pid=3446024
+W1: the holder 3446024 waits
+W1: memory -> status=ok	pid=3446024	Anonymous_kb=616992	Private_Clean_kb=28	Private_Dirty_kb=228	Pss_kb=103608	Rss_kb=732612	Shared_Clean_kb=115584	Shared_Dirty_kb=616772	alone_kb=256
+B1: holder /var/tmp/h8/s/workload-b/B2 B2 -> status=ok	pid=3446027
+B2: the holder 3446027 waits
+B2: memory -> status=ok	pid=3446027	Anonymous_kb=616992	Private_Clean_kb=28	Private_Dirty_kb=232	Pss_kb=77133	Rss_kb=732612	Shared_Clean_kb=115584	Shared_Dirty_kb=616768	alone_kb=260
+W1: run test_searching /var/tmp/h8/runs/workload-b/parts/W1-before-test_searching.result /var/tmp/h8/runs/workload-b/parts/W1-before-test_searching.log -> status=ok	pid=3446030
+W1: run test_primitive /var/tmp/h8/runs/workload-b/parts/W1-before-test_primitive.result /var/tmp/h8/runs/workload-b/parts/W1-before-test_primitive.log -> status=ok	pid=3446035
+W1: run test_view_families /var/tmp/h8/runs/workload-b/parts/W1-before-test_view_families.result /var/tmp/h8/runs/workload-b/parts/W1-before-test_view_families.log -> status=ok	pid=3446040
+W1: run test_size_range_main_axis /var/tmp/h8/runs/workload-b/parts/W1-before-test_size_range_main_axis.result /var/tmp/h8/runs/workload-b/parts/W1-before-test_size_range_main_axis.log -> status=ok	pid=3446045
+W1: run test_widget_tree /var/tmp/h8/runs/workload-b/parts/W1-before-test_widget_tree.result /var/tmp/h8/runs/workload-b/parts/W1-before-test_widget_tree.log -> status=ok	pid=3446050
+W1: run test_roster_table /var/tmp/h8/runs/workload-b/parts/W1-before-test_roster_table.result /var/tmp/h8/runs/workload-b/parts/W1-before-test_roster_table.log -> status=ok	pid=3446055
+W1: run test_program_task /var/tmp/h8/runs/workload-b/parts/W1-before-test_program_task.result /var/tmp/h8/runs/workload-b/parts/W1-before-test_program_task.log -> status=ok	pid=3446060
+W1: run test_tooltip_note /var/tmp/h8/runs/workload-b/parts/W1-before-test_tooltip_note.result /var/tmp/h8/runs/workload-b/parts/W1-before-test_tooltip_note.log -> status=ok	pid=3446066
+W1: run test_file_workload /var/tmp/h8/runs/workload-b/parts/W1-before-test_file_workload.result /var/tmp/h8/runs/workload-b/parts/W1-before-test_file_workload.log -> status=ok	pid=3446073
+W1: run test_window_wrap /var/tmp/h8/runs/workload-b/parts/W1-before-test_window_wrap.result /var/tmp/h8/runs/workload-b/parts/W1-before-test_window_wrap.log -> status=ok	pid=3446081
+B2: load /var/tmp/h8/store-workload/B2 -> status=ok	after_Anonymous_kb=656592	after_Private_Clean_kb=1212	after_Private_Dirty_kb=199896	after_Pss_kb=261023	after_Rss_kb=827532	after_Shared_Clean_kb=169644	after_Shared_Dirty_kb=456780	after_alone_kb=201108	before_Anonymous_kb=616992	before_Private_Clean_kb=28	before_Private_Dirty_kb=272	befo
+B2: holder /var/tmp/h8/s/workload-b/W2 W2 -> status=ok	pid=3446091
+W2: the holder 3446091 waits
+W2: memory -> status=ok	pid=3446091	Anonymous_kb=656600	Private_Clean_kb=28	Private_Dirty_kb=224	Pss_kb=149469	Rss_kb=773692	Shared_Clean_kb=117056	Shared_Dirty_kb=656384	alone_kb=252
+W2: run test_searching /var/tmp/h8/runs/workload-b/parts/W2-before-test_searching.result /var/tmp/h8/runs/workload-b/parts/W2-before-test_searching.log -> status=ok	pid=3446094
+W2: run test_primitive /var/tmp/h8/runs/workload-b/parts/W2-before-test_primitive.result /var/tmp/h8/runs/workload-b/parts/W2-before-test_primitive.log -> status=ok	pid=3446099
+W2: run test_view_families /var/tmp/h8/runs/workload-b/parts/W2-before-test_view_families.result /var/tmp/h8/runs/workload-b/parts/W2-before-test_view_families.log -> status=ok	pid=3446104
+W2: run test_size_range_main_axis /var/tmp/h8/runs/workload-b/parts/W2-before-test_size_range_main_axis.result /var/tmp/h8/runs/workload-b/parts/W2-before-test_size_range_main_axis.log -> status=ok	pid=3446109
+W2: run test_widget_tree /var/tmp/h8/runs/workload-b/parts/W2-before-test_widget_tree.result /var/tmp/h8/runs/workload-b/parts/W2-before-test_widget_tree.log -> status=ok	pid=3446114
+W2: run test_roster_table /var/tmp/h8/runs/workload-b/parts/W2-before-test_roster_table.result /var/tmp/h8/runs/workload-b/parts/W2-before-test_roster_table.log -> status=ok	pid=3446119
+W2: run test_program_task /var/tmp/h8/runs/workload-b/parts/W2-before-test_program_task.result /var/tmp/h8/runs/workload-b/parts/W2-before-test_program_task.log -> status=ok	pid=3446124
+W2: run test_tooltip_note /var/tmp/h8/runs/workload-b/parts/W2-before-test_tooltip_note.result /var/tmp/h8/runs/workload-b/parts/W2-before-test_tooltip_note.log -> status=ok	pid=3446138
+W2: run test_file_workload /var/tmp/h8/runs/workload-b/parts/W2-before-test_file_workload.result /var/tmp/h8/runs/workload-b/parts/W2-before-test_file_workload.log -> status=ok	pid=3446146
+W2: run test_window_wrap /var/tmp/h8/runs/workload-b/parts/W2-before-test_window_wrap.result /var/tmp/h8/runs/workload-b/parts/W2-before-test_window_wrap.log -> status=ok	pid=3446151
+===-------------------------------------------------------------------------===
+                  Time to optimize and emit LLVM module sysimg
+===-------------------------------------------------------------------------===
+  Total Execution Time: 0.0010 seconds (0.0010 wall clock)
+
+   ---User Time---   --System Time--   --User+System--   ---Wall Time---  --- Name ---
+   0.0010 (100.0%)   0.0000 (100.0%)   0.0010 (100.0%)   0.0010 (100.0%)  Add outputs
+   0.0010 (100.0%)   0.0000 (100.0%)   0.0010 (100.0%)   0.0010 (100.0%)  Total
+
+===-------------------------------------------------------------------------===
+            shard_0 : Timings for sysimg module shard 0 at level 1             
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.000  optimize_0  Optimize shard
+0.001  obj_0  Emit object file
+0.001  total  Total time taken
+===-------------------------------------------------------------------------===
+                  Time to optimize and emit LLVM module sysimg
+===-------------------------------------------------------------------------===
+  Total Execution Time: 0.0009 seconds (0.0009 wall clock)
+
+   ---User Time---   --User+System--   ---Wall Time---  --- Name ---
+   0.0009 (100.0%)   0.0009 (100.0%)   0.0009 (100.0%)  Add outputs
+   0.0009 (100.0%)   0.0009 (100.0%)   0.0009 (100.0%)  Total
+
+===-------------------------------------------------------------------------===
+            shard_0 : Timings for sysimg module shard 0 at level 1             
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.000  optimize_0  Optimize shard
+0.001  obj_0  Emit object file
+0.001  total  Total time taken
+===-------------------------------------------------------------------------===
+                   Time to optimize and emit LLVM module text
+===-------------------------------------------------------------------------===
+  Total Execution Time: 0.4980 seconds (0.2425 wall clock)
+
+   ---User Time---   --System Time--   --User+System--   ---Wall Time---  --- Name ---
+   0.4830 ( 98.2%)   0.0060 (100.0%)   0.4891 ( 98.2%)   0.2336 ( 96.3%)  Add outputs
+   0.0082 (  1.7%)   0.0000 (  0.0%)   0.0082 (  1.6%)   0.0082 (  3.4%)  Serialize module
+   0.0007 (  0.1%)   0.0000 (  0.0%)   0.0007 (  0.1%)   0.0007 (  0.3%)  Partition module
+   0.4920 (100.0%)   0.0060 (100.0%)   0.4980 (100.0%)   0.2425 (100.0%)  Total
+
+===-------------------------------------------------------------------------===
+             shard_0 : Timings for text module shard 0 at level 1              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.002  deserialize_0  Deserialize module
+0.009  materialize_0  Materialize declarations
+0.000  construct_0  Construct partitioned definitions
+0.044  optimize_0  Optimize shard
+0.164  obj_0  Emit object file
+0.219  total  Total time taken
+===-------------------------------------------------------------------------===
+             shard_1 : Timings for text module shard 1 at level 1              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.002  deserialize_1  Deserialize module
+0.008  materialize_1  Materialize declarations
+0.000  construct_1  Construct partitioned definitions
+0.040  optimize_1  Optimize shard
+0.181  obj_1  Emit object file
+0.232  total  Total time taken
+===-------------------------------------------------------------------------===
+             shard_2 : Timings for text module shard 2 at level 0              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.002  deserialize_2  Deserialize module
+0.004  materialize_2  Materialize declarations
+0.000  construct_2  Construct partitioned definitions
+0.008  optimize_2  Optimize shard
+0.019  obj_2  Emit object file
+0.033  total  Total time taken
+Partition weights: [14368, 14369, 6782]
+Partition levels: [1, 1, 0]
+===-------------------------------------------------------------------------===
+                   Time to optimize and emit LLVM module data
+===-------------------------------------------------------------------------===
+  Total Execution Time: 0.0028 seconds (0.0028 wall clock)
+
+   ---User Time---   --User+System--   ---Wall Time---  --- Name ---
+   0.0028 (100.0%)   0.0028 (100.0%)   0.0028 (100.0%)  Add outputs
+   0.0028 (100.0%)   0.0028 (100.0%)   0.0028 (100.0%)  Total
+
+===-------------------------------------------------------------------------===
+             shard_0 : Timings for data module shard 0 at level 1              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.001  optimize_0  Optimize shard
+0.002  obj_0  Emit object file
+0.003  total  Total time taken
+===-------------------------------------------------------------------------===
+                   Time to optimize and emit LLVM module text
+===-------------------------------------------------------------------------===
+  Total Execution Time: 0.5763 seconds (0.2788 wall clock)
+
+   ---User Time---   --System Time--   --User+System--   ---Wall Time---  --- Name ---
+   0.5622 ( 98.2%)   0.0039 ( 98.8%)   0.5661 ( 98.2%)   0.2686 ( 96.3%)  Add outputs
+   0.0095 (  1.7%)   0.0000 (  0.0%)   0.0095 (  1.7%)   0.0095 (  3.4%)  Serialize module
+   0.0006 (  0.1%)   0.0000 (  1.2%)   0.0007 (  0.1%)   0.0007 (  0.2%)  Partition module
+   0.5724 (100.0%)   0.0039 (100.0%)   0.5763 (100.0%)   0.2788 (100.0%)  Total
+
+===-------------------------------------------------------------------------===
+             shard_0 : Timings for text module shard 0 at level 1              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.002  deserialize_0  Deserialize module
+0.010  materialize_0  Materialize declarations
+0.000  construct_0  Construct partitioned definitions
+0.051  optimize_0  Optimize shard
+0.203  obj_0  Emit object file
+0.266  total  Total time taken
+===-------------------------------------------------------------------------===
+             shard_1 : Timings for text module shard 1 at level 1              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.002  deserialize_1  Deserialize module
+0.009  materialize_1  Materialize declarations
+0.000  construct_1  Construct partitioned definitions
+0.045  optimize_1  Optimize shard
+0.204  obj_1  Emit object file
+0.260  total  Total time taken
+===-------------------------------------------------------------------------===
+             shard_2 : Timings for text module shard 2 at level 0              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.002  deserialize_2  Deserialize module
+0.004  materialize_2  Materialize declarations
+0.000  construct_2  Construct partitioned definitions
+0.009  optimize_2  Optimize shard
+0.021  obj_2  Emit object file
+0.036  total  Total time taken
+Partition weights: [16486, 16486, 6782]
+Partition levels: [1, 1, 0]
+===-------------------------------------------------------------------------===
+                   Time to optimize and emit LLVM module data
+===-------------------------------------------------------------------------===
+  Total Execution Time: 0.0026 seconds (0.0026 wall clock)
+
+   ---User Time---   --User+System--   ---Wall Time---  --- Name ---
+   0.0026 (100.0%)   0.0026 (100.0%)   0.0026 (100.0%)  Add outputs
+   0.0026 (100.0%)   0.0026 (100.0%)   0.0026 (100.0%)  Total
+
+===-------------------------------------------------------------------------===
+             shard_0 : Timings for data module shard 0 at level 1              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.001  optimize_0  Optimize shard
+0.002  obj_0  Emit object file
+0.002  total  Total time taken
+W0: compile /var/tmp/h8/runs/workload-b/changes/W0 -> status=ok	child_status=0	child_pid=3446363	child_ms=2107	child_peak_kb=891280	child_cpu_ms=2242	link_ms=103	applied_Anonymous_kb=671924	applied_Private_Clean_kb=28	applied_Private_Dirty_kb=122016	applied_Pss_kb=219828	applied_Rss_kb=849820	applied_Shared_Clean_kb=177784	applied_Shared_Dirty_kb=54999
+W1: compile /var/tmp/h8/runs/workload-b/changes/W1 -> status=ok	child_status=0	child_pid=3446364	child_ms=2256	child_peak_kb=943976	child_cpu_ms=2465	link_ms=86	applied_Anonymous_kb=672396	applied_Private_Clean_kb=28	applied_Private_Dirty_kb=127928	applied_Pss_kb=222784	applied_Rss_kb=849352	applied_Shared_Clean_kb=176844	applied_Shared_Dirty_kb=544552
+W0: load /var/tmp/h8/runs/workload-b/changes/W0 -> status=ok	after_Anonymous_kb=608836	after_Private_Clean_kb=28	after_Private_Dirty_kb=32088	after_Pss_kb=158706	after_Rss_kb=735388	after_Shared_Clean_kb=126172	after_Shared_Dirty_kb=577100	after_alone_kb=32116	before_Anonymous_kb=603952	before_Private_Clean_kb=28	before_Private_Dirty_kb=448	before_P
+W1: load /var/tmp/h8/runs/workload-b/changes/W1 -> status=ok	after_Anonymous_kb=620288	after_Private_Clean_kb=80	after_Private_Dirty_kb=69972	after_Pss_kb=182620	after_Rss_kb=749020	after_Shared_Clean_kb=128308	after_Shared_Dirty_kb=550660	after_alone_kb=70052	before_Anonymous_kb=616992	before_Private_Clean_kb=80	before_Private_Dirty_kb=500	before_P
+W1: run test_primitive /var/tmp/h8/runs/workload-b/parts/W1-after-test_primitive.result /var/tmp/h8/runs/workload-b/parts/W1-after-test_primitive.log -> status=ok	pid=3446472
+W1: run test_widget_tree /var/tmp/h8/runs/workload-b/parts/W1-after-test_widget_tree.result /var/tmp/h8/runs/workload-b/parts/W1-after-test_widget_tree.log -> status=ok	pid=3446477
+W1: run test_roster_table /var/tmp/h8/runs/workload-b/parts/W1-after-test_roster_table.result /var/tmp/h8/runs/workload-b/parts/W1-after-test_roster_table.log -> status=ok	pid=3446482
+W1: run test_program_task /var/tmp/h8/runs/workload-b/parts/W1-after-test_program_task.result /var/tmp/h8/runs/workload-b/parts/W1-after-test_program_task.log -> status=ok	pid=3446487
+W1: run test_file_workload /var/tmp/h8/runs/workload-b/parts/W1-after-test_file_workload.result /var/tmp/h8/runs/workload-b/parts/W1-after-test_file_workload.log -> status=ok	pid=3446492
+W1: run test_window_wrap /var/tmp/h8/runs/workload-b/parts/W1-after-test_window_wrap.result /var/tmp/h8/runs/workload-b/parts/W1-after-test_window_wrap.log -> status=ok	pid=3446498
+===-------------------------------------------------------------------------===
+                  Time to optimize and emit LLVM module sysimg
+===-------------------------------------------------------------------------===
+  Total Execution Time: 0.0012 seconds (0.0012 wall clock)
+
+   ---User Time---   --System Time--   --User+System--   ---Wall Time---  --- Name ---
+   0.0012 (100.0%)   0.0000 (100.0%)   0.0012 (100.0%)   0.0012 (100.0%)  Add outputs
+   0.0012 (100.0%)   0.0000 (100.0%)   0.0012 (100.0%)   0.0012 (100.0%)  Total
+
+===-------------------------------------------------------------------------===
+            shard_0 : Timings for sysimg module shard 0 at level 1             
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.000  optimize_0  Optimize shard
+0.001  obj_0  Emit object file
+0.001  total  Total time taken
+===-------------------------------------------------------------------------===
+                   Time to optimize and emit LLVM module text
+===-------------------------------------------------------------------------===
+  Total Execution Time: 6.3819 seconds (1.4348 wall clock)
+
+   ---User Time---   --System Time--   --User+System--   ---Wall Time---  --- Name ---
+   5.8888 ( 95.3%)   0.1945 ( 94.6%)   6.0833 ( 95.3%)   1.1362 ( 79.2%)  Add outputs
+   0.2323 (  3.8%)   0.0110 (  5.4%)   0.2433 (  3.8%)   0.2433 ( 17.0%)  Serialize module
+   0.0553 (  0.9%)   0.0000 (  0.0%)   0.0553 (  0.9%)   0.0553 (  3.9%)  Partition module
+   6.1764 (100.0%)   0.2055 (100.0%)   6.3819 (100.0%)   1.4348 (100.0%)  Total
+
+===-------------------------------------------------------------------------===
+             shard_0 : Timings for text module shard 0 at level 1              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.015  deserialize_0  Deserialize module
+0.045  materialize_0  Materialize declarations
+0.000  construct_0  Construct partitioned definitions
+0.106  optimize_0  Optimize shard
+0.312  obj_0  Emit object file
+0.478  total  Total time taken
+===-------------------------------------------------------------------------===
+             shard_1 : Timings for text module shard 1 at level 1              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.015  deserialize_1  Deserialize module
+0.045  materialize_1  Materialize declarations
+0.000  construct_1  Construct partitioned definitions
+0.116  optimize_1  Optimize shard
+0.331  obj_1  Emit object file
+0.506  total  Total time taken
+===-------------------------------------------------------------------------===
+             shard_2 : Timings for text module shard 2 at level 1              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.015  deserialize_2  Deserialize module
+0.043  materialize_2  Materialize declarations
+0.000  construct_2  Construct partitioned definitions
+0.107  optimize_2  Optimize shard
+0.328  obj_2  Emit object file
+0.493  total  Total time taken
+===-------------------------------------------------------------------------===
+             shard_3 : Timings for text module shard 3 at level 1              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.015  deserialize_3  Deserialize module
+0.045  materialize_3  Materialize declarations
+0.000  construct_3  Construct partitioned definitions
+0.103  optimize_3  Optimize shard
+0.302  obj_3  Emit object file
+0.465  total  Total time taken
+===-------------------------------------------------------------------------===
+             shard_4 : Timings for text module shard 4 at level 1              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.020  deserialize_4  Deserialize module
+0.044  materialize_4  Materialize declarations
+0.000  construct_4  Construct partitioned definitions
+0.112  optimize_4  Optimize shard
+0.358  obj_4  Emit object file
+0.535  total  Total time taken
+===-------------------------------------------------------------------------===
+             shard_5 : Timings for text module shard 5 at level 1              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.015  deserialize_5  Deserialize module
+0.047  materialize_5  Materialize declarations
+0.000  construct_5  Construct partitioned definitions
+0.112  optimize_5  Optimize shard
+0.360  obj_5  Emit object file
+0.535  total  Total time taken
+===-------------------------------------------------------------------------===
+             shard_6 : Timings for text module shard 6 at level 0              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.029  deserialize_6  Deserialize module
+0.121  materialize_6  Materialize declarations
+0.000  construct_6  Construct partitioned definitions
+0.394  optimize_6  Optimize shard
+0.566  obj_6  Emit object file
+1.110  total  Total time taken
+===-------------------------------------------------------------------------===
+             shard_7 : Timings for text module shard 7 at level 0              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.015  deserialize_7  Deserialize module
+0.002  materialize_7  Materialize declarations
+0.000  construct_7  Construct partitioned definitions
+0.003  optimize_7  Optimize shard
+0.006  obj_7  Emit object file
+0.027  total  Total time taken
+===-------------------------------------------------------------------------===
+             shard_8 : Timings for text module shard 8 at level 0              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.015  deserialize_8  Deserialize module
+0.082  materialize_8  Materialize declarations
+0.000  construct_8  Construct partitioned definitions
+0.203  optimize_8  Optimize shard
+0.439  obj_8  Emit object file
+0.739  total  Total time taken
+===-------------------------------------------------------------------------===
+             shard_9 : Timings for text module shard 9 at level 0              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.015  deserialize_9  Deserialize module
+0.002  materialize_9  Materialize declarations
+0.000  construct_9  Construct partitioned definitions
+0.005  optimize_9  Optimize shard
+0.001  obj_9  Emit object file
+0.023  total  Total time taken
+===-------------------------------------------------------------------------===
+            shard_10 : Timings for text module shard 10 at level 0             
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.014  deserialize_10  Deserialize module
+0.007  materialize_10  Materialize declarations
+0.000  construct_10  Construct partitioned definitions
+0.014  optimize_10  Optimize shard
+0.009  obj_10  Emit object file
+0.044  total  Total time taken
+===-------------------------------------------------------------------------===
+            shard_11 : Timings for text module shard 11 at level 0             
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.015  deserialize_11  Deserialize module
+0.055  materialize_11  Materialize declarations
+0.000  construct_11  Construct partitioned definitions
+0.115  optimize_11  Optimize shard
+0.238  obj_11  Emit object file
+0.422  total  Total time taken
+===-------------------------------------------------------------------------===
+            shard_12 : Timings for text module shard 12 at level 0             
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.015  deserialize_12  Deserialize module
+0.061  materialize_12  Materialize declarations
+0.000  construct_12  Construct partitioned definitions
+0.119  optimize_12  Optimize shard
+0.272  obj_12  Emit object file
+0.467  total  Total time taken
+===-------------------------------------------------------------------------===
+            shard_13 : Timings for text module shard 13 at level 0             
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.017  deserialize_13  Deserialize module
+0.002  materialize_13  Materialize declarations
+0.000  construct_13  Construct partitioned definitions
+0.002  optimize_13  Optimize shard
+0.001  obj_13  Emit object file
+0.023  total  Total time taken
+===-------------------------------------------------------------------------===
+            shard_14 : Timings for text module shard 14 at level 0             
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.029  deserialize_14  Deserialize module
+0.002  materialize_14  Materialize declarations
+0.000  construct_14  Construct partitioned definitions
+0.008  optimize_14  Optimize shard
+0.001  obj_14  Emit object file
+0.040  total  Total time taken
+===-------------------------------------------------------------------------===
+            shard_15 : Timings for text module shard 15 at level 0             
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.029  deserialize_15  Deserialize module
+0.002  materialize_15  Materialize declarations
+0.000  construct_15  Construct partitioned definitions
+0.010  optimize_15  Optimize shard
+0.001  obj_15  Emit object file
+0.043  total  Total time taken
+===-------------------------------------------------------------------------===
+            shard_16 : Timings for text module shard 16 at level 0             
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.029  deserialize_16  Deserialize module
+0.002  materialize_16  Materialize declarations
+0.000  construct_16  Construct partitioned definitions
+0.008  optimize_16  Optimize shard
+0.001  obj_16  Emit object file
+0.040  total  Total time taken
+===-------------------------------------------------------------------------===
+            shard_17 : Timings for text module shard 17 at level 0             
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.015  deserialize_17  Deserialize module
+0.056  materialize_17  Materialize declarations
+0.000  construct_17  Construct partitioned definitions
+0.123  optimize_17  Optimize shard
+0.270  obj_17  Emit object file
+0.464  total  Total time taken
+Partition weights: [36048, 36051, 36051, 36050, 36050, 36050, 139365, 1406, 87153, 677, 1404, 50265, 64817, 677, 677, 678, 678, 58011]
+Partition levels: [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+===-------------------------------------------------------------------------===
+                   Time to optimize and emit LLVM module data
+===-------------------------------------------------------------------------===
+  Total Execution Time: 0.0033 seconds (0.0033 wall clock)
+
+   ---User Time---   --System Time--   --User+System--   ---Wall Time---  --- Name ---
+   0.0033 (100.0%)   0.0000 (100.0%)   0.0033 (100.0%)   0.0033 (100.0%)  Add outputs
+   0.0033 (100.0%)   0.0000 (100.0%)   0.0033 (100.0%)   0.0033 (100.0%)  Total
+
+===-------------------------------------------------------------------------===
+             shard_0 : Timings for data module shard 0 at level 1              
+===-------------------------------------------------------------------------===
+Time (s)  Name  Description
+0.001  optimize_0  Optimize shard
+0.002  obj_0  Emit object file
+0.003  total  Total time taken
+┌ Warning: Replacing docs for `ProjecturedKernel.FaultModule.make_fault_record :: Tuple{Symbol}` in module `ProjecturedKernel.FaultModule`
+└ @ Base.Docs docs/Docs.jl:256
+┌ Warning: Replacing docs for `Base.setindex! :: Tuple{ProjecturedKernel.CellModule.ReactiveCell{T}, Any} where T` in module `ProjecturedKernel.CellModule`
+└ @ Base.Docs docs/Docs.jl:256
+W2: compile /var/tmp/h8/runs/workload-b/changes/W2 -> status=ok	child_status=0	child_pid=3446362	child_ms=7399	child_peak_kb=2054492	child_cpu_ms=15729	link_ms=89	applied_Anonymous_kb=708344	applied_Private_Clean_kb=1292	applied_Private_Dirty_kb=219072	applied_Pss_kb=315160	applied_Rss_kb=889240	applied_Shared_Clean_kb=179492	applied_Shared_Dirty_kb=48
+W2: load /var/tmp/h8/runs/workload-b/changes/W2 -> status=ok	after_Anonymous_kb=668128	after_Private_Clean_kb=4672	after_Private_Dirty_kb=226124	after_Pss_kb=345538	after_Rss_kb=849048	after_Shared_Clean_kb=174708	after_Shared_Dirty_kb=443544	after_alone_kb=230796	before_Anonymous_kb=656600	before_Private_Clean_kb=72	before_Private_Dirty_kb=604	befo
+W2: run test_searching /var/tmp/h8/runs/workload-b/parts/W2-after-test_searching.result /var/tmp/h8/runs/workload-b/parts/W2-after-test_searching.log -> status=ok	pid=3446908
+W2: run test_primitive /var/tmp/h8/runs/workload-b/parts/W2-after-test_primitive.result /var/tmp/h8/runs/workload-b/parts/W2-after-test_primitive.log -> status=ok	pid=3446913
+W2: run test_view_families /var/tmp/h8/runs/workload-b/parts/W2-after-test_view_families.result /var/tmp/h8/runs/workload-b/parts/W2-after-test_view_families.log -> status=ok	pid=3446918
+W2: run test_size_range_main_axis /var/tmp/h8/runs/workload-b/parts/W2-after-test_size_range_main_axis.result /var/tmp/h8/runs/workload-b/parts/W2-after-test_size_range_main_axis.log -> status=ok	pid=3446923
+W2: run test_widget_tree /var/tmp/h8/runs/workload-b/parts/W2-after-test_widget_tree.result /var/tmp/h8/runs/workload-b/parts/W2-after-test_widget_tree.log -> status=ok	pid=3446928
+W2: run test_roster_table /var/tmp/h8/runs/workload-b/parts/W2-after-test_roster_table.result /var/tmp/h8/runs/workload-b/parts/W2-after-test_roster_table.log -> status=ok	pid=3446933
+W2: run test_program_task /var/tmp/h8/runs/workload-b/parts/W2-after-test_program_task.result /var/tmp/h8/runs/workload-b/parts/W2-after-test_program_task.log -> status=ok	pid=3446938
+W2: run test_tooltip_note /var/tmp/h8/runs/workload-b/parts/W2-after-test_tooltip_note.result /var/tmp/h8/runs/workload-b/parts/W2-after-test_tooltip_note.log -> status=ok	pid=3446944
+W2: run test_file_workload /var/tmp/h8/runs/workload-b/parts/W2-after-test_file_workload.result /var/tmp/h8/runs/workload-b/parts/W2-after-test_file_workload.log -> status=ok	pid=3446951
+W2: run test_window_wrap /var/tmp/h8/runs/workload-b/parts/W2-after-test_window_wrap.result /var/tmp/h8/runs/workload-b/parts/W2-after-test_window_wrap.log -> status=ok	pid=3446959
+W2: stop -> status=ok
+W1: stop -> status=ok
+W0: stop -> status=ok
+B2: stop -> status=ok
+B1: stop -> status=ok
+R: stop -> status=ok

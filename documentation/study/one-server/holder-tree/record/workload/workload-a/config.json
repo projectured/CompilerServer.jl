@@ -1,0 +1,115 @@
+{
+ "julia": "julia",
+ "script": "/home/projectured/workspace/CompilerServer.jl-one-server/documentation/study/one-server/holder-tree/holder_tree.jl",
+ "sockets": "/var/tmp/h8/s",
+ "parts": [
+  "test_searching",
+  "test_primitive",
+  "test_view_families",
+  "test_size_range_main_axis",
+  "test_widget_tree",
+  "test_roster_table",
+  "test_program_task",
+  "test_tooltip_note",
+  "test_file_workload",
+  "test_window_wrap"
+ ],
+ "parts_at_a_time": 10,
+ "points": [
+  {
+   "name": "B1",
+   "parent": "R",
+   "base": "/var/tmp/h8/points/B0",
+   "folder": "/var/tmp/h8/points/B1"
+  },
+  {
+   "name": "B2",
+   "parent": "B1",
+   "base": "/var/tmp/h8/points/B1",
+   "folder": "/var/tmp/h8/points/B2"
+  }
+ ],
+ "worktrees": [
+  {
+   "name": "W0",
+   "folder": "/var/tmp/h8/work/W0",
+   "holder": "R",
+   "point_folder": "/var/tmp/h8/points/B0",
+   "change": [
+    [
+     "source/kernel/reference/ReferenceBuilder.jl",
+     116
+    ]
+   ]
+  },
+  {
+   "name": "W1",
+   "folder": "/var/tmp/h8/work/W1",
+   "holder": "B1",
+   "point_folder": "/var/tmp/h8/points/B1",
+   "change": [
+    [
+     "source/kernel/reference/ReferenceStep.jl",
+     346
+    ],
+    [
+     "source/kernel/tool/SearchQuery.jl",
+     185
+    ],
+    [
+     "source/kernel/gesture/GesturePattern.jl",
+     102
+    ]
+   ]
+  },
+  {
+   "name": "W2",
+   "folder": "/var/tmp/h8/work/W2",
+   "holder": "B2",
+   "point_folder": "/var/tmp/h8/points/B2",
+   "change": [
+    [
+     "source/kernel/cell/ReactiveCell.jl",
+     875
+    ],
+    [
+     "source/kernel/cell/ReactiveCell.jl",
+     524
+    ],
+    [
+     "source/kernel/cell/ReactiveCell.jl",
+     573
+    ],
+    [
+     "source/kernel/document/DeclaredType.jl",
+     253
+    ],
+    [
+     "source/kernel/fault/FaultRecord.jl",
+     130
+    ]
+   ]
+  }
+ ],
+ "serve_args": [
+  "--prepare",
+  "parts",
+  "--calls",
+  "/var/tmp/h8/calls-platform",
+  "--infer-threads",
+  "16",
+  "--opt-level",
+  "1",
+  "--stop",
+  "--test-level",
+  "0",
+  "--image-timings"
+ ],
+ "package": "ProjecturedPlatformTest",
+ "suite": "test_platform",
+ "warm": "test_searching",
+ "prepare_root": "/var/tmp/h8/points/B0",
+ "store": "/var/tmp/h8/store-workload",
+ "only_reached": true,
+ "rest_seconds": 2
+}
