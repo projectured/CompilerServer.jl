@@ -35,7 +35,8 @@
 # `--infer-threads N` too, the child infers the marked instances on N threads before its exit, and
 # the exit only makes their machine code. A compile request whose BASE and TARGET are one folder
 # prepares the code of the parts in a holder that has none: its file holds each call of the records.
-# `--opt-level N` makes the machine code of a child with the level N of Julia, `--infer-gc off`
+# `--opt-level N` makes the machine code of a child with the level N of Julia, `--test-level N`
+# makes the code of the module of the tests with the level N, `--infer-gc off`
 # infers with the collector off, `--image-timings` prints the times of the steps of LLVM, and
 # `--count-cone` counts the code that a stop at an equal summary keeps new. A child of the way
 # `parts` also writes OUT/reached.tsv: for each part, the count of its recorded calls whose code
@@ -88,6 +89,11 @@ const IMAGE_THREADS = Ref(0)
 # With `--opt-level N`, the exit of a compiler child makes the machine code with the level N of
 # Julia; by default with the level of the process.
 const OPT_LEVEL = Ref(-1)
+# With `--test-level N`, the root sets the level N for the module of the tests (the `@optlevel` of
+# the module) before its first compile, and each holder has it from the root. The JIT and the exit
+# of a compiler child then make the code of the tests with the level N, when it is lower than the
+# level of the child. The exit needs a Julia that gives each function its level (`image-levels`).
+const TEST_LEVEL = Ref(-1)
 # With `--infer-gc off`, a compiler child infers with the collector off, and collects one time
 # after the inference.
 const INFER_GC = Ref(true)
@@ -373,6 +379,7 @@ end
 
 function prepare_program!()
     TESTS[] = getglobal(Main, PACKAGE[])
+    TEST_LEVEL[] >= 0 && ccall(:jl_set_module_optlevel, Cvoid, (Any, Cint), TESTS[], TEST_LEVEL[])
     DRIVER[] = find_loaded(:ProjecturedKernelTest)
     SERVER[] = getglobal(Main, :CompilerServer)
     KERNEL[] = find_loaded(:ProjecturedKernel)
@@ -1576,6 +1583,7 @@ function main(arguments::Vector{String})
     option("--infer-threads") === nothing || (INFER_THREADS[] = parse(Int, option("--infer-threads")))
     option("--image-threads") === nothing || (IMAGE_THREADS[] = parse(Int, option("--image-threads")))
     option("--opt-level") === nothing || (OPT_LEVEL[] = parse(Int, option("--opt-level")))
+    option("--test-level") === nothing || (TEST_LEVEL[] = parse(Int, option("--test-level")))
     option("--infer-gc") === nothing || (INFER_GC[] = option("--infer-gc") != "off")
     IMAGE_TIMINGS[] = "--image-timings" in arguments
     COUNT_CONE[] = "--count-cone" in arguments

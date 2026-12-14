@@ -254,9 +254,11 @@ The facts of L1:
 
 ### L2 The option of the tree
 
-1. Add `--test-level N` to `holder_tree.jl` (decision 4).
-2. Run `check_rules.jl` with the Julia of `image-levels`.
-3. **The check:** each of the 61 checks passes.
+1. ~~Add `--test-level N` to `holder_tree.jl` (decision 4).~~ Done. The root sets the level with
+   `jl_set_module_optlevel` on the module of the tests, in `prepare_program!`, before the compile
+   of the recorded calls. Each holder has it from the root through the fork.
+2. ~~Run `check_rules.jl` with the Julia of `image-levels`.~~ Done.
+3. **The check:** each of the 61 checks passes. **Holds**: 61 pass, 0 fail.
 
 ### L3 The tree with the level 0 for the tests
 
