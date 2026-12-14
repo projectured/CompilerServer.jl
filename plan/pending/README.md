@@ -89,11 +89,15 @@
   In the platform sample, each part gives the same result, the stop keeps the same code, and the
   last result of the large change comes 14.6 to 15.1 s after the edit, in place of 18.8 to
   18.9 s. The text is in the study `holder-tree`, "The exit of a compiler child".
-- The plan of the part `test_file_workload` is in projectured-julia (written 2026-12-14, not
-  approved): `plan/pending/a-workload-step-waits-only-for-what-the-window-declares.md`. The part
-  ends last in W1 and W2 and waits for about 90 % of its 5.6 s: 0.25 s of quiet before each step
-  and 0.5 s of the tooltip timer after each click. The probes are `holder-tree/workload_probe.jl`
-  and `holder-tree/quiet_probe.jl`, with their records in `holder-tree/record/workload/`.
+- The plan of the part `test_file_workload` is done (2026-12-14) on the branch `workload-waits`
+  of projectured-julia, not landed:
+  `plan/done/a-workload-step-waits-only-for-what-the-window-declares.md`. The part ended last in
+  W1 and W2 and waited for about 90 % of its 5.6 s. A step now waits until one look sees the
+  window quiet, in place of 0.25 s of quiet. A shorter tooltip delay changed the code that the
+  workloads run, so the workload keeps the defaults of the pointer. In the platform sample, the
+  part takes 2.4 to 2.6 s, each part gives the same result, and the last result of the medium and
+  the large change comes 3.2 to 3.7 s earlier. The text is in the study `holder-tree`, "The waits
+  of a workload".
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its
