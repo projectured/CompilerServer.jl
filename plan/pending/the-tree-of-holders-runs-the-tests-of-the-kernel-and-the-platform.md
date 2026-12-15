@@ -291,9 +291,20 @@ both, its kept members go into the list, with each rule of a member, and the new
 ends. The child infers them all together. The holder can not see the cycle before it keeps code, so the
 file names these members, and the holder puts them into its list too.
 
-**The order in the child:** infer, look for new cycles, test the summaries, look for runs through kept
-code. Each one that ends code starts the next round. Each round ends kept code or is the last one, so the
-rounds end.
+**The order in the child:** infer, infer what the exit would infer, look for new cycles, test the summaries,
+look for runs through kept code. Each one that ends code starts the next round. Each round ends kept code or
+is the last one, so the rounds end.
+
+**The inference of the exit.** The exit of the child infers a little more than the child asked for: the
+instance that the runtime compiles in the place of another one, and the code that only a compile ahead of
+time asks for. The questions did not see this code. On projectured, 1 code instance of B1 and 16 of W2 with
+a value of a run were in the file with no question. So each round does this inference itself, with the
+function of the exit. No code of the four files is unchecked now.
+
+The wide test ran again with this inference: all pairs and 40 chains, and 100 chains with another start value.
+A file took 1,093 of the 1,114 steps of the chains, and each result is right (391 and 841 checks). The
+refused steps are changes that a file does not carry. The suite of CompilerServer passes: 512 checks and
+the 105 of the tree of holders with the new Julia, and 510 with the default Julia, which can not run a tree.
 
 **Done (2026-12-15), in `src/rounds.jl`.** The small test got an edit that makes a new recursion, and an
 edit with a new generated function whose generator runs kept code. Each of the three faults shows in the
@@ -303,6 +314,21 @@ The wide test found one more fault, and it is repaired:
 - **A method that came and went with the edit.** The apply evaluates an expression again, sees that the new
   method equals the old one, and takes the new one out. The keep took this method for one of before the
   edit, and the child stopped with an error. `find_changed` now reads only methods of before the edit.
+
+**The four edits of the study on projectured.** Each edit ran on a holder of its own with 8 cores, and other
+jobs ran on the machine. All 50 results of the sample parts are `done`. "Apply" is the time from the request
+to the last evaluated expression. The columns after it are parts of the time of the child after the apply.
+
+| Edit | apply | inference of all rounds | rounds | kept functions with new code | new cycles | the questions | inference of the exit |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| B1 | 9.7 s | 3.1 s | 1 | 0 | 0 | 0.11 s | 0.13 s |
+| W1 | 17.5 s | 3.5 s | 1 | 0 | 0 | 0.11 s | 0.25 s |
+| B2 | 21.4 s | 4.4 s | 2 | 3 | 0 | 0.39 s | 0.13 s |
+| W2 | 165.2 s | 8.2 s | 2 | 38 | 0 | 0.45 s | 0.28 s |
+
+Before the rules the inference took 2.8, 3.0, 3.7 and 5.0 s, in a run with 16 cores and less load. The long
+apply of W2 is not a part of the rules: to test an expression again in its old place, the apply deletes each
+newer method one by one. For W2 these are 47,385 methods, and they take 118 s.
 
 **A limit that both rules have.** They follow the calls that a record names. A function whose author
 declares its effects (`Base.@assume_effects`) can run a call that the compiler did not resolve, and no
