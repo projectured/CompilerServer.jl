@@ -224,7 +224,7 @@ Each proposal is one of this document, and not a decision, when the row does not
 | | Question | Proposal |
 | --- | --- | --- |
 | Q1 | For what can a result of the tree be used? | **decided by the owner, 2026-12-15:** for the edit loop and for a land; the CI is the normal run (section 5.3) |
-| Q2 | What does the first usable tree take? | the suites of the kernel and the platform, and each kind of change that the apply of `src/` takes. 181 of the 363 commits (50 %) change only these two packages and their tests. The suites of the domains come next; the packages that open a window or a database come last. |
-| Q3 | What does a root hold? | the whole program with all test packages, one root for each set of dependencies. A second application that stands on projectured-julia is then a holder below that root. |
+| Q2 | What does the first usable tree take? | **decided by the owner, 2026-12-15:** the suites of the kernel and the platform, with each kind of change that the apply of `src/` takes. 181 of the 363 commits (50 %) change only these two packages and their tests. The suites of the domains and a second application follow in later plans; the packages that open a window or a database come last. |
+| Q3 | What does a root hold? | in the first version the kernel, the platform and their test packages, one root for each set of dependencies. The domains, and a second application that stands on projectured-julia, are later holders below that root. |
 | Q4 | How does a holder take many edits? | way c of section 5.2 |
 | Q5 | When does the work start? | when somebody asks for a result, not at each save of a file |
