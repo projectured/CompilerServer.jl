@@ -6,14 +6,35 @@
 # ── the place of the definer of a method ────────────────────────────────────
 
 # The place of the top-level expression whose evaluation defined a method: its
-# file and its first line. The fork keeps it in two fields of `Method`; here a
-# table keeps it. A method with no place has the empty symbol and the line 0.
+# file and its first line. A Julia with the fields `toplevel_file` and
+# `toplevel_line` of `Method` gives each method its place when the method is
+# defined, and a package file holds it. With each other Julia a table keeps the
+# place, and only a load from the sources fills it (`rc_marked_eval`). A method
+# with no place has the empty symbol and the line 0.
+const RC_METHOD_HAS_PLACE = hasfield(Method, :toplevel_file) && hasfield(Method, :toplevel_line)
 const RC_DEFINER = IdDict{Method, Tuple{Symbol, Int32}}()
 
-rc_toplevel_file(m::Method) = get(RC_DEFINER, m, (Symbol(""), Int32(0)))[1]
-rc_toplevel_line(m::Method) = get(RC_DEFINER, m, (Symbol(""), Int32(0)))[2]
-rc_set_toplevel_file!(m::Method, file::Symbol) = (RC_DEFINER[m] = (file, rc_toplevel_line(m)); nothing)
-rc_set_toplevel_line!(m::Method, line::Integer) = (RC_DEFINER[m] = (rc_toplevel_file(m), Int32(line)); nothing)
+rc_definer(m::Method) =
+    RC_METHOD_HAS_PLACE ? (getfield(m, :toplevel_file)::Symbol, getfield(m, :toplevel_line)::Int32) :
+    get(RC_DEFINER, m, (Symbol(""), Int32(0)))
+rc_toplevel_file(m::Method) = rc_definer(m)[1]
+rc_toplevel_line(m::Method) = rc_definer(m)[2]
+
+# Give `m` the place `file` and `line` of its definer. A place that the method
+# has already is not stored again: the store would write the method for nothing.
+function rc_set_definer!(m::Method, file::Symbol, line::Int32)
+    if RC_METHOD_HAS_PLACE
+        rc_definer(m) == (file, line) && return nothing
+        setfield!(m, :toplevel_file, file)
+        setfield!(m, :toplevel_line, line)
+    else
+        RC_DEFINER[m] = (file, line)
+    end
+    return nothing
+end
+
+rc_set_toplevel_file!(m::Method, file::Symbol) = rc_set_definer!(m, file, rc_toplevel_line(m))
+rc_set_toplevel_line!(m::Method, line::Integer) = rc_set_definer!(m, rc_toplevel_file(m), Int32(line))
 
 # Set a field of the place of `m`, the way the fork sets a field of `Method`.
 function rc_set_place!(m::Method, field::Symbol, value)
@@ -179,7 +200,7 @@ function rc_settle_waiting(waiting::Vector{RcWaiting})
         while i < length(marks) && marks[i + 1].world < world
             i += 1
         end
-        RC_DEFINER[m] = (marks[i].file, marks[i].line)
+        rc_set_definer!(m, marks[i].file, marks[i].line)
         push!(methods[k], m)
     end
     return methods
@@ -198,7 +219,7 @@ function rc_settle!(start::Int, from::UInt)
         while i < length(marks) && marks[i + 1].world < world
             i += 1
         end
-        RC_DEFINER[m] = (marks[i].file, marks[i].line)
+        rc_set_definer!(m, marks[i].file, marks[i].line)
     end
     filter = RC_FILTER[]
     filter === nothing && return nothing

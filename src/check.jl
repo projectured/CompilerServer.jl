@@ -71,6 +71,14 @@ end
 # The modules of the packages `names`, which this process loaded.
 chain_modules(names::Vector{String}) = Module[chain_module(name) for name in names]
 
+# Write the digest of the packages `names` of this process to `file`. A holder runs it in a fork
+# (`holder.jl`).
+function write_digest(file::String, names::String...)
+    lines, _ = oracle_lines(chain_modules(String[names...]))
+    write(file, join(lines, '\n') * "\n")
+    return 0
+end
+
 # The lines of the output: the code `output`, read in `Main` after a `using` of
 # each package of `names`, answers them.
 function chain_output(names::Vector{String}, output::String)

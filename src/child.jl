@@ -246,7 +246,7 @@ function rc_method_filter(m::Method, world::UInt)
         a.has_fcall == b.has_fcall && a.inlining == b.inlining || return false
     setfield!(old, :file, m.file)
     setfield!(old, :line, m.line)
-    RC_DEFINER[old] = (rc_toplevel_file(m), rc_toplevel_line(m))
+    rc_set_definer!(old, rc_toplevel_file(m), rc_toplevel_line(m))
     isdefined(m, :debuginfo) && !(isdefined(old, :debuginfo) && rc_same_debuginfo(old.debuginfo, m.debuginfo)) &&
         setfield!(old, :debuginfo, m.debuginfo)
     push!(RC_KEPT, old)

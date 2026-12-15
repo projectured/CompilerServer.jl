@@ -1,0 +1,20 @@
+# Each caller reads only the summary of its callee, so its code can stay when the
+# body of the callee changes.
+@noinline scale_more(x::Int) = scale(x) + 1
+@noinline scale_most(x::Int) = scale_more(x) + scale_more(x + 1)
+@noinline limit_more(x::Int) = limit_of(x) + 10
+@noinline double_more(x::Int) = doubled(x) + 1
+@noinline show_more(x::Int) = shown(x) + 1
+@noinline loop_more(x::Int) = one_more(x) + two_more(x)
+@noinline weigh(x::Int) = weight(make_point(x))
+@noinline read_limit() = LIMIT
+@noinline describe(x::Int) = string(kind_of(x), " ", kind_of(1.5))
+@noinline has_hidden() = isdefined(@__MODULE__, :hidden)
+@noinline find_line() = Int(only(methods(scale)).line)
+@noinline count_names() = length(names(HolderLow))
+
+list_results() = String[string("scale_most ", scale_most(3)), string("limit_more ", limit_more(9)),
+                        string("double_more ", double_more(4)), string("show_more ", show_more(1)),
+                        string("loop_more ", loop_more(1)), string("weigh ", weigh(3)), string("read_limit ", read_limit()),
+                        string("describe ", describe(1)), string("has_hidden ", has_hidden()), string("find_line ", find_line()),
+                        string("count_names ", count_names())]

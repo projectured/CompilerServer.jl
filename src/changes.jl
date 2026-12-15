@@ -89,7 +89,11 @@ end
 # of methods of an image, the removals of names and the names of the `using`
 # and `import` lines that its apply did, which a look at the program does not
 # find, and the look at the modules of the program at the start of the session
-# (`changes_look`), or `nothing` for a session that did not look.
+# (`changes_look`), or `nothing` for a session that did not look. `set` holds
+# the bindings that the apply set, as `(module, name)`, for the load in a
+# holder (`install_with_keep!`). A meaning of a name is of the session when its
+# first world is `first_world` or later: a holder loaded other files of changes
+# before, and the meanings that they gave are in no image.
 mutable struct ChangesSession
     mod::Module
     moves::Vector{Any}
@@ -97,6 +101,8 @@ mutable struct ChangesSession
     doc_removals::Vector{Any}
     imports::Vector{Any}
     look::Union{ChangesLook, Nothing}
+    set::Vector{Any}
+    first_world::UInt
 end
 const CHANGES_SESSION = Ref{Union{ChangesSession, Nothing}}(nothing)
 
@@ -199,12 +205,13 @@ function changes_begin!(out::String)
             const DOCS = Any[]
             const DOC_REMOVALS = Any[]
             const COUNTERS = Any[]
+            const SET = Any[]
         end))
     finally
         changes_set_option!(:outputji, C_NULL)
         changes_set_option!(:incremental, 0)
     end
-    session = ChangesSession(mod, Any[], Any[], Any[], Any[], nothing)
+    session = ChangesSession(mod, Any[], Any[], Any[], Any[], nothing, Any[], UInt(0))
     CHANGES_SESSION[] = session
     return session
 end
@@ -620,6 +627,8 @@ modules `mods` of the program:
 """
 function changes_select(mods, before = Any[], look::Union{ChangesLook, Nothing} = nothing)
     known = Base.IdSet{Any}(before)
+    session = CHANGES_SESSION[]
+    first_world = session === nothing ? UInt(0) : session.first_world
     methods = Any[]
     deleted = Any[]
     code = Any[]
@@ -669,7 +678,7 @@ function changes_select(mods, before = Any[], look::Union{ChangesLook, Nothing} 
         binding = convert(Core.Binding, GlobalRef(mod, name))
         isdefined(binding, :partitions) || continue
         partition = binding.partitions
-        (changes_in_image(partition) || partition.max_world != typemax(UInt)) && continue
+        (changes_in_image(partition) || partition.max_world != typemax(UInt) || partition.min_world < first_world) && continue
         kind = Base.binding_kind(partition)
         if kind == Base.PARTITION_KIND_CONST || kind == Base.PARTITION_KIND_CONST_IMPORT ||
            kind == Base.PARTITION_KIND_EXPLICIT || kind == Base.PARTITION_KIND_IMPORTED
@@ -679,7 +688,6 @@ function changes_select(mods, before = Any[], look::Union{ChangesLook, Nothing} 
             push!(changes_hidden_name(name) ? hidden : left, (mod, name))
         end
     end
-    session = CHANGES_SESSION[]
     if session !== nothing && !isempty(session.imports)
         listed = Set{Tuple{Module, Symbol}}((entry[1]::Module, entry[2]::Symbol) for entry in names)
         for (mod, name) in session.imports
@@ -687,7 +695,7 @@ function changes_select(mods, before = Any[], look::Union{ChangesLook, Nothing} 
             binding = ccall(:jl_get_module_binding_or_nothing, Any, (Any, Any), mod, name)
             binding isa Core.Binding && isdefined(binding, :partitions) || continue
             partition = binding.partitions
-            (changes_in_image(partition) || partition.max_world != typemax(UInt)) && continue
+            (changes_in_image(partition) || partition.max_world != typemax(UInt) || partition.min_world < first_world) && continue
             kind = Base.binding_kind(partition)
             (kind == Base.PARTITION_KIND_EXPLICIT || kind == Base.PARTITION_KIND_IMPORTED ||
              kind == Base.PARTITION_KIND_CONST_IMPORT) || continue
@@ -723,11 +731,13 @@ end
 Give Julia the changes of the session and set the options of a package build:
 the exit of this process with the code 0 then writes the package file of the
 module of the changes into `out` (`$CHANGES_HEADER` and `$CHANGES_OBJECTS`).
-Answer `false`, and set nothing, when the session changed nothing.
+Answer `false`, and set nothing, when the session changed nothing. With
+`always`, a session that changed nothing writes a file too: the caller marks
+calls, and the file holds their code.
 """
-function changes_write!(out::String, selection)
+function changes_write!(out::String, selection; always::Bool = false)
     session = CHANGES_SESSION[]::ChangesSession
-    isempty(selection.methods) && isempty(selection.deleted) && isempty(selection.usings) && isempty(selection.names) &&
+    !always && isempty(selection.methods) && isempty(selection.deleted) && isempty(selection.usings) && isempty(selection.names) &&
         isempty(selection.shown) && isempty(selection.code) && isempty(selection.docs) && isempty(session.moves) &&
         isempty(session.removals) && isempty(session.doc_removals) && return false
     mod = session.mod
@@ -742,6 +752,7 @@ function changes_write!(out::String, selection)
     append!(empty!(Base.invokelatest(getglobal, mod, :DOCS)::Vector{Any}), selection.docs)
     append!(empty!(Base.invokelatest(getglobal, mod, :DOC_REMOVALS)::Vector{Any}), session.doc_removals)
     append!(empty!(Base.invokelatest(getglobal, mod, :COUNTERS)::Vector{Any}), selection.counters)
+    append!(empty!(Base.invokelatest(getglobal, mod, :SET)::Vector{Any}), session.set)
     empty!(CHANGES_NEW_CODE)
     ccall(:jl_set_newly_inferred, Cvoid, (Any,), CHANGES_NEW_CODE)
     ccall(:jl_tag_newly_inferred_enable, Cvoid, ())
@@ -1023,6 +1034,73 @@ function changes_release_start_handles!()
 end
 
 """
+    changes_apply!(out, old_files, old_roots, old_copies, old_reads, files, roots, reads_out) -> NamedTuple
+
+Apply the sources of now, `files` with the module paths `roots`, against the
+sources of the program of this process: `old_files` with `old_roots`, their
+copies `old_copies` and the listing `old_reads` of the files that their
+evaluation read. The folder `out` gets the request, the log (`apply.log`) and
+the listing of the changes, `reads_out` the listing of the files that were
+read. Answer `changes`, the count of the listed changes, and `status`:
+
+- `:applied`: the program is that of the sources of now;
+- `:nothing`: the edit changes nothing of the program;
+- `:whole`: the apply refused the edit, or a file of changes does not carry
+  one of its changes; `reason` says why.
+"""
+function changes_apply!(out::String, old_files::Vector{String}, old_roots::Vector{String}, old_copies::Vector{String},
+                        old_reads::String, files::Vector{String}, roots::Vector{String}, reads_out::String)
+    spec, refusal, trace = joinpath(out, "spec.toml"), joinpath(out, "refusal.txt"), joinpath(out, "trace.jl")
+    touch(trace)
+    _reactive_write_spec(spec, old_files, old_roots, old_copies, files, roots, old_reads, reads_out, refusal, trace)
+    try
+        open(joinpath(out, "apply.log"), "w") do io
+            redirect_stdout(() -> rc_apply_request(spec), io)
+        end
+    catch e
+        e isa RcRefusal || rethrow()
+        return (status = :whole, changes = 0,
+                reason = string(CHANGES_REFUSED, ": ", isfile(refusal) ? first(split(read(refusal, String), '\n')) : ""))
+    end
+    listing = joinpath(dirname(reads_out), "changes.txt")
+    ids = isfile(listing) ? String[String(first(split(line, '\t'))) for line in eachline(listing) if !isempty(line)] : String[]
+    session = CHANGES_SESSION[]::ChangesSession
+    # An apply that only moves lines lists no change.
+    isempty(ids) && isempty(session.moves) && isempty(session.removals) && isempty(session.doc_removals) &&
+        return (status = :nothing, changes = 0, reason = "")
+    # A change that a file does not carry by its kind, with its id of the
+    # catalog and its place. The file carries such a change of a checked kind
+    # when the check of the written pages accepted each word that the
+    # evaluations of the apply wrote.
+    other = unique!(String[join(first(split(line, '\t'), 2), ' ') for line in eachline(listing)
+                           if !isempty(line) && !changes_carries(first(split(line, '\t')))])
+    if !isempty(other)
+        verdict = PAGES_VERDICT[]
+        checked = all(id -> changes_carries(id) || id in PAGES_CHECKED_IDS, ids)
+        if !(checked && verdict !== nothing && verdict.accepted)
+            why = !checked ? "" : verdict === nothing ? "; the check of the written pages did not run" :
+                  string("; ", verdict.reason)
+            return (status = :whole, changes = length(ids),
+                    reason = string("a change that a file of changes does not carry: ", join(other, ", "), why))
+        end
+    end
+    return (status = :applied, changes = length(ids), reason = "")
+end
+
+# Why a file of changes can not carry what the session changed (`changes_select`), or "".
+function changes_not_carried(selection)
+    isempty(selection.left) ||
+        return string("a global variable with a new declaration: ", join((string(m, ".", n) for (m, n) in selection.left), ", "))
+    isempty(selection.foreign) ||
+        return string("a method of a module that is not of the program: ",
+                      join((string(m.module, ".", m.name) for m in first(selection.foreign, 5)), ", "))
+    isempty(selection.flags) ||
+        return string("a used module that gives its names on: ",
+                      join((string(m, " uses ", target) for (m, target) in first(selection.flags, 5)), ", "))
+    return ""
+end
+
+"""
     changes_build(app::String, base::String, out::String) -> NamedTuple
 
 The work of the process of a file of changes, which started from the first
@@ -1050,71 +1128,32 @@ function changes_build(app::String, base::String, out::String)
     files = String[abspath(file) for (file, _) in now]
     roots = String[root for (_, root) in now]
     (CHANGES_SESSION[]::ChangesSession).look = changes_look(changes_program_modules(files, roots))
-    spec, refusal, trace = joinpath(out, "spec.toml"), joinpath(out, "refusal.txt"), joinpath(out, "trace.jl")
-    touch(trace)
-    _reactive_write_spec(spec, String.(state["files"]), String.(state["roots"]), String.(state["copies"]), files, roots,
-                         String(state["reads"]), joinpath(out, "reads.txt"), refusal, trace)
-    refused = false
     RC_STORED[] = changes_read_results(base)
     # The record of the image spares a candidate only with a stored result.
     RC_RECORD[] = RC_STORED[] === nothing ? nothing : changes_read_record(base)
     PAGES_ARMED[] = joinpath(base, PAGES_MAP)
     progress_report("changes_process", 0, 0, "apply the edit")
+    applied = nothing
     apply = @elapsed try
-        open(joinpath(out, "apply.log"), "w") do io
-            redirect_stdout(() -> rc_apply_request(spec), io)
-        end
-    catch e
-        e isa RcRefusal || rethrow()
-        refused = true
+        applied = changes_apply!(out, String.(state["files"]), String.(state["roots"]), String.(state["copies"]),
+                                 String(state["reads"]), files, roots, joinpath(out, "reads.txt"))
     finally
         PAGES_ARMED[] = nothing
     end
-    refused && return (status = :whole, reason = string(CHANGES_REFUSED, ": ",
-                                                        isfile(refusal) ? first(split(read(refusal, String), '\n')) : ""),
-                       apply = apply, again = 0.0, select = 0.0)
-    listing = joinpath(out, "changes.txt")
-    ids = isfile(listing) ? String[String(first(split(line, '\t'))) for line in eachline(listing) if !isempty(line)] : String[]
+    applied.status === :applied ||
+        return (status = applied.status, reason = applied.reason, apply = apply, again = 0.0, select = 0.0)
     session = CHANGES_SESSION[]::ChangesSession
-    # An apply that only moves lines lists no change.
-    isempty(ids) && isempty(session.moves) && isempty(session.removals) && isempty(session.doc_removals) &&
-        return (status = :nothing, reason = "", apply = apply, again = 0.0, select = 0.0)
-    # A change that a file does not carry by its kind, with its id of the
-    # catalog and its place. The file carries such a change of a checked kind
-    # when the check of the written pages accepted each word that the
-    # evaluations of the apply wrote.
-    other = unique!(String[join(first(split(line, '\t'), 2), ' ') for line in eachline(listing)
-                           if !isempty(line) && !changes_carries(first(split(line, '\t')))])
-    if !isempty(other)
-        verdict = PAGES_VERDICT[]
-        checked = all(id -> changes_carries(id) || id in PAGES_CHECKED_IDS, ids)
-        if !(checked && verdict !== nothing && verdict.accepted)
-            why = !checked ? "" : verdict === nothing ? "; the check of the written pages did not run" :
-                  string("; ", verdict.reason)
-            return (status = :whole, reason = string("a change that a file of changes does not carry: ", join(other, ", "), why),
-                    apply = apply, again = 0.0, select = 0.0)
-        end
-    end
     progress_report("changes_process", 0, 0, "compile the code again")
     again = @elapsed compiled = Base.invokelatest(changes_compile_again!, before)
     mods = Base.invokelatest(changes_program_modules, files, roots)
     progress_report("changes_process", 0, 0, "select the code")
     select = @elapsed selection = Base.invokelatest(changes_select, mods, before, session.look)
-    isempty(selection.left) || return (status = :whole, reason = string("a global variable with a new declaration: ",
-                                                                        join((string(m, ".", n) for (m, n) in selection.left), ", ")),
-                                       apply = apply, again = again, select = select)
-    isempty(selection.foreign) ||
-        return (status = :whole, reason = string("a method of a module that is not of the program: ",
-                                                 join((string(m.module, ".", m.name) for m in first(selection.foreign, 5)), ", ")),
-                apply = apply, again = again, select = select)
-    isempty(selection.flags) ||
-        return (status = :whole, reason = string("a used module that gives its names on: ",
-                                                 join((string(m, " uses ", target) for (m, target) in first(selection.flags, 5)), ", ")),
-                apply = apply, again = again, select = select)
+    reason = changes_not_carried(selection)
+    isempty(reason) || return (status = :whole, reason = reason, apply = apply, again = again, select = select)
     progress_report("changes_process", 0, 0, "write the file")
     written = changes_write!(out, selection)
     return (status = written ? :written : :nothing, reason = "", apply = apply, again = again, select = select,
-            changes = length(ids), compiled = compiled.compiled, methods = length(selection.methods),
+            changes = applied.changes, compiled = compiled.compiled, methods = length(selection.methods),
             deleted = length(selection.deleted), usings = length(selection.usings), names = length(selection.names),
             shown = length(selection.shown), settled = length(selection.settled), code = length(selection.code),
             moves = length(session.moves), removals = length(session.removals), docs = length(selection.docs),

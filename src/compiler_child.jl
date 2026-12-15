@@ -1,0 +1,284 @@
+# The compiler child of a holder (`holder.jl`): a fork that writes one file of changes. It applies the
+# difference between the sources of the holder and the sources of now with the apply of this
+# package (`rc_apply_request`), keeps the code that stays correct (`keep.jl`), and finds the calls
+# of the lists that have no valid code. It infers them on many threads, and the exit of Julia makes
+# the machine code and writes the package file. The child then ends, so no holder has the memory
+# that a compile needs.
+#
+# The folder OUT of a child holds:
+#
+#     Changes.*         the file of changes
+#     snapshot/         the copies of the sources that the child applied
+#     Next.id           the identity of the program after the load of the file
+#     status.tsv        `written`, `nothing`, `refused` or `failed`, and the reason
+#     facts.tsv         the counts and the times, as `key=value` words
+#     reached.tsv       for each list of calls: how many of its calls lost their code, and how many it has
+#     child.log         the output of the child; `apply.log` is that of the apply
+
+const CHILD_NEXT_ID = "Next.id"
+const CHILD_STATUS = "status.tsv"
+const CHILD_FACTS = "facts.tsv"
+const CHILD_REACHED = "reached.tsv"
+const CHILD_EXIT_NOTHING = Cint(10)
+const CHILD_EXIT_REFUSED = Cint(11)
+
+# The inference of method instances on many threads. The work of a thread is a value of this type
+# and no closure (`keep.jl` says why).
+struct InferWork
+    marked::Vector{Core.MethodInstance}
+    next::Threads.Atomic{Int}
+    world::UInt
+end
+
+# One interpreter for each instance, as the JIT has: an interpreter keeps the local results of each
+# inference that it ran.
+function (work::InferWork)()
+    while true
+        index = Threads.atomic_add!(work.next, 1)
+        index > length(work.marked) && return nothing
+        interpreter = Base.Compiler.NativeInterpreter(work.world)
+        Base.Compiler.typeinf_ext(interpreter, work.marked[index], Base.Compiler.SOURCE_MODE_GET_SOURCE)
+    end
+end
+
+# Infer the method instances `marked` on `count` threads. The inference keeps the source of each one
+# in its cache, so the exit finds it there and only makes the machine code.
+function infer_marked!(marked::Vector{Core.MethodInstance}, count::Int)
+    isempty(marked) && return nothing
+    Threads.nthreads(:default) == 1 && add_threads!(count, 0)
+    work = InferWork(marked, Threads.Atomic{Int}(1), Base.get_world_counter())
+    ccall(:jl_set_type_infer_preserve_ir, Cvoid, (Int8,), 1)
+    tasks = Task[]
+    for _ in 1:count
+        task = Task(work)
+        task.sticky = false
+        schedule(task)
+        push!(tasks, task)
+    end
+    for task in tasks
+        wait(task)
+    end
+    ccall(:jl_set_type_infer_preserve_ir, Cvoid, (Int8,), 0)
+    return nothing
+end
+
+# Whether the method instance `mi` has valid code: a code instance of the native compiler for the
+# newest world, with an entry point.
+function has_valid_code(mi::Core.MethodInstance)
+    isdefined(mi, :cache) || return false
+    ci = mi.cache
+    while true
+        ci.owner === nothing && ci.max_world == OPEN && getfield(ci, :invoke) != C_NULL && return true
+        isdefined(ci, :next) || return false
+        ci = ci.next
+    end
+end
+
+# The method instance that a call with the signature `signature` runs now, when it has no valid
+# code; else `nothing`.
+function find_lacking_instance(@nospecialize(signature), world::UInt)
+    signature === nothing && return nothing
+    mi = ccall(:jl_get_compile_hint_specialization, Any, (Any, Csize_t), signature, world)
+    return mi isa Core.MethodInstance && !has_valid_code(mi) ? mi : nothing
+end
+
+# The signatures of the calls of `lists` whose method instance has no valid code, each with that
+# method instance. `seen` holds each signature that the walk asked for.
+struct LackingCalls
+    of_signature::Base.IdDict{Any, Any}   # each signature: its method instance with no valid code, or `nothing`
+    signatures::Vector{Any}
+    instances::Vector{Core.MethodInstance}
+end
+
+function find_lacking_calls(lists::Vector{Vector{RecordedCall}})
+    world = Base.get_world_counter()
+    found = LackingCalls(Base.IdDict{Any, Any}(), Any[], Core.MethodInstance[])
+    for calls in lists, call in calls
+        signature = call.signature
+        (signature === nothing || haskey(found.of_signature, signature)) && continue
+        mi = find_lacking_instance(signature, world)
+        found.of_signature[signature] = mi
+        mi === nothing && continue
+        push!(found.signatures, signature)
+        push!(found.instances, mi)
+    end
+    return found
+end
+
+# The lines of `reached.tsv`: for each list, how many of its calls have no valid code now and had it
+# before the apply, and the count of its calls.
+function show_reached(names::Vector{String}, lists::Vector{Vector{RecordedCall}}, before::LackingCalls, after::LackingCalls)
+    lines = String[]
+    for (name, calls) in zip(names, lists)
+        count = 0
+        for call in calls
+            signature = call.signature
+            signature === nothing && continue
+            after.of_signature[signature] === nothing && continue
+            get(before.of_signature, signature, nothing) === nothing && (count += 1)
+        end
+        push!(lines, string(name, '\t', count, '\t', length(calls)))
+    end
+    return join(lines, '\n') * "\n"
+end
+
+# The members of the list of `keep` that the child must compile and that `found` does not hold.
+function add_members_to_compile!(found::LackingCalls, keep::Keep)
+    seen = Base.IdSet{Any}()
+    for mi in found.instances
+        push!(seen, mi)
+    end
+    count = 0
+    for mi in list_members_to_compile(keep)
+        mi in seen && continue
+        push!(seen, mi)
+        # A member is marked as its method instance: its signature can have free type parameters,
+        # which a mark by signature does not take.
+        push!(found.signatures, mi)
+        push!(found.instances, mi)
+        count += 1
+    end
+    return count
+end
+
+# The calls of `lists` that have no valid code now and that `found` does not hold: a failed test of a
+# summary ended their code again.
+function find_calls_ended_again(lists::Vector{Vector{RecordedCall}}, found::LackingCalls)
+    seen = Base.IdSet{Any}()
+    for mi in found.instances
+        push!(seen, mi)
+    end
+    again = find_lacking_calls(lists)
+    more = LackingCalls(again.of_signature, Any[], Core.MethodInstance[])
+    for (signature, mi) in zip(again.signatures, again.instances)
+        mi in seen && continue
+        push!(more.signatures, signature)
+        push!(more.instances, mi)
+    end
+    return more
+end
+
+# The answer of `write_changes!`: `:written`, `:nothing` or `:refused`, and the reason.
+struct ChildAnswer
+    status::Symbol
+    reason::String
+end
+
+# The work of the child until its exit. `names` are the lists of calls to prepare, each list when
+# there is none.
+function write_changes!(holder::Holder, out::String, names::Vector{String}, facts::Dict{String, Int})
+    add_memory!(facts, "start_")
+    changes_release_start_handles!()
+    session = changes_begin!(out)
+    before = changes_stale()
+    stopped, now = chain_inputs("", _ -> list_tracked(holder.packages), holder.projects)
+    (now === nothing || !isempty(stopped)) &&
+        return ChildAnswer(:refused, string("an input of the build changed: ", join(stopped, ", ")))
+    snapshot = joinpath(out, "snapshot")
+    files, roots, copies = chain_snapshot(now, snapshot)
+    session.look = changes_look(changes_program_modules(files, roots))
+    isempty(names) && (names = sort!(collect(keys(holder.calls))))
+    lists = Vector{RecordedCall}[holder.calls[name] for name in names]
+    keeps = has_read_traces()
+    replaced = keeps ? find_replaced() : Base.IdSet{Any}()
+    lacking_before = find_lacking_calls(lists)
+    world = Base.get_world_counter()
+    session.first_world = world + 1
+    started = time_ns()
+    applied = changes_apply!(out, _reactive_read_sources(holder.snapshot)..., joinpath(holder.snapshot, "reads.txt"),
+                             files, roots, joinpath(snapshot, "reads.txt"))
+    facts["apply_ms"] = round(Int, (time_ns() - started) / 1e6)
+    applied.status === :whole && return ChildAnswer(:refused, applied.reason)
+    changed = String[file for (file, copy) in zip(files, copies) if !isfile(file) || read(file) != read(copy)]
+    isempty(changed) || return ChildAnswer(:refused, string("a source changed while the child applied the edit: ", join(changed, ", ")))
+    started = time_ns()
+    mods = Base.invokelatest(changes_program_modules, files, roots)
+    session.set = list_set_bindings(mods, world)
+    facts["set_bindings"] = length(session.set)
+    facts["calls_refreshed"] = refresh_calls!(holder, session.set)
+    lacking = find_lacking_calls(lists)
+    write(joinpath(out, CHILD_REACHED), show_reached(names, lists, lacking_before, lacking))
+    facts["find_ms"] = round(Int, (time_ns() - started) / 1e6)
+    keep = nothing
+    if keeps
+        started = time_ns()
+        keep = compute_keep(world, find_changed(replaced), get_set_bindings(session.set))
+        keep!(keep)
+        lacking = find_lacking_calls(lists)
+        facts["keep_members_marked"] = add_members_to_compile!(lacking, keep)
+        facts["keep_ms"] = round(Int, (time_ns() - started) / 1e6)
+    end
+    started = time_ns()
+    selection = Base.invokelatest(changes_select, mods, before, session.look)
+    facts["select_ms"] = round(Int, (time_ns() - started) / 1e6)
+    reason = changes_not_carried(selection)
+    isempty(reason) || return ChildAnswer(:refused, reason)
+    nothing_to_write = applied.status === :nothing && isempty(lacking.signatures)
+    nothing_to_write && return ChildAnswer(:nothing, "")
+    started = time_ns()
+    Base.invokelatest(infer_marked!, lacking.instances, holder.options.infer_threads)
+    facts["infer_ms"] = round(Int, (time_ns() - started) / 1e6)
+    if keep !== nothing
+        started = time_ns()
+        test_summaries!(keep, false)
+        write(joinpath(out, "keep-child.tsv"), join(keep.notes, '\n') * "\n")
+        more = find_calls_ended_again(lists, lacking)
+        append!(lacking.signatures, more.signatures)
+        Base.invokelatest(infer_marked!, more.instances, holder.options.infer_threads)
+        facts["keep_test_ms"] = round(Int, (time_ns() - started) / 1e6)
+        merge!(facts, keep.counts)
+    end
+    facts["file_methods"], facts["file_code"], facts["calls_marked"] =
+        length(selection.methods), length(selection.code), length(lacking.signatures)
+    write(joinpath(out, CHILD_NEXT_ID), bytes2hex(sha256(string(CHANGES_IMAGE[], ' ', time_ns(), ' ', getpid())))[1:16])
+    holder.options.opt_level >= 0 && changes_set_option!(:opt_level, holder.options.opt_level)
+    ENV["JULIA_IMAGE_THREADS"] = string(holder.options.image_threads)
+    changes_write!(out, selection; always = true)
+    # Julia is in the mode of a build now: a `precompile` only marks, and the exit compiles.
+    for signature in lacking.signatures
+        precompile(signature)
+    end
+    add_memory!(facts, "end_")
+    return ChildAnswer(:written, "")
+end
+
+# The work of the fork of `compile`. It does not return.
+function run_compiler_child(holder::Holder, out::String, sandbox::Int, names::Vector{String})
+    facts = Dict{String, Int}()
+    answer = try
+        redirect_to_file!(joinpath(out, "child.log"))
+        enter_sandbox!(sandbox, holder.folder)
+        GC.enable(true)
+        write_changes!(holder, out, names, facts)
+    catch failure
+        println("the compiler child failed: ", sprint(showerror, failure, catch_backtrace()))
+        ChildAnswer(:failed, show_failure(failure))
+    end
+    write(joinpath(out, CHILD_FACTS), show_facts(facts) * "\n")
+    write(joinpath(out, CHILD_STATUS), string(answer.status, '\t', replace(answer.reason, r"\s+" => " "), '\n'))
+    flush(stdout)
+    answer.status === :written && exit(0)   # the exit of Julia compiles the marked calls and writes the file
+    ccall(:_exit, Cvoid, (Cint,), answer.status === :nothing ? CHILD_EXIT_NOTHING : answer.status === :refused ? CHILD_EXIT_REFUSED : 1)
+end
+
+# The work of the holder after the end of a child: link its file in a process of its own. Answer the
+# words of the status, the reason and the facts.
+function finish_child(out::String)
+    read_text(name) = isfile(joinpath(out, name)) ? String(strip(read(joinpath(out, name), String))) : ""
+    status, reason = [split(read_text(CHILD_STATUS), '\t'; limit = 2); ""; ""][1:2]
+    isempty(status) && ((status, reason) = ("failed", "the child wrote no status"))
+    link = ""
+    if status == "written"
+        isfile(joinpath(out, CHANGES_HEADER)) || ((status, reason) = ("failed", "the exit of the child wrote no file"))
+        objects = joinpath(out, CHANGES_OBJECTS)
+        if isfile(objects)
+            started = time_ns()
+            command = Base.Linking.link_image_cmd(objects, joinpath(out, CHANGES_LIBRARY))
+            line = string("LD_LIBRARY_PATH=", Base.shell_escape(Base.Linking.LIBPATH()), " ", Base.shell_escape(command))
+            ccall(:system, Cint, (Cstring,), line) == 0 || ((status, reason) = ("failed", "the link of the file failed"))
+            link = string("\tlink_ms=", round(Int, (time_ns() - started) / 1e6))
+        end
+    end
+    facts = read_text(CHILD_FACTS)
+    return string("compile=", status, isempty(reason) ? "" : "\treason=" * reason, link, isempty(facts) ? "" : "\t" * facts)
+end

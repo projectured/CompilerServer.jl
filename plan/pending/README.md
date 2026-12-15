@@ -99,7 +99,8 @@
   the large change comes 3.2 to 3.7 s earlier. The text is in the study `holder-tree`, "The waits
   of a workload".
 - `the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md`: approved by the
-  owner (2026-12-15), T1 in work. It brings the tree of holders from the study into the package, so that
+  owner (2026-12-15), stopped in T1 by its section 5: the keep of correct code gives a wrong
+  result after three kinds of edits. It brings the tree of holders from the study into the package, so that
   `tool/run-tests.jl` of projectured-julia uses it in the edit loop and before a land, for the
   suites of the kernel and the platform. Its map is `documentation/design/edit-to-result.md`.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its

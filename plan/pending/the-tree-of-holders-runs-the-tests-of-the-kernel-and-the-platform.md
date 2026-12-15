@@ -1,6 +1,8 @@
 # The tree of holders runs the tests of the kernel and the platform
 
-> **Status (2026-12-15): approved by the owner ("yes, implement the plan"). T1 is in work.**
+> **Status (2026-12-15): approved by the owner ("yes, implement the plan"). T1 is STOPPED by section
+> 5: the first test of the holder found three edits after which the tree gives a wrong result, and
+> the cause of each is in the kept code. See "T1: the state at the stop".**
 
 The map is [edit-to-result.md](../../documentation/design/edit-to-result.md). It says which process
 does each step from a saved edit to a test result, and what is missing. This plan builds what is
@@ -130,6 +132,85 @@ a worktree, and on a local branch `definition-places` of Julia. Each Julia run i
    load of the same sources (`src/oracle.jl`).
 
 **The bar:** a file takes at least 80 % of the states, and no comparison shows a difference.
+
+#### T1: the state at the stop (2026-12-15)
+
+Points 1 to 3 are written. Points 4 to 6 are not started.
+
+**Point 1, the place of a method.** The branch `definition-places` is built in
+`workspace/julia-definition-places`. F2 was only partly right: `d17f1c03a7` sets the place in the C
+evaluation, and in this Julia `JuliaLowering` evaluates the forms of a file itself, so each method
+had an empty place. Two more changes are in the branch, as a part of P4:
+
+- `JuliaLowering/src/eval.jl` and `hooks.jl` set the place of each form of the source before they
+  expand it (`jl_set_toplevel_place`). An `@eval` keeps the place of the form that runs it.
+- A module under a docstring comes back from a macro as an expression. Its forms set the place too.
+
+A small package shows the right place for each kind of method, with one exception: a `struct` in a
+documented module gets the line of its first field. That line is lost before the evaluation, in old
+code of Julia. The root corrects it at its start (`settle_places!`): each place becomes the first
+line of the source expression that contains it. **The Julia tests of this point did not run.**
+
+**Points 2 and 3.** `src/keep.jl` is the keep of correct code, `src/holder.jl` the holder, and
+`src/compiler_child.jl` the compiler child, which uses the apply of `src/`. The test is
+`test/holder.jl`, on the two packages of `test/packages/HolderTree`. It is not yet a part of
+`test/runtests.jl`. A holder takes the edits one after the other, and after each one the results
+and the digest of its program are compared with those of a new process. `test/runtests.jl` did not
+run after these changes; the package loads with the default Julia too.
+
+| Step of the test | Alone, from a new root |
+| --- | --- |
+| 1 the body of a function | right |
+| 2 the body of a function that a macro call fills | right |
+| 3 a comment | right |
+| 4 a constant that kept code read | **wrong** (fault 1) |
+| 5 a new method | right |
+| 6 a deleted method | right |
+| 7 a new field of a type | right; **wrong** after the steps 1 and 5, or 1 and 6 (fault 3) |
+| 8 a new export | refused |
+| 9 a method moves to a new file | **wrong** (fault 2) |
+| 10 the methods of a loop | refused |
+| 11 a new function and its caller | refused |
+| 12 no change | right |
+| 13 the body of step 1 again, after step 1 | refused |
+
+A refused edit runs as today (P8), so it costs time and gives no wrong result. The steps 8, 10 and
+11 evaluate the loop `for … @eval` of the test package again. A file takes such a statement only
+after the check of the written pages, and that check does not run in a holder. Step 13 is the
+refusal `A2`: the second edit of one function finds another method in the program than the trial
+expects. Both belong to the points 3 and 5.
+
+**The three faults.** The study did not find them: it changed bodies only, and each of its
+worktrees took one edit.
+
+- **Fault 1: a global that the own source of a method names.** `read_limit() = LIMIT` stores no edge
+  for `LIMIT`. Julia finds such a method by a scan of its source
+  (`invalidate_method_for_globalref!`, `bindinginvalidations.jl`). The keep reads the edges only
+  (`scan_edges!`), so it keeps the code, and the program gives the old value.
+- **Fault 2: a method that leaves one file and comes back in another.** The apply deletes the old
+  method, and then evaluates the new one. The keep takes the two as one changed method, because
+  their signatures are equal. Julia notes the method in the place of another one only when the new
+  one replaces a method that is valid (`note_replacement`, `gf.c`). So a run at compile time of a
+  kept caller still calls the old body, and the new code holds the old value.
+- **Fault 3: an edit on top of an edit.** A kept caller names in its edges the old code instance of
+  a callee that got new code. When a later edit ends that new code, Julia ends only the callers
+  whose edges name exactly that code instance (`_invalidate_backedges`, `gf.c`). The kept caller
+  stays valid, and the child does not compile the callee again. The program gives a value of an
+  earlier edit.
+
+**Three rules that close them, proposed and not implemented:**
+
+- **R1.** A method instance of the cone needs new code when the source of its own method names a
+  binding that the change set. It is the question of Julia's own scan. It costs nothing for an edit
+  that sets no binding.
+- **R2.** The keep takes a method as changed only when Julia names a method in its place
+  (`jl_method_in_place`). Else the method is gone, and each code that names it needs new code. It
+  costs more compile only for an edit that moves a method to another file.
+- **R3.** After the test of the summaries, the edges of each kept caller name the new code instance
+  in place of the old one. The summaries are equal, so this is true. The walk of Julia then reaches
+  the caller at each later edit. It costs one write for each such edge.
+
+The test then gets each step alone and the whole chain, as the bar of these rules.
 
 ### T2 Many edits in one worktree
 

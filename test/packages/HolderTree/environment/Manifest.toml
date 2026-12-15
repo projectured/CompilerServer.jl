@@ -1,0 +1,12 @@
+manifest_format = "2.0"
+
+[[deps.HolderApp]]
+deps = ["HolderLow"]
+path = "../HolderApp"
+uuid = "8a2d4e71-0c5b-4f38-b6a9-1d7c3e9f5b24"
+version = "0.1.0"
+
+[[deps.HolderLow]]
+path = "../HolderLow"
+uuid = "3f6b1c52-7d0e-4a19-9c34-5e8a2b7d1f60"
+version = "0.1.0"
