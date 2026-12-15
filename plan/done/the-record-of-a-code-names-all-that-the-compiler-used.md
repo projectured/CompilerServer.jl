@@ -1,14 +1,14 @@
 # The record of a code names all that the compiler used
 
-> **Status (2026-12-15): approved by the owner ("yes, implement the plan"). R1 and R2
-> are done. The work is STOPPED by section 5: in R3 the load of a file of changes takes 14 to 15 % more
-> time for three of the four edits, and the bar is 10 %. See "R3: the result".**
+> **Status (2026-12-15): done. The owner approved it ("yes, implement the plan"). R3 missed its bar for
+> the load time and the memory of one edit, and the owner accepted that: "yes, accept the cost and
+> continue with T1". All commits are local.**
 >
 > The owner asked: "why don't we simply keep track in the compiler of what was used (which can
 > change) when the code was compiled?", and then said "yes, write the plan for the complete record".
 
 This plan belongs to step T1 of
-[the tree of holders runs the tests](the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md).
+[the tree of holders runs the tests](../pending/the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md).
 T1 stopped because the tree gave wrong results. When this plan is done, T1 continues.
 
 ## 1. The goal
@@ -265,8 +265,9 @@ same function belongs to its point 3.
 
 #### R3: the result (2026-12-15)
 
-**The bar does not hold.** The load of the file takes more time than the bar allows for W1, B2 and W2,
-and the holder has more memory alone than the bar allows after B2. The other parts of the bar hold.
+**The bar does not hold, and the owner accepted the cost.** The load of the file takes more time than the
+bar allows for W1, B2 and W2, and the holder has more memory alone than the bar allows after B2. The
+other parts of the bar hold.
 
 Three runs of each version, in turn, with no other job of this task. "Before" is the keep of `0b898ec`,
 "after" is `0c33333`. Each number is the median of the three runs, after the edit alone:

@@ -1,8 +1,9 @@
 # The tree of holders runs the tests of the kernel and the platform
 
 > **Status (2026-12-15): approved by the owner ("yes, implement the plan"). T1 is STOPPED by section
-> 5: the first test of the holder found three edits after which the tree gives a wrong result, and
-> the cause of each is in the kept code. See "T1: the state at the stop".**
+> 5 for the second time. The faults of the first stop are repaired by the plan of the complete record.
+> A better test then found one more: the compiler child can compute a constant with the old body of a
+> function. See "T1: the second stop".**
 
 The map is [edit-to-result.md](../../documentation/design/edit-to-result.md). It says which process
 does each step from a saved edit to a test result, and what is missing. This plan builds what is
@@ -199,10 +200,71 @@ worktrees took one edit.
   earlier edit.
 
 **The repair has a plan of its own:**
-[the record of a code names all that the compiler used](the-record-of-a-code-names-all-that-the-compiler-used.md).
+[the record of a code names all that the compiler used](../done/the-record-of-a-code-names-all-that-the-compiler-used.md).
 I first proposed one rule for each fault. The owner asked why the compiler does not keep track of
 all that it used, and said "yes, write the plan for the complete record". That plan also has a
 fourth fault, a constant that a module imports by name. T1 continues when that plan is done.
+
+#### T1: the second stop (2026-12-15)
+
+The plan of the complete record is done, and the owner accepted its cost ("yes, accept the cost and
+continue with T1"). Two facts for point 3:
+
+- **The root records what each top-level expression used** (`0c33333`), in 20 s one time. A child then
+  evaluates only the expressions that the edit touched. The apply of B1 takes about 10 s in place of
+  154 s. W2 still takes about 160 s, in the rule of the writes and in the check of the order.
+- **The chains of `test/holder.jl` now also take edits out**, so one function changes two times or more.
+  The test of before made each edit one time in a chain, and no chain changed a function again.
+
+The new chains showed four faults. Three are repaired:
+
+| Fault | Cause | Repair |
+| --- | --- | --- |
+| The child refuses the second edit of a function | A replaced method keeps an open entry in the method table, so the apply finds two methods for one expression | The apply reads only the methods that dispatch finds (`rc_each_current_method`) |
+| The child fails when a method moves to a new file and back | The child closes the entry of a replaced method, and the file did not say so. In the holder the old method came back when the new one went | The file names each closed entry (`changes_closed`) |
+| A caller stays valid when a deleted method comes back | The keep took the method for a replaced one, because an older method with its signature exists | A method that was gone before the change is not replaced by it (`find_gone`) |
+
+**The fourth fault is the reason of the stop: a value that the child computes with an old body.**
+
+```julia
+scale(x) = x * 3                      # the edit makes it x * 2
+scale_more(x) = scale(x) + 1          # kept: the summary of scale is equal
+list_results() = [scale_most(3), …]   # new code: the compiler runs scale_most(3) and stores the value
+```
+
+The compiler child infers `list_results` again, and the compiler runs `scale_most(3)` at compile time. The run
+goes through kept code to the old entry of `scale`. A holder has a jump there. A child has none,
+because the new machine code does not exist yet. So the child stores a value of the old body in the
+file. With 40 chains and the start value 1, 9 of 318 steps give a wrong result, and each one is of this
+kind. The 4 chains of `test/runtests.jl` do not show it. The fault needs no second edit: it needs
+machine code of the old body, which the first root of the small test does not have and a root of
+projectured has.
+
+**The count on projectured.** A value is doubtful when the function that ran can reach kept code:
+
+| Edit | New code with a value of a run | With a doubtful value | Kept functions that these runs reach |
+| --- | --- | --- | --- |
+| B1 | 3,247 | 0 | 0 of 7,010 |
+| W1 | 3,247 | 0 | 0 of 8,343 |
+| B2 | 3,786 | 4 | 3 of 18,531 |
+| W2 | 3,411 | 4 | 38 of 48,352 |
+
+The first column counts the code of the process that no image holds, also that of the compiler server.
+No test part gave a wrong result for these edits.
+
+**A try that does not work.** The child can hide the machine code of kept code and of old bodies while it
+infers, so a run compiles the kept source again. All pairs and 100 chains of the small test are then right.
+On projectured the child of W2 aborts: "Attempting to register CodeInstance that was already added to
+JIT!". The JIT registers each function of an image that new code calls, and it refuses to compile such a
+function again. That way needs one more change of Julia. It is not in the code.
+
+**The proposal, not approved and not written:** the record names each function that the compiler ran (the
+list `values` of the trace). So after its inference the child asks for each new code instance: did a run
+start in a function that can reach kept code? If yes, the kept functions that the run can reach get new
+code, the new code instance ends, and the child infers it again. It repeats this until no such value is
+left. By the count, this compiles 0 to 38 functions more for one edit. The search takes 0.2 to 0.3 s in
+its first form. It needs no change of Julia. One more place needs the same question: the exit of the child
+infers 5 to 6 method instances, which the search does not see.
 
 ### T2 Many edits in one worktree
 
