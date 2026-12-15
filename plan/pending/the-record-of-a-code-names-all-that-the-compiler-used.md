@@ -152,6 +152,33 @@ The work is on the branch `tests-in-the-tree` of CompilerServer.jl, and on a new
    with this branch. Compare the size of the package files, the time of the build and the time of the
    load.
 
+**Points 1 to 5 are done (2026-12-15),** in the commit `20982d1bc3` of Julia. Facts and decisions:
+
+- The trace leaves out a global that the edges name, and a constant of `Core` that no program can
+  change. `record_global_read!` makes the range of worlds smaller and adds the entry in one step, at
+  each of the 7 places where inference reads a global.
+- **Check 1 found a called function with no entry,** in a recursion. A recursive call can widen the
+  signature of the callee. The compiler then uses the facts of the wide version, but the edge named the
+  narrow one, which never gets code. So Julia itself left old code valid after an edit. A test of
+  `Compiler/test/invalidation.jl` shows it on four small functions: 2 of their code instances stayed
+  valid. The repair: at the end of a recursion group, such a caller gets an edge to the code whose facts
+  it used (`link_cycle_ci_edges!`). The entry is an edge and not a part of the trace, because Julia must
+  end the caller.
+- Check 1 runs in the tests on 20 kinds of reads. Without the list `globals`, 3 of them fail. It also ran
+  on a program of 12 packages of the standard library, loaded from sources, with 2,168 new code
+  instances: 50 had an unexplained range before the repair, and 4 after it. Each of the 4 is a lookup
+  whose result the code does not use: two finalizers that the compiler did not copy, one earlier visit
+  of a statement with a narrower type, and one inference for the signature that Julia compiles. They are
+  no missing entries.
+- The Julia tests `worlds`, `precompile`, `Compiler`, `atomics`, `cmdlineargs`, `JuliaLowering`,
+  `staged`, `core` and `loading`: one failure, which `image-levels` has too (`cmdlineargs`, line 1970:
+  `--bug-report=rr-local`). `precompile` has 830 passes in place of 836: one test set makes a check for
+  each compiled file of `Test` in the tree, and the older tree holds more of them. The analysis of
+  `src/gf.c` (`make -C src analyze-gf`) finds nothing.
+- Point 6, the size: the 11 packages that compile for the two test packages of projectured-julia have
+  174.2 MB in place of 173.0 MB with no recorded calls (0.7 % more), and 510.3 MB in place of 496.4 MB
+  with them (2.8 % more).
+
 **The bar:** no test fails that passes with `image-levels`. Check 1 finds no code instance with a
 missing entry. The files are at most 3 % larger, and the build and the load take at most 3 % more
 time.
