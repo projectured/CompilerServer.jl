@@ -104,6 +104,7 @@ mutable struct ChangesSession
     imports::Vector{Any}
     look::Union{ChangesLook, Nothing}
     set::Vector{Any}
+    recursions::Vector{Any}
     first_world::UInt
 end
 const CHANGES_SESSION = Ref{Union{ChangesSession, Nothing}}(nothing)
@@ -208,12 +209,13 @@ function changes_begin!(out::String)
             const DOC_REMOVALS = Any[]
             const COUNTERS = Any[]
             const SET = Any[]
+            const RECURSIONS = Any[]
         end))
     finally
         changes_set_option!(:outputji, C_NULL)
         changes_set_option!(:incremental, 0)
     end
-    session = ChangesSession(mod, Any[], Any[], Any[], Any[], nothing, Any[], UInt(0))
+    session = ChangesSession(mod, Any[], Any[], Any[], Any[], nothing, Any[], Any[], UInt(0))
     CHANGES_SESSION[] = session
     return session
 end
@@ -770,6 +772,7 @@ function changes_write!(out::String, selection; always::Bool = false)
     append!(empty!(Base.invokelatest(getglobal, mod, :DOC_REMOVALS)::Vector{Any}), session.doc_removals)
     append!(empty!(Base.invokelatest(getglobal, mod, :COUNTERS)::Vector{Any}), selection.counters)
     append!(empty!(Base.invokelatest(getglobal, mod, :SET)::Vector{Any}), session.set)
+    append!(empty!(Base.invokelatest(getglobal, mod, :RECURSIONS)::Vector{Any}), session.recursions)
     empty!(CHANGES_NEW_CODE)
     ccall(:jl_set_newly_inferred, Cvoid, (Any,), CHANGES_NEW_CODE)
     ccall(:jl_tag_newly_inferred_enable, Cvoid, ())

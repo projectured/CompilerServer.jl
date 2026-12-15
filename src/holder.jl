@@ -114,8 +114,8 @@ function find_fork_functions!()
     return HOLDER_REINIT[] != C_NULL && HOLDER_ADD_THREADS[] != C_NULL
 end
 
-# The first work of each fork: it becomes a process of its own, it ends when its parent ends, and it
-# closes the files that belong to the parent.
+# The first work of each fork after `enter_sandbox!`: it becomes a process of its own, it ends when its
+# parent ends, and it closes the files that belong to the parent.
 function start_fork!(closed::Cint...)
     failed = ccall(HOLDER_REINIT[], Cint, ())
     failed == 0 || ccall(:_exit, Cvoid, (Cint,), HOLDER_EXIT_START + failed)
@@ -138,23 +138,26 @@ function add_threads!(default::Integer, interactive::Integer)
     return nothing
 end
 
-# Enter the sandbox of the process `pid`: its user, mount and network namespaces. Only a process
-# with one thread can do this. The working folder is `folder` then.
+# Enter the sandbox of the process `pid`: its user, mount and network namespaces. The working folder is
+# `folder` then. Only a process with one thread can do this, and `start_fork!` starts the thread that
+# takes the signals, so a fork calls this first. Answers why the fork is not in the sandbox, or "". With the
+# number 0 the fork stays where it is.
 function enter_sandbox!(pid::Integer, folder::String)
-    pid == 0 && return nothing
+    pid == 0 && return ""
     for (name, kind) in (("user", HOLDER_CLONE_NEWUSER), ("mnt", HOLDER_CLONE_NEWNS), ("net", HOLDER_CLONE_NEWNET))
         path = string("/proc/", pid, "/ns/", name)
+        ispath(path) || return string("the process ", pid, " of the sandbox does not run")
         # A process can not enter the user namespace that it is in.
         readlink(path) == readlink(string("/proc/self/ns/", name)) && continue
         fd = @ccall open(path::Cstring, RC_O_CLOEXEC::Cint; 0::Cint)::Cint
-        fd >= 0 || error("the fork can not open ", path, ": ", Libc.strerror())
+        fd >= 0 || return string("the fork can not open ", path, ": ", Libc.strerror())
         answer = ccall(:setns, Cint, (Cint, Cint), fd, kind)
         reason = answer == 0 ? "" : Libc.strerror()
         ccall(:close, Cint, (Cint,), fd)
-        answer == 0 || error("the fork can not enter the ", name, " namespace of the process ", pid, ": ", reason)
+        answer == 0 || return string("the fork can not enter the ", name, " namespace of the process ", pid, ": ", reason)
     end
-    cd(folder)
-    return nothing
+    answer = ccall(:chdir, Cint, (Cstring,), folder)
+    return answer == 0 ? "" : string("the fork can not enter the folder ", folder, ": ", Libc.strerror())
 end
 
 # The mode "no buffer" of a stream of Julia, as the stream of the standard error has it.
@@ -468,12 +471,12 @@ function find_function(text::String)
 end
 
 # The work of the fork of `run`. It does not return. The exit code is the answer of the function when
-# that is an integer, and 1 when the function fails.
-function run_call_child(log::String, sandbox::Int, name::String, arguments::Vector{String})
+# that is an integer, and 1 when the function fails. `no_sandbox` is the answer of `enter_sandbox!`.
+function run_call_child(log::String, no_sandbox::String, name::String, arguments::Vector{String})
     code = Cint(1)
     try
         redirect_to_file!(log)
-        enter_sandbox!(sandbox, (HOLDER[]::Holder).folder)
+        isempty(no_sandbox) || error(no_sandbox)
         GC.enable(true)
         add_threads!(HOLDER_CALL_THREADS...)
         answer = Base.invokelatest(find_function(name), arguments...)
@@ -577,10 +580,11 @@ function handle_request(holder::Holder, words::Vector{String}, listener::Cint, c
         started = time_ns()
         pid = ccall(:fork, Cint, ())
         if pid == 0
+            no_sandbox = enter_sandbox!(sandbox, holder.folder)
             start_fork!(listener, connection)
-            kind == "compile" ? run_compiler_child(holder, out, sandbox, words[4:end]) :
+            kind == "compile" ? run_compiler_child(holder, out, no_sandbox, words[4:end]) :
             kind == "record" ? run_record_child(holder, out) :
-                               run_call_child(words[2], sandbox, words[4], words[5:end])
+                               run_call_child(words[2], no_sandbox, words[4], words[5:end])
         end
         pid > 0 || return "status=failed\treason=no fork"
         holder.running[pid] = RunningFork(connection, started, kind, out)
@@ -634,8 +638,8 @@ end
 function warm_holder!()
     for signature in (Tuple{typeof(handle_request), Holder, Vector{String}, Cint, Cint}, Tuple{typeof(serve_requests), Holder, Cint},
                       Tuple{typeof(reap_forks!), Holder}, Tuple{typeof(load_changes!), Holder, String},
-                      Tuple{typeof(run_call_child), String, Int, String, Vector{String}},
-                      Tuple{typeof(run_compiler_child), Holder, String, Int, Vector{String}},
+                      Tuple{typeof(run_call_child), String, String, String, Vector{String}},
+                      Tuple{typeof(run_compiler_child), Holder, String, String, Vector{String}},
                       Tuple{typeof(finish_child), String}, Tuple{typeof(refresh_calls!), Holder, Vector{Any}},
                       Tuple{typeof(run_record_child), Holder, String}, Tuple{typeof(take_results!), String},
                       Tuple{typeof(rc_forget_results!), Nothing}, Tuple{typeof(rc_forget_results!), Set{UInt}},
@@ -643,7 +647,8 @@ function warm_holder!()
                       Tuple{typeof(enter_sandbox!), Int, String}, Tuple{typeof(redirect_to_file!), String},
                       Tuple{typeof(changes_restore), String}, Tuple{typeof(changes_install!), Module},
                       Tuple{typeof(install_with_keep!), Dict{String, Int}, Core.SimpleVector, UInt, Base.IdSet{Any}, String},
-                      Tuple{typeof(compute_keep), UInt, Base.IdSet{Any}, Base.IdSet{Any}})
+                      Tuple{typeof(compute_keep), UInt, Base.IdSet{Any}, SetGlobals, Vector{Any}},
+                      Tuple{typeof(run_rounds!), Keep, Vector{Vector{RecordedCall}}, LackingCalls, Int})
         precompile(signature)
     end
     return nothing

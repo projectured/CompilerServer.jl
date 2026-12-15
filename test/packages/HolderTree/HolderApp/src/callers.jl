@@ -5,6 +5,7 @@
 @noinline limit_more(x::Int) = limit_of(x) + 10
 @noinline double_more(x::Int) = doubled(x) + 1
 @noinline show_more(x::Int) = shown(x) + 1
+@noinline hide_more(x::Int) = HolderLow.hidden(x) + 1
 @noinline loop_more(x::Int) = one_more(x) + two_more(x)
 @noinline weigh(x::Int) = weight(make_point(x))
 @noinline read_limit() = LIMIT
@@ -17,6 +18,17 @@
 @noinline find_line() = Int(only(methods(scale)).line)
 @noinline count_names() = length(names(HolderLow))
 
+# The compiler removes the call when `settle_again` always ends. With a recursion that does not end, the call
+# gives an error.
+@noinline drop_settled(x::Int) = (HolderLow.settle_again(x); 5)
+function find_settled(x::Int)
+    try
+        return string(drop_settled(x))
+    catch failure
+        return string(typeof(failure))
+    end
+end
+
 # Values that the load of the package computes with functions of `HolderLow`.
 const SCALED = scale(4)
 const KINDS = [kind_of(value) for value in (1, 1.5, "text")]
@@ -25,9 +37,10 @@ const LIMITED = Ref(limit_of(9))
 
 list_results() = String[string("scale_most ", scale_most(3)), string("limit_more ", limit_more(9)),
                         string("double_more ", double_more(4)), string("show_more ", show_more(1)),
-                        string("loop_more ", loop_more(1)), string("weigh ", weigh(3)), string("read_limit ", read_limit()),
+                        string("hide_more ", hide_more(1)), string("loop_more ", loop_more(1)), string("weigh ", weigh(3)), string("read_limit ", read_limit()),
                         string("read_named_limit ", read_named_limit()), string("read_limit_of_module ", read_limit_of_module()),
                         string("add_limit_more ", add_limit_more(1)), string("read_level ", read_level()),
                         string("describe ", describe(1)), string("has_hidden ", has_hidden()), string("find_line ", find_line()),
                         string("count_names ", count_names()),
+                        string("find_settled ", find_settled(0)),
                         string("values ", SCALED, ' ', KINDS, ' ', sort!(collect(WEIGHTS)), ' ', LIMITED[])]

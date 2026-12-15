@@ -26,14 +26,15 @@
 # to the new code (`write_jumps!`).
 #
 # A compiler child and a holder compute the list with one function, `compute_keep`. The child keeps
-# code before its inference (`keep!`), and the holder keeps code between the install of a file of
+# code before its inference (`keep!`), and asks more questions after it (`rounds.jl`). The holder keeps code between the install of a file of
 # changes and the stock check of its code (`install_with_keep!`). Both test the summaries of the
 # members of the list (`test_summaries!`), and end the kept callers of a member again when its
 # summary is not equal. The holder then writes a jump at each old entry of a member to its new
 # entry.
 #
 # The child writes into its file which globals its apply set. The install of a file gives a
-# global the world of the images as its first world, so a holder can not find them.
+# global the world of the images as its first world, so a holder can not find them. The file also
+# names the members of the list that only the new code shows (`Keep.recursions`).
 #
 # No function of this file makes a closure: the file of a child holds the closures that the child
 # runs (`infer_marked!`).
@@ -51,6 +52,26 @@ const NO_CALLERS = Core.MethodInstance[]
 # constant and compiles no body.
 get_constant_call() = UInt(unsafe_load(cglobal(:jl_fptr_const_return_addr, Ptr{Cvoid})))
 
+# The data that the rules of a member read.
+struct RuleData
+    cone::Base.IdDict{Any, Vector{Core.CodeInstance}}
+    old_codes::Base.IdDict{Any, Vector{Core.CodeInstance}}
+    callers::Base.IdDict{Any, Vector{Core.MethodInstance}}
+    copiers::Base.IdDict{Any, Vector{Core.MethodInstance}}
+    named::Base.IdDict{Any, Vector{Core.MethodInstance}}
+    group_of::Base.IdDict{Any, Vector{Any}}   # each method instance of a recursion group: its group
+end
+
+# The list while the rules add to it: the quiet members, which start no rule, the members whose
+# rules wait, the counts of the reasons, and the first members that each rule added.
+struct ListWork
+    list::Base.IdSet{Any}
+    quiet::Base.IdSet{Any}
+    queue::Vector{Any}
+    counts::Dict{String, Int}
+    notes::Vector{String}
+end
+
 struct Keep
     world::UInt                                         # the world before the change
     changed::Base.IdSet{Any}                            # the methods that the change replaced
@@ -64,6 +85,10 @@ struct Keep
     notes::Vector{String}                               # the members that a rule put into the list, and the first members that failed the test
     current::Base.IdDict{Any, Any}                      # each method that dispatch does not find: the method in its place, or `nothing`
     old_methods::Vector{Method}                         # each method that dispatch does not find
+    work::ListWork                                      # the list with the state of its rules
+    data::RuleData
+    recursions::Vector{Any}                             # the kept instances that a new recursion put into the list (`add_new_recursions!`)
+    renewed::Base.IdSet{Any}                            # the kept instances with new code in the child only (`renew_runs!`)
 end
 
 # The methods that dispatch does not find: those that an edit replaced or deleted.
@@ -88,14 +113,15 @@ function find_escape_facts(ci::Core.CodeInstance)
     return Base.Compiler.traverse_analysis_results(get_escape_facts, ci)
 end
 
-# The methods that the change replaced: those that have another method with the same signature in
-# their place now, and that are not in `gone`, the methods that dispatch did not find before the
-# change. A method in the place of one of `gone` is a new method: calls find it that found another
-# method before.
-function find_changed(gone::Base.IdSet{Any})
+# The methods that the change after `world` replaced: those that have another method with the same
+# signature in their place now, and that are not in `gone`, the methods that dispatch did not find
+# before the change. A method in the place of one of `gone` is a new method: calls find it that found
+# another method before. A method that is newer than `world` came and went with the change: the apply
+# evaluates an expression again, and keeps the method of before when the two are equal.
+function find_changed(gone::Base.IdSet{Any}, world::UInt)
     changed = Base.IdSet{Any}()
     Base.visit(Core.methodtable) do m
-        changes_method_state(m) === :replaced && !(m in gone) && push!(changed, m)
+        m.primary_world <= world && changes_method_state(m) === :replaced && !(m in gone) && push!(changed, m)
     end
     return changed
 end
@@ -436,8 +462,9 @@ end
 # can name kept code only as an object of an image. The writer copies other code into the file,
 # and the stock check of a holder refuses the copy, because the copy names the ended code of a
 # member. The body of such code did not change, so it starts no rule of a member until a rule puts
-# it into the list.
-function compute_keep(world::UInt, changed::Base.IdSet{Any}, set::SetGlobals)
+# it into the list. `recursions` holds the members that a compiler child put into the list because of a
+# new recursion (`add_new_recursions!`).
+function compute_keep(world::UInt, changed::Base.IdSet{Any}, set::SetGlobals, recursions::Vector{Any})
     methods = Any[]
     Base.visit(Core.methodtable) do m
         push!(methods, m)
@@ -456,7 +483,11 @@ function compute_keep(world::UInt, changed::Base.IdSet{Any}, set::SetGlobals)
     counts["methods_noted_in_place"] = note_methods_in_place!(changed, current)
     old_methods = Method[]
     for m in methods
-        is_current(m) || push!(old_methods, m)
+        if !is_current(m)
+            push!(old_methods, m)
+            # No code of before the change is of a method that came and went with it.
+            m.primary_world > world && continue
+        end
         of_changed = m in changed
         for mi in Base.specializations(m)
             codes = list_code(mi, world, of_changed)
@@ -551,11 +582,14 @@ function compute_keep(world::UInt, changed::Base.IdSet{Any}, set::SetGlobals)
     nodes = collect(keys(cone))
     append!(nodes, keys(old_codes))
     group_of = Base.IdDict{Any, Vector{Any}}()
-    groups = find_recursion_groups(nodes, callers, callers_of_changed)
+    groups = find_recursion_groups(nodes, RecordedCalls(callers, callers_of_changed))
     for group in groups, mi in group
         group_of[mi] = group
     end
     counts["keep_recursion_groups"] = length(groups)
+    for mi in recursions
+        mi in list || (push!(list, mi); counts["keep_new_recursion"] += 1)
+    end
     work = ListWork(list, Base.IdSet{Any}(), Any[], counts, notes)
     for mi in list
         push!(work.queue, mi)
@@ -566,7 +600,8 @@ function compute_keep(world::UInt, changed::Base.IdSet{Any}, set::SetGlobals)
         push!(work.quiet, mi)
         counts["keep_in_no_image"] += 1
     end
-    add_by_rules!(work, RuleData(cone, old_codes, callers, copiers, named, group_of))
+    data = RuleData(cone, old_codes, callers, copiers, named, group_of)
+    add_by_rules!(work, data)
     # An instance with valid code now, which the apply made, stays in the cone for the rule of the
     # list: a caller can hold a copy of its ended code. It has code, so the keep leaves it.
     kept = Base.IdSet{Any}()
@@ -586,13 +621,14 @@ function compute_keep(world::UInt, changed::Base.IdSet{Any}, set::SetGlobals)
     counts["keep_cone"], counts["keep_list"], counts["keep_kept"] = length(cone), length(list), length(kept)
     counts["keep_list_with_machine_code"] = length(old)
     return Keep(world, changed, cone, old, list, kept, callers, Base.IdDict{Any, UInt}(), counts, work.notes, current,
-                old_methods)
+                old_methods, work, data, Any[], Base.IdSet{Any}())
 end
 
 # The counts of the reasons for which a method instance goes into the list.
 const KEEP_REASONS = ("keep_of_changed", "keep_no_trace", "keep_value", "keep_copy", "keep_cone_code", "keep_of_gone",
                       "keep_binding", "keep_dispatch", "keep_stale", "keep_unexplained", "keep_in_no_image", "keep_generator",
-                      "keep_generator_body", "keep_generator_limit", "keep_no_code", "keep_exception", "keep_instance_edge", "keep_recursion")
+                      "keep_generator_body", "keep_generator_limit", "keep_no_code", "keep_exception", "keep_instance_edge", "keep_recursion",
+                      "keep_new_recursion", "keep_failed", "keep_ended_again")
 
 # ── the rules of the list ───────────────────────────────────────────────────
 #
@@ -766,40 +802,48 @@ function note_instance_edges!(named::Base.IdDict{Any, Vector{Core.MethodInstance
     return nothing
 end
 
-# The recursion groups: each set of two or more method instances of `nodes` that name each other,
-# in one step or in more. `callers` and `callers_of_changed` give, for a named method instance, the
-# method instances that name it. The search is the one of Tarjan, with a list in place of a stack
-# of calls.
-function find_recursion_groups(nodes::Vector{Any}, callers::Base.IdDict{Any, Vector{Core.MethodInstance}},
-                               callers_of_changed::Base.IdDict{Any, Vector{Core.MethodInstance}})
+# The calls that the ended code records: for a named method instance, the method instances of the
+# cone that name it, and those of the changed methods.
+struct RecordedCalls
+    callers::Base.IdDict{Any, Vector{Core.MethodInstance}}
+    callers_of_changed::Base.IdDict{Any, Vector{Core.MethodInstance}}
+end
+
+function list_callers(calls::RecordedCalls, @nospecialize(callee))
+    first = get(calls.callers, callee, NO_CALLERS)
+    second = get(calls.callers_of_changed, callee, NO_CALLERS)
+    return isempty(second) ? first : isempty(first) ? second : vcat(first, second)
+end
+
+# The recursion groups: each set of two or more method instances that name each other, in one step
+# or in more. The search starts at `nodes` and goes from a method instance to the ones that call it
+# (`list_callers(calls, instance)`). It is the one of Tarjan, with a list in place of a stack of calls.
+function find_recursion_groups(nodes::Vector{Any}, calls)
     index = Base.IdDict{Any, Int}()
     low = Base.IdDict{Any, Int}()
     on_stack = Base.IdSet{Any}()
     stack = Any[]
     groups = Vector{Any}[]
     counter = 0
-    work = Tuple{Any, Int}[]   # a method instance, and the place of the next one that names it
+    work = Tuple{Any, Vector{Core.MethodInstance}, Int}[]   # a method instance, its callers, and the place of the next one
     for root in nodes
         haskey(index, root) && continue
-        push!(work, (root, 1))
+        push!(work, (root, list_callers(calls, root), 1))
         while !isempty(work)
-            v, place = work[end]
+            v, callers, place = work[end]
             if !haskey(index, v)
                 counter += 1
                 index[v] = low[v] = counter
                 push!(stack, v)
                 push!(on_stack, v)
             end
-            first = get(callers, v, NO_CALLERS)
-            second = get(callers_of_changed, v, NO_CALLERS)
-            total = length(first) + length(second)
             went_down = false
-            while place <= total
-                w = place <= length(first) ? first[place] : second[place - length(first)]
+            while place <= length(callers)
+                w = callers[place]
                 place += 1
                 if !haskey(index, w)
-                    work[end] = (v, place)
-                    push!(work, (w, 1))
+                    work[end] = (v, callers, place)
+                    push!(work, (w, list_callers(calls, w), 1))
                     went_down = true
                     break
                 elseif w in on_stack
@@ -837,26 +881,6 @@ function can_give_exception(codes::Vector{Core.CodeInstance})
         return true
     end
     return false
-end
-
-# The data that the rules of a member read.
-struct RuleData
-    cone::Base.IdDict{Any, Vector{Core.CodeInstance}}
-    old_codes::Base.IdDict{Any, Vector{Core.CodeInstance}}
-    callers::Base.IdDict{Any, Vector{Core.MethodInstance}}
-    copiers::Base.IdDict{Any, Vector{Core.MethodInstance}}
-    named::Base.IdDict{Any, Vector{Core.MethodInstance}}
-    group_of::Base.IdDict{Any, Vector{Any}}   # each method instance of a recursion group: its group
-end
-
-# The list while the rules add to it: the quiet members, which start no rule, the members whose
-# rules wait, the counts of the reasons, and the first members that each rule added.
-struct ListWork
-    list::Base.IdSet{Any}
-    quiet::Base.IdSet{Any}
-    queue::Vector{Any}
-    counts::Dict{String, Int}
-    notes::Vector{String}
 end
 
 # The old code of a member: its ended code, or for an instance of a changed method the code that
@@ -905,10 +929,10 @@ end
 is_of_replaced(callee::Core.MethodInstance, changed::Base.IdSet{Any}) =
     callee.def in changed || (callee.def isa Method && !is_current(callee.def))
 
-# Whether a kept method instance names `mi`.
+# Whether a holder can keep code that names `mi`.
 function has_kept_caller(keep::Keep, mi::Core.MethodInstance)
     for caller in get(keep.callers, mi, NO_CALLERS)
-        caller in keep.kept && return true
+        (caller in keep.kept || caller in keep.renewed) && return true
     end
     return false
 end
@@ -1128,9 +1152,9 @@ function test_summaries!(keep::Keep, machine_code::Bool)
         end
     end
     keep.counts["keep_tested"] = length(answers)
-    keep.counts["keep_failed"] = length(failed)
+    keep.counts["keep_failed"] += length(failed)
     ended = end_callers_again!(keep, collect(Any, failed))
-    keep.counts["keep_ended_again"] = length(ended)
+    keep.counts["keep_ended_again"] += length(ended)
     return ended
 end
 
@@ -1397,11 +1421,12 @@ end
 
 # The keep in a holder, after the install of a file of changes and before the stock check of its
 # code. `world` is the world before the load, `gone` the methods that dispatch did not find before it,
-# `set` the globals that the apply of the child set, and `internal` the code instances of the file.
+# `set` the globals that the apply of the child set, `recursions` the members of new recursions that the
+# child found, and `internal` the code instances of the file.
 function keep_in_holder!(facts::Dict{String, Int}, world::UInt, gone::Base.IdSet{Any}, set::SetGlobals,
-                         internal::Vector{Any}, out::String)
+                         recursions::Vector{Any}, internal::Vector{Any}, out::String)
     started = time_ns()
-    keep = compute_keep(world, find_changed(gone), set)
+    keep = compute_keep(world, find_changed(gone, world), set, recursions)
     facts["keep_compute_us"] = round(Int, (time_ns() - started) / 1000)
     started = time_ns()
     keep!(keep)
@@ -1445,7 +1470,8 @@ function install_with_keep!(facts::Dict{String, Int}, restored::Core.SimpleVecto
     end
     changes_unmark_methods!(internal)
     set = get_set_globals(Base.invokelatest(getglobal, mod, :SET)::Vector{Any})
-    keep_in_holder!(facts, world, gone, set, internal, out)
+    recursions = Base.invokelatest(getglobal, mod, :RECURSIONS)::Vector{Any}
+    keep_in_holder!(facts, world, gone, set, recursions, internal, out)
     code = valid = 0
     for x in internal
         x isa Core.CodeInstance || continue

@@ -16,7 +16,7 @@
 # - HOLDER_TEST_SEED: the start value of the random order;
 # - HOLDER_TEST_TREES: the count of the trees that work at the same time;
 # - HOLDER_TEST_ONLY: the steps of one chain, as "4,7,-4", for a run that looks for a fault: the last
-#   step takes the edit 4 out;
+#   step takes the edit 4 out; or "worktrees" for the test of two worktrees;
 # - HOLDER_TEST_WORK: the folder of the test, which then stays.
 #
 # The test needs a Julia whose process can fork (`CompilerServer.find_fork_functions!`). Run it
@@ -69,7 +69,11 @@ const EDITS = [
          (CALLERS, "doubled(x) + 1", "doubled(x) + HolderLow.added(x)")),
     Edit("the type of a typed global", (LOW, "global level::Int = 3", "global level::Float64 = 3.5"); is_taken = false),
     Edit("the type of a result", (LOW, "min(x, LIMIT)", "min(x, LIMIT) / 2")),
-    Edit("the body of a caller", (CALLERS, "make_point(x)", "make_point(x + 1)"))]
+    Edit("the body of a caller", (CALLERS, "make_point(x)", "make_point(x + 1)")),
+    Edit("a new recursion", (LOW, "x > 0 ? 1 : 2", "x > 0 ? 1 : settle_again(x)")),
+    Edit("a new generated function, and the body of a function that its generator reaches", (LOW, "x + 200", "x + 300"),
+         (CALLERS, "hide_more(1))", "hide_more(1) + hide_most(1))"),
+         (CALLERS, "@noinline loop_more(x::Int)", "@generated hide_most(x::Int) = :(x + \$(hide_more(1)))\n@noinline loop_more(x::Int)"))]
 
 # The sources of the two packages with the edits `on`, the numbers of `EDITS`: each file and its text.
 function render_sources(base::Dict{String, String}, on::Vector{Int})
@@ -95,6 +99,7 @@ struct TestTree
     root::Base.Process
     fresh::Dict{Vector{Int}, Any}
     count::Ref{Int}   # the count of the holders and of the programs, for their names
+    writes::ReentrantLock        # held by a task that writes the sources in `folder` and reads them in a new process
 end
 
 # The command of Julia for a process of the test: it finds the packages in the environment of `folder`,
@@ -149,7 +154,7 @@ function start_tree(work::String, number::Int)
           "precompile(Tuple{typeof(HolderApp.report), String})\nprecompile(Tuple{typeof(HolderApp.scale_most), Int64})\n")
     log = joinpath(work, "root.log")
     root = run(pipeline(make_julia_command(folder, ["--threads=1", "--gcthreads=1,0"], code); stdout = log, stderr = log); wait = false)
-    tree = TestTree(work, folder, base, root, Dict{Vector{Int}, Any}(), Ref(0))
+    tree = TestTree(work, folder, base, root, Dict{Vector{Int}, Any}(), Ref(0), ReentrantLock())
     while !ispath(socket)
         process_running(root) || error("the root ended: ", read(log, String))
         sleep(0.1)
@@ -211,14 +216,15 @@ function read_fresh(tree::TestTree, on::Vector{Int})
     end
 end
 
-# The program of the holder `holder` and the lines of its stale entries, read by forks of it.
-function read_holder(tree::TestTree, holder::String)
+# The program of the holder `holder` and the lines of its stale entries, read by forks of it. The forks enter
+# the sandbox of the process with the number `sandbox`, or no sandbox when it is "0".
+function read_holder(tree::TestTree, holder::String, sandbox::String = "0")
     name = joinpath(tree.work, make_name(tree, "read"))
     report, digest, stale = name * ".report", name * ".digest", name * ".stale"
     for (function_name, arguments) in (("HolderApp.report", [report]), ("CompilerServer.write_digest", [digest; HOLDER_PACKAGES]),
                                        ("CompilerServer.write_stale_entries", [stale]))
         log = string(name, '.', function_name, ".log")
-        answer = ask(tree, holder, "run", log, "0", function_name, arguments...)
+        answer = ask(tree, holder, "run", log, sandbox, function_name, arguments...)
         get(answer, "exit", "") == "0" || error("the fork of ", function_name, " failed: ", answer, "\n", isfile(log) ? read(log, String) : "")
     end
     return read_program(report, digest), readlines(stale)
@@ -339,6 +345,80 @@ function run_in_trees(works::Vector{Any}, count::Int, work::String)
     return results
 end
 
+# ── the worktrees ───────────────────────────────────────────────────────────
+
+# A folder with the sources of the two packages, and a process that waits in a sandbox where the folder of
+# the tree shows this one. A fork that enters the sandbox reads the sources of the worktree at the path of
+# the tree.
+struct Worktree
+    folder::String
+    sandbox::Base.Process
+    number::Int          # the process number of the process that waits
+end
+
+# Make the worktree `name` with the edits `on`, or answer `nothing` when no process can make a sandbox here.
+function start_worktree(tree::TestTree, name::String, on::Vector{Int})
+    folder = joinpath(tree.work, name)
+    cp(tree.folder, folder)
+    foreach(((file, text),) -> write(joinpath(folder, file), text), render_sources(tree.base, on))
+    file = joinpath(tree.work, name * ".number")
+    script = "echo \$\$ > $(Base.shell_escape(file * ".part")); mv $(Base.shell_escape(file * ".part")) $(Base.shell_escape(file)); exec sleep 600"
+    sandbox = run(pipeline(`bwrap --dev-bind / / --bind $folder $(tree.folder) --unshare-net --die-with-parent sh -c $script`; stderr = devnull); wait = false)
+    while !isfile(file)
+        process_running(sandbox) || return nothing
+        sleep(0.05)
+    end
+    return Worktree(folder, sandbox, parse(Int, read(file, String)))
+end
+
+# The step from the program of the root to the edits `on` in the holder `holder`, with each fork in the
+# sandbox of `worktree`. Answers the words of each fault.
+function run_in_worktree(tree::TestTree, holder::String, worktree::Worktree, on::Vector{Int})
+    sandbox = string(worktree.number)
+    out = joinpath(mkpath(find_changes_folder(tree, holder)), make_name(tree, "step"))
+    answer = ask(tree, holder, "compile", out, sandbox)
+    get(answer, "compile", "") == "written" || return [string("no file of changes: ", show_words(answer))]
+    loaded = ask(tree, holder, "load", out)
+    get(loaded, "status", "") == "ok" || return [string("the load failed: ", show_words(loaded))]
+    faults = String[]
+    # The file of a source that a fork reads at the path of the tree, and its network devices.
+    copied = joinpath(tree.work, make_name(tree, "copy"))
+    answer = ask(tree, holder, "run", copied * ".log", sandbox, "HolderApp.copy_source", copied)
+    get(answer, "exit", "") == "0" || return [string("the fork failed: ", show_words(answer), "\n", read(copied * ".log", String))]
+    read(copied) == read(joinpath(worktree.folder, LOW)) || push!(faults, "a fork did not read the source of its worktree")
+    read(copied * ".devices", String) == "lo" || push!(faults, "a fork in a sandbox with no network has a device")
+    program, stale = read_holder(tree, holder, sandbox)
+    isempty(stale) || push!(faults, string("a record names no valid code: ", first(stale)))
+    lock(tree.writes) do
+        write_sources(tree, on)
+        program == read_fresh(tree, on) || push!(faults, "the program is not that of a new process")
+    end
+    return faults
+end
+
+# Two worktrees with different edits work at the same time, each in a holder of its own.
+function test_worktrees(work::String)
+    tree = start_tree(mkpath(work), 1)
+    worktrees = Worktree[]
+    edits = ([1, 5], [4, 14])
+    try
+        for (index, on) in enumerate(edits)
+            worktree = start_worktree(tree, "worktree-$index", on)
+            worktree === nothing && return @info "no sandbox can start here: the test of two worktrees does not run"
+            push!(worktrees, worktree)
+        end
+        holders = [start_holder(tree, "root") for _ in edits]
+        faults = asyncmap((holder, worktree, on) -> run_in_worktree(tree, holder, worktree, on), holders, worktrees, edits)
+        foreach(holder -> stop_holder(tree, holder), holders)
+        @test faults == [String[], String[]]
+    finally
+        foreach(worktree -> (kill(worktree.sandbox); wait(worktree.sandbox)), worktrees)
+        ask(tree, "root", "stop")
+        wait(tree.root)
+    end
+    return nothing
+end
+
 read_count(name::String, default::Int, all::Int) = (text = get(ENV, name, string(default)); text == "all" ? all : parse(Int, text))
 
 # Print the count of the edits of each status, and test that no edit has a fault.
@@ -376,6 +456,7 @@ end
 function test_tree_of_holders(work::String)
     trees = read_count("HOLDER_TEST_TREES", 4, Sys.CPU_THREADS)
     numbers = collect(eachindex(EDITS))
+    get(ENV, "HOLDER_TEST_ONLY", "") == "worktrees" && return test_worktrees(work)
     if haskey(ENV, "HOLDER_TEST_ONLY")
         chain = parse.(Int, split(ENV["HOLDER_TEST_ONLY"], ','))
         results = run_in_trees(Any[tree -> run_chain(tree, chain)], 1, work)
@@ -388,6 +469,14 @@ function test_tree_of_holders(work::String)
         for result in results
             @test (result.status == "refused") == !EDITS[result.step].is_taken
         end
+    end
+    # In the second step of the first chain, the compiler runs kept code whose machine code calls an old body.
+    @testset "the chains that showed a fault" begin
+        chains = ([1, -1], [15, 1, -15, -1], [16, -16], [8, -8, 15])
+        test_results(run_in_trees(Any[tree -> run_chain(tree, chain) for chain in chains], trees, joinpath(work, "faults")))
+    end
+    @testset "two worktrees" begin
+        test_worktrees(joinpath(work, "worktrees"))
     end
     taken = [number for number in numbers if EDITS[number].is_taken]
     random = Xoshiro(read_count("HOLDER_TEST_SEED", 1, 1))

@@ -33,5 +33,8 @@ end
 @noinline kind_of(x) = "any"
 @noinline kind_of(x::Integer) = "integer"
 
+# `settle_again` has no recursion. An edit of `settle` makes one.
+@noinline settle(x::Int) = x > 0 ? 1 : 2
+@noinline settle_again(x::Int) = settle(x)
 
 end

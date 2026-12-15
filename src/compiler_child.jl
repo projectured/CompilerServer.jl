@@ -222,7 +222,7 @@ function write_changes!(holder::Holder, out::String, names::Vector{String}, fact
     keep = nothing
     if keeps
         started = time_ns()
-        keep = compute_keep(world, find_changed(gone), get_set_globals(session.set))
+        keep = compute_keep(world, find_changed(gone, world), get_set_globals(session.set), Any[])
         keep!(keep)
         lacking = find_lacking_calls(lists)
         facts["keep_members_marked"] = add_members_to_compile!(lacking, keep)
@@ -236,18 +236,15 @@ function write_changes!(holder::Holder, out::String, names::Vector{String}, fact
     nothing_to_write = applied.status === :nothing && isempty(lacking.signatures)
     nothing_to_write && return ChildAnswer(:nothing, "")
     started = time_ns()
-    Base.invokelatest(infer_marked!, lacking.instances, holder.options.infer_threads)
-    facts["infer_ms"] = round(Int, (time_ns() - started) / 1e6)
-    if keep !== nothing
-        started = time_ns()
-        test_summaries!(keep, false)
+    if keep === nothing
+        Base.invokelatest(infer_marked!, lacking.instances, holder.options.infer_threads)
+    else
+        Base.invokelatest(run_rounds!, keep, lists, lacking, holder.options.infer_threads)
+        append!(session.recursions, keep.recursions)
         write(joinpath(out, "keep-child.tsv"), join(keep.notes, '\n') * "\n")
-        more = find_calls_ended_again(lists, lacking)
-        append!(lacking.signatures, more.signatures)
-        Base.invokelatest(infer_marked!, more.instances, holder.options.infer_threads)
-        facts["keep_test_ms"] = round(Int, (time_ns() - started) / 1e6)
         merge!(facts, keep.counts)
     end
+    facts["infer_ms"] = round(Int, (time_ns() - started) / 1e6)
     facts["file_methods"], facts["file_code"], facts["calls_marked"] =
         length(selection.methods), length(selection.code), length(lacking.signatures)
     write(joinpath(out, CHILD_NEXT_ID), bytes2hex(sha256(string(CHANGES_IMAGE[], ' ', time_ns(), ' ', getpid())))[1:16])
@@ -262,12 +259,12 @@ function write_changes!(holder::Holder, out::String, names::Vector{String}, fact
     return ChildAnswer(:written, "")
 end
 
-# The work of the fork of `compile`. It does not return.
-function run_compiler_child(holder::Holder, out::String, sandbox::Int, names::Vector{String})
+# The work of the fork of `compile`. It does not return. `no_sandbox` is the answer of `enter_sandbox!`.
+function run_compiler_child(holder::Holder, out::String, no_sandbox::String, names::Vector{String})
     facts = Dict{String, Int}()
     answer = try
         redirect_to_file!(joinpath(out, "child.log"))
-        enter_sandbox!(sandbox, holder.folder)
+        isempty(no_sandbox) || error(no_sandbox)
         GC.enable(true)
         write_changes!(holder, out, names, facts)
     catch failure
