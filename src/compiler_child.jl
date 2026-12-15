@@ -239,7 +239,7 @@ function write_changes!(holder::Holder, out::String, names::Vector{String}, fact
     if keep === nothing
         Base.invokelatest(infer_marked!, lacking.instances, holder.options.infer_threads)
     else
-        Base.invokelatest(run_rounds!, keep, lists, lacking, holder.options.infer_threads)
+        Base.invokelatest(run_rounds!, keep, lists, lacking, selection.code, selection.methods, holder.options.infer_threads)
         append!(session.recursions, keep.recursions)
         write(joinpath(out, "keep-child.tsv"), join(keep.notes, '\n') * "\n")
         merge!(facts, keep.counts)

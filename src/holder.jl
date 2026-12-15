@@ -648,7 +648,7 @@ function warm_holder!()
                       Tuple{typeof(changes_restore), String}, Tuple{typeof(changes_install!), Module},
                       Tuple{typeof(install_with_keep!), Dict{String, Int}, Core.SimpleVector, UInt, Base.IdSet{Any}, String},
                       Tuple{typeof(compute_keep), UInt, Base.IdSet{Any}, SetGlobals, Vector{Any}},
-                      Tuple{typeof(run_rounds!), Keep, Vector{Vector{RecordedCall}}, LackingCalls, Int})
+                      Tuple{typeof(run_rounds!), Keep, Vector{Vector{RecordedCall}}, LackingCalls, Vector{Any}, Vector{Any}, Int})
         precompile(signature)
     end
     return nothing

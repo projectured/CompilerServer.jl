@@ -245,27 +245,61 @@ end
 
 # ── the rounds ──────────────────────────────────────────────────────────────
 
+# Infer all that the exit of this process infers when it compiles the instances `marked`, the code `code`
+# and the methods `methods` of the file: the instance that the runtime compiles in the place of one of
+# them, and the code that only a compile ahead of time asks for. The exit then infers nothing more, so
+# the questions of this file see all the code of the file. The function is that of the exit, with no
+# machine code.
+function infer_for_exit!(marked::Vector{Core.MethodInstance}, code::Vector{Any}, methods::Vector{Any})
+    world = Base.get_world_counter()
+    asked = Any[]
+    append!(asked, marked)
+    for ci in code
+        Base.Compiler.enqueue_specialization!(false, asked, Base.get_ci_mi(ci::Core.CodeInstance))
+    end
+    Base.Compiler.enqueue_specializations!(false, methods, asked)
+    compiled = Any[]
+    for item in asked
+        if item isa Core.MethodInstance
+            item = Base.Compiler.process_method_instance_for_compilation(item, world)
+            item === nothing && continue
+        end
+        push!(compiled, item)
+    end
+    ccall(:jl_set_type_infer_preserve_ir, Cvoid, (Int8,), 1)
+    Base.Compiler.typeinf_ext_toplevel(compiled, UInt[world], Base.Compiler.TRIM_NO, true)
+    ccall(:jl_set_type_infer_preserve_ir, Cvoid, (Int8,), 0)
+    return nothing
+end
+
 # Infer the marked instances of `lacking` on `threads` threads, and ask the questions of this file until
-# no question ends code. `lists` are the lists of calls that the file prepares. `lacking` takes each
-# instance that a round adds: a member of the list that the file must hold, and a call of `lists`
-# whose code ended again.
-function run_rounds!(keep::Keep, lists::Vector{Vector{RecordedCall}}, lacking::LackingCalls, threads::Int)
-    rounds = 0
+# no question ends code. `lists` are the lists of calls that the file prepares, and `code` and `methods` the
+# new code and the new methods that the file carries (`changes_select`). `lacking` takes each instance
+# that a round adds: a member of the list that the file must hold, and a call of `lists` whose code
+# ended again.
+function run_rounds!(keep::Keep, lists::Vector{Vector{RecordedCall}}, lacking::LackingCalls, code::Vector{Any},
+                     methods::Vector{Any}, threads::Int)
+    rounds = exit_ns = question_ns = 0
     while true
         rounds += 1
         infer_marked!(lacking.instances, threads)
+        started = time_ns()
+        infer_for_exit!(lacking.instances, code, methods)
+        inferred = time_ns()
         new = find_new_code_of_child()
-        if add_new_recursions!(keep, new) == 0 && isempty(test_summaries!(keep, false))
-            renewed = renew_runs!(keep, new)
-            isempty(renewed) && break
-            infer_marked!(renewed, threads)
-        end
+        has_ended = add_new_recursions!(keep, new) > 0 || !isempty(test_summaries!(keep, false))
+        renewed = has_ended ? NO_CALLERS : renew_runs!(keep, new)
+        exit_ns += inferred - started
+        question_ns += time_ns() - inferred
+        has_ended || !isempty(renewed) || break
+        infer_marked!(renewed, threads)
         add_members_to_compile!(lacking, keep)
         more = find_calls_ended_again(lists, lacking)
         append!(lacking.signatures, more.signatures)
         append!(lacking.instances, more.instances)
     end
-    keep.counts["keep_rounds"] = rounds
-    keep.counts["keep_renewed"] = length(keep.renewed)
+    counts = keep.counts
+    counts["keep_rounds"], counts["keep_renewed"] = rounds, length(keep.renewed)
+    counts["keep_exit_infer_us"], counts["keep_questions_us"] = round(Int, exit_ns / 1000), round(Int, question_ns / 1000)
     return nothing
 end
