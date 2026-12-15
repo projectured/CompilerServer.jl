@@ -28,8 +28,13 @@
 #   N  a binding that the results process made, by the place of its module and
 #      its name: code asked for a name that the module does not bind
 #   E  a module whose names code listed
-#   F  the type of a function whose methods a query read
+#   F  the type of a function whose methods a query read. For a type with
+#      parameters that the image does not hold, as the type of a closure, it is
+#      the type with no parameter.
 #   C  a type `T`: a query read the methods of `Type{T}`, its constructors
+#   P  a type `T` with parameters: a query read the constructors of a type
+#      `T{...}` that the image does not hold, or whose parameters the query
+#      does not tell, as `Dict{K, V}` in code that does not know `K` and `V`
 #   K  the type of a function: a query read its methods with keywords. Julia
 #      has one function for each call with keywords (`Core.kwcall`), and the
 #      third type of its signature is the function of the call.
@@ -93,6 +98,9 @@ const RC_NO_NAME = Symbol("")
 
 # An entry of a record: its letter, a place, and the name of an `N` entry.
 const RcUseEntry = Tuple{Char, Int, Symbol}
+
+# The letters of the entries of a query of the methods of a function.
+const RC_QUERY_LETTERS = ('F', 'C', 'P', 'K', 'L')
 
 # The records of the candidates of one results process.
 #   holder       - the holder of the runtime: its first element is the table
@@ -311,6 +319,12 @@ function rc_binding_entry!(entries::Vector{RcUseEntry}, binding::Core.Binding)
     return nothing
 end
 
+# The place of the type of the data type `type` with no parameter, or 0.
+function rc_wrapper_place(@nospecialize(type))
+    body = Base.unwrap_unionall(type)
+    return body isa DataType ? rc_image_place(body.name.wrapper) : 0
+end
+
 # Add to `entries` the entry of a query of the methods of a function: `query`
 # is the tuple type of the query, or the type of the function. A query of
 # `Core.kwcall` is a query of the function of the call with keywords, the third
@@ -330,26 +344,44 @@ function rc_query_entry!(entries::Vector{RcUseEntry}, @nospecialize(query), worl
             keywords = true
         end
     end
-    # The type of a call of the type `T` itself is `Type{T}`, or `TypeEgal{T}`
-    # from dispatch.
-    of = rc_is_type_egal(self) ? getfield(self, :T) :
-         self isa DataType && self.name === Type.body.name ? self.parameters[1] : nothing
+    # The type of a call of the type `T` itself is `Type{T}`, which has a kind of
+    # its own on a newer Julia (`APART_TYPE_EQ`), or `TypeEgal{T}` from
+    # dispatch.
+    called = Base.unwrap_unionall(self)
+    of = rc_is_type_egal(called) || called isa APART_TYPE_EQ ? getfield(called, :T) :
+         called isa DataType && called.name === Type.body.name ? called.parameters[1] : nothing
     if of isa Type && !Base.has_free_typevars(of)
         place = rc_image_place(of)
         if place != 0
             push!(entries, (keywords ? 'L' : 'C', place, RC_NO_NAME))
             return nothing
         end
-        return rc_is_made_since(Type{of}, world, started) ? nothing : :noplace
+        rc_is_made_since(Type{of}, world, started) && return nothing
+        keywords && return :noplace
     end
-    # A type with a variable of the signature stands for each function.
+    # A type with parameters that the query does not tell, or that the image
+    # does not hold: the entry is that of the type with no parameter.
+    if of isa Type && !keywords
+        place = rc_wrapper_place(of)
+        place == 0 && return :noplace
+        push!(entries, ('P', place, RC_NO_NAME))
+        return nothing
+    end
+    # A type with a variable of the signature in its parameters stands for the
+    # type with no parameter, and a variable alone stands for each function.
+    self isa Type && Base.has_free_typevars(self) && Base.unwrap_unionall(self) isa DataType &&
+        (self = Base.unwrap_unionall(self).name.wrapper)
     (self isa Type && !rc_is_type_egal(self) && !Base.has_free_typevars(self)) || (self = Any)
     place = rc_image_place(self)
     if place != 0
         push!(entries, (keywords ? 'K' : 'F', place, RC_NO_NAME))
         return nothing
     end
-    return rc_is_made_since(self, world, started) ? nothing : :noplace
+    rc_is_made_since(self, world, started) && return nothing
+    place = rc_wrapper_place(self)
+    place == 0 && return :noplace
+    push!(entries, (keywords ? 'K' : 'F', place, RC_NO_NAME))
+    return nothing
 end
 
 # The code of the method instance that this process inferred and that is
@@ -675,6 +707,8 @@ function rc_sparing(record::RcRecord, forms::Dict{Int, Vector{Int32}})
             types[id] = Tuple{object::Type, Vararg{Any}}
         elseif letter == 'C'
             types[id] = Tuple{Type{object::Type}, Vararg{Any}}
+        elseif letter == 'P'
+            types[id] = Tuple{Type{<:(object::Type)}, Vararg{Any}}
         elseif letter == 'K'
             types[id] = Tuple{typeof(Core.kwcall), Any, object::Type, Vararg{Any}}
         elseif letter == 'L'
@@ -700,7 +734,7 @@ function rc_touch_shared!(sparing::RcSparing)
 end
 
 # Whether the entry holds a query of the methods of a function.
-rc_is_query(sparing::RcSparing, id::Int) = sparing.record.entries[id][1] in ('F', 'C', 'K', 'L')
+rc_is_query(sparing::RcSparing, id::Int) = sparing.record.entries[id][1] in RC_QUERY_LETTERS
 
 # Touch each entry whose calls a method of `methods` can take: a method that a
 # change defined, replaced or removed.
@@ -771,7 +805,7 @@ function rc_touch_changed!(sparing::RcSparing)
             rc_meaning_ended(object::Core.Binding, world) && (sparing.touched[id] = true)
         elseif letter == 'E'
             rc_names_print(object::Module) == sparing.names[id] || (sparing.touched[id] = true)
-        elseif letter in ('F', 'C', 'K', 'L')
+        elseif letter in RC_QUERY_LETTERS
             rc_function_code_ended(sparing.types[id], world) || continue
             sparing.touched[id] = true
             rc_touch_shared!(sparing)
@@ -895,6 +929,41 @@ function rc_sparing_report!(report::IO, sparing::RcSparing)
     for (id, forms) in first(sort!(collect(held); by = last, rev = true), 8)
         println(report, "touched ", forms, " ", rc_entry_text(sparing, id))
     end
+    return nothing
+end
+
+# Write to `report` which results of the image the edit ended, for a process that
+# applies a later edit on top of this one: a line `bounded`, and a line `ended
+# <key>` for each form of `changed`, the forms that the trial evaluated as a
+# change, and for each one whose record holds a touched entry. Each form of the
+# record counts, also one that the program does not hold now: a later edit can
+# bring its text back. With no line `bounded`, the edit ended each result: the
+# trial had no record, or its rule ended.
+rc_ended_report!(report::IO, ::Nothing, changed::Vector{UInt}) = nothing
+function rc_ended_report!(report::IO, sparing::RcSparing, changed::Vector{UInt})
+    sparing.holds || return nothing
+    rc_touch_changed!(sparing)
+    println(report, "bounded")
+    for key in changed
+        println(report, "ended ", string(key; base = 16))
+    end
+    for (key, uses) in sparing.record.forms
+        any(id -> sparing.touched[id], uses) && println(report, "ended ", string(key; base = 16))
+    end
+    return nothing
+end
+
+# Forget the results and the records of the image that an edit ended, of which
+# `ended` holds the keys, or `nothing` for each one. A form with no record that
+# bounds its evaluation has no result after an edit.
+function rc_forget_results!(ended::Union{Nothing, Set{UInt}})
+    record = RC_RECORD[]
+    if ended === nothing || !(record isa RcRecord) || RC_STORED[] === nothing
+        RC_STORED[] = RC_RECORD[] = nothing
+        return nothing
+    end
+    filter!(pair -> !(pair.first in ended), record.forms)
+    filter!(pair -> haskey(record.forms, pair.first), RC_STORED[]::Dict{UInt, Tuple{UInt, UInt}})
     return nothing
 end
 

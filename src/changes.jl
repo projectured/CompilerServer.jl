@@ -864,6 +864,38 @@ function changes_next_base!(app::String, base::String, next::String, out::String
     return (status = :applied, reason = "", apply = apply, again = again, compiled = compiled.compiled, files = length(files))
 end
 
+# Write what `rc_image_results` answered, the results of the image of this process
+# and the record of each form when its Julia records uses, into the folder `base`
+# (`$CHANGES_RESULTS`, `$CHANGES_RECORD`). Answer the count of the forms with a
+# record and of the open ones.
+function changes_write_results!(base::String, found)
+    file = joinpath(base, CHANGES_RESULTS)
+    draft = file * ".draft"
+    open(draft, "w") do io
+        println(io, "results ", CHANGES_IMAGE[])
+        for key in sort!(collect(keys(found.results)))
+            expansion, value = found.results[key]
+            println(io, string(key; base = 16), " ", string(expansion; base = 16), " ", string(value; base = 16))
+        end
+    end
+    mv(draft, file; force = true)
+    forms, open_forms = 0, 0
+    isempty(found.record) && return forms, open_forms
+    file = joinpath(base, CHANGES_RECORD)
+    draft = file * ".draft"
+    open(draft, "w") do io
+        println(io, "record ", CHANGES_IMAGE[])
+        for line in found.record
+            println(io, line)
+            parts = split(line, ' ')
+            parts[1] == "done" && ((forms, open_forms) = (parse(Int, parts[2]), parse(Int, parts[3])))
+            parts[1] == "replay" && println("rc: results: the replay of the shown names: ", SubString(line, 8))
+        end
+    end
+    mv(draft, file; force = true)
+    return forms, open_forms
+end
+
 """
     changes_results(base::String, out::String) -> NamedTuple
 
@@ -911,30 +943,7 @@ function changes_results(base::String, out::String)
                              joinpath(out, "results.log"))
     found === nothing && return failed(string("the copy of the process gave no results, see ", joinpath(out, "results.log")))
     progress_report("results_process", 0, 0, "write the results")
-    draft = file * ".draft"
-    open(draft, "w") do io
-        println(io, "results ", CHANGES_IMAGE[])
-        for key in sort!(collect(keys(found.results)))
-            expansion, value = found.results[key]
-            println(io, string(key; base = 16), " ", string(expansion; base = 16), " ", string(value; base = 16))
-        end
-    end
-    mv(draft, file; force = true)
-    # The record of each form, when the Julia of this process records uses.
-    forms, open_forms = 0, 0
-    if !isempty(found.record)
-        draft = record_file * ".draft"
-        open(draft, "w") do io
-            println(io, "record ", CHANGES_IMAGE[])
-            for line in found.record
-                println(io, line)
-                parts = split(line, ' ')
-                parts[1] == "done" && ((forms, open_forms) = (parse(Int, parts[2]), parse(Int, parts[3])))
-                parts[1] == "replay" && println("rc: results: the replay of the shown names: ", SubString(line, 8))
-            end
-        end
-        mv(draft, record_file; force = true)
-    end
+    forms, open_forms = changes_write_results!(base, found)
     # The forms that an edit evaluates as a statement. The expansions of the
     # macro calls run in this process, so this is its last work.
     progress_report("results_process", 0, 0, "list the forms of the kind other")

@@ -12,6 +12,7 @@
 #     Next.id           the identity of the program after the load of the file
 #     status.tsv        `written`, `nothing`, `refused` or `failed`, and the reason
 #     facts.tsv         the counts and the times, as `key=value` words
+#     ended.txt         the stored results that the edit ended (`write_ended_results`)
 #     reached.tsv       for each list of calls: how many of its calls lost their code, and how many it has
 #     child.log         the output of the child; `apply.log` is that of the apply
 
@@ -19,6 +20,7 @@ const CHILD_NEXT_ID = "Next.id"
 const CHILD_STATUS = "status.tsv"
 const CHILD_FACTS = "facts.tsv"
 const CHILD_REACHED = "reached.tsv"
+const CHILD_ENDED = "ended.txt"
 const CHILD_EXIT_NOTHING = Cint(10)
 const CHILD_EXIT_REFUSED = Cint(11)
 
@@ -158,6 +160,23 @@ function find_calls_ended_again(lists::Vector{Vector{RecordedCall}}, found::Lack
     return more
 end
 
+# Write which of the stored results of the top-level expressions the edit ended (`RC_ENDED_RESULTS`):
+# a first line `some` or `all`, and then the key of each one. `evaluated` tells whether the apply
+# had a trial: an edit that changes nothing of the program ends no result.
+function write_ended_results(out::String, evaluated::Bool)
+    ended = evaluated ? RC_ENDED_RESULTS[] : Set{UInt}()
+    lines = ended === nothing ? ["all"] : ["some"; sort!(String[string(key; base = 16) for key in ended])]
+    write(joinpath(out, CHILD_ENDED), join(lines, '\n') * "\n")
+    return nothing
+end
+
+# The keys that `write_ended_results` wrote, or `nothing` for each result.
+function read_ended_results(out::String)
+    lines = readlines(joinpath(out, CHILD_ENDED))
+    first(lines) == "some" || return nothing
+    return Set{UInt}(parse(UInt, line; base = 16) for line in lines[2:end])
+end
+
 # The answer of `write_changes!`: `:written`, `:nothing` or `:refused`, and the reason.
 struct ChildAnswer
     status::Symbol
@@ -189,6 +208,7 @@ function write_changes!(holder::Holder, out::String, names::Vector{String}, fact
                              files, roots, joinpath(snapshot, "reads.txt"))
     facts["apply_ms"] = round(Int, (time_ns() - started) / 1e6)
     applied.status === :whole && return ChildAnswer(:refused, applied.reason)
+    write_ended_results(out, applied.status === :applied)
     changed = String[file for (file, copy) in zip(files, copies) if !isfile(file) || read(file) != read(copy)]
     isempty(changed) || return ChildAnswer(:refused, string("a source changed while the child applied the edit: ", join(changed, ", ")))
     started = time_ns()

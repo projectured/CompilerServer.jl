@@ -82,8 +82,9 @@
 # An object of the system image has its place in the image as its number (an
 # odd number): each process from one image gives it the same number, so a
 # print of one process compares with a print of another (the results of the
-# image, `rc_results!`). An object that the process made, or that a package
-# image holds, has a number of the process (an even number).
+# image, `rc_results!`). An object that the process made has a number of the
+# process (an even number), and so does an object of a package image, except in
+# a tree (`RC_IN_TREE`).
 const RC_IDENTITIES = IdDict{Any, Int}()
 const RC_MADE = Ref(0)
 
@@ -96,13 +97,21 @@ function rc_identity(@nospecialize(x))
     return number
 end
 
+# Whether this process is one of a tree of holders (`holder.jl`). Each process of a
+# tree is a fork of one root, so each image has the same address in all of them.
+# The heap of a holder is frozen, so a collection in a fork reads only what the
+# fork made.
+const RC_IN_TREE = Ref(false)
+
 # The place of the object in the system image, as an odd number: its distance
 # from the module `Core`, which each system image holds. 0 for an object that
-# the system image does not hold.
+# the system image does not hold. In a tree (`RC_IN_TREE`), an object of a
+# package image has a place too.
 function rc_image_place(@nospecialize(x))
     ccall(:jl_object_in_image, UInt8, (Any,), x) != 0 || return 0
     ccall(:jl_object_in_image, UInt8, (Any,), Core) != 0 || return 0
-    ccall(:jl_external_blob_index, Csize_t, (Any,), x) == ccall(:jl_external_blob_index, Csize_t, (Any,), Core) || return 0
+    RC_IN_TREE[] ||
+        ccall(:jl_external_blob_index, Csize_t, (Any,), x) == ccall(:jl_external_blob_index, Csize_t, (Any,), Core) || return 0
     distance = Int(UInt(ccall(:jl_value_ptr, Ptr{Cvoid}, (Any,), x))) - Int(UInt(ccall(:jl_value_ptr, Ptr{Cvoid}, (Any,), Core)))
     return (distance << 1) | 1
 end
@@ -428,6 +437,12 @@ end
 # computes each such result too, and it reports each one that differs.
 const RC_STORED = Ref{Union{Nothing, Dict{UInt, Tuple{UInt, UInt}}}}(nothing)
 const RC_STORED_CHECK = Ref(false)
+
+# The results of the image that the last trial of this process ended: the keys of
+# the forms whose record the edit touched, or `nothing` for each form. A
+# process that applies a later edit on top of this one must not take them
+# (`rc_forget_results!`).
+const RC_ENDED_RESULTS = Ref{Union{Nothing, Set{UInt}}}(nothing)
 
 const RC_SEED_FORM = 0x666f726d % UInt
 
@@ -1282,6 +1297,8 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
         println(report, "stored ", index)
     end
     rc_sparing_report!(report, sparing)
+    rc_ended_report!(report, sparing, UInt[form_keys[candidate.index] for candidate in candidates
+                                           if objectid(candidate.item) in queue.queued && haskey(form_keys, candidate.index)])
     println(report, "done ", length(candidates), " ", length(active), " ", differs, " ",
             round(t_before; digits = 2), " ", round(t_trial; digits = 2), " ", length(evaluation.moved), " ", taken)
     return nothing
@@ -1799,7 +1816,7 @@ end
 # of Julia are redirected, and the descriptors with them. The fork starts with
 # the collector off: it does not have the threads of the collector, and it ends
 # after its answer. A replay of the shown names turns the collector on
-# (`rc_collect_in_copy!`). The fork leaves through `_exit`: it never comes back
+# (`rc_collect_in_copy!`), and so does each fork of a tree. The fork leaves through `_exit`: it never comes back
 # into the caller, and it runs no exit hook of the process. The fork leaves the
 # output mode when the ids of the objects allow it (`rc_leave_output_mode!`),
 # and it ends with this process (`rc_end_with_parent!`).
@@ -1828,6 +1845,7 @@ function rc_in_fork(@nospecialize(produce), output::String, handle::Cint)
             redirect_stdout(log)
             redirect_stderr(log)
             try
+                RC_IN_TREE[] && rc_collect_in_copy!()
                 io = IOBuffer()
                 produce(io)
                 rc_write_all(pipe[2], String(take!(io)))
@@ -1997,6 +2015,8 @@ function rc_replay!(evaluation::RcEvaluation, log::String)
         report === nothing && return string("the trial ended with no answer, see ", log, ".whole")
     end
     again = Tuple{Int, String}[]
+    # With no line `bounded`, the trial ended the results of each form.
+    RC_ENDED_RESULTS[] = nothing
     # The names of export lines that stay and the shown names that leave, by
     # the replay of the shown names of the trial (`rc_shown_start!`).
     kept, taken = RcShown[], RcShown[]
@@ -2063,6 +2083,10 @@ function rc_replay!(evaluation::RcEvaluation, log::String)
                     numbers[4], " forms of the image are open), ", numbers[6], " entries touched, ", numbers[7], " s",
                     numbers[2] == "1" ? "" : string("; the rule ended: ", numbers[8]),
                     RC_RECORD_CHECK[] ? "; the check compared each spared candidate" : "")
+        elseif parts[1] == "bounded"
+            RC_ENDED_RESULTS[] = Set{UInt}()
+        elseif parts[1] == "ended"
+            push!(RC_ENDED_RESULTS[]::Set{UInt}, parse(UInt, parts[2]; base = 16))
         elseif parts[1] == "touched"
             println("rc: replay: record: touched, in ", parts[2], " candidates: ", parts[3])
         elseif parts[1] == "stored"

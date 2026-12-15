@@ -17,10 +17,17 @@
 @noinline find_line() = Int(only(methods(scale)).line)
 @noinline count_names() = length(names(HolderLow))
 
+# Values that the load of the package computes with functions of `HolderLow`.
+const SCALED = scale(4)
+const KINDS = [kind_of(value) for value in (1, 1.5, "text")]
+const WEIGHTS = Dict(size => weight(make_point(size)) for size in 1:3)
+const LIMITED = Ref(limit_of(9))
+
 list_results() = String[string("scale_most ", scale_most(3)), string("limit_more ", limit_more(9)),
                         string("double_more ", double_more(4)), string("show_more ", show_more(1)),
                         string("loop_more ", loop_more(1)), string("weigh ", weigh(3)), string("read_limit ", read_limit()),
                         string("read_named_limit ", read_named_limit()), string("read_limit_of_module ", read_limit_of_module()),
                         string("add_limit_more ", add_limit_more(1)), string("read_level ", read_level()),
                         string("describe ", describe(1)), string("has_hidden ", has_hidden()), string("find_line ", find_line()),
-                        string("count_names ", count_names())]
+                        string("count_names ", count_names()),
+                        string("values ", SCALED, ' ', KINDS, ' ', sort!(collect(WEIGHTS)), ' ', LIMITED[])]

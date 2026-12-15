@@ -3,7 +3,8 @@
 # sources a compiler child writes a file of changes, and a holder loads it on top of the files
 # before it. Then the program of the holder is compared with that of a new process on the same
 # sources: the results of each caller, and the digest of the two packages. And the record of each valid
-# code instance of the holder must name valid code (`CompilerServer.list_stale_entries`).
+# code instance of the holder must name valid code (`CompilerServer.list_stale_entries`). Some roots
+# record the results of their top-level expressions, so the apply evaluates only some of them.
 #
 # The parts of the test: each edit alone, each ordered pair of edits, and chains of edits in a
 # random order. A run of all pairs and of 100 chains takes about a quarter of an hour, so the test
@@ -113,7 +114,7 @@ function ask(tree::TestTree, name::String, words::String...)
     line = ""
     try
         println(connection, join(words, '\t'))
-        for _ in 1:(first(words) in ("run", "compile") ? 2 : 1)
+        for _ in 1:(first(words) in ("run", "compile", "record") ? 2 : 1)
             line = readline(connection)
         end
     finally
@@ -123,7 +124,9 @@ function ask(tree::TestTree, name::String, words::String...)
     return Dict{String, String}(String(first(word)) => String(last(word)) for word in split.(split(line, '\t'), '='; limit = 2))
 end
 
-function start_tree(work::String)
+# Start the tree `number` in the folder `work`. Two roots of three record the results of their top-level
+# expressions, and one of these two compares each expression that the record spares (`RC_RECORD_CHECK`).
+function start_tree(work::String, number::Int)
     folder = joinpath(work, "app")
     cp(joinpath(@__DIR__, "packages", "HolderTree"), folder)
     run(`chmod -R u+w $folder`)
@@ -134,6 +137,7 @@ function start_tree(work::String)
     socket = joinpath(work, "root.socket")
     code = """
         using HolderApp, HolderLow, CompilerServer
+        CompilerServer.RC_RECORD_CHECK[] = CompilerServer.RC_STORED_CHECK[] = $(number % 3 == 1)
         CompilerServer.serve_root($(repr(socket)), $(repr(folder)), $(repr(joinpath(work, "root")));
                                   calls = $(repr(joinpath(work, "calls"))), options = CompilerServer.ChildOptions(4, 2, -1))
         """
@@ -147,6 +151,10 @@ function start_tree(work::String)
     while !ispath(socket)
         process_running(root) || error("the root ended: ", read(log, String))
         sleep(0.1)
+    end
+    if number % 3 != 0
+        answer = ask(tree, "root", "record", joinpath(work, "record"))
+        get(answer, "record", "") == "taken" && get(answer, "open", "") == "0" || error("the root has no record: ", show_words(answer))
     end
     return tree
 end
@@ -263,6 +271,9 @@ function apply_edit(tree::TestTree, holder::String, before::Vector{Int}, index::
             push!(faults, string("a record names no valid code: ", line))
         end
     end
+    # A check of the record names each expression that differs and that the record spared.
+    log = joinpath(out, "apply.log")
+    append!(faults, filter(contains(" MISS: "), isfile(log) ? readlines(log) : String[]))
     isempty(faults) || append!(faults, words)
     return StepResult(on, status, get(answer, "reason", ""), faults)
 end
@@ -306,7 +317,7 @@ function run_in_trees(works::Vector{Any}, count::Int, work::String)
     results = StepResult[]
     @sync for number in 1:min(count, length(works))
         @async begin
-            tree = start_tree(mkpath(joinpath(work, "tree-$number")))
+            tree = start_tree(mkpath(joinpath(work, "tree-$number")), number)
             try
                 for function_of_tree in queue
                     append!(results, function_of_tree(tree))
