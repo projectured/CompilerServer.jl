@@ -1,6 +1,6 @@
 # The record of a code names all that the compiler used
 
-> **Status (2026-12-15): written, not approved.**
+> **Status (2026-12-15): approved by the owner ("yes, implement the plan"). R1 is in work.**
 >
 > The owner asked: "why don't we simply keep track in the compiler of what was used (which can
 > change) when the code was compiled?", and then said "yes, write the plan for the complete record".
