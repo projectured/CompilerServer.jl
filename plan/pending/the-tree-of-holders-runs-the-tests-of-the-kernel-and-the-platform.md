@@ -1,9 +1,9 @@
 # The tree of holders runs the tests of the kernel and the platform
 
-> **Status (2026-12-15): approved by the owner ("yes, implement the plan"). T1 is STOPPED by section
-> 5 for the second time. The faults of the first stop are repaired by the plan of the complete record.
-> A better test then found one more: the compiler child can compute a constant with the old body of a
-> function. See "T1: the second stop".**
+> **Status (2026-12-15): approved by the owner ("yes, implement the plan"). T1 is in work. It stopped two
+> times by section 5. The faults of the first stop are repaired by the plan of the complete record. The
+> owner approved the rule of the second stop, and gave a second rule for a new recursion ("yes, write the
+> rule and continue with T1"). See "T1: the two rules".**
 
 The map is [edit-to-result.md](../../documentation/design/edit-to-result.md). It says which process
 does each step from a saved edit to a test result, and what is missing. This plan builds what is
@@ -258,13 +258,63 @@ On projectured the child of W2 aborts: "Attempting to register CodeInstance that
 JIT!". The JIT registers each function of an image that new code calls, and it refuses to compile such a
 function again. That way needs one more change of Julia. It is not in the code.
 
-**The proposal, not approved and not written:** the record names each function that the compiler ran (the
-list `values` of the trace). So after its inference the child asks for each new code instance: did a run
-start in a function that can reach kept code? If yes, the kept functions that the run can reach get new
-code, the new code instance ends, and the child infers it again. It repeats this until no such value is
-left. By the count, this compiles 0 to 38 functions more for one edit. The search takes 0.2 to 0.3 s in
-its first form. It needs no change of Julia. One more place needs the same question: the exit of the child
-infers 5 to 6 method instances, which the search does not see.
+#### T1: the two rules (2026-12-15)
+
+The owner approved both ("yes, write the rule and continue with T1"). Neither needs a change of Julia.
+
+**The rule of the runs.** The record names each function that the compiler ran (the list `values` of the
+trace). After its inference, the child asks for each new code instance: did a run start in a function that
+can reach kept code? If yes:
+
+1. The kept functions that the run can reach end in the child, and get new code there. Their kept
+   callers stay, and the test of the summaries compares the new code with the old one for them.
+2. The new code that names one of them ends, and each new code that depends on it.
+3. The child infers again, and asks again, until no such run is left.
+
+A holder does not need the rule: the jumps lead each run to the new bodies. So the file does not name
+these functions, and the holder keeps their old code. The generator of a method that the change defined is
+a run too.
+
+**The rule of a new recursion.** The owner described the fault in an answer to a question about the stop:
+an edit can make a new cycle of calls, when a new body calls back into a kept caller. Inference then reads
+the old summary of the kept caller, and the effect `:terminates` stays true. The keep looked for cycles in
+the old code only.
+
+```julia
+callee(x) = x > 0 ? 1 : 2               # the edit makes it: x > 0 ? 1 : caller(x)
+caller(x) = callee(x)                   # kept: the summary of callee is equal
+user(x) = (caller(x); 5)                # kept: user(0) gives 5, and must give a StackOverflowError
+```
+
+So the child also looks for cycles in the code of now: the new code and the kept code. When a cycle holds
+both, its kept members go into the list, with each rule of a member, and the new code that names them
+ends. The child infers them all together. The holder can not see the cycle before it keeps code, so the
+file names these members, and the holder puts them into its list too.
+
+**The order in the child:** infer, look for new cycles, test the summaries, look for runs through kept
+code. Each one that ends code starts the next round. Each round ends kept code or is the last one, so the
+rounds end.
+
+**Done (2026-12-15), in `src/rounds.jl`.** The small test got an edit that makes a new recursion, and an
+edit with a new generated function whose generator runs kept code. Each of the three faults shows in the
+test without its rule. With both rules, all pairs of edits and 100 random chains are right (1,036 checks).
+The wide test found one more fault, and it is repaired:
+
+- **A method that came and went with the edit.** The apply evaluates an expression again, sees that the new
+  method equals the old one, and takes the new one out. The keep took this method for one of before the
+  edit, and the child stopped with an error. `find_changed` now reads only methods of before the edit.
+
+**A limit that both rules have.** They follow the calls that a record names. A function whose author
+declares its effects (`Base.@assume_effects`) can run a call that the compiler did not resolve, and no
+record names such a call.
+
+#### T1: point 4, a fork enters the sandbox of its worktree (2026-12-15)
+
+Done. The fork must enter the sandbox before `jl_reinit_forked_child`: that function starts the thread
+that takes the signals, and Linux lets only a process with one thread enter a user namespace. A
+test runs two worktrees at the same time, each with other edits and in a holder of its own. Each compiler
+child and each call read the files of its own worktree at the path of the tree, with no network, and each
+program is that of a new process.
 
 ### T2 Many edits in one worktree
 
