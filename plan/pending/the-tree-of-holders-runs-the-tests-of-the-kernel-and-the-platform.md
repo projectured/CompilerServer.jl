@@ -1,0 +1,212 @@
+# The tree of holders runs the tests of the kernel and the platform
+
+> **Status (2026-12-15): written, not approved. Nothing is implemented.**
+
+The map is [edit-to-result.md](../../documentation/design/edit-to-result.md). It says which process
+does each step from a saved edit to a test result, and what is missing. This plan builds what is
+missing for the first use in daily work.
+
+## 1. The goal
+
+A person or an agent works in a worktree of projectured-julia and asks for test results. The
+request does not change. The tree of holders answers it, in the edit loop and before a land:
+
+```bash
+tool/run-tests.jl --tree --only widget ProjecturedPlatformTest test_platform   # the edit loop
+tool/run-tests.jl --tree ProjecturedPlatformTest test_platform                 # before a land
+```
+
+**The bar:** the tree is better than the cycle of today in each measure: the time from the edit to
+the last result, the memory of all worktrees, and the processor time. Each result is that of a
+new process that loads the same files.
+
+**The decisions of the owner** that this plan stands on:
+
+| Date | Decision |
+| --- | --- |
+| 2026-12-12 | "we need to beat the stock method in every measure" |
+| 2026-12-13 | "correctness is important" |
+| 2026-12-15 | The run before a land uses the tree too: "I want to make the test before a land be faster, the CI on GitHub runs the normal test run anyway". |
+| 2026-12-15 | "yes, kernel and platform first". The domains and the omnet IDE follow in later plans. |
+
+## 2. The facts
+
+From the map and the study:
+
+- The probe reads the kernel files only, evaluates new text, and deletes nothing. It makes one edit
+  in each worktree. It ran 10 parts of the 306 of the platform suite, and no whole suite.
+- A run of the whole platform suite takes 11.1 minutes today (the median of 4 runs, 8 cores). Its
+  parts take 2,243 s together, of which 2,070 s are compile.
+- In the month before 2026-12-15, 268 commits on the first-parent line of `main` changed a `.jl`
+  file of the kernel, the platform, or their two test packages.
+
+Found for this plan on 2026-12-15:
+
+- **F1. The apply of `src/` can not run in a holder as it is.** It needs, for each method, the place
+  of the top-level expression that defined it: to delete a method whose expression left, and to
+  find what a macro defined. `src/runtime.jl` keeps this place in a table that only a load from the
+  sources fills. A holder loads package files, and a method from a package file has no place.
+- **F2. A commit of Julia that solves F1 exists.** `d17f1c03a7` of the branch `merged-next` gives
+  `Method` the fields `toplevel_file` and `toplevel_line`. The branch `image-levels`, which the
+  tree uses, does not have it.
+- **F3. A fork of a holder sees the files of the holder, not those of its worktree.** Each worktree
+  runs at one neutral path, in a sandbox of its own (`julia-worktree run`). Many test parts read
+  files there. The probe did not show this, because its worktrees were folders with kernel sources.
+- **F4. A fork can enter the sandbox of its worktree.** A test in a job of `bounded-run`: a process
+  with no sandbox makes a fork, and the fork enters the namespaces of a waiting `bwrap`. It took
+  0.4 to 0.5 ms. The fork then saw the files of that worktree, and the parent and the other fork
+  saw their own. A process that is itself in a sandbox can not do this: AppArmor refuses it. The
+  test used Python. A fork of Julia is not tried.
+
+## 3. The design
+
+### 3.1 The parts
+
+| Part | Where | What it knows |
+| --- | --- | --- |
+| the holder, the compiler child, the keep of correct code, the store | `src/` of CompilerServer.jl | packages, sources, calls. It knows no test. |
+| the runner of the tests | `test/kernel/runner/` of projectured-julia | test parts, limits, results. It asks a holder to run a call in a fork. |
+| the places of the methods | one commit of Julia, on top of `image-levels` | |
+
+A holder answers these requests: make a holder below this one, compile the difference to a folder,
+load a file, run a call in a fork, give its memory, stop.
+
+### 3.2 One edit
+
+1. The runner asks the holder of the worktree for the parts of the request.
+2. When the files differ from those of the holder, a compiler child applies the difference with
+   the apply of `src/`, keeps the code that stays correct, compiles the calls of the use lists
+   that have no valid code, and writes one file.
+3. The holder loads the file.
+4. Each part runs in a fork, inside the sandbox of the worktree and under the limits of the job
+   that asked. It writes its result, and the calls that it had to compile go into its use list.
+
+### 3.3 The decisions of this plan
+
+Each one is a proposal that the approval of the plan approves.
+
+- **P1. One root for a machine.** It holds each package of the repository that the two test packages
+  load. That includes the console, the JSON and the PDF packages, which the platform tests use. An
+  edit in one of them is applied too, but their own suites run as today.
+- **P2. Many edits.** A holder loads each new file on top of the last one. When it has more than
+  1 GB alone, a new holder starts from the holder of the commit, with one file of all the edits of
+  the branch. This work runs when no request waits.
+- **P3. The work starts at a request,** not at a save.
+- **P4. The place of a method comes from Julia** (F2), and not from a second load of the sources for
+  each commit. The process that defines a method knows its place, so the method carries it. With
+  a Julia that has no such field, `src/` keeps its table.
+- **P5. The root runs outside a sandbox,** on a checkout of its own at the neutral path. Each fork
+  enters the sandbox of its worktree (F4) before it reads a file. A part has no network, because
+  that sandbox has none.
+- **P6. The parts that run.** The edit loop runs the parts that the edit reaches, among those that
+  the request names. A request with no `--only` runs each part of the suite.
+- **P7. The Julia.** The tree uses a Julia of its own: `image-levels` with the commit of P4, in a
+  new folder. The default Julia and the folder `julia-image-levels` do not change.
+- **P8. An edit that the tree can not take** runs as today, in new worker processes. The output
+  names the reason.
+- **P9. The option `--tree` is asked for.** With no `--tree`, the runner works as today.
+
+## 4. The steps
+
+The work is on a branch `tests-in-the-tree` of CompilerServer.jl and of projectured-julia, each in
+a worktree, and on a local branch `definition-places` of Julia. Each Julia run is a job of
+`bounded-run`.
+
+### T1 Real edits
+
+1. Julia: put the commit of F2 on top of `image-levels`. Run the Julia tests `worlds`,
+   `precompile`, `Compiler`, `atomics` and `cmdlineargs`, and compare with `image-levels`.
+2. Move the holder, the compiler child and the keep of correct code from the study into `src/`,
+   with no name of a test. Give each a test in `test/` on a small package.
+3. The compiler child uses the apply of `src/`, for each tracked package of the root.
+4. A fork of a holder enters the sandbox of a worktree. A test shows that two worktrees at the same
+   time each read their own file at the neutral path.
+5. Replay the states of the 268 commits, in order. For each state, record: a file took it, or the
+   reason why not.
+6. At every tenth state that a file took, and at the last one, compare the program with a fresh
+   load of the same sources (`src/oracle.jl`).
+
+**The bar:** a file takes at least 80 % of the states, and no comparison shows a difference.
+
+### T2 Many edits in one worktree
+
+1. The holder takes file after file, and P2 replaces it at its limit.
+2. The small edit of the study runs after 1, 10, 50 and 100 states of the replay. Record its time,
+   and the memory that the holder has alone.
+
+**The bar:** the small edit takes at most 20 % more time after 100 states than after 1. A
+replaced holder has the same program as the one before it, by the comparison of T1.
+
+### T3 Whole suites
+
+1. Record the calls of each part of both suites, the fast and the slow ones.
+2. Prepare the root with all these calls. The 10 parts of the probe needed a child with a peak of
+   7.4 GB. So the preparation works in groups of calls, one child after the other, each with a peak
+   of at most 8 GB.
+3. Run both suites in the tree and in a normal run, at the same commit. Compare the result and the
+   counts of each part.
+4. Do the same after the small, the medium and the large change of the study, and after ten states
+   of the replay that T3 chooses before its first run.
+5. Run a new test and a changed test two times. The second run must not compile the code of the
+   first.
+
+**The bar:** each part has the result and the counts of the normal run. The whole platform suite
+takes less time, less memory at its peak and less processor time than the normal run, after each
+of the three changes.
+
+### T4 The daily command
+
+1. `tool/run-tests.jl --tree`, with the limits of time and memory of each part, the records and the
+   summary of today.
+2. The life of the tree. Each row gets a test:
+
+   | Event | What happens |
+   | --- | --- |
+   | the first request | the tree starts as a job of `bounded-run` of its own |
+   | a request of a new worktree | a holder of its commit, or the nearest one with the difference |
+   | `main` moves | the next request of a worktree at the new commit makes its holder |
+   | a worktree leaves | its holder ends, and its files go |
+   | the machine or the tree starts again | each holder loads its files from the store |
+   | a `Project.toml`, the manifest or the Julia changes | a new root |
+   | the memory of the job is short | the holder that waited the longest ends; its files stay |
+   | a compiler child or a holder fails | the request runs as P8 says |
+
+3. Two worktrees work at the same time, each with its own edits, for the length of 20 requests.
+4. The testing guide of projectured-julia says how to use `--tree`, and what to do when a part
+   passes in the tree and fails in the CI at the same commit: it is a fault of the tree until
+   somebody shows another cause.
+
+**The bar:** each test of the table passes, and no request gives a result for other files than
+those of its worktree.
+
+### T5 The final measure
+
+1. Today and the tree, on the same machine and the same day, with `main` of that day: three
+   worktrees, each with the same 10 states of the replay as its edits, and the edit loop after each.
+2. A run before a land in each worktree, both ways.
+3. Two runs of each way.
+
+**The measures:** the edit to the last result (median and longest), the land run, the sum of Pss at
+rest and at its peak, and the processor time. **The bar** is that of section 1.
+
+Then the tour, the map and the study name the product, this plan goes to `plan/done/`, and the
+scripts of the probe that the product replaced leave the study.
+
+## 5. The stop
+
+The work stops and I report, with no repair that this plan does not name, when:
+
+- a bar of a step does not hold;
+- a result of the tree differs from that of a normal run, and the cause is in the kept code;
+- a step needs a change of Julia other than that of P4;
+- a fork of Julia can not enter a sandbox (T1, point 4).
+
+## 6. Not in this plan
+
+- The suites of the domains and of the applications, and the build of the omnet IDE.
+- The packages that open a window or a database in a process that forks.
+- The full proof that the kept code is correct. The comparisons of T1 and T3 and the CI are checks
+  and no proof.
+- The merge of the Julia branches into the default Julia, and a pull request to Julia.
+- A change of the land rule in `CLAUDE.md` of projectured-julia. The owner decides about it after T5.
+- A merge into `main` or a push. Each needs the word of the owner.

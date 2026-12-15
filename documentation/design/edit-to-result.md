@@ -124,12 +124,12 @@ the slow way.
 | Step | The probe | `src/` of CompilerServer.jl | Missing for daily work |
 | --- | --- | --- | --- |
 | 1. Find the difference | the files of the kernel | all files of the packages of a project | the test packages as a part of the project |
-| 2. Apply | evaluates new text; deletes nothing; no edit with a changed type was tried | takes functions, types, constants, `using`, `export`, `include` and macros. A file does not take a plain global variable, a new module or a top-level statement that gives another result. | the child of the tree must use this apply; section 5.4 for the rest |
+| 2. Apply | evaluates new text; deletes nothing; no edit with a changed type was tried | takes functions, types, constants, `using`, `export`, `include` and macros. A file does not take a plain global variable, a new module or a top-level statement that gives another result. | the child of the tree must use this apply. The apply needs the place of the expression that defined each method, and a method from a package file has none. Section 5.4 has the edits that stay. |
 | 3. Keep correct code | yes, with rules; the full proof is open | no | a check of the results, section 5.3 |
 | 4. Compile | the calls of 10 parts | the code of an executable | the calls of all parts. The stored lists of all test packages have 69,877 different calls; the sample has 11,391. |
 | 5. List the parts | yes, from the calls only | no | a part that reads a data file must say so |
 | 6. Load | the first edit of a worktree | one file with all edits, at the start of a program | the second edit and each later one, section 5.2 |
-| 7. Run | 10 parts | no | the whole suites; the packages that open a window or a database in a process that forks |
+| 7. Run | 10 parts | no | the whole suites; a fork must see the files of its own worktree, because each worktree runs at one neutral path; the packages that open a window or a database in a process that forks |
 
 A new or a changed test has no use list. Its first run compiles in the fork, and that code ends
 with the fork. So its second run compiles the same code again, when the first run does not write
@@ -219,7 +219,8 @@ Two limits of this table:
 
 ## 7. The decisions
 
-Each proposal is one of this document, and not a decision, when the row does not say so.
+Each proposal is one of this document, and not a decision, when the row does not say so. The plan
+`plan/pending/the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md` takes them up.
 
 | | Question | Proposal |
 | --- | --- | --- |
