@@ -198,19 +198,11 @@ worktrees took one edit.
   stays valid, and the child does not compile the callee again. The program gives a value of an
   earlier edit.
 
-**Three rules that close them, proposed and not implemented:**
-
-- **R1.** A method instance of the cone needs new code when the source of its own method names a
-  binding that the change set. It is the question of Julia's own scan. It costs nothing for an edit
-  that sets no binding.
-- **R2.** The keep takes a method as changed only when Julia names a method in its place
-  (`jl_method_in_place`). Else the method is gone, and each code that names it needs new code. It
-  costs more compile only for an edit that moves a method to another file.
-- **R3.** After the test of the summaries, the edges of each kept caller name the new code instance
-  in place of the old one. The summaries are equal, so this is true. The walk of Julia then reaches
-  the caller at each later edit. It costs one write for each such edge.
-
-The test then gets each step alone and the whole chain, as the bar of these rules.
+**The repair has a plan of its own:**
+[the record of a code names all that the compiler used](the-record-of-a-code-names-all-that-the-compiler-used.md).
+I first proposed one rule for each fault. The owner asked why the compiler does not keep track of
+all that it used, and said "yes, write the plan for the complete record". That plan also has a
+fourth fault, a constant that a module imports by name. T1 continues when that plan is done.
 
 ### T2 Many edits in one worktree
 

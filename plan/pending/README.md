@@ -98,6 +98,10 @@
   part takes 2.4 to 2.6 s, each part gives the same result, and the last result of the medium and
   the large change comes 3.2 to 3.7 s earlier. The text is in the study `holder-tree`, "The waits
   of a workload".
+- `the-record-of-a-code-names-all-that-the-compiler-used.md`: written on the word of the owner
+  (2026-12-15), not approved. The compiler records each thing that it used and that an edit can
+  change, and the keep of correct code decides from that record only. It repairs the four faults
+  that stopped step T1 of the next plan.
 - `the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md`: approved by the
   owner (2026-12-15), stopped in T1 by its section 5: the keep of correct code gives a wrong
   result after three kinds of edits. It brings the tree of holders from the study into the package, so that
