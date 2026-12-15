@@ -36,6 +36,7 @@ In the order of the chain.
 | Document | Kind | What it answers |
 | --- | --- | --- |
 | [requirements.md](requirement/requirements.md) | what | What must the compiler server do, what weighs more, and how do the requirements oppose each other? `R…` |
+| [development-cycle.md](design/development-cycle.md) | why | What does the development cycle of coding agents need, which issues do stock Julia and Revise have with it, and which solutions does this project propose? No numbers, and no knowledge of this project needed. |
 | [tour.md](design/tour.md) | why | What problem do the modified Julia and the compiler server solve, how do the two projects fit together, and what is a product and what is a study? Start here. |
 | [tour-julia.md](design/tour-julia.md) | why | Which fault of stock Julia makes each change of Julia necessary, what does the change do, and what does it give in numbers? |
 | [tour-server.md](design/tour-server.md) | why | What is each concept of the compiler server, from the code part and the store to the holders, their children and the shared memory, and what does each save in time and memory? |
