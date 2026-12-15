@@ -162,17 +162,34 @@ The proposal of this document is way c. Its two halves are built from the same s
 
 ### 5.3 The correct result
 
-Step 3 keeps code that stock Julia would compile again. Rules close each way to a wrong result that the study
-found, but the proof that no other way exists is open. Two uses of a result need a
-different level of trust:
+Step 3 keeps code that stock Julia would compile again. Rules close each way to a wrong result
+that the study found, but the proof that no other way exists is open.
 
-- **In the edit loop,** a wrong result costs the time of the person or the agent who follows it.
-- **Before a land,** a wrong result puts a fault on `main`.
+**The owner decided on 2026-12-15 that the run before a land uses the tree too:** "I want to make
+the test before a land be faster, the CI on GitHub runs the normal test run anyway". So the two
+runs on this machine, in the edit loop and before a land, use the tree. The normal run is the one
+of the CI, after the push.
 
-The proposal of this document: the edit loop uses the tree. The run before a land uses a normal
-process, as today. That run is then also the check of the tree, because it compares the two
-results of each part with no extra work. When the two agree for long enough, the owner can decide
-about the land again.
+**What a land run costs today.** A run of the whole platform suite takes 11.1 minutes (the median
+of 4 runs in jobs of 8 cores). Its 306 parts take 2,243 s together. 2,070 s of them (92 %) are
+compile, and 174 s are the work of the tests. The longest part works 36 s. So the limit for this
+run is under a minute, plus the compile of the change. No run of a whole suite in the tree exists,
+so this is a limit and not a measure.
+
+**What the decision asks of the tree:**
+
+- **Whole suites.** A land needs each part of the suite of each package that the branch changed.
+- **A fault of the tree can reach `main`.** The CI finds it later: in the last 14 days, the median
+  from a push to the first run that passed was 2 h 46. A branch that starts from `main` in that
+  time has the fault too.
+- **A part that fails in the CI and passed in the tree at the same commit** is a fault of the tree,
+  or a difference between the two machines. Each such part needs an explanation, because it is the
+  only check of step 3 in daily work.
+
+The proposal of this document for the parts to run: the edit loop runs the parts that the edit
+reaches, and a land runs each part of the suite. With the compile gone, the other parts cost
+little. A land then does not depend on the list of step 5, and a part that reads source files,
+such as a layering guard, always runs.
 
 ### 5.4 An edit that the tree can not take
 
@@ -200,14 +217,14 @@ Two limits of this table:
   request for one cheap part to an open session takes 3 to 5 s today, so there the tree wins
   little time. It wins memory in each case.
 
-## 7. The decisions that are open
+## 7. The decisions
 
-Each proposal is one of this document, not a decision.
+Each proposal is one of this document, and not a decision, when the row does not say so.
 
 | | Question | Proposal |
 | --- | --- | --- |
-| Q1 | For what can a result of the tree be used? | for the edit loop; a land keeps its normal run (section 5.3) |
-| Q2 | What does the first usable tree take? | all packages of the repository and each kind of change that the apply of `src/` takes; the rest gets a new process |
+| Q1 | For what can a result of the tree be used? | **decided by the owner, 2026-12-15:** for the edit loop and for a land; the CI is the normal run (section 5.3) |
+| Q2 | What does the first usable tree take? | the suites of the kernel and the platform, and each kind of change that the apply of `src/` takes. 181 of the 363 commits (50 %) change only these two packages and their tests. The suites of the domains come next; the packages that open a window or a database come last. |
 | Q3 | What does a root hold? | the whole program with all test packages, one root for each set of dependencies. A second application that stands on projectured-julia is then a holder below that root. |
 | Q4 | How does a holder take many edits? | way c of section 5.2 |
 | Q5 | When does the work start? | when somebody asks for a result, not at each save of a file |
