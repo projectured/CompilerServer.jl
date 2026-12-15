@@ -26,7 +26,7 @@ AI tool, because the contribution rules of Julia ask for it.
 | 10 | Exceptions stay fast in a long session | Julia | [#65482](https://github.com/JuliaLang/julia/issues/65482) | open; [#62395](https://github.com/JuliaLang/julia/pull/62395) closes it |
 | 11 | Two builds of the same sources give the same image | Julia | [#63149](https://github.com/JuliaLang/julia/issues/63149), [#63150](https://github.com/JuliaLang/julia/pull/63150) | rebased, with a fourth commit; pushed 2026-12-15, the CI is green |
 | 12 | A full collection does not write to the whole heap (`GC.freeze`) | Julia | comment on [#56646](https://github.com/JuliaLang/julia/issues/56646) | that issue is closed; needed only with item 5 |
-| 13 | The peak of the memory is low when Julia compiles a package or writes a system image | Julia | issue to post | to write; needs a measure first |
+| 13 | The peak of the memory is low when Julia compiles a package or writes a system image | Julia | issue to post | the draft is at the end of this file, not posted |
 | 14 | The GC heap stays small after much compilation | Julia | issue to post | the draft is at the end of this file, not posted |
 | 15 | An edit tells which tests it can reach, and only those run | Julia, the standard library Test | issue to post | to write; no existing issue found |
 
@@ -165,8 +165,19 @@ is an estimate, not a measure.
 - **Item 13:** upstream works on the part of LLVM now.
   [#63363](https://github.com/JuliaLang/julia/pull/63363) made the peak smaller (merged 2026-09-30).
   [#63531](https://github.com/JuliaLang/julia/pull/63531) is open: it frees the heap before LLVM
-  compiles. No issue that is open names the whole peak. A measure on 1.14.0-beta2 and on the
-  nightly must show first what remains.
+  compiles. No issue that is open names the whole peak.
+- **Item 13, the measure (2026-12-15):** the workload is not the peak. After it, the process has only
+  0.15 GB for DataFrames. The peak comes later, when Julia infers the whole program, makes its LLVM
+  code and compiles it. The numbers are in the draft at the end of this file.
+  - In the old IDE build on Julia 1.13.4, the LLVM threads added 12 GiB, from 17.6 to 29.5 GiB. Since
+    #63363 they add about 1 to 2 GB in the examples, so a newer Julia must lower that part.
+  - The compiler server, which compiles in parts, needs 9.6 GiB for the same IDE, against 28 to 30 GiB.
+  - `JULIA_HEAP_SIZE_HINT=2G` lowers the peak of the DataFrames image by about 1 GB at no cost. With 1G
+    the peak is almost the same as with 2G, but the build takes 109 s in place of 73 s.
+  - The free space in the GC heap is the same problem as item 14.
+  - When Julia compiles packages one by one, the largest process of CairoMakie needs 3.2 to 3.3 GB.
+  - #63531 does not build on Linux now. `jl_gc_release_heap_at_exit` reads one flag bit of each entry
+    of `mallocarrays`, but the entries have two (`GC_MALLOCD_FLAGS`). With both bits it works.
 - **Item 3:** the build id of a module is a random number, so each rebuild makes the packages above
   it stale. [#63568](https://github.com/JuliaLang/julia/pull/63568) (open) makes the build id the
   checksum of the cache file. With item 11, a rebuild that gives the same content can then leave the
@@ -235,6 +246,58 @@ Later allocations can use the free space, so this is not a leak. But it is a cos
 `--heap-size-hint=100M` helps: the heap of this example is then 92 MB in place of 207 MB, and the run takes 4.6 s in place of 3.9 s. But the user must know the option and find a good value.
 
 Could the GC heap stay denser in this case, for example if objects that the compiler needs only for a short time had their own pages? Or is this a limit of a GC that does not move objects (#56819)?
+
+Disclosure: I used a generative AI tool (Claude) for the measurements and this text.
+````
+
+### Item 13: the peak memory of a system image
+
+Not posted yet (2026-12-16).
+
+**Title:** Writing a system image needs a peak memory of 17 to 35 times the size of the image
+
+````markdown
+Julia needs much memory to write a system image. All of it is in one process, and it grows with the size of the program. For a large application, this decides on which machines a build can run at all.
+
+```bash
+mkdir mwe && cd mwe
+export JULIA_IMAGE_THREADS=8
+julia --project=. -e 'using Pkg; Pkg.add(["PackageCompiler", "DataFrames", "CairoMakie"])'
+for packages in 'String[]' '["DataFrames"]' '["CairoMakie"]'; do
+    /usr/bin/time -f "$packages: peak %M kB, time %E" julia --project=. -e "using PackageCompiler
+        create_sysimage($packages; sysimage_path = \"sys.so\", cpu_target = \"native\")"
+    ls -l sys.so
+done
+```
+
+The peak of the largest process, and the size of the image file:
+
+| | 1.14.0-beta2 | 1.15.0-DEV.1290 |
+| --- | --- | --- |
+| no package | 5.9 GB for 170 MB | 4.4 GB for 177 MB |
+| DataFrames | 7.1 GB for 267 MB | 6.5 GB for 282 MB |
+| CairoMakie | 12.5 GB for 735 MB | 13.6 GB for 817 MB |
+
+I stopped the process at the start of each step, for the image with DataFrames on the nightly:
+
+| | memory of the process | live Julia objects |
+| --- | --- | --- |
+| packages loaded | 0.15 GB | 0.02 GB |
+| type inference done | 2.7 GB | 1.2 GB |
+| the same, after a full collection | 2.7 GB | 0.45 GB |
+| LLVM code of the whole program exists | 4.4 GB | 0.45 GB |
+| image data exists, the LLVM threads start | 4.6 GB | 0.45 GB |
+| end | 5.5 GB | |
+
+So two things make most of the peak: about 2.2 GB of the GC heap that holds no live objects, and 1.7 GB of LLVM code, because the code of the whole program exists at the same time.
+
+#63531 frees the heap before the LLVM threads start. I tried it with a small local fix for the crash that its CI shows now. The memory of the last step is then below 4 GB, but the peak only moves to the moment before it: 6.0 GB in place of 6.5 GB for DataFrames, and 3.9 GB in place of 4.4 GB with no package.
+
+A part of the memory is not necessary. With `JULIA_HEAP_SIZE_HINT=2G`, the peak for DataFrames is 5.4 GB in place of 6.5 GB, and the build takes the same time.
+
+Large applications need much more. An application of ours has about 117,000 functions and an image of 1.8 GB, and its build needs 30 GB on Julia 1.13. An experimental builder that compiles the code in parts needs about 10 GB for almost the same code. With agentic development, several worktrees of one project also build on one machine, and then even a smaller peak is a problem.
+
+Could Julia hold less at the same time here, for example by making the LLVM code in parts, and by giving memory of the heap back before that step? Or is more work planned after #63531?
 
 Disclosure: I used a generative AI tool (Claude) for the measurements and this text.
 ````
