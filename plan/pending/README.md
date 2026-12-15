@@ -99,8 +99,9 @@
   the large change comes 3.2 to 3.7 s earlier. The text is in the study `holder-tree`, "The waits
   of a workload".
 - `the-record-of-a-code-names-all-that-the-compiler-used.md`: approved by the owner
-  (2026-12-15), R1 in work. The compiler records each thing that it used and that an edit can
-  change, and the keep of correct code decides from that record only. It repairs the four faults
+  (2026-12-15), R1 and R2 done, stopped in R3 by its section 5: each result is right, and the load
+  of a file of changes takes up to 15 % more time, where the bar is 10 %. The compiler records each
+  thing that it used and that an edit can change, and the keep of correct code decides from that record only. It repairs the four faults
   that stopped step T1 of the next plan.
 - `the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md`: approved by the
   owner (2026-12-15), stopped in T1 by its section 5: the keep of correct code gives a wrong

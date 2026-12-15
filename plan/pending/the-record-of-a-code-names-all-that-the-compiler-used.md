@@ -1,6 +1,8 @@
 # The record of a code names all that the compiler used
 
-> **Status (2026-12-15): approved by the owner ("yes, implement the plan"). R1 and R2 are done, and R3 is in work.**
+> **Status (2026-12-15): approved by the owner ("yes, implement the plan"). R1 and R2
+> are done. The work is STOPPED by section 5: in R3 the load of a file of changes takes 14 to 15 % more
+> time for three of the four edits, and the bar is 10 %. See "R3: the result".**
 >
 > The owner asked: "why don't we simply keep track in the compiler of what was used (which can
 > change) when the code was compiled?", and then said "yes, write the plan for the complete record".
@@ -260,6 +262,45 @@ compile has at most 5 % more members than with the keep of today, the load of th
 
 Then T1 of the other plan continues, with its points 3 to 6. The refusal of a second edit of the
 same function belongs to its point 3.
+
+#### R3: the result (2026-12-15)
+
+**The bar does not hold.** The load of the file takes more time than the bar allows for W1, B2 and W2,
+and the holder has more memory alone than the bar allows after B2. The other parts of the bar hold.
+
+Three runs of each version, in turn, with no other job of this task. "Before" is the keep of `0b898ec`,
+"after" is `0c33333`. Each number is the median of the three runs, after the edit alone:
+
+| Edit | Code to compile, before and after | Load of the file, before and after | Memory of the holder alone, before and after |
+| --- | --- | --- | --- |
+| B1 | 176, 176 | 137, 147 ms (+7.3 %) | 81.4, 82.1 MB (+0.7) |
+| W1 | 270, 270 | 122, 139 ms (**+13.9 %**) | 69.8, 70.4 MB (+0.6) |
+| B2 | 2,820, 2,820 | 492, 564 ms (**+14.6 %**) | 218.9, 239.0 MB (**+20.2**) |
+| W2 | 1,004, 1,008 (+0.4 %) | 1,178, 1,354 ms (**+14.9 %**) | 289.8, 269.5 MB (-20.3) |
+
+- In each run, each of the 10 parts passes after each edit, alone and in a row. `keep_unexplained` is 0 in
+  the child and in the holder. No valid code names ended code.
+- Single runs differ by up to 26 % (B1, after). But for W1, B2 and W2 the slowest of the three runs
+  before is faster than the fastest run after, so the difference is no noise.
+- With the four edits in a row in one holder, the load takes 2, 24, 25 and 26 % more time (B1, B2, W1, W2),
+  which is 3, 111, 24 and 295 ms.
+- **Where the time is.** The holder walks the record of each kept code two more times: to ask why the code
+  ended (the rule of `keep_unexplained`), and to put the valid entries into the record (C4). And the test
+  of the summaries now looks at each entry for its method too (`is_valid_code`). For B2 these take about
+  17, 34 and 24 ms more, and for W2 about 61, 97 and 48 ms. The load then saves 8 and 53 ms in the step
+  that makes the kept code valid.
+- **The cause of the 20 MB of B2 is not known.** The holder writes 5,134 new lists of edges after B2. But
+  it writes 8,348 after W2, and there it has less memory than before.
+- **The part of one edit.** From the request to the loaded file, B2 takes 28.8 s and W2 177 s, most of it in
+  the apply of the child. The added load time is 0.07 and 0.18 s of that.
+
+**The measure needed one more thing.** With the apply of R2, the child of W2 needed more than 28 GB and did
+not end. So the root now records what each top-level expression used (`0c33333`), in 20 s one time, and a
+child evaluates only the expressions that the edit touched. Both versions of the measure have this
+commit. It belongs to point 3 of T1.
+
+**A possible repair, which this plan does not name.** The three walks can be one walk. No measure shows
+yet whether that is enough for the bar.
 
 ## 5. The stop
 
