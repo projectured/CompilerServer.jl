@@ -436,14 +436,14 @@ function load_changes!(holder::Holder, out::String)
     opt_level >= 0 && changes_set_option!(:opt_level, opt_level)
     world = Base.get_world_counter()
     keeps = has_read_traces()
-    replaced = keeps ? find_replaced() : Base.IdSet{Any}()
+    gone = keeps ? find_gone() : Base.IdSet{Any}()
     restored = try
         changes_restore(out)
     finally
         opt_level >= 0 && changes_set_option!(:opt_level, level)
     end
     restored === nothing && error("the folder ", out, " has no file of changes")
-    counts = keeps ? install_with_keep!(facts, restored, world, replaced, out) : changes_install_restored!(restored)
+    counts = keeps ? install_with_keep!(facts, restored, world, gone, out) : changes_install_restored!(restored)
     mod = (restored[1]::Vector{Any})[end]::Module
     register_changes_module!(mod)
     facts["calls_refreshed"] = refresh_calls!(holder, Base.invokelatest(getglobal, mod, :SET)::Vector{Any})

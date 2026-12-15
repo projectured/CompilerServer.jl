@@ -381,6 +381,15 @@ function rc_each_live_method(f)
     end
 end
 
+# Call f on every method that dispatch finds for its own signature. A method
+# that a definition with the same signature replaced has an open entry in the
+# method table too, and no call finds it. A process from an image has such
+# methods only after its own apply, and a holder of a tree from each edit
+# before this one.
+function rc_each_current_method(f)
+    rc_each_live_method(method -> changes_method_state(method) === :current && f(method))
+end
+
 # A method has two places. Its *definer* is the top-level expression whose
 # evaluation defined it (`toplevel_file`, `toplevel_line`): the item that owns
 # the method, which deletes or replaces it. Its *text* is where its code is
@@ -388,22 +397,22 @@ end
 # item that holds it. The two differ for a method that the expansion of a
 # macro defines: its text is in the macro, and its definer is the user.
 
-# The live methods of the method table that a top-level expression of one of
-# the files `paths` defined, by file.
+# The methods that dispatch finds and that a top-level expression of one of the
+# files `paths` defined, by file.
 function rc_methods_by_definer(paths)
     byfile = Dict{String, Vector{Method}}(path => Method[] for path in paths)
-    rc_each_live_method() do method
+    rc_each_current_method() do method
         found = get(byfile, String(rc_toplevel_file(method)), nothing)
         found === nothing || push!(found, method)
     end
     return byfile
 end
 
-# The live methods of the method table whose text is in one of the files
-# `paths`, by file.
+# The methods that dispatch finds and whose text is in one of the files `paths`,
+# by file.
 function rc_methods_by_text(paths)
     byfile = Dict{String, Vector{Method}}(path => Method[] for path in paths)
-    rc_each_live_method() do method
+    rc_each_current_method() do method
         found = get(byfile, String(method.file), nothing)
         found === nothing || push!(found, method)
     end
@@ -484,7 +493,7 @@ function rc_mentions(@nospecialize(t), typename::Core.TypeName)
     return false
 end
 
-# The methods of the method table whose signature mentions the type, split by
+# The methods that dispatch finds and whose signature mentions the type, split by
 # whether a top-level expression of a tracked file defined them. A method that
 # the expansion of a macro of another package defines for a tracked expression
 # is inside: the apply evaluates that expression again.
@@ -492,7 +501,7 @@ function rc_methods_on_type(@nospecialize(type), tracked::Set{String})
     typename = Base.unwrap_unionall(type).name
     inside = Method[]
     outside = Method[]
-    rc_each_live_method() do method
+    rc_each_current_method() do method
         if rc_mentions(method.sig, typename)
             push!(String(rc_toplevel_file(method)) in tracked ? inside : outside, method)
         end

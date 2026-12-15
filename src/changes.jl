@@ -74,8 +74,9 @@ changes_carries(id::AbstractString) = startswith(id, "A") || startswith(id, "B")
 # the modules that dispatch does not find. An image holds such a method when
 # the process that wrote it deleted or replaced the method. The look also holds
 # the counter of the generated names of each module (`pages_module_counter`),
-# the flags of its used modules (`pages_using_flags`), and the methods of each
-# other module that dispatch does not find (`outside`).
+# the flags of its used modules (`pages_using_flags`), the methods of each
+# other module that dispatch does not find (`outside`), and the methods whose
+# entry in the method table is closed (`closed`).
 struct ChangesLook
     used::IdDict{Module, Vector{Any}}
     shown::IdDict{Module, Dict{Symbol, Symbol}}
@@ -83,6 +84,7 @@ struct ChangesLook
     counters::IdDict{Module, UInt32}
     flags::IdDict{Module, Vector{UInt}}
     outside::Base.IdSet{Method}
+    closed::Base.IdSet{Method}
 end
 
 # The session of a process that writes a file of changes: its module, the moves
@@ -273,7 +275,7 @@ changes_shown(mod::Module) = Dict{Symbol, Symbol}(name => changes_shows(mod, nam
 "The look at the modules `mods` of the program now: the answer is a `ChangesLook`."
 function changes_look(mods)
     look = ChangesLook(IdDict{Module, Vector{Any}}(), IdDict{Module, Dict{Symbol, Symbol}}(), Base.IdSet{Method}(),
-                       IdDict{Module, UInt32}(), IdDict{Module, Vector{UInt}}(), Base.IdSet{Method}())
+                       IdDict{Module, UInt32}(), IdDict{Module, Vector{UInt}}(), Base.IdSet{Method}(), changes_closed())
     for mod in mods
         look.used[mod] = ccall(:jl_module_usings, Any, (Any,), mod)::Vector{Any}
         look.shown[mod] = changes_shown(mod)
@@ -455,6 +457,17 @@ function changes_method_state(m::Method)
     return found.method.sig == m.sig ? :replaced : :deleted
 end
 
+# The methods whose entry in the method table a deletion closed. Julia keeps the entry of a replaced
+# method open, and dispatch finds that method again when the method in its place is deleted. The apply
+# closes the entry of each method that an edit replaces.
+function changes_closed()
+    closed = Base.IdSet{Method}()
+    rc_visit_entries(Core.methodtable.defs) do entry
+        entry.max_world == typemax(UInt) || push!(closed, entry.func)
+    end
+    return closed
+end
+
 """
     changes_stale() -> Vector{Any}
 
@@ -590,10 +603,13 @@ What the session of this process changed in the program of its images, for the
 modules `mods` of the program:
 
 - `methods`: the current methods of the modules that no image holds;
-- `deleted`: the methods of the modules in an image that dispatch does not
-  find, that have no method with the same signature in their place, and that
-  dispatch found at `look` (`look.gone` does not hold them): the program of
-  the image does not have a method that its writer deleted;
+- `deleted`: the methods of the modules in an image that the session took out of
+  the program: those that dispatch does not find, that have no method with the
+  same signature in their place, and that dispatch found at `look` (`look.gone`
+  does not hold them), because the program of the image does not have a method
+  that its writer deleted; and those that have another method in their place and
+  whose entry was open at `look` and is closed now. A replaced method with an
+  open entry comes back when the method in its place goes (`changes_closed`);
 - `usings`: the used modules of the modules that `look` does not list, the
   answer of `changes_look` at the start of the session, as
   `(module, used module)`; none when `look` is `nothing`;
@@ -633,12 +649,13 @@ function changes_select(mods, before = Any[], look::Union{ChangesLook, Nothing} 
     deleted = Any[]
     code = Any[]
     foreign = Any[]
+    closed = look === nothing ? Base.IdSet{Method}() : setdiff!(changes_closed(), look.closed)
     Base.visit(Core.methodtable) do m
         program = m.module in mods
         if program
             state = changes_method_state(m)
             if changes_in_image(m)
-                state === :deleted && !(look !== nothing && m in look.gone) && push!(deleted, m)
+                (state === :deleted ? !(look !== nothing && m in look.gone) : m in closed) && push!(deleted, m)
             elseif state === :current
                 push!(methods, m)
             else

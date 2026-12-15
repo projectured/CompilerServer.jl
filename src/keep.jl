@@ -66,12 +66,11 @@ struct Keep
     old_methods::Vector{Method}                         # each method that dispatch does not find
 end
 
-# The methods that dispatch does not find and that have another method with the same signature in
-# their place: those that an edit replaced.
-function find_replaced()
+# The methods that dispatch does not find: those that an edit replaced or deleted.
+function find_gone()
     found = Base.IdSet{Any}()
     Base.visit(Core.methodtable) do m
-        changes_method_state(m) === :replaced && push!(found, m)
+        is_current(m) || push!(found, m)
     end
     return found
 end
@@ -89,12 +88,14 @@ function find_escape_facts(ci::Core.CodeInstance)
     return Base.Compiler.traverse_analysis_results(get_escape_facts, ci)
 end
 
-# The methods that the change replaced: those replaced now and not in `replaced`, the methods
-# that were replaced before the change.
-function find_changed(replaced::Base.IdSet{Any})
+# The methods that the change replaced: those that have another method with the same signature in
+# their place now, and that are not in `gone`, the methods that dispatch did not find before the
+# change. A method in the place of one of `gone` is a new method: calls find it that found another
+# method before.
+function find_changed(gone::Base.IdSet{Any})
     changed = Base.IdSet{Any}()
-    for m in find_replaced()
-        m in replaced || push!(changed, m)
+    Base.visit(Core.methodtable) do m
+        changes_method_state(m) === :replaced && !(m in gone) && push!(changed, m)
     end
     return changed
 end
@@ -1395,12 +1396,12 @@ function end_file_code!(keep::Keep, internal::Vector{Any}, no_jump::Vector{Core.
 end
 
 # The keep in a holder, after the install of a file of changes and before the stock check of its
-# code. `world` is the world before the load, `replaced` the methods replaced before it, `set` the
-# globals that the apply of the child set, and `internal` the code instances of the file.
-function keep_in_holder!(facts::Dict{String, Int}, world::UInt, replaced::Base.IdSet{Any}, set::SetGlobals,
+# code. `world` is the world before the load, `gone` the methods that dispatch did not find before it,
+# `set` the globals that the apply of the child set, and `internal` the code instances of the file.
+function keep_in_holder!(facts::Dict{String, Int}, world::UInt, gone::Base.IdSet{Any}, set::SetGlobals,
                          internal::Vector{Any}, out::String)
     started = time_ns()
-    keep = compute_keep(world, find_changed(replaced), set)
+    keep = compute_keep(world, find_changed(gone), set)
     facts["keep_compute_us"] = round(Int, (time_ns() - started) / 1000)
     started = time_ns()
     keep!(keep)
@@ -1431,9 +1432,9 @@ function keep_in_holder!(facts::Dict{String, Int}, world::UInt, replaced::Base.I
 end
 
 # The steps of `changes_install_restored!`, with the keep between the install and the stock check
-# of the code of the file. `world` is the world before the load, and `replaced` holds the methods
-# that were replaced before it. Answers the counts of `changes_install_restored!`.
-function install_with_keep!(facts::Dict{String, Int}, restored::Core.SimpleVector, world::UInt, replaced::Base.IdSet{Any},
+# of the code of the file. `world` is the world before the load, and `gone` holds the methods that
+# dispatch did not find before it. Answers the counts of `changes_install_restored!`.
+function install_with_keep!(facts::Dict{String, Int}, restored::Core.SimpleVector, world::UInt, gone::Base.IdSet{Any},
                             out::String)
     mod = (restored[1]::Vector{Any})[end]::Module
     internal = restored[3]::Vector{Any}
@@ -1444,7 +1445,7 @@ function install_with_keep!(facts::Dict{String, Int}, restored::Core.SimpleVecto
     end
     changes_unmark_methods!(internal)
     set = get_set_globals(Base.invokelatest(getglobal, mod, :SET)::Vector{Any})
-    keep_in_holder!(facts, world, replaced, set, internal, out)
+    keep_in_holder!(facts, world, gone, set, internal, out)
     code = valid = 0
     for x in internal
         x isa Core.CodeInstance || continue

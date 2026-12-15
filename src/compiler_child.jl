@@ -199,7 +199,7 @@ function write_changes!(holder::Holder, out::String, names::Vector{String}, fact
     isempty(names) && (names = sort!(collect(keys(holder.calls))))
     lists = Vector{RecordedCall}[holder.calls[name] for name in names]
     keeps = has_read_traces()
-    replaced = keeps ? find_replaced() : Base.IdSet{Any}()
+    gone = keeps ? find_gone() : Base.IdSet{Any}()
     lacking_before = find_lacking_calls(lists)
     world = Base.get_world_counter()
     session.first_world = world + 1
@@ -222,7 +222,7 @@ function write_changes!(holder::Holder, out::String, names::Vector{String}, fact
     keep = nothing
     if keeps
         started = time_ns()
-        keep = compute_keep(world, find_changed(replaced), get_set_globals(session.set))
+        keep = compute_keep(world, find_changed(gone), get_set_globals(session.set))
         keep!(keep)
         lacking = find_lacking_calls(lists)
         facts["keep_members_marked"] = add_members_to_compile!(lacking, keep)

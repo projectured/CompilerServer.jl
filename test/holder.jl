@@ -6,15 +6,17 @@
 # code instance of the holder must name valid code (`CompilerServer.list_stale_entries`). Some roots
 # record the results of their top-level expressions, so the apply evaluates only some of them.
 #
-# The parts of the test: each edit alone, each ordered pair of edits, and chains of edits in a
-# random order. A run of all pairs and of 100 chains takes about a quarter of an hour, so the test
-# runs a few of them by default. The environment sets more:
+# The parts of the test: each edit alone, each ordered pair of edits, and chains of random steps. A
+# step of a chain makes an edit, or it takes out one that an earlier step made. A run of all pairs
+# and of 100 chains takes about a quarter of an hour, so the test runs a few of them by default. The
+# environment sets more:
 #
 # - HOLDER_TEST_PAIRS: the count of the first edits whose pairs run, or "all";
 # - HOLDER_TEST_CHAINS: the count of the chains;
 # - HOLDER_TEST_SEED: the start value of the random order;
 # - HOLDER_TEST_TREES: the count of the trees that work at the same time;
-# - HOLDER_TEST_ONLY: the edits of one chain, as "4,7", for a run that looks for a fault;
+# - HOLDER_TEST_ONLY: the steps of one chain, as "4,7,-4", for a run that looks for a fault: the last
+#   step takes the edit 4 out;
 # - HOLDER_TEST_WORK: the folder of the test, which then stays.
 #
 # The test needs a Julia whose process can fork (`CompilerServer.find_fork_functions!`). Run it
@@ -175,7 +177,7 @@ find_changes_folder(tree::TestTree, name::String) = joinpath(tree.work, name * "
 
 function stop_holder(tree::TestTree, name::String)
     ask(tree, name, "stop")
-    rm(find_changes_folder(tree, name); recursive = true, force = true)
+    haskey(ENV, "HOLDER_TEST_WORK") || rm(find_changes_folder(tree, name); recursive = true, force = true)
     return nothing
 end
 
@@ -226,22 +228,26 @@ end
 
 show_words(words) = join((string(key, "=", words[key]) for key in sort!(collect(keys(words)))), ' ')
 
-# What one edit gave: whether the child took it, and the words of each difference.
+# What one step gave: whether the child took it, and the words of each difference.
 struct StepResult
-    edits::Vector{Int}       # the edits before it and the edit, in their order
+    before::Vector{Int}      # the edits that the program had before the step
+    step::Int                # the number of the edit that the step makes, or minus that of the one that it takes out
     status::String
     reason::String
     faults::Vector{String}
 end
 
-# Apply the edit `index` on top of the edits `before` in the holder `holder`, and compare the program of the
-# holder with that of a new process. A refused edit leaves the holder as it is.
-function apply_edit(tree::TestTree, holder::String, before::Vector{Int}, index::Int)
-    on = [before; index]
+# The edits of the program after the step `step` on top of the edits `before`.
+make_step(before::Vector{Int}, step::Int) = step > 0 ? [before; step] : filter(!=(-step), before)
+
+# Make the step `step` on top of the edits `before` in the holder `holder`, and compare the program of the
+# holder with that of a new process. A refused step leaves the holder as it is.
+function apply_step(tree::TestTree, holder::String, before::Vector{Int}, step::Int)
+    on = make_step(before, step)
     write_sources(tree, on)
     fresh = @async read_fresh(tree, on)
     faults = String[]
-    out = joinpath(mkpath(find_changes_folder(tree, holder)), string(length(on)))
+    out = joinpath(mkpath(find_changes_folder(tree, holder)), make_name(tree, "step"))
     answer = ask(tree, holder, "compile", out, "0")
     status = get(answer, "compile", "no answer")
     words = [show_words(answer)]
@@ -275,18 +281,20 @@ function apply_edit(tree::TestTree, holder::String, before::Vector{Int}, index::
     log = joinpath(out, "apply.log")
     append!(faults, filter(contains(" MISS: "), isfile(log) ? readlines(log) : String[]))
     isempty(faults) || append!(faults, words)
-    return StepResult(on, status, get(answer, "reason", ""), faults)
+    return StepResult(before, step, status, get(answer, "reason", ""), faults)
 end
 
-# Each edit of `chain` in a new holder, each on top of the ones before it that the child took.
+# Each step of `chain` in a new holder, each on top of the ones before it that the child took.
 function run_chain(tree::TestTree, chain::Vector{Int})
     results = StepResult[]
     holder = start_holder(tree, "root")
     before = Int[]
-    for index in chain
-        result = apply_edit(tree, holder, before, index)
+    for step in chain
+        # The child refused an earlier step of this edit, so the program has the state after this step.
+        (step > 0) == (abs(step) in before) && continue
+        result = apply_step(tree, holder, before, step)
         push!(results, result)
-        result.status == "refused" || push!(before, index)
+        result.status == "refused" || (before = make_step(before, step))
     end
     stop_holder(tree, holder)
     return results
@@ -296,12 +304,12 @@ end
 # with the program of that holder.
 function run_pairs(tree::TestTree, first::Int, seconds::Vector{Int})
     holder = start_holder(tree, "root")
-    results = [apply_edit(tree, holder, Int[], first)]
+    results = [apply_step(tree, holder, Int[], first)]
     if only(results).status != "refused"
         for second in seconds
             second == first && continue
             child = start_holder(tree, holder)
-            push!(results, apply_edit(tree, child, [first], second))
+            push!(results, apply_step(tree, child, [first], second))
             stop_holder(tree, child)
         end
     end
@@ -338,19 +346,31 @@ function test_results(results::Vector{StepResult})
     refused = Dict{String, Int}()
     for result in results
         result.status == "refused" || continue
-        words = string(EDITS[last(result.edits)].name, ": ", result.reason)
+        words = string(result.step < 0 ? "without " : "", EDITS[abs(result.step)].name, ": ", result.reason)
         refused[words] = get(refused, words, 0) + 1
     end
     taken = count(result -> result.status != "refused", results)
-    println("  ", length(results), " edits, ", taken, " taken")
+    println("  ", length(results), " steps, ", taken, " taken")
     for (words, count) in sort!(collect(refused); by = last, rev = true)
         println("  refused ", count, " times: ", words)
     end
     for result in results
-        isempty(result.faults) || println("  the edits ", join(result.edits, ','), ":\n    ", join(result.faults, "\n    "))
+        isempty(result.faults) || println("  the edits ", join(result.before, ','), " and the step ", result.step, ":\n    ", join(result.faults, "\n    "))
         @test isempty(result.faults)
     end
     return nothing
+end
+
+# The steps of a random chain: each one takes an edit of `taken`, and makes it or takes it out.
+function make_chain(random::AbstractRNG, taken::Vector{Int})
+    on = Int[]
+    chain = Int[]
+    for _ in 1:CHAIN_LENGTH
+        index = rand(random, taken)
+        push!(chain, index in on ? -index : index)
+        on = make_step(on, last(chain))
+    end
+    return chain
 end
 
 function test_tree_of_holders(work::String)
@@ -359,14 +379,14 @@ function test_tree_of_holders(work::String)
     if haskey(ENV, "HOLDER_TEST_ONLY")
         chain = parse.(Int, split(ENV["HOLDER_TEST_ONLY"], ','))
         results = run_in_trees(Any[tree -> run_chain(tree, chain)], 1, work)
-        foreach(result -> println(result.edits, ' ', result.status, ' ', result.reason), results)
+        foreach(result -> println(result.before, ' ', result.step, ' ', result.status, ' ', result.reason), results)
         return test_results(results)
     end
     @testset "each edit alone" begin
         results = run_in_trees(Any[tree -> run_chain(tree, [number]) for number in numbers], trees, joinpath(work, "alone"))
         test_results(results)
         for result in results
-            @test (result.status == "refused") == !EDITS[only(result.edits)].is_taken
+            @test (result.status == "refused") == !EDITS[result.step].is_taken
         end
     end
     taken = [number for number in numbers if EDITS[number].is_taken]
@@ -376,7 +396,7 @@ function test_tree_of_holders(work::String)
         test_results(run_in_trees(Any[tree -> run_pairs(tree, first, taken) for first in firsts], trees, joinpath(work, "pairs")))
     end
     @testset "chains of edits" begin
-        chains = [shuffle(random, taken)[1:CHAIN_LENGTH] for _ in 1:read_count("HOLDER_TEST_CHAINS", 4, 100)]
+        chains = [make_chain(random, taken) for _ in 1:read_count("HOLDER_TEST_CHAINS", 4, 100)]
         results = run_in_trees(Any[tree -> run_chain(tree, chain) for chain in chains], trees, joinpath(work, "chains"))
         test_results(results)
         # The chains test too little when the child refuses too many edits.
