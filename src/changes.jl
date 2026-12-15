@@ -90,7 +90,7 @@ end
 # and `import` lines that its apply did, which a look at the program does not
 # find, and the look at the modules of the program at the start of the session
 # (`changes_look`), or `nothing` for a session that did not look. `set` holds
-# the bindings that the apply set, as `(module, name)`, for the load in a
+# the globals that the apply set (`list_set_globals`), for the load in a
 # holder (`install_with_keep!`). A meaning of a name is of the session when its
 # first world is `first_world` or later: a holder loaded other files of changes
 # before, and the meanings that they gave are in no image.
@@ -1268,13 +1268,40 @@ function changes_put(out::String, image::String)
     return folder
 end
 
+# Add the methods in the list of the module `mod` of its own methods that read
+# one of its names. Julia ends the code of these methods when the name changes.
+function changes_listed!(found::Base.IdSet{Method}, mod::Module)
+    for i in 1:ccall(:jl_module_scanned_methods_length, Csize_t, (Any,), mod)
+        push!(found, ccall(:jl_module_scanned_methods_getindex, Any, (Any, Csize_t), mod, i)::Method)
+    end
+    return found
+end
+
+# The mark of a method that is in the list of its module (`changes_listed!`).
+const CHANGES_LISTED = 0x02
+
+# Let the stock check of loaded code put each method of a file of changes into
+# the list of its module. `internal` holds the objects of the file. The process
+# that wrote the file listed the method in its own module and marked it. The
+# mark is in the file, and the module is not. So the mark goes from each
+# method that its module does not list, and the scan of the stock check then
+# lists the method.
+function changes_unmark_methods!(internal::Vector{Any})
+    listed = Base.IdDict{Module, Base.IdSet{Method}}()
+    for x in internal
+        (x isa Method && !iszero(x.did_scan_source & CHANGES_LISTED)) || continue
+        found = get(listed, x.module, nothing)
+        found === nothing && (found = listed[x.module] = changes_listed!(Base.IdSet{Method}(), x.module))
+        x in found || (@atomic x.did_scan_source &= ~CHANGES_LISTED)
+    end
+    return nothing
+end
+
 # The methods that a replace of the binding `binding` of the module `mod` can
 # mark: the methods of the module that Julia scanned, and the methods that
 # read the name from another module.
 function changes_readers!(found::Base.IdSet{Method}, mod::Module, binding::Core.Binding)
-    for i in 1:ccall(:jl_module_scanned_methods_length, Csize_t, (Any,), mod)
-        push!(found, ccall(:jl_module_scanned_methods_getindex, Any, (Any, Csize_t), mod, i)::Method)
-    end
+    changes_listed!(found, mod)
     for i in 1:ccall(:jl_binding_backedges_length, Csize_t, (Any,), binding)
         edge = ccall(:jl_binding_backedges_getindex, Any, (Any, Csize_t), binding, i)
         edge isa Method && push!(found, edge)
@@ -1462,6 +1489,7 @@ function changes_install_restored!(restored::Core.SimpleVector)
     for x in internal
         x isa Core.CodeInstance && x.min_world < world && (@atomic x.min_world = world)
     end
+    changes_unmark_methods!(internal)
     Base.ReinferUtils.insert_backedges_typeinf(internal)
     code = count(x -> x isa Core.CodeInstance, internal)
     valid = count(x -> x isa Core.CodeInstance && x.max_world == typemax(UInt), internal)

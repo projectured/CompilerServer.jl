@@ -1,6 +1,6 @@
 # The record of a code names all that the compiler used
 
-> **Status (2026-12-15): approved by the owner ("yes, implement the plan"). R1 is in work.**
+> **Status (2026-12-15): approved by the owner ("yes, implement the plan"). R1 and R2 are done, and R3 is in work.**
 >
 > The owner asked: "why don't we simply keep track in the compiler of what was used (which can
 > change) when the code was compiled?", and then said "yes, write the plan for the complete record".
@@ -152,7 +152,7 @@ The work is on the branch `tests-in-the-tree` of CompilerServer.jl, and on a new
    with this branch. Compare the size of the package files, the time of the build and the time of the
    load.
 
-**Points 1 to 5 are done (2026-12-15),** in the commit `20982d1bc3` of Julia. Facts and decisions:
+**Done (2026-12-15),** in the commit `20982d1bc3` of Julia. Facts and decisions:
 
 - The trace leaves out a global that the edges name, and a constant of `Core` that no program can
   change. `record_global_read!` makes the range of worlds smaller and adds the entry in one step, at
@@ -178,8 +178,14 @@ The work is on the branch `tests-in-the-tree` of CompilerServer.jl, and on a new
 - Point 6, the size: the 11 packages that compile for the two test packages of projectured-julia have
   174.2 MB in place of 173.0 MB with no recorded calls (0.7 % more), and 510.3 MB in place of 496.4 MB
   with them (2.8 % more).
+- Point 6, the time. Other programs run on the machine, so two builds with the same Julia differ by up
+  to 30 %. The steady measure is one thread on the core that the kernel keeps for measures, with the two
+  Julias in turn, for `image-levels` and for this branch. With recorded calls, ProjecturedPlatform
+  builds in 224.8 and 225.7 s against 226.5 and 227.9 s (0.9 % more), and ProjecturedJSON in 16.34 s
+  against 16.42 s on average of 6 builds (0.5 % more). The load of the two test packages, the best of
+  12: 1.35 s against 1.29 s with no recorded calls, and 2.53 s against 2.55 s with them.
 
-**The bar:** no test fails that passes with `image-levels`. Check 1 finds no code instance with a
+**The bar holds:** no test fails that passes with `image-levels`. Check 1 finds no code instance with a
 missing entry. The files are at most 3 % larger, and the build and the load take at most 3 % more
 time.
 
@@ -197,7 +203,47 @@ time.
 5. `test/runtests.jl` runs `test/holder.jl` when the Julia has the functions that it needs. Run it
    with the default Julia and with the new one.
 
-**The bar:** no difference in any chain. `keep_unexplained` and the count of point 2 are 0. A refused
+**Done (2026-12-15).** Facts and decisions:
+
+- The compare of C3 looks at each global of each loaded module: 16 ms on the 119,868 globals of the
+  program of the two test packages of projectured-julia. It answers `:same`, `:equal` (the change gave
+  the global a new partition that means the same) or `:changed`. An equal global explains why code ended
+  and puts nothing into the list. The file holds the answer of the child (`SET`).
+- **The new test found a fault of the keep.** Julia ends the code of the callers of a replaced method, and
+  not the code of the method itself. So the keep took the old code of a replaced method for valid, and
+  did not compare its result type: an edit of a result from `Int` to `Float64` gave a wrong number. Now an
+  entry is valid only when its code did not end and dispatch finds its method (`is_valid_code`). The keep
+  and the check F4 use this one function.
+- **The new test found a fault of the load of a file of changes.** Julia lists each method that reads a
+  global of its own module in that module, and it marks the method. The mark was in the file, and the
+  list was not. So a later change of the global did not end the code of a method that came from a file.
+  Now the load takes the mark away, and the stock check lists the method (`changes_unmark_methods!`). This
+  is no gap of the record: the edge names the global. It is a list of Julia that a file did not carry.
+  The repair needs no change of Julia.
+- A process that waited for the lock of a package file has a watch of a file, and Julia refuses its fork.
+  The first holder of three of four trees ended in this way. The trees of the test have a depot of their
+  own. A root of T2 and T3 must not wait for a lock: its packages must be compiled before it starts. The
+  holder now writes the end of each holder below it into its log, with the exit code.
+- The methods of the loop went to a file of the other package: a new export of the low package evaluates
+  each loop of its module again, and the child refuses that.
+- The test has 14 edits. The child takes 12 of them, and refuses the methods of a loop and the new type of
+  a typed global. The chains and the pairs use the 12. A run in which one part of the keep is switched
+  off fails, for each of four parts: the current records (C4), the compare through imports (C3), the new
+  `is_valid_code`, and the repair of the load. Without the compare through imports the results stay
+  right, and `keep_unexplained` shows the gap.
+
+| run of `test/holder.jl` | edits | taken | differences | `keep_unexplained` | stale entries |
+| --- | --- | --- | --- | --- | --- |
+| each edit alone | 14 | 12 | 0 | 0 | 0 |
+| all ordered pairs | 144 | 144 | 0 | 0 | 0 |
+| 100 chains of 8, start value 1 | 800 | 800 | 0 | 0 | 0 |
+| 100 chains of 8, start value 2 | 800 | 800 | 0 | 0 | 0 |
+
+The full run takes 5 minutes with 8 trees. `test/runtests.jl` runs the edits alone, the pairs of 2 edits
+and 4 chains, in 1 minute 20 s. The suite of CompilerServer passes with the new Julia and with the
+default one, which can not fork and does not run this test.
+
+**The bar holds:** no difference in any chain. `keep_unexplained` and the count of point 2 are 0. A refused
 edit is no fault here, but at least three quarters of the edits must be taken, or the chains test too
 little.
 

@@ -2373,3 +2373,5 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         @test CS.apart_same(1.5, 1.5) && !CS.apart_same(1, 1.0) && CS.apart_same("a", "a") && CS.apart_same(big(3), big(3))
     end
 end
+
+include("holder.jl")

@@ -8,6 +8,8 @@ export scale, shown, Point, LIMIT
 
 const LIMIT = 5
 
+global level::Int = 3
+
 include("shapes.jl")
 
 @noinline scale(x::Int) = x * 2
@@ -16,6 +18,8 @@ include("shapes.jl")
 A documented function.
 """
 @noinline limit_of(x::Int) = min(x, LIMIT)
+
+@inline add_limit(x::Int) = x + LIMIT
 
 macro twice(e)
     :($(esc(e)) + $(esc(e)))
@@ -29,8 +33,5 @@ end
 @noinline kind_of(x) = "any"
 @noinline kind_of(x::Integer) = "integer"
 
-for (name, value) in ((:one_more, 1), (:two_more, 2))
-    @eval @noinline $name(x::Int) = x + $value
-end
 
 end

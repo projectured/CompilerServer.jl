@@ -1,8 +1,10 @@
 module HolderApp
 
 using HolderLow
-using HolderLow: limit_of, doubled, kind_of, one_more, two_more, make_point, weight
+using HolderLow: limit_of, add_limit, doubled, kind_of, make_point, weight
+using HolderLow: LIMIT as NAMED
 
+include("loop.jl")
 include("callers.jl")
 
 """

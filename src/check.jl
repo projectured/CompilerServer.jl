@@ -220,3 +220,62 @@ function check_chain(app::String, steps::Vector{ChainStep}; digest::Vector{Strin
             extra_lines = extra_lines, noise = length(noise), lines = length(final), stopped_at = stopped_at,
             reach_misses = reach_misses, reach = reach)
 end
+
+# The entries of the record of valid code that name nothing valid, one line for each: a code
+# instance that no call can run, or an instance or a method that dispatch does not find. The keep asks the
+# questions of a record again after an edit (`compute_keep`), so a record must name valid code.
+function list_stale_entries()
+    lines = String[]
+    methods = Any[]
+    Base.visit(Core.methodtable) do m
+        push!(methods, m)
+    end
+    for m in methods, mi in Base.specializations(m)
+        isdefined(mi, :cache) || continue
+        ci = mi.cache
+        while true
+            if ci.owner === nothing && is_valid_code(ci)
+                for entry in list_entries(ci)
+                    kind = find_stale_kind(entry)
+                    isempty(kind) || push!(lines, string(kind, '\t', mi, '\t', entry))
+                end
+            end
+            isdefined(ci, :next) || break
+            ci = ci.next
+        end
+    end
+    return sort!(lines)
+end
+
+# Each code instance, method instance and method that the record of `ci` names.
+function list_entries(ci::Core.CodeInstance)
+    found = Any[]
+    if isdefined(ci, :edges)
+        for item in ci.edges
+            item isa Union{Core.CodeInstance, Core.MethodInstance, Method} && push!(found, item)
+        end
+    end
+    trace = has_read_traces() ? find_read_trace(ci) : nothing
+    trace === nothing && return found
+    append!(found, trace.copies)
+    append!(found, trace.values)
+    for read in trace.generated
+        push!(found, read.instance)
+    end
+    return found
+end
+
+function find_stale_kind(@nospecialize(entry))
+    entry isa Core.CodeInstance && entry.max_world != OPEN && return "ended code"
+    entry isa Core.CodeInstance && (entry = Base.get_ci_mi(entry))
+    method = entry isa Core.MethodInstance ? entry.def : entry
+    return method isa Method && !is_current(method) ? "replaced method" : ""
+end
+
+# Write the lines of `list_stale_entries` of this process to `file`. A holder runs it in a fork
+# (`holder.jl`).
+function write_stale_entries(file::String)
+    lines = list_stale_entries()
+    write(file, isempty(lines) ? "" : join(lines, '\n') * "\n")
+    return 0
+end

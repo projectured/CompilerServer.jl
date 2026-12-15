@@ -1,44 +1,136 @@
 # The test of the tree of holders (`src/holder.jl`) on the two small packages of
-# `packages/HolderTree`. A root process loads them from their package files. Each step
-# changes the sources, a compiler child writes a file of changes, and a holder loads it on top of
-# the files before it. After each step the program of the holder is compared with that of a fresh
-# process: the results of each caller, and the digest of the two packages.
+# `packages/HolderTree`. A root process loads them from their package files. After each edit of the
+# sources a compiler child writes a file of changes, and a holder loads it on top of the files
+# before it. Then the program of the holder is compared with that of a new process on the same
+# sources: the results of each caller, and the digest of the two packages. And the record of each valid
+# code instance of the holder must name valid code (`CompilerServer.list_stale_entries`).
+#
+# The parts of the test: each edit alone, each ordered pair of edits, and chains of edits in a
+# random order. A run of all pairs and of 100 chains takes about a quarter of an hour, so the test
+# runs a few of them by default. The environment sets more:
+#
+# - HOLDER_TEST_PAIRS: the count of the first edits whose pairs run, or "all";
+# - HOLDER_TEST_CHAINS: the count of the chains;
+# - HOLDER_TEST_SEED: the start value of the random order;
+# - HOLDER_TEST_TREES: the count of the trees that work at the same time;
+# - HOLDER_TEST_ONLY: the edits of one chain, as "4,7", for a run that looks for a fault;
+# - HOLDER_TEST_WORK: the folder of the test, which then stays.
 #
 # The test needs a Julia whose process can fork (`CompilerServer.find_fork_functions!`). Run it
 # alone with `julia --project=<this package> test/holder.jl`.
 
+module TestHolder
+
 using CompilerServer
+using Random
+using Sockets
 using Test
 
 const HOLDER_PACKAGES = ["HolderApp", "HolderLow"]
+const CHAIN_LENGTH = 8
 
-# The folders and the processes of one test.
-struct TestTree
-    work::String      # the folder of the test
-    folder::String    # the sources of the root: the two packages and their environment
-    root::Base.Process
+# ── the edits ───────────────────────────────────────────────────────────────
+
+const LOW = "HolderLow/src/HolderLow.jl"
+const SHAPES = "HolderLow/src/shapes.jl"
+const LOOP = "HolderApp/src/loop.jl"
+const MORE = "HolderLow/src/more.jl"
+const CALLERS = "HolderApp/src/callers.jl"
+
+# One edit: its name, whether the apply carries it out, the texts that it replaces as
+# `(file, old, new)`, and the files that it adds. No two edits replace the same text, so each set of
+# edits gives one program.
+struct Edit
+    name::String
+    is_taken::Bool
+    texts::Vector{NTuple{3, String}}
+    files::Dict{String, String}
+end
+Edit(name::String, texts::NTuple{3, String}...; is_taken::Bool = true, files::Dict{String, String} = Dict{String, String}()) =
+    Edit(name, is_taken, collect(NTuple{3, String}, texts), files)
+
+const EDITS = [
+    Edit("the body of a function", (LOW, "x * 2", "x * 3")),
+    Edit("the body of a function that a macro call fills", (LOW, "@twice x", "@twice (x + 1)")),
+    Edit("a comment", (LOW, "include(\"shapes.jl\")", "# The types of the package.\ninclude(\"shapes.jl\")")),
+    Edit("a constant", (LOW, "const LIMIT = 5", "const LIMIT = 7")),
+    Edit("a new method", (LOW, "@noinline kind_of(x) =", "@noinline kind_of(x::Float64) = \"float\"\n@noinline kind_of(x) =")),
+    Edit("a deleted method", (LOW, "@noinline kind_of(x::Integer) = \"integer\"\n", "")),
+    Edit("a new field of a type", (SHAPES, "    y::Int\n", "    y::Int\n    z::Int\n"), (SHAPES, "Point(x, 2x)", "Point(x, 2x, 3x)"),
+         (SHAPES, "p.x + p.y", "p.x + p.y + p.z")),
+    Edit("a new export", (LOW, "shown, Point", "shown, hidden, Point")),
+    Edit("a method that moves to a new file", (LOW, "@noinline shown(x::Int) = x + 100\n", "include(\"more.jl\")\n");
+         files = Dict(MORE => "@noinline shown(x::Int) = x + 1000\n")),
+    Edit("the methods of a loop", (LOOP, "x + \$value", "x - \$value"); is_taken = false),
+    Edit("a new function and its caller", (LOW, "@noinline hidden", "@noinline added(x::Int) = x + 5\n@noinline hidden"),
+         (CALLERS, "doubled(x) + 1", "doubled(x) + HolderLow.added(x)")),
+    Edit("the type of a typed global", (LOW, "global level::Int = 3", "global level::Float64 = 3.5"); is_taken = false),
+    Edit("the type of a result", (LOW, "min(x, LIMIT)", "min(x, LIMIT) / 2")),
+    Edit("the body of a caller", (CALLERS, "make_point(x)", "make_point(x + 1)"))]
+
+# The sources of the two packages with the edits `on`, the numbers of `EDITS`: each file and its text.
+function render_sources(base::Dict{String, String}, on::Vector{Int})
+    texts = copy(base)
+    for index in sort(on)
+        edit = EDITS[index]
+        for (file, old, new) in edit.texts
+            count(old, texts[file]) == 1 || error("the text is not one time in ", file, ": ", old)
+            texts[file] = replace(texts[file], old => new)
+        end
+        merge!(texts, edit.files)
+    end
+    return texts
 end
 
-# The command of Julia for a process of the test: it finds the packages in the environment of `folder`.
+# ── the tree ────────────────────────────────────────────────────────────────
+
+# The folders and the processes of one tree. `fresh` holds the program of a new process for each set of edits.
+struct TestTree
+    work::String      # the folder of the tree
+    folder::String    # the sources of the root: the two packages and their environment
+    base::Dict{String, String}   # each source file and its text with no edit
+    root::Base.Process
+    fresh::Dict{Vector{Int}, Any}
+    count::Ref{Int}   # the count of the holders and of the programs, for their names
+end
+
+# The command of Julia for a process of the test: it finds the packages in the environment of `folder`,
+# and it writes their package files into a depot beside `folder`. With one depot for all trees, a
+# root can wait for the lock of another one, and a process that watched a lock can not start a fork.
 function make_julia_command(folder::String, flags::Vector{String}, code::String)
     environment = copy(ENV)
     environment["JULIA_LOAD_PATH"] = join(["@", dirname(@__DIR__), "@stdlib"], ':')
-    environment["JULIA_DEPOT_PATH"] = join(DEPOT_PATH, ':')
+    environment["JULIA_DEPOT_PATH"] = join([joinpath(dirname(folder), "depot"); DEPOT_PATH], ':')
     return setenv(`$(first(Base.julia_cmd())) --startup-file=no $flags --project=$(joinpath(folder, "environment")) -e $code`, environment)
 end
 
 find_socket(tree::TestTree, name::String) = joinpath(tree.work, name * ".socket")
 
-# Send a request to the holder `name` and answer the words of its last line.
+# Send a request to the holder `name` and answer the words of its last line. The other trees work while
+# this one waits, so this uses a socket of the event loop and not `CompilerServer.request`.
 function ask(tree::TestTree, name::String, words::String...)
-    answers = CompilerServer.request(find_socket(tree, name), words...; lines = first(words) in ("run", "compile") ? 2 : 1)
-    return isempty(answers) ? Dict("status" => "no answer") : last(answers)
+    connection = connect(find_socket(tree, name))
+    line = ""
+    try
+        println(connection, join(words, '\t'))
+        for _ in 1:(first(words) in ("run", "compile") ? 2 : 1)
+            line = readline(connection)
+        end
+    finally
+        close(connection)
+    end
+    isempty(line) && return Dict("status" => "no answer")
+    return Dict{String, String}(String(first(word)) => String(last(word)) for word in split.(split(line, '\t'), '='; limit = 2))
 end
 
 function start_tree(work::String)
     folder = joinpath(work, "app")
     cp(joinpath(@__DIR__, "packages", "HolderTree"), folder)
     run(`chmod -R u+w $folder`)
+    base = Dict{String, String}()
+    for file in (LOW, SHAPES, LOOP, CALLERS)
+        base[file] = read(joinpath(folder, file), String)
+    end
     socket = joinpath(work, "root.socket")
     code = """
         using HolderApp, HolderLow, CompilerServer
@@ -51,7 +143,7 @@ function start_tree(work::String)
           "precompile(Tuple{typeof(HolderApp.report), String})\nprecompile(Tuple{typeof(HolderApp.scale_most), Int64})\n")
     log = joinpath(work, "root.log")
     root = run(pipeline(make_julia_command(folder, ["--threads=1", "--gcthreads=1,0"], code); stdout = log, stderr = log); wait = false)
-    tree = TestTree(work, folder, root)
+    tree = TestTree(work, folder, base, root, Dict{Vector{Int}, Any}(), Ref(0))
     while !ispath(socket)
         process_running(root) || error("the root ended: ", read(log, String))
         sleep(0.1)
@@ -59,109 +151,236 @@ function start_tree(work::String)
     return tree
 end
 
+# A name that no other holder and no other program of the tree has.
+make_name(tree::TestTree, word::String) = string(word, '-', tree.count[] += 1)
+
+# Start a holder with the program of the holder `parent`, and answer its name.
+function start_holder(tree::TestTree, parent::String)
+    name = make_name(tree, "holder")
+    ask(tree, parent, "holder", find_socket(tree, name), name)
+    return name
+end
+
+# The folder with the files of changes of the holder `name`. The holder reads the snapshot of its sources in
+# the newest one, so the folder stays until the holder stops.
+find_changes_folder(tree::TestTree, name::String) = joinpath(tree.work, name * "-changes")
+
+function stop_holder(tree::TestTree, name::String)
+    ask(tree, name, "stop")
+    rm(find_changes_folder(tree, name); recursive = true, force = true)
+    return nothing
+end
+
+# Write the sources with the edits `on` into the folder of the tree: only the files whose text changes.
+function write_sources(tree::TestTree, on::Vector{Int})
+    texts = render_sources(tree.base, on)
+    for (file, text) in texts
+        path = joinpath(tree.folder, file)
+        isfile(path) && read(path, String) == text || write(path, text)
+    end
+    haskey(texts, MORE) || rm(joinpath(tree.folder, MORE); force = true)
+    return nothing
+end
+
 # What a program gives: the lines of the report and of the digest.
 read_program(report::String, digest::String) = (readlines(report), readlines(digest))
 
-# The program of a fresh process on the sources in `folder`, which loads the packages from their package files.
-function read_fresh(tree::TestTree, name::String)
-    report, digest = joinpath(tree.work, name * ".report"), joinpath(tree.work, name * ".digest")
-    code = """
-        using HolderApp, HolderLow, CompilerServer
-        HolderApp.report($(repr(report)))
-        CompilerServer.write_digest($(repr(digest)), $(join(repr.(HOLDER_PACKAGES), ", ")))
-        """
-    run(make_julia_command(tree.folder, ["--threads=1"], code))
-    return read_program(report, digest)
+# The program of a new process on the sources with the edits `on`, which the folder of the tree has. The
+# process evaluates the two packages from their sources.
+function read_fresh(tree::TestTree, on::Vector{Int})
+    return get!(tree.fresh, sort(on)) do
+        name = make_name(tree, "fresh")
+        report, digest = joinpath(tree.work, name * ".report"), joinpath(tree.work, name * ".digest")
+        code = """
+            using HolderApp, HolderLow, CompilerServer
+            HolderApp.report($(repr(report)))
+            CompilerServer.write_digest($(repr(digest)), $(join(repr.(HOLDER_PACKAGES), ", ")))
+            """
+        run(make_julia_command(tree.folder, ["--threads=1", "--compiled-modules=existing"], code))
+        read_program(report, digest)
+    end
 end
 
-# The program of the holder `holder`, read by two forks of it.
-function read_holder(tree::TestTree, holder::String, name::String; sandbox::Int = 0)
-    report, digest = joinpath(tree.work, name * ".report"), joinpath(tree.work, name * ".digest")
-    for (function_name, arguments) in (("HolderApp.report", [report]), ("CompilerServer.write_digest", [digest; HOLDER_PACKAGES]))
-        log = joinpath(tree.work, string(name, '.', function_name, ".log"))
-        answer = ask(tree, holder, "run", log, string(sandbox), function_name, arguments...)
+# The program of the holder `holder` and the lines of its stale entries, read by forks of it.
+function read_holder(tree::TestTree, holder::String)
+    name = joinpath(tree.work, make_name(tree, "read"))
+    report, digest, stale = name * ".report", name * ".digest", name * ".stale"
+    for (function_name, arguments) in (("HolderApp.report", [report]), ("CompilerServer.write_digest", [digest; HOLDER_PACKAGES]),
+                                       ("CompilerServer.write_stale_entries", [stale]))
+        log = string(name, '.', function_name, ".log")
+        answer = ask(tree, holder, "run", log, "0", function_name, arguments...)
         get(answer, "exit", "") == "0" || error("the fork of ", function_name, " failed: ", answer, "\n", isfile(log) ? read(log, String) : "")
     end
-    return read_program(report, digest)
+    return read_program(report, digest), readlines(stale)
 end
 
-# Change the text `old` of the source `file` to `new`.
-function edit_source(folder::String, file::String, (old, new)::Pair{String, String})
-    path = joinpath(folder, file)
-    text = read(path, String)
-    count(old, text) == 1 || error("the text is not one time in ", file, ": ", old)
-    write(path, replace(text, old => new))
-    return nothing
+# ── the steps ───────────────────────────────────────────────────────────────
+
+show_words(words) = join((string(key, "=", words[key]) for key in sort!(collect(keys(words)))), ' ')
+
+# What one edit gave: whether the child took it, and the words of each difference.
+struct StepResult
+    edits::Vector{Int}       # the edits before it and the edit, in their order
+    status::String
+    reason::String
+    faults::Vector{String}
 end
 
-const LOW = "HolderLow/src/HolderLow.jl"
-const SHAPES = "HolderLow/src/shapes.jl"
-const CALLERS = "HolderApp/src/callers.jl"
-
-# Each step: its name, its edit of the sources of a folder, and the status that the child must answer.
-const HOLDER_STEPS = [
-    ("the body of a function", "written", folder -> edit_source(folder, LOW, "x * 2" => "x * 3")),
-    ("the body of a function that a macro call fills", "written", folder -> edit_source(folder, LOW, "@twice x" => "@twice (x + 1)")),
-    ("a comment", "written", folder -> edit_source(folder, LOW, "export scale" => "# The names of the package.\nexport scale")),
-    ("a constant that kept code read", "written", folder -> edit_source(folder, LOW, "const LIMIT = 5" => "const LIMIT = 7")),
-    ("a new method", "written", folder -> edit_source(folder, LOW, "@noinline kind_of(x::Integer)" =>
-                                                       "@noinline kind_of(x::Float64) = \"float\"\n@noinline kind_of(x::Integer)")),
-    ("a deleted method", "written", folder -> edit_source(folder, LOW, "@noinline kind_of(x::Integer) = \"integer\"\n" => "")),
-    ("a new field of a type", "written", folder -> begin
-        edit_source(folder, SHAPES, "    y::Int\n" => "    y::Int\n    z::Int\n")
-        edit_source(folder, SHAPES, "Point(x, 2x)" => "Point(x, 2x, 3x)")
-        edit_source(folder, SHAPES, "p.x + p.y" => "p.x + p.y + p.z")
-    end),
-    ("a new export", "written", folder -> edit_source(folder, LOW, "shown, Point" => "shown, hidden, Point")),
-    ("a new file", "written", folder -> begin
-        write(joinpath(folder, "HolderLow/src/more.jl"), "@noinline shown(x::Int) = x + 1000\n")
-        edit_source(folder, LOW, "@noinline shown(x::Int) = x + 100\n" => "include(\"more.jl\")\n")
-    end),
-    ("the methods of a loop", "written", folder -> edit_source(folder, LOW, "x + \$value" => "x - \$value")),
-    ("a new function and its caller", "written", folder -> begin
-        edit_source(folder, LOW, "@noinline hidden" => "@noinline added(x::Int) = x + 5\n@noinline hidden")
-        edit_source(folder, CALLERS, "doubled(x) + 1" => "doubled(x) + HolderLow.added(x)")
-    end),
-    ("no change", "nothing", folder -> nothing),
-    ("the body of the first step again", "written", folder -> edit_source(folder, LOW, "x * 3" => "x * 2"))]
-
-# Apply each step in the folder of the tree, each on top of the one before it, and compare.
-function test_steps(tree::TestTree)
-    ask(tree, "root", "holder", find_socket(tree, "edits"), "edits")
-    only = get(ENV, "HOLDER_TEST_STEPS", "")   # the numbers of the steps of a run that looks for a fault, as "4,7"
-    for (index, (name, expected, edit!)) in enumerate(HOLDER_STEPS)
-        isempty(only) || string(index) in split(only, ',') || continue
-        @testset "$name" begin
-            edit!(tree.folder)
-            out = joinpath(tree.work, "step-$index")
-            answer = ask(tree, "edits", "compile", out, "0")
-            println("  ", name, ": ", join((string(key, "=", answer[key]) for key in sort!(collect(keys(answer)))), ' '))
-            status = get(answer, "compile", "no answer")
-            @test status == expected
-            if status == "written"
-                loaded = ask(tree, "edits", "load", out)
-                println("    ", join((string(key, "=", loaded[key]) for key in sort!(collect(keys(loaded)))), ' '))
-                @test loaded["status"] == "ok"
-            end
-            fresh = read_fresh(tree, "fresh-$index")
-            holder = read_holder(tree, "edits", "holder-$index")
-            @test holder[1] == fresh[1]
-            @test setdiff(holder[2], fresh[2]) == String[]
-            @test setdiff(fresh[2], holder[2]) == String[]
+# Apply the edit `index` on top of the edits `before` in the holder `holder`, and compare the program of the
+# holder with that of a new process. A refused edit leaves the holder as it is.
+function apply_edit(tree::TestTree, holder::String, before::Vector{Int}, index::Int)
+    on = [before; index]
+    write_sources(tree, on)
+    fresh = @async read_fresh(tree, on)
+    faults = String[]
+    out = joinpath(mkpath(find_changes_folder(tree, holder)), string(length(on)))
+    answer = ask(tree, holder, "compile", out, "0")
+    status = get(answer, "compile", "no answer")
+    words = [show_words(answer)]
+    if status == "written"
+        loaded = ask(tree, holder, "load", out)
+        push!(words, show_words(loaded))
+        get(loaded, "status", "") == "ok" || push!(faults, "the load failed")
+        get(loaded, "keep_unexplained", "0") == "0" || push!(faults, "the record of ended code does not show why it ended")
+    elseif !(status in ("nothing", "refused"))
+        push!(faults, "the child failed")
+    end
+    get(answer, "keep_unexplained", "0") == "0" || push!(faults, "the record of ended code does not show why it ended, in the child")
+    new = fetch(fresh)
+    if status != "refused"
+        program, stale = read_holder(tree, holder)
+        for (line, other) in zip(program[1], new[1])
+            line == other || push!(faults, string("the holder gives \"", line, "\", and a new process \"", other, "\""))
+        end
+        length(program[1]) == length(new[1]) || push!(faults, "another count of results")
+        for line in first(setdiff(program[2], new[2]), 3)
+            push!(faults, string("only the digest of the holder has: ", line))
+        end
+        for line in first(setdiff(new[2], program[2]), 3)
+            push!(faults, string("only the digest of a new process has: ", line))
+        end
+        for line in first(stale, 3)
+            push!(faults, string("a record names no valid code: ", line))
         end
     end
-    ask(tree, "edits", "stop")
+    isempty(faults) || append!(faults, words)
+    return StepResult(on, status, get(answer, "reason", ""), faults)
+end
+
+# Each edit of `chain` in a new holder, each on top of the ones before it that the child took.
+function run_chain(tree::TestTree, chain::Vector{Int})
+    results = StepResult[]
+    holder = start_holder(tree, "root")
+    before = Int[]
+    for index in chain
+        result = apply_edit(tree, holder, before, index)
+        push!(results, result)
+        result.status == "refused" || push!(before, index)
+    end
+    stop_holder(tree, holder)
+    return results
+end
+
+# The edit `first` in a new holder, and then each other edit of `seconds` in a holder of its own, which starts
+# with the program of that holder.
+function run_pairs(tree::TestTree, first::Int, seconds::Vector{Int})
+    holder = start_holder(tree, "root")
+    results = [apply_edit(tree, holder, Int[], first)]
+    if only(results).status != "refused"
+        for second in seconds
+            second == first && continue
+            child = start_holder(tree, holder)
+            push!(results, apply_edit(tree, child, [first], second))
+            stop_holder(tree, child)
+        end
+    end
+    stop_holder(tree, holder)
+    return results
+end
+
+# Run each function of `works` with a tree: `count` trees work at the same time. Answers their results.
+function run_in_trees(works::Vector{Any}, count::Int, work::String)
+    queue = Channel{Any}(length(works))
+    foreach(function_of_tree -> put!(queue, function_of_tree), works)
+    close(queue)
+    results = StepResult[]
+    @sync for number in 1:min(count, length(works))
+        @async begin
+            tree = start_tree(mkpath(joinpath(work, "tree-$number")))
+            try
+                for function_of_tree in queue
+                    append!(results, function_of_tree(tree))
+                end
+            finally
+                ask(tree, "root", "stop")
+                wait(tree.root)
+            end
+        end
+    end
+    return results
+end
+
+read_count(name::String, default::Int, all::Int) = (text = get(ENV, name, string(default)); text == "all" ? all : parse(Int, text))
+
+# Print the count of the edits of each status, and test that no edit has a fault.
+function test_results(results::Vector{StepResult})
+    refused = Dict{String, Int}()
+    for result in results
+        result.status == "refused" || continue
+        words = string(EDITS[last(result.edits)].name, ": ", result.reason)
+        refused[words] = get(refused, words, 0) + 1
+    end
+    taken = count(result -> result.status != "refused", results)
+    println("  ", length(results), " edits, ", taken, " taken")
+    for (words, count) in sort!(collect(refused); by = last, rev = true)
+        println("  refused ", count, " times: ", words)
+    end
+    for result in results
+        isempty(result.faults) || println("  the edits ", join(result.edits, ','), ":\n    ", join(result.faults, "\n    "))
+        @test isempty(result.faults)
+    end
     return nothing
 end
 
-@testset "the tree of holders" begin
-    # A run that looks for a fault names a folder of its own, which stays.
-    work = get(() -> mktempdir(), ENV, "HOLDER_TEST_WORK")
-    tree = start_tree(mkpath(work))
-    try
-        test_steps(tree)
-    finally
-        ask(tree, "root", "stop")
-        wait(tree.root)
+function test_tree_of_holders(work::String)
+    trees = read_count("HOLDER_TEST_TREES", 4, Sys.CPU_THREADS)
+    numbers = collect(eachindex(EDITS))
+    if haskey(ENV, "HOLDER_TEST_ONLY")
+        chain = parse.(Int, split(ENV["HOLDER_TEST_ONLY"], ','))
+        results = run_in_trees(Any[tree -> run_chain(tree, chain)], 1, work)
+        foreach(result -> println(result.edits, ' ', result.status, ' ', result.reason), results)
+        return test_results(results)
     end
+    @testset "each edit alone" begin
+        results = run_in_trees(Any[tree -> run_chain(tree, [number]) for number in numbers], trees, joinpath(work, "alone"))
+        test_results(results)
+        for result in results
+            @test (result.status == "refused") == !EDITS[only(result.edits)].is_taken
+        end
+    end
+    taken = [number for number in numbers if EDITS[number].is_taken]
+    random = Xoshiro(read_count("HOLDER_TEST_SEED", 1, 1))
+    @testset "pairs of edits" begin
+        firsts = shuffle(random, taken)[1:min(end, read_count("HOLDER_TEST_PAIRS", 2, length(taken)))]
+        test_results(run_in_trees(Any[tree -> run_pairs(tree, first, taken) for first in firsts], trees, joinpath(work, "pairs")))
+    end
+    @testset "chains of edits" begin
+        chains = [shuffle(random, taken)[1:CHAIN_LENGTH] for _ in 1:read_count("HOLDER_TEST_CHAINS", 4, 100)]
+        results = run_in_trees(Any[tree -> run_chain(tree, chain) for chain in chains], trees, joinpath(work, "chains"))
+        test_results(results)
+        # The chains test too little when the child refuses too many edits.
+        @test 4 * count(result -> result.status != "refused", results) >= 3 * length(results)
+    end
+    return nothing
+end
+
+if CompilerServer.find_fork_functions!() && CompilerServer.has_read_traces()
+    @testset "the tree of holders" begin
+        # A run that looks for a fault names a folder of its own, which stays.
+        test_tree_of_holders(get(() -> mktempdir(), ENV, "HOLDER_TEST_WORK"))
+    end
+else
+    @info "this Julia can not run a tree of holders: the test of it does not run"
+end
+
 end

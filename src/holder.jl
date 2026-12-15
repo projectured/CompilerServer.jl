@@ -84,6 +84,10 @@ const HOLDER = Ref{Union{Holder, Nothing}}(nothing)
 const HOLDER_REINIT = Ref{Ptr{Cvoid}}(C_NULL)
 const HOLDER_ADD_THREADS = Ref{Ptr{Cvoid}}(C_NULL)
 const HOLDER_NO_BUFFER = Ref{Cint}(-1)
+# The exit code of a fork that can not become a process of its own: this and the answer of
+# `jl_reinit_forked_child`, for example 102 when the parent had a watch of a file. A process that
+# waits for the lock of a package file has such a watch.
+const HOLDER_EXIT_START = 100
 # The threads of a fork that runs a call: those of the default pool and of the interactive pool.
 const HOLDER_CALL_THREADS = (2, 1)
 
@@ -102,7 +106,8 @@ end
 # The first work of each fork: it becomes a process of its own, it ends when its parent ends, and it
 # closes the files that belong to the parent.
 function start_fork!(closed::Cint...)
-    ccall(HOLDER_REINIT[], Cint, ()) == 0 || ccall(:_exit, Cvoid, (Cint,), 3)
+    failed = ccall(HOLDER_REINIT[], Cint, ())
+    failed == 0 || ccall(:_exit, Cvoid, (Cint,), HOLDER_EXIT_START + failed)
     @ccall prctl(RC_PR_SET_PDEATHSIG::Cint; RC_SIGKILL::Culong)::Cint
     for fd in closed
         fd >= 0 && ccall(:close, Cint, (Cint,), fd)
@@ -321,8 +326,8 @@ function read_calls!(holder::Holder, folder::String)
     return (lists = lists, calls = total, unresolved = failed)
 end
 
-# Resolve again each call whose text names a binding of `set`, the bindings that a change set as
-# `(module, name)`: a type with that name can be another one now.
+# Resolve again each call whose text names a global of `set`, the globals that a change set
+# (`list_set_globals`): a type with that name can be another one now.
 function refresh_calls!(holder::Holder, set::Vector{Any})
     isempty(set) && return 0
     names = Set{String}()
@@ -475,11 +480,15 @@ function reap_forks!(holder::Holder)
     while true
         pid = ccall(:wait4, Cint, (Cint, Ptr{Cint}, Cint, Ptr{Int}), -1, status, HOLDER_WNOHANG, usage)
         pid > 0 || return nothing
-        haskey(holder.running, pid) || continue
-        fork = pop!(holder.running, pid)
         signal = status[] & 0x7f
-        answer = string("status=ended\tpid=", pid, "\texit=", signal == 0 ? (status[] >> 8) & 0xff : -1, "\tsignal=", signal,
-                        "\tms=", round(Int, (time_ns() - fork.started) / 1e6),
+        ending = string("pid=", pid, "\texit=", signal == 0 ? (status[] >> 8) & 0xff : -1, "\tsignal=", signal)
+        if !haskey(holder.running, pid)
+            println(holder.name, ": a holder below ended: ", ending)
+            flush(stdout)
+            continue
+        end
+        fork = pop!(holder.running, pid)
+        answer = string("status=ended\t", ending, "\tms=", round(Int, (time_ns() - fork.started) / 1e6),
                         "\tcpu_ms=", round(Int, 1000 * (usage[1] + usage[3]) + (usage[2] + usage[4]) / 1000),
                         "\tpeak_kb=", usage[5])
         isempty(fork.out) || (answer = string(answer, "\t", Base.invokelatest(finish_child, fork.out)::String))

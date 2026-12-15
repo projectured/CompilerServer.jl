@@ -193,8 +193,8 @@ function write_changes!(holder::Holder, out::String, names::Vector{String}, fact
     isempty(changed) || return ChildAnswer(:refused, string("a source changed while the child applied the edit: ", join(changed, ", ")))
     started = time_ns()
     mods = Base.invokelatest(changes_program_modules, files, roots)
-    session.set = list_set_bindings(mods, world)
-    facts["set_bindings"] = length(session.set)
+    session.set = Base.invokelatest(list_set_globals, world)
+    facts["set_globals"] = length(session.set)
     facts["calls_refreshed"] = refresh_calls!(holder, session.set)
     lacking = find_lacking_calls(lists)
     write(joinpath(out, CHILD_REACHED), show_reached(names, lists, lacking_before, lacking))
@@ -202,7 +202,7 @@ function write_changes!(holder::Holder, out::String, names::Vector{String}, fact
     keep = nothing
     if keeps
         started = time_ns()
-        keep = compute_keep(world, find_changed(replaced), get_set_bindings(session.set))
+        keep = compute_keep(world, find_changed(replaced), get_set_globals(session.set))
         keep!(keep)
         lacking = find_lacking_calls(lists)
         facts["keep_members_marked"] = add_members_to_compile!(lacking, keep)

@@ -8,6 +8,10 @@
 @noinline loop_more(x::Int) = one_more(x) + two_more(x)
 @noinline weigh(x::Int) = weight(make_point(x))
 @noinline read_limit() = LIMIT
+@noinline read_named_limit() = NAMED
+@noinline read_limit_of_module() = HolderLow.LIMIT + 1
+@noinline add_limit_more(x::Int) = add_limit(x) + 1
+@noinline read_level() = HolderLow.level
 @noinline describe(x::Int) = string(kind_of(x), " ", kind_of(1.5))
 @noinline has_hidden() = isdefined(@__MODULE__, :hidden)
 @noinline find_line() = Int(only(methods(scale)).line)
@@ -16,5 +20,7 @@
 list_results() = String[string("scale_most ", scale_most(3)), string("limit_more ", limit_more(9)),
                         string("double_more ", double_more(4)), string("show_more ", show_more(1)),
                         string("loop_more ", loop_more(1)), string("weigh ", weigh(3)), string("read_limit ", read_limit()),
+                        string("read_named_limit ", read_named_limit()), string("read_limit_of_module ", read_limit_of_module()),
+                        string("add_limit_more ", add_limit_more(1)), string("read_level ", read_level()),
                         string("describe ", describe(1)), string("has_hidden ", has_hidden()), string("find_line ", find_line()),
                         string("count_names ", count_names())]

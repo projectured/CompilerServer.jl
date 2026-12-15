@@ -4,9 +4,23 @@
 # change. The keep finds the method instances that need new code, the list, and makes the ended code
 # of each other one valid again.
 #
-# The keep needs a Julia whose compiler stores with each code instance a trace of its reads
-# (`Base.Compiler.ReadTrace`): the callees with a copy of their body, the callees with a value of a
-# run at compile time, and what each run of a generator gave to the inference (`has_read_traces`).
+# The record of a code instance names each thing that the compiler used and that an edit can change:
+# its edges, and a trace of its reads (`Base.Compiler.ReadTrace`). The trace names the callees with a
+# copy of their body, the callees with a value of a run at compile time, what each run of a
+# generator gave to the inference, and the globals that the edges do not name. Each entry is a
+# question that the compiler asked, and the program holds the answer. The keep asks the questions
+# of each ended code instance again:
+#
+# - another answer: the method instance goes into the list;
+# - no question that the change can have given another answer (`can_have_other_answer`): the record
+#   does not show why the code ended, so the method instance goes into the list and counts as
+#   `keep_unexplained`;
+# - else the code stays.
+#
+# The program holds the answers only when the record of valid code names valid code. So after each
+# load the holder puts the valid entry in the place of each entry of kept code that the change ended
+# or replaced (`make_records_current!`).
+#
 # The rules of the list (`add_by_rules!`) close the places where stored data shows that kept code
 # can differ from new code. A jump at each old entry of a member of the list leads old machine code
 # to the new code (`write_jumps!`).
@@ -18,14 +32,15 @@
 # summary is not equal. The holder then writes a jump at each old entry of a member to its new
 # entry.
 #
-# The child writes into its file which bindings its apply set. The install of a file gives a
-# binding the world of the images as its first world, so a holder can not find them.
+# The child writes into its file which globals its apply set. The install of a file gives a
+# global the world of the images as its first world, so a holder can not find them.
 #
 # No function of this file makes a closure: the file of a child holds the closures that the child
 # runs (`infer_marked!`).
 
-# Whether the compiler of this Julia writes the traces that the keep reads.
-has_read_traces() = isdefined(Base.Compiler, :ReadTrace) && isdefined(Base.Compiler, :GeneratedRead)
+# Whether the compiler of this Julia writes the traces that the keep reads. The runtime of such a
+# Julia also has `jl_note_method_in_place`.
+has_read_traces() = isdefined(Base.Compiler, :ReadTrace) && isdefined(Base.Compiler, :GlobalRead)
 
 const OPEN = typemax(UInt)
 const NO_CODE = Core.CodeInstance[]
@@ -121,6 +136,14 @@ end
 # whose replacement went again has no mark of the dispatch, and dispatch finds it.
 is_current(m::Method) = changes_method_state(m) === :current
 
+# Whether a call can run the code `ci`: it did not end, and dispatch finds its method. Julia ends the
+# code of the callers of a replaced method, and not the code of the method itself.
+function is_valid_code(ci::Core.CodeInstance)
+    ci.max_world == OPEN || return false
+    method = Base.get_ci_mi(ci).def
+    return !(method isa Method) || is_current(method)
+end
+
 # The method in the place of `m`: `m` when dispatch finds it for its own signature, else the
 # method with an equal signature that dispatch finds. `nothing` when an edit deleted `m` or gave it
 # another signature.
@@ -188,59 +211,106 @@ function can_find_added(@nospecialize(sig), added::Vector{Method})
     return false
 end
 
-# Whether the binding has another meaning now than in `world`.
-function is_set_since(binding::Core.Binding, world::UInt)
-    isdefined(binding, :partitions) || return false
+# What the change after `world` did to the global `binding`, through its imports too:
+# - `:same`: nothing;
+# - `:equal`: it set the global, and each read and each store means the same as before;
+# - `:changed`: a read or a store means something else.
+# The compare is that of the compiler (`Base.Compiler.binding_access_key`), so it holds all that the
+# compiler can read from a global.
+function compare_global(binding::Core.Binding, world::UInt, now::UInt)
+    isdefined(binding, :partitions) || return :same
+    new = Base.lookup_binding_partition(now, binding)
+    new.min_world <= world && Base.Compiler.is_leaf_partition(new) && return :same
+    worlds = Base.Compiler.walk_binding_partition(binding, new, now, false).first
+    world in worlds && return :same
     old = Base.lookup_binding_partition(world, binding)
-    return Base.lookup_binding_partition(Base.get_world_counter(), binding) !== old
+    for write in (false, true)
+        before = Base.Compiler.walk_binding_partition(binding, old, world, write).second
+        after = Base.Compiler.walk_binding_partition(binding, new, now, write).second
+        Base.Compiler.binding_access_key(before) === Base.Compiler.binding_access_key(after) || return :changed
+    end
+    return :equal
 end
 
-# The bindings of the modules `mods` that a change after `world` set, as `(module, name)`.
-function list_set_bindings(mods, world::UInt)
+# The bindings of the module `mod` that the program resolved.
+function list_bindings(mod::Module)
+    found = Core.Binding[]
+    bindings = ccall(:jl_module_get_bindings, Ref{Core.SimpleVector}, (Any,), mod)
+    for i in 1:length(bindings)
+        isassigned(bindings, i) || continue
+        binding = bindings[i]
+        binding isa Core.Binding && isdefined(binding, :partitions) && push!(found, binding)
+    end
+    return found
+end
+
+# The globals of the program that a change after `world` set, as `(module, name, changed)`.
+# `changed` is false when each read and each store means the same as before. A global that imports
+# a set one is one of them, in each loaded module.
+function list_set_globals(world::UInt)
     found = Any[]
-    for mod in mods
-        bindings = ccall(:jl_module_get_bindings, Ref{Core.SimpleVector}, (Any,), mod)
-        for i in 1:length(bindings)
-            isassigned(bindings, i) || continue
-            binding = bindings[i]
-            binding isa Core.Binding && is_set_since(binding, world) || continue
-            push!(found, (mod, binding.globalref.name))
+    now = Base.get_world_counter()
+    seen = Base.IdSet{Module}()
+    queue = collect(Module, values(Base.loaded_modules))
+    while !isempty(queue)
+        mod = pop!(queue)
+        mod in seen && continue
+        push!(seen, mod)
+        for binding in list_bindings(mod)
+            answer = compare_global(binding, world, now)
+            answer === :same || push!(found, (mod, binding.globalref.name, answer === :changed))
+            partition = Base.lookup_binding_partition(now, binding)
+            Base.is_defined_const_binding(Base.binding_kind(partition)) || continue
+            value = Base.partition_restriction(partition)
+            value isa Module && value !== mod && parentmodule(value) === mod && push!(queue, value)
         end
     end
     return found
 end
 
-# The bindings of a list of `list_set_bindings`.
-function get_set_bindings(entries::Vector{Any})
-    found = Base.IdSet{Any}()
+# The globals that a change set (`list_set_globals`): those that mean something else now, and those
+# that mean the same.
+struct SetGlobals
+    changed::Base.IdSet{Any}
+    equal::Base.IdSet{Any}
+end
+
+function get_set_globals(entries::Vector{Any})
+    found = SetGlobals(Base.IdSet{Any}(), Base.IdSet{Any}())
     for entry in entries
-        push!(found, convert(Core.Binding, GlobalRef(entry[1]::Module, entry[2]::Symbol)))
+        binding = convert(Core.Binding, GlobalRef(entry[1]::Module, entry[2]::Symbol))
+        push!(entry[3]::Bool ? found.changed : found.equal, binding)
     end
     return found
 end
 
-# The instance of a method of `changed` that stands for the named instance `callee` of a method
-# that an earlier change replaced: the instance with an equal signature of the method of `changed`
-# with an equal signature. `callee` when no method of `changed` has that signature, and `nothing`
-# when the method has no such instance.
-function find_changed_instance(changed::Base.IdSet{Any}, callee::Core.MethodInstance)
-    method = callee.def::Method
+is_set(binding::Core.Binding, set::SetGlobals) = binding in set.changed || binding in set.equal
+
+# Tell the runtime for each method of `changed` which method is in its place. The insert of a method
+# tells it only when the method replaces a valid one, and an apply deletes a method before it defines
+# the next one. Code that runs at compile time calls the method in the place of the one that its
+# machine code names, so the keep calls this before it makes code valid. Answers the count of the pairs.
+function note_methods_in_place!(changed::Base.IdSet{Any}, current::Base.IdDict{Any, Any})
+    count = 0
+    world = Base.get_world_counter()
     for old in changed
-        old.sig == method.sig || continue
-        return ccall(:jl_specializations_lookup, Any, (Any, Any), old, callee.specTypes)
+        new = find_current_method(current, old::Method)
+        new === nothing && continue
+        ccall(:jl_method_in_place, Any, (Any, UInt), old, world) === new && continue
+        ccall(:jl_note_method_in_place, Cvoid, (Any, Any), old, new)
+        count += 1
     end
-    return callee
+    return count
 end
 
-# Note that `caller` names `callee`. Answers "dispatch" when the method of `callee` has no method
-# in its place, or when no instance of a changed method stands for `callee`; else "".
+# Note that `caller` names `callee`. Answers "dispatch" when the method of `callee` has no method in
+# its place, and "stale" when an earlier change replaced it: the record then names no valid code.
+# Else answers "".
 function note_callee!(callers::Base.IdDict{Any, Vector{Core.MethodInstance}}, caller::Core.MethodInstance,
                       callee::Core.MethodInstance, changed::Base.IdSet{Any}, current::Base.IdDict{Any, Any})
     method = callee.def
     if method isa Method && !is_current(method) && !(method in changed)
-        find_current_method(current, method) === nothing && return "dispatch"
-        callee = find_changed_instance(changed, callee)
-        callee === nothing && return "dispatch"
+        return find_current_method(current, method) === nothing ? "dispatch" : "stale"
     end
     push!(get!(Vector{Core.MethodInstance}, callers, callee), caller)
     return ""
@@ -248,11 +318,12 @@ end
 
 # Walk the callees of `edges`, in the form that `Base.Compiler.store_backedges` reads, and note
 # each named method instance for `caller`. Answers why the code needs new code for a reason that
-# is not a new body: "binding" when it names a binding of `set`, "dispatch" when one of
-# its calls can find a method that the change added, or names a method that has no method in its
-# place; else "". The stock walk stays for these changes, so the keep leaves such code ended.
+# is not a new body: "binding" when it names a global of `set` that means something else now,
+# "dispatch" when one of its calls can find a method that the change added, or names a method that
+# has no method in its place, "stale" when it names a method that an earlier change replaced; else "".
+# The stock walk stays for these changes, so the keep leaves such code ended.
 function scan_edges!(callers::Base.IdDict{Any, Vector{Core.MethodInstance}}, caller::Core.MethodInstance,
-                     edges::Core.SimpleVector, set::Base.IdSet{Any}, changed::Base.IdSet{Any}, current::Base.IdDict{Any, Any},
+                     edges::Core.SimpleVector, set::SetGlobals, changed::Base.IdSet{Any}, current::Base.IdDict{Any, Any},
                      added::Vector{Method})
     reason = ""
     i = 1
@@ -267,7 +338,7 @@ function scan_edges!(callers::Base.IdDict{Any, Vector{Core.MethodInstance}}, cal
             can_find_added(edges[i + 1], added) && (reason = "dispatch")
             i += 2
         elseif item isa Core.Binding
-            isempty(reason) && item in set && (reason = "binding")
+            isempty(reason) && item in set.changed && (reason = "binding")
             i += 1
         elseif item isa Method
             find_current_method(current, item) === nothing && (reason = "dispatch")
@@ -275,7 +346,8 @@ function scan_edges!(callers::Base.IdDict{Any, Vector{Core.MethodInstance}}, cal
         elseif item isa Core.CodeInstance || item isa Core.MethodInstance
             callee = item isa Core.CodeInstance ? Base.get_ci_mi(item) : item
             can_find_added(callee.specTypes, added) && (reason = "dispatch")
-            note_callee!(callers, caller, callee, changed, current) == "dispatch" && (reason = "dispatch")
+            noted = note_callee!(callers, caller, callee, changed, current)
+            isempty(noted) || (reason = noted)
             i += 1
         elseif !(item isa Type)
             # an entry of no known form: the keep leaves the code ended
@@ -288,12 +360,53 @@ function scan_edges!(callers::Base.IdDict{Any, Vector{Core.MethodInstance}}, cal
             target = edges[i + 1]
             if target isa Core.CodeInstance || target isa Core.MethodInstance
                 callee = target isa Core.CodeInstance ? Base.get_ci_mi(target) : target
-                note_callee!(callers, caller, callee, changed, current) == "dispatch" && (reason = "dispatch")
+                noted = note_callee!(callers, caller, callee, changed, current)
+                isempty(noted) || (reason = noted)
             end
             i += 2
         end
     end
     return reason
+end
+
+# Whether the change can have given a question of the record of `ci` another answer: the record
+# names a code instance that is not valid, an instance or a method that dispatch does not find, or a
+# global that the change set; or a lookup of the record matches a method of `replaced` (the method
+# that came in its place can have come after it went). `ended` holds the method instances with ended
+# code.
+function can_have_other_answer(ci::Core.CodeInstance, trace, ended::Base.IdDict{Any, Vector{Core.CodeInstance}},
+                               set::SetGlobals, replaced::Vector{Method})
+    edges = isdefined(ci, :edges) ? ci.edges : Core.svec()
+    for i in 1:length(edges)
+        isassigned(edges, i) || continue
+        item = edges[i]
+        if item isa Core.CodeInstance
+            is_valid_code(item) || return true
+        elseif item isa Core.MethodInstance
+            (haskey(ended, item) || (item.def isa Method && !is_current(item.def))) && return true
+        elseif item isa Method
+            is_current(item) || return true
+        elseif item isa Core.Binding
+            is_set(item, set) && return true
+        end
+    end
+    for binding in trace.globals
+        is_set(binding, set) && return true
+    end
+    for list in (trace.copies, trace.values), callee in list
+        (haskey(ended, callee) || (callee.def isa Method && !is_current(callee.def))) && return true
+    end
+    for read in trace.generated
+        method = read.instance.def
+        method isa Method && !is_current(method) && return true
+    end
+    for i in 1:length(edges)
+        isassigned(edges, i) || continue
+        item = edges[i]
+        item isa Type && can_find_added(item, replaced) && return true
+        item isa Core.CodeInstance && can_find_added(Base.get_ci_mi(item).specTypes, replaced) && return true
+    end
+    return false
 end
 
 # The valid code instance of the native compiler of `mi`, or `nothing`.
@@ -311,9 +424,10 @@ end
 # later. A method instance needs new code when it is of a changed method, or when its ended code
 # has no trace, holds a value of a run of a callee that is of the cone or of a changed method, or
 # holds a copy of a member of the list. It also needs new code when the change is not a new body
-# for it: its method has no method in its place, it names a binding that the change set, or one
-# of its calls can find another method now (`scan_edges!`); `set` holds those bindings. It needs new code when a run of a
-# generator after the change gives another result than the run of its inference
+# for it: its method has no method in its place, its record names a global of `set` that means
+# something else now, or one of its calls can find another method now (`scan_edges!`). It needs new
+# code when the record shows no reason for its end (`can_have_other_answer`). It needs new code when
+# a run of a generator after the change gives another result than the run of its inference
 # (`find_generator_reason`), or its method has a generator and its trace holds no body of its own
 # instance, and when it names an instance of a changed method
 # that had no code before the change (`find_no_code_callers`). The rules of a member then add more
@@ -322,7 +436,7 @@ end
 # and the stock check of a holder refuses the copy, because the copy names the ended code of a
 # member. The body of such code did not change, so it starts no rule of a member until a rule puts
 # it into the list.
-function compute_keep(world::UInt, changed::Base.IdSet{Any}, set::Base.IdSet{Any})
+function compute_keep(world::UInt, changed::Base.IdSet{Any}, set::SetGlobals)
     methods = Any[]
     Base.visit(Core.methodtable) do m
         push!(methods, m)
@@ -338,6 +452,7 @@ function compute_keep(world::UInt, changed::Base.IdSet{Any}, set::Base.IdSet{Any
     current = Base.IdDict{Any, Any}()
     added = find_added(methods, world, changed)
     counts["keep_added_methods"] = length(added)
+    counts["methods_noted_in_place"] = note_methods_in_place!(changed, current)
     old_methods = Method[]
     for m in methods
         is_current(m) || push!(old_methods, m)
@@ -378,6 +493,11 @@ function compute_keep(world::UInt, changed::Base.IdSet{Any}, set::Base.IdSet{Any
             if trace === nothing
                 mi in list || (push!(list, mi); counts["keep_no_trace"] += 1)
             else
+                for binding in trace.globals
+                    (binding in set.changed && !(mi in list)) || continue
+                    push!(list, mi)
+                    counts["keep_binding"] += 1
+                end
                 if has_generator(mi.def) && !has_own_body(trace, mi) && !(mi in list)
                     push!(list, mi)
                     counts["keep_generator"] += 1
@@ -404,6 +524,16 @@ function compute_keep(world::UInt, changed::Base.IdSet{Any}, set::Base.IdSet{Any
             reason = scan_edges!(callers, mi, ci.edges, set, changed, current, added)
             note_instance_edges!(named, mi, ci.edges, changed, current)
             isempty(reason) || mi in list || (push!(list, mi); counts["keep_" * reason] += 1)
+        end
+    end
+    replaced = Method[m for m in changed]
+    for (mi, codes) in cone
+        for ci in codes
+            mi in list && break
+            can_have_other_answer(ci, find_read_trace(ci), cone, set, replaced) && continue
+            push!(list, mi)
+            counts["keep_unexplained"] += 1
+            counts["keep_unexplained"] <= 20 && push!(notes, string("unexplained\t", mi))
         end
     end
     counts["keep_generator_runs"] = runs.count
@@ -460,8 +590,8 @@ end
 
 # The counts of the reasons for which a method instance goes into the list.
 const KEEP_REASONS = ("keep_of_changed", "keep_no_trace", "keep_value", "keep_copy", "keep_cone_code", "keep_of_gone",
-                      "keep_binding", "keep_dispatch", "keep_in_no_image", "keep_generator", "keep_generator_body",
-                      "keep_generator_limit", "keep_no_code", "keep_exception", "keep_instance_edge", "keep_recursion")
+                      "keep_binding", "keep_dispatch", "keep_stale", "keep_unexplained", "keep_in_no_image", "keep_generator",
+                      "keep_generator_body", "keep_generator_limit", "keep_no_code", "keep_exception", "keep_instance_edge", "keep_recursion")
 
 # ── the rules of the list ───────────────────────────────────────────────────
 #
@@ -783,19 +913,12 @@ function has_kept_caller(keep::Keep, mi::Core.MethodInstance)
 end
 
 # Make the ended code of each kept method instance valid again, and put it back in the lists of
-# the callers of its callees. A callee of a method that dispatch does not find gets it in the list
-# of the instance of the method in its place.
+# the callers of its callees.
 function keep!(keep::Keep)
     for mi in keep.kept, ci in keep.cone[mi]
         keep.ended_at[ci] = ci.max_world
         @atomic :monotonic ci.max_world = OPEN
-        isdefined(ci, :edges) || continue
-        Base.Compiler.store_backedges(ci, ci.edges)
-        for (signature, item) in Base.Compiler.ForwardToBackedgeIterator(ci.edges)
-            (item isa Core.MethodInstance && item.def isa Method && !is_current(item.def)) || continue
-            new = find_new_instance(keep, item)
-            new === nothing || Base.Compiler.add_backedge!(ci, signature, new)
-        end
+        isdefined(ci, :edges) && Base.Compiler.store_backedges(ci, ci.edges)
     end
     return nothing
 end
@@ -809,18 +932,6 @@ function list_members_to_compile(keep::Keep)
         (haskey(keep.old, mi) || has_kept_caller(keep, mi)) || continue
         new = find_new_instance(keep, mi)
         new === nothing || push!(found, new)
-    end
-    return found
-end
-
-# The old code of a member of the list, for the test of its summary: each code instance that a kept
-# caller can have read. That is its ended code, or for an instance of a changed method each code
-# instance that was valid at the world before the change.
-function list_old_code(keep::Keep, mi::Core.MethodInstance)
-    haskey(keep.cone, mi) && return keep.cone[mi]
-    found = Core.CodeInstance[]
-    for ci in list_code(mi, keep.world, true)
-        ci.max_world >= keep.world && push!(found, ci)
     end
     return found
 end
@@ -967,47 +1078,144 @@ function get_refined_kind(code::Core.CodeInstance)
     return "keep_refined_other"
 end
 
-# Test the summary of each member of the list that has a kept caller. With `machine_code` (the
-# holder), the new code must also have machine code when the old code has it, with the same form
-# of the entry (`find_form_difference`). The file of a child holds the new code of each member that the child marks, also
-# when the exit compiles the member as another instance, so the holder tests what the child tests.
-# A member that fails ends its kept callers again through the walk of the runtime, which ends
-# each code that depends on them. Answers the method instances that end again.
-function test_summaries!(keep::Keep, machine_code::Bool)
-    failed = Core.MethodInstance[]
-    tested = 0
-    for mi in keep.list
-        has_kept_caller(keep, mi) || continue
-        tested += 1
-        olds = list_old_code(keep, mi)
-        new = find_new_code(keep, mi)
-        reason = isempty(olds) ? "no_old" : new === nothing ? "no_new" : ""
-        for old in olds
-            if isdefined(old, :rettype_const)
-                key = get_refined_kind(old)
-                keep.counts[key] = get(keep.counts, key, 0) + 1
-            end
-            isempty(reason) || continue
-            reason = find_summary_difference(old, new)
-        end
-        if isempty(reason) && machine_code && haskey(keep.old, mi)
-            UInt(getfield(new, :specptr)) == 0 && (reason = "no_new_machine_code")
-            for old in keep.old[mi]
-                isempty(reason) || break
-                reason = find_form_difference(old, new)
-            end
-        end
-        isempty(reason) && continue
-        push!(failed, mi)
-        key = "keep_failed_" * reason
+# Why the new code in the place of the code instance `old` does not answer the questions of
+# its callers as `old` did, or "" when it does: the summaries are equal (`find_summary_difference`).
+# With `machine_code` (the holder), the new code must also have machine code when the old code has
+# it, with the same form of the entry (`find_form_difference`).
+function find_answer_difference(keep::Keep, old::Core.CodeInstance, machine_code::Bool)
+    mi = Base.get_ci_mi(old)
+    new = find_new_code(keep, mi)
+    new === nothing && return "no_new"
+    if isdefined(old, :rettype_const)
+        key = get_refined_kind(old)
         keep.counts[key] = get(keep.counts, key, 0) + 1
-        keep.counts[key] <= 5 && push!(keep.notes, string("failed\t", reason, "\t", mi))
     end
-    keep.counts["keep_tested"] = tested
+    reason = find_summary_difference(old, new)
+    isempty(reason) || return reason
+    (machine_code && haskey(keep.old, mi)) || return ""
+    UInt(getfield(new, :specptr)) == 0 && return "no_new_machine_code"
+    for entry in keep.old[mi]
+        reason = find_form_difference(entry, new)
+        isempty(reason) || return reason
+    end
+    return ""
+end
+
+# Ask the question of each summary again: each code instance that kept code names and that is not
+# valid must have new code with the same answer. The file of a child holds the new code of each member that
+# the child marks, also when the exit compiles the member as another instance, so the holder tests
+# what the child tests. The callers of a callee that fails end again through the walk of the
+# runtime, which ends each code that depends on them. Answers the method instances that end again.
+function test_summaries!(keep::Keep, machine_code::Bool)
+    answers = Base.IdDict{Any, String}()   # each code instance that kept code names and that is not valid: the difference
+    failed = Base.IdSet{Any}()
+    for mi in keep.kept, ci in keep.cone[mi]
+        isdefined(ci, :edges) || continue
+        edges = ci.edges
+        for i in 1:length(edges)
+            isassigned(edges, i) || continue
+            item = edges[i]
+            (item isa Core.CodeInstance && !haskey(answers, item) && !is_valid_code(item)) || continue
+            reason = find_answer_difference(keep, item, machine_code)
+            answers[item] = reason
+            isempty(reason) && continue
+            callee = Base.get_ci_mi(item)
+            push!(failed, callee)
+            key = "keep_failed_" * reason
+            keep.counts[key] = get(keep.counts, key, 0) + 1
+            keep.counts[key] <= 5 && push!(keep.notes, string("failed\t", reason, "\t", callee))
+        end
+    end
+    keep.counts["keep_tested"] = length(answers)
     keep.counts["keep_failed"] = length(failed)
-    ended = end_callers_again!(keep, failed)
+    ended = end_callers_again!(keep, collect(Any, failed))
     keep.counts["keep_ended_again"] = length(ended)
     return ended
+end
+
+# The valid entry for the entry `item` of a record: `item` when the program still has it, else the
+# code, the instance or the method in its place. `nothing` when the program has none.
+function find_valid_entry(keep::Keep, @nospecialize(item))
+    if item isa Core.CodeInstance
+        return is_valid_code(item) ? item : find_new_code(keep, Base.get_ci_mi(item))
+    elseif item isa Core.MethodInstance
+        return item.def isa Method && !is_current(item.def) ? find_new_instance(keep, item) : item
+    elseif item isa Method
+        return find_current_method(keep.current, item)
+    end
+    return item
+end
+
+# The edges `edges` with the valid entry in the place of each entry. Answers `edges` itself when
+# each entry is valid, and `nothing` when an entry has no valid one. `came` gets each method
+# instance that the edges name now and did not name before.
+function find_current_edges(keep::Keep, edges::Core.SimpleVector, came::Base.IdSet{Any})
+    entries = nothing
+    for i in 1:length(edges)
+        isassigned(edges, i) || return nothing
+        item = edges[i]
+        valid = find_valid_entry(keep, item)
+        valid === item && continue
+        valid === nothing && return nothing
+        entries === nothing && (entries = Any[edges...])
+        entries[i] = valid
+        named = valid isa Core.CodeInstance ? Base.get_ci_mi(valid) : valid
+        before = item isa Core.CodeInstance ? Base.get_ci_mi(item) : item
+        named === before || push!(came, named)
+    end
+    return entries === nothing ? edges : Core.svec(entries...)
+end
+
+# The trace `trace` with the instance of the method in its place for each run of a generator.
+# Answers `trace` itself when each instance is valid.
+function find_current_trace(keep::Keep, trace)
+    entries = nothing
+    for (i, read) in enumerate(trace.generated)
+        valid = find_valid_entry(keep, read.instance)
+        (valid === read.instance || valid === nothing) && continue
+        entries === nothing && (entries = Any[trace.generated...])
+        entries[i] = Base.Compiler.GeneratedRead(valid, read.kind, read.value)
+    end
+    entries === nothing && return trace
+    return Base.Compiler.ReadTrace(trace.copies, trace.values, Core.svec(entries...), trace.globals)
+end
+
+# Make the record of each kept code instance current: each entry that the change ended or replaced
+# gets the valid one in its place. The test of the summaries proved that the answers are equal, so the
+# new entry is true. Then Julia's own walk finds the code at the next change of that entry. Code with
+# an entry that has no valid one ends again.
+function make_records_current!(keep::Keep)
+    edges_set = traces_set = 0
+    lacking = Core.CodeInstance[]
+    came = Base.IdSet{Any}()
+    for mi in keep.kept, ci in keep.cone[mi]
+        (ci.max_world == OPEN && isdefined(ci, :edges)) || continue
+        empty!(came)
+        edges = find_current_edges(keep, ci.edges, came)
+        if edges === nothing
+            push!(lacking, ci)
+            continue
+        end
+        if edges !== ci.edges
+            @atomic :release ci.edges = edges
+            edges_set += 1
+            for (signature, item) in Base.Compiler.ForwardToBackedgeIterator(edges)
+                item in came && Base.Compiler.add_backedge!(ci, signature, item)
+            end
+        end
+        trace = find_read_trace(ci)
+        trace === nothing && continue
+        current = find_current_trace(keep, trace)
+        current === trace && continue
+        ci.analysis_results = Base.Compiler.replace_read_trace(ci.analysis_results, current)
+        traces_set += 1
+    end
+    for ci in lacking
+        ci.max_world == OPEN && ccall(:jl_invalidate_code_instance, Cvoid, (Any, UInt), ci, keep.ended_at[ci])
+    end
+    keep.counts["keep_records_edges_set"], keep.counts["keep_records_traces_set"] = edges_set, traces_set
+    keep.counts["keep_records_lacking"] = length(lacking)
+    return nothing
 end
 
 # The way back for each member of `members`: its kept callers end again through the walk of the
@@ -1188,8 +1396,8 @@ end
 
 # The keep in a holder, after the install of a file of changes and before the stock check of its
 # code. `world` is the world before the load, `replaced` the methods replaced before it, `set` the
-# bindings that the apply of the child set, and `internal` the code instances of the file.
-function keep_in_holder!(facts::Dict{String, Int}, world::UInt, replaced::Base.IdSet{Any}, set::Base.IdSet{Any},
+# globals that the apply of the child set, and `internal` the code instances of the file.
+function keep_in_holder!(facts::Dict{String, Int}, world::UInt, replaced::Base.IdSet{Any}, set::SetGlobals,
                          internal::Vector{Any}, out::String)
     started = time_ns()
     keep = compute_keep(world, find_changed(replaced), set)
@@ -1208,6 +1416,9 @@ function keep_in_holder!(facts::Dict{String, Int}, world::UInt, replaced::Base.I
     no_jump = write_jumps!(keep)
     end_file_code!(keep, internal, no_jump)
     facts["keep_jump_us"] = round(Int, (time_ns() - started) / 1000)
+    started = time_ns()
+    make_records_current!(keep)
+    facts["keep_records_us"] = round(Int, (time_ns() - started) / 1000)
     without = 0
     for mi in keys(keep.old)
         new = find_new_code(keep, mi)
@@ -1231,7 +1442,8 @@ function install_with_keep!(facts::Dict{String, Int}, restored::Core.SimpleVecto
     for x in internal
         x isa Core.CodeInstance && x.min_world < now && (@atomic x.min_world = now)
     end
-    set = get_set_bindings(Base.invokelatest(getglobal, mod, :SET)::Vector{Any})
+    changes_unmark_methods!(internal)
+    set = get_set_globals(Base.invokelatest(getglobal, mod, :SET)::Vector{Any})
     keep_in_holder!(facts, world, replaced, set, internal, out)
     code = valid = 0
     for x in internal
