@@ -3,6 +3,9 @@
 - `the-compiler-server-meets-its-requirements.md`: the overview of how the package meets the
   requirements of `documentation/requirement/requirements.md`, mechanism by mechanism, and in
   which order.
+- `each-need-of-the-agentic-cycle-has-an-upstream-item.md`: the list of the changes that an
+  efficient development cycle of coding agents needs in Julia and Revise, with the issue or the
+  pull request of each one, the notes, and the drafts that are ready to post.
 - The analysis of one compile that the processes of a machine share is a design document in
   discussion: `documentation/design/shared-compile.md`.
 - `the-probes-show-whether-the-shared-compile-holds.md`: the probes that try the claims of the

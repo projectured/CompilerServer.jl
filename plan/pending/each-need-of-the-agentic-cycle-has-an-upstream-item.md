@@ -1,0 +1,240 @@
+# Each need of the agentic cycle has an upstream item
+
+> **Status (2026-12-15):** in work. The owner asked for an issue or a pull request for each change
+> that an efficient development cycle of coding agents needs. The owner posts each text.
+
+**Goal:** each need has an item in Julia or in Revise, so this package gets smaller. It can become
+empty when upstream covers each need in its own way.
+
+**Rules for a text:** start with the problem, not with our solution. Use one script that runs on
+official builds, and show its output. Search for duplicates first. End with the disclosure of the
+AI tool, because the contribution rules of Julia ask for it.
+
+## The list
+
+| # | Need | Where | Item | State |
+| --- | --- | --- | --- | --- |
+| 1 | An edit compiles only the code that depends on it | Julia | [#65716](https://github.com/JuliaLang/julia/issues/65716) | posted |
+| 2 | Worktrees share package caches | Julia | [#65717](https://github.com/JuliaLang/julia/issues/65717) | posted |
+| 3 | An edit does not rebuild its whole package and each package above it | Julia | [#65735](https://github.com/JuliaLang/julia/issues/65735) | posted |
+| 4 | A small edit in a low-level package of a large program does not stop the sharing of memory | Julia | issue to post | to write again; needs a measure on a large public program |
+| 5 | A clean process starts from a loaded and compiled state (`fork`, in a limited form) | Julia | discussion or issue to post | first draft exists |
+| 6 | The compiled code of a session survives the end of the session | Julia | issue to post | a text of November exists, not sent |
+| 7 | Worktrees share the object cache of the JIT | Julia | issue to post | needs a test first |
+| 8 | A changed macro or constant reaches the code that used it | Revise | issue to post | needs a test first; Revise #20 is closed |
+| 9 | The code of replaced methods is freed | Julia | [#14495](https://github.com/JuliaLang/julia/issues/14495) | open since 2015, not ours |
+| 10 | Exceptions stay fast in a long session | Julia | [#65482](https://github.com/JuliaLang/julia/issues/65482) | open; [#62395](https://github.com/JuliaLang/julia/pull/62395) closes it |
+| 11 | Two builds of the same sources give the same image | Julia | [#63149](https://github.com/JuliaLang/julia/issues/63149), [#63150](https://github.com/JuliaLang/julia/pull/63150) | rebased, with a fourth commit; pushed 2026-12-15, the CI is green |
+| 12 | A full collection does not write to the whole heap (`GC.freeze`) | Julia | comment on [#56646](https://github.com/JuliaLang/julia/issues/56646) | that issue is closed; needed only with item 5 |
+| 13 | The peak of the memory is low when Julia compiles a package or writes a system image | Julia | issue to post | to write; needs a measure first |
+| 14 | The GC heap stays small after much compilation | Julia | issue to post | the draft is at the end of this file, not posted |
+| 15 | An edit tells which tests it can reach, and only those run | Julia, the standard library Test | issue to post | to write; no existing issue found |
+
+## The end state
+
+If the items are done, Revise applies the edit and Julia compiles only the code that depends on it.
+CompilerServer.jl only holds the processes and starts compiler children, tests and applications. Its
+own store, file format, evaluation of changes and rules for valid code are then not necessary. This
+is an estimate, not a measure.
+
+- The core is items 1, 5, 6, 8, 12 and 15. Items 9, 10 and 14 keep long-lived processes healthy. Items 2,
+  3, 7, 11 and 13 mostly help people who do not use the holder tree.
+- The record of the calls that each test makes can move to the test framework of Julia (item 15).
+  CompilerServer.jl then only reads it. The record has two uses: it tells which tests an edit can
+  reach, and it tells which code to compile for them. In the kernel sample, a medium edit took 61 s
+  without it and 7 s with it.
+- A small edit can have about the same speed as now. A medium and a large edit depend on item 1. In
+  the platform sample, our way to keep valid code lowered them from about 17.5 to 8 s and from about
+  35 to 18 s.
+
+**Gaps in the list for this end state:**
+
+- Revise must apply the difference between two folders, because a holder has the code of the main
+  branch and the edit is in another worktree.
+- The code of tests needs a low optimization level. Our Julia branch does this for images, and it
+  lowered the large edit from about 19 to 15 s.
+- The compiler child must be able to start threads after `fork`.
+
+## Notes
+
+- **Item 3:** [#64480](https://github.com/JuliaLang/julia/pull/64480) (draft) reuses machine code
+  when Julia builds a package image. It covers the LLVM part only.
+- **Item 3, our direction:** keep the old cache files and write a small file on top, with the changed
+  methods and the code that depends on them. The issue only asks if this is possible. The holder tree
+  does it with its file of changes, which loads in 4.4 ms for a small edit and in 35 ms for a large
+  one. Stock Julia blocks it with "Method overwriting is not permitted during Module precompilation".
+  The same mechanism helps items 4 and 6. It does not run code again that ran during the precompile,
+  for example an expanded macro or a computed constant.
+- **Item 4:** four sessions of DataFrames, each ran the test file `data.jl` and stays open. The
+  table gives the sum of Pss. Three of the four worktrees have an edit in
+  DataFrames, the package at the top, and it makes no difference.
+
+  | | 1.14.0-beta2 | nightly 1.15.0-DEV.1290 |
+  | --- | --- | --- |
+  | one session | 786 MB | 814 MB |
+  | four sessions, one worktree | 2,618 MB | 2,452 MB |
+  | four sessions, four worktrees | 2,576 MB | 2,330 MB |
+
+  On the nightly, each further session needs about 550 MB: 450 MB of anonymous memory, 85 MB of
+  image pages that the process wrote to, and 10 MB of other memory.
+- **Item 4, the case that the issue must show:** [#64840](https://github.com/JuliaLang/julia/pull/64840)
+  lets processes share the pages of the same image file. An edit in a low-level package makes a new
+  file for each package above it. So two worktrees share nothing of those packages, not even the
+  machine code that did not change. Item 4 is the memory side of item 3.
+
+  | Case | Images that #64840 shares | What `fork` adds |
+  | --- | --- | --- |
+  | no edit | most pages | heap, JIT code |
+  | an edit in a package at the top | all except one file | heap, JIT code |
+  | an edit in a low-level package of a large program | almost only the system image | all that the edit does not reach |
+
+- **Item 4, the example:** DataFrames is too small. Only five packages are above DataAPI, and an
+  edit there adds only about 15 MB for each process. The example must be a large public program, for
+  example Makie with an edit in a package below it. It must only load the packages, because the free
+  space of the GC (item 14) hides the effect when tests run. Not measured yet.
+- **Item 5, where `fork` wins:** the memory of a child depends on the effect of the edit, not on the
+  size of the program. The child also does not build or load the packages again. Three limits:
+  - The effect of an edit can be large, for example a changed struct or a small inlined function.
+    Item 1 makes it smaller.
+  - A full collection in the child writes to the shared pages. Item 12 prevents this.
+  - `fork` is not the only solution. If Julia wrote only the changed code to a small new image on top
+    of the old one (a solution of item 3), the old files would stay shared. This also works on Windows
+    and after the process ends, but it does not share the heap and the JIT code.
+- **Item 5, an open question:** three idle worktree sessions of the platform sample need about 1 GB
+  with the holder tree, and 8.6 GB without it. A part of this gain can come from item 14, because the
+  test parts compile in children that end. The size of that part is not known.
+- **Item 14:** the largest part of a warm session is free space in the GC heap, between a few live
+  objects in each page. It is not a regression. The GC log gives these numbers after a full
+  collection:
+
+  | Example | Version | Live objects | Heap | Live part |
+  | --- | --- | --- | --- | --- |
+  | 100 small test steps, no package | 1.12.7 | 27 MB | 179 MB | 15 % |
+  | 100 small test steps, no package | 1.14.0-beta2 | 29 MB | 199 MB | 15 % |
+  | 100 small test steps, no package | nightly 1.15.0-DEV.1290 | 31 MB | 207 MB | 15 % |
+  | DataFrames, after the test file `data.jl` | nightly 1.15.0-DEV.1290 | 61 MB | 305 MB | 20 % |
+
+  The GC also keeps some empty pages on purpose
+  ([#64040](https://github.com/JuliaLang/julia/pull/64040)), but only 36 MB of them in the DataFrames
+  example. `--heap-size-hint=100M` lowers the heap of the small example from 207 to 92 MB, and its
+  time goes from 3.9 to 4.6 s. This is a workaround that the sessions of today can use.
+- **Item 15, the idea of the owner:** the record of the code that each test reaches belongs to the
+  test framework of Julia, so an edit can tell which tests must run. If the result of a test depends
+  only on its code and its arguments, this can be fully automatic.
+  - Julia knows more than a tool that reads line coverage: it tracks which compiled code depends on
+    which methods, also when a new method takes over a call. An edit reaches a test when it makes code
+    stale that the test called.
+  - Calls with dynamic dispatch are missing there, so a record at run time is necessary.
+    `--trace-compile` is not enough, because it does not write a call whose code was already compiled.
+  - The holder tree does this with the record of the calls. In the platform sample, the small change
+    reaches 0 of 10 test parts, the medium change 6, and the large change 10.
+- **Item 15, how automatic it can be:**
+  - Without risk: Test lists the tests that an edit reaches, and a person or an agent decides.
+  - Automatic: Test skips the other tests and keeps their result of before. This is correct only for a
+    test that reads nothing but its code and its arguments. Files, the clock, the network, environment
+    variables, random numbers and the state that another test left are also inputs.
+  - Julia can prove this by its effect analysis only for simple code. For other tests, the test needs a
+    declaration, or Julia must record these inputs too. The test cache of Go does the second for files
+    and environment variables.
+- **Item 15, related work:** [#59437](https://github.com/JuliaLang/julia/pull/59437) and
+  [#33672](https://github.com/JuliaLang/julia/pull/33672) (both open) run only the testsets that the
+  user names. This is the other half: a way to run the tests that the record selects. The first issue
+  must ask only for the list of the reached tests. The maintainers can prefer a package for the choice
+  of the tests, but the record of the calls needs Julia.
+- **Items 4 and 5 are separate.** Item 4 is the problem. Item 5 is a mode of operation that solves
+  it, and that also gives a run with no state of earlier runs and a start in milliseconds.
+- **Item 5, the limited form:** the maintainers refused general support for `fork`
+  ([#8295](https://github.com/JuliaLang/julia/issues/8295)). xal-0 wrote in
+  [#63152](https://github.com/JuliaLang/julia/pull/63152): "I don't think we should take this unless
+  we have a good reason to support fork()ing a Julia process". So a limited form with a good reason
+  is open for discussion.
+  - The parent has one thread. It only loads code, compiles and forks. Julia can stop with an error
+    when the parent does not meet this.
+  - The child gets its own event loop, JIT memory and random seeds, and it can start threads.
+  - Linux only at first.
+  - The risk: the limited form can break when Julia changes, so it needs a small promise and a test
+    in Julia, not only a patch.
+  - Post it after the issue of item 4, because that issue gives the reason.
+- **Item 5:** `jl_reinit_forked_child` of our branch was made for a JIT that writes through
+  `/proc/self/mem`. On the nightly, the JIT code is in a shared memory file. There, a child and its
+  parent overwrite the code of each other.
+- **Item 11:** the branch `pr-reproducible-image-code-rebased` of `julia-reproducible-images` is on
+  the master of 2026-12-15. The three commits of the pull request were not enough: the table of the
+  functions also had the order of the addresses. A fourth commit (`df011bf919`) sorts it by name.
+  Now each text object of two builds is equal (three comparisons). The data heap still differs.
+- **Item 13:** upstream works on the part of LLVM now.
+  [#63363](https://github.com/JuliaLang/julia/pull/63363) made the peak smaller (merged 2026-09-30).
+  [#63531](https://github.com/JuliaLang/julia/pull/63531) is open: it frees the heap before LLVM
+  compiles. No issue that is open names the whole peak. A measure on 1.14.0-beta2 and on the
+  nightly must show first what remains.
+- **Item 3:** the build id of a module is a random number, so each rebuild makes the packages above
+  it stale. [#63568](https://github.com/JuliaLang/julia/pull/63568) (open) makes the build id the
+  checksum of the cache file. With item 11, a rebuild that gives the same content can then leave the
+  packages above it valid. This covers a comment, but not a changed function body.
+
+## What has no place upstream
+
+- The server that holds the processes and starts the runs.
+
+## Drafts that are ready to post
+
+### Item 14: the GC heap
+
+Not posted yet (2026-12-15). Not tested: that short-lived objects of the compiler cause the free
+space. The draft only asks about it.
+
+**Title:** After much compilation, 85% of the GC heap is free space that stays in the process
+
+````markdown
+In a session that compiled much code, for example because it ran some tests, live objects fill only a small part of the GC heap. A full collection frees the other objects, but the process keeps the memory, because most pages still hold a few live objects.
+
+```julia
+using Test
+
+# each step defines a type and runs a few tests with it
+for n in 1:100
+    T = Symbol("T", n)
+    @eval begin
+        struct $T; a::Int; b::String; end
+        Base.isless(x::$T, y::$T) = x.a < y.a
+        v = [$T(3, "c"), $T(1, "a"), $T(2, "b")]
+        @test sort(v)[1].a == 1
+        @test occursin("a", repr(v))
+        @test Dict(x => x.a for x in v)[v[1]] == 3
+    end
+end
+
+GC.gc()
+println("live objects: ", Base.gc_live_bytes() / 2^20, " MB"); flush(stdout)
+GC.enable_logging()
+GC.gc()
+```
+
+On 1.15.0-DEV.1290:
+
+```
+live objects: 31.44074249267578 MB
+
+GC: pause 14.91ms. collected 2.367874MB. full recollect
+Heap stats: bytes_mapped 256.06 MB, bytes_resident 256.06 MB,
+heap_size 204.24 MB, heap_target 290.73 MB, Fragmentation 0.154
+```
+
+It is not a regression:
+
+| | live objects | `heap_size` | live part |
+| --- | --- | --- | --- |
+| 1.12.7 | 27 MB | 179 MB | 15% |
+| 1.14.0-beta2 | 29 MB | 199 MB | 15% |
+| 1.15.0-DEV.1290 | 31 MB | 207 MB | 15% |
+
+With 400 steps in place of 100, 106 MB of 527 MB are live. After the test file `data.jl` of DataFrames, it is 61 MB of 305 MB. Empty pages that the GC keeps on purpose (#64040) are only 36 MB of memory in that case.
+
+Later allocations can use the free space, so this is not a leak. But it is a cost for each process. With agentic development, several coding agents work on one machine, and each keeps a warm session that waits most of the time. The free space in the GC heap is then the largest part of the private memory of each session.
+
+`--heap-size-hint=100M` helps: the heap of this example is then 92 MB in place of 207 MB, and the run takes 4.6 s in place of 3.9 s. But the user must know the option and find a good value.
+
+Could the GC heap stay denser in this case, for example if objects that the compiler needs only for a short time had their own pages? Or is this a limit of a GC that does not move objects (#56819)?
+
+Disclosure: I used a generative AI tool (Claude) for the measurements and this text.
+````
