@@ -342,6 +342,17 @@ test runs two worktrees at the same time, each with other edits and in a holder 
 child and each call read the files of its own worktree at the path of the tree, with no network, and each
 program is that of a new process.
 
+#### T1: point 5, what the first states of the replay show (2026-12-16)
+
+The replay of the 100 commits runs. Two findings came before its end:
+
+- **The replay measures old sources.** 97 of the 100 commits are from before `8982cf753`, the commit that took
+  the last loops out of `source/` and `package/`. The first four refused states each name such a loop, or a
+  loop with `@eval` in a test file.
+- **The apply takes most of the time of an edit,** 10 to 165 s. The owner asked for a plan:
+  [the apply evaluates only what an edit touched](the-apply-evaluates-only-what-an-edit-touched.md). It is
+  written and not approved. It comes before T2, and it repeats the replay with the new apply.
+
 ### T2 Many edits in one worktree
 
 1. The holder takes file after file, and P2 replaces it at its limit.

@@ -103,10 +103,14 @@
   decides from that record only. It repaired the four faults that stopped step T1 of the next plan.
   The load of a file of changes takes up to 15 % more time, which the owner accepted.
 - `the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md`: approved by the
-  owner (2026-12-15), stopped in T1 by its section 5 for the second time: the compiler child can
-  compute a constant with the old body of a function. It brings the tree of holders from the study into the package, so that
+  owner (2026-12-15), T1 is in work: two rules of the compiler child repaired its second stop, and the
+  replay of real commits runs. It brings the tree of holders from the study into the package, so that
   `tool/run-tests.jl` of projectured-julia uses it in the edit loop and before a land, for the
   suites of the kernel and the platform. Its map is `documentation/design/edit-to-result.md`.
+- `the-apply-evaluates-only-what-an-edit-touched.md`: written on 2026-12-16 on the ask of the owner,
+  not approved. The first work after an edit evaluates 1,921 expressions again, and takes 10 to 165 s.
+  With the rule "the top level of the sources only declares", a record of what each expression used is
+  enough, so an edit evaluates only the expressions that it touched.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its
