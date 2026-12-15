@@ -98,8 +98,8 @@
   part takes 2.4 to 2.6 s, each part gives the same result, and the last result of the medium and
   the large change comes 3.2 to 3.7 s earlier. The text is in the study `holder-tree`, "The waits
   of a workload".
-- `the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md`: written 2026-12-15, not
-  approved. It brings the tree of holders from the study into the package, so that
+- `the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md`: approved by the
+  owner (2026-12-15), T1 in work. It brings the tree of holders from the study into the package, so that
   `tool/run-tests.jl` of projectured-julia uses it in the edit loop and before a land, for the
   suites of the kernel and the platform. Its map is `documentation/design/edit-to-result.md`.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its

@@ -1,6 +1,6 @@
 # The tree of holders runs the tests of the kernel and the platform
 
-> **Status (2026-12-15): written, not approved. Nothing is implemented.**
+> **Status (2026-12-15): approved by the owner ("yes, implement the plan"). T1 is in work.**
 
 The map is [edit-to-result.md](../../documentation/design/edit-to-result.md). It says which process
 does each step from a saved edit to a test result, and what is missing. This plan builds what is
@@ -121,8 +121,11 @@ a worktree, and on a local branch `definition-places` of Julia. Each Julia run i
 3. The compiler child uses the apply of `src/`, for each tracked package of the root.
 4. A fork of a holder enters the sandbox of a worktree. A test shows that two worktrees at the same
    time each read their own file at the neutral path.
-5. Replay the states of the 268 commits, in order. For each state, record: a file took it, or the
-   reason why not.
+5. Replay the states of the newest 100 of the 268 commits, in order. For each state, record: a file
+   took it, or the reason why not. The replay ends at the 21st state that no file took, because the
+   bar is then lost. (The plan had all 268. The owner asked on 2026-12-15 whether that takes
+   forever. An estimate gives about 3.5 hours for 268 and about 1.5 hours for 100, and T2 needs
+   100.)
 6. At every tenth state that a file took, and at the last one, compare the program with a fresh
    load of the same sources (`src/oracle.jl`).
 
