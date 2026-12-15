@@ -67,12 +67,28 @@ The first goal of each group has the highest priority.
 - Request-to-result latency and run-time performance: a lower optimization level compiles faster and
   runs slower.
 
+## What Julia 1.14 already has
+
+Stock Julia in this document is 1.14. It has an **object cache for the JIT**
+([#61527](https://github.com/JuliaLang/julia/pull/61527)), which is on by default. The object files
+are in one database in the depot, and all processes that use the depot share it. The key is a hash
+of the LLVM module before optimization.
+
+- **What it saves:** the LLVM optimization and the generation of machine code, when a later process
+  compiles the same module. Inference and the generation of LLVM IR still run.
+- **Package images do not use it.** A writer of a package image sends all its functions through LLVM
+  again. The open draft [#64480](https://github.com/JuliaLang/julia/pull/64480) adds this.
+- **Checkouts do not share the code of their own packages.** The module holds debug information with
+  the absolute path of the source file and the line numbers. So the same function in another checkout
+  has another key, and so does a function that moved by one line.
+
 ## Current issues
 
 ### Plain stock Julia (a new process for each run)
 
-- **JIT code dies with the process.** Each run infers and compiles again whatever the package images
-  do not cover, even when nothing changed since the last run.
+- **Inference results die with the process.** Each run infers again, and generates LLVM IR again, for
+  whatever the package images do not cover, even when nothing changed since the last run. The object
+  cache of the JIT saves only the LLVM work after that.
 - **The unit of caching is the package.** An edit of one method body recompiles its whole package,
   and then every package that depends on it, because a cache is valid only for the exact builds of
   its dependencies.
@@ -89,8 +105,9 @@ The first goal of each group has the highest priority.
 - **Invalidation does not check whether anything changed for the caller.** A new method body
   invalidates its callers transitively, even when its inferred return type and effects stay the
   same. After an edit in low-level code, a warm session compiles much of the program again.
-- **The new code stays in the session.** It goes into no cache, so two sessions with the same edit
-  both compile it, and a restart loses it.
+- **The new code goes into no package image.** The object cache of the JIT keeps its machine code, but
+  a restarted session infers it again. A session in another checkout with the same edit also compiles
+  it again, because the path of the source file is part of the key.
 - **A process holds one version of the program.** Each checkout needs its own session with a full
   copy of the loaded program, and concurrent runs in one checkout need several. Sessions also grow,
   because the code of replaced methods is not freed.
@@ -119,6 +136,11 @@ The first goal of each group has the highest priority.
   store that all processes and checkouts share. A build takes the object when nothing that the code
   depends on has changed, and only the rest goes through LLVM. This saves CPU time. It does not
   lower the latency alone, because each process still loads and infers.
+  - Difference from the object cache of the JIT in 1.14: it serves the writers of package images and
+    of application images. It finds an object by the place of the method in its package, not by an
+    absolute path, so checkouts share the objects. Then it checks the source and the dependencies. A
+    hit also skips the generation of LLVM IR. Both caches have one limit in common: the line number
+    is part of the key, so a function that moved by one line is compiled again.
   - Addresses: the package as the unit of caching, checkouts that do not share caches.
 - **Deltas on top of an image.** An edit becomes a small package image with only the new methods and
   their code. The stock loader loads it on top of the existing image.
