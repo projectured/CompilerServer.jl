@@ -1361,6 +1361,14 @@ function changes_readers!(found::Base.IdSet{Method}, mod::Module, binding::Core.
     return found
 end
 
+# The garbage that an install leaves before it collects it.
+const CHANGES_GARBAGE_LIMIT = 16 * 1024 * 1024
+
+# When a name of a module gets another meaning, Julia unpacks the source of each method of the module to
+# find its readers. That is about 14 MB for a module with 320 methods, for each name, and a process
+# keeps the pages of its garbage. A holder pays for them with memory of its own.
+changes_collect_garbage!() = (Base.gc_num().allocd > CHANGES_GARBAGE_LIMIT && GC.gc(false); nothing)
+
 """
     changes_install!(mod::Module)
 
@@ -1431,14 +1439,17 @@ function changes_install!(mod::Module)
             end
             now = Base.isexported(m, name) ? :export : Base.ispublic(m, name) ? :public : :none
             now === visibility || Base.set_binding_visibility!(m, name, visibility)
+            changes_collect_garbage!()
         end
         for entry in removals
             m, name, how = entry[1]::Module, entry[2]::Symbol, entry[3]::Symbol
             how === :exported ? Base.set_binding_visibility!(m, name, :none) : Base.delete_binding(m, name)
+            changes_collect_garbage!()
         end
         for entry in shown
             m, name, how = entry[1]::Module, entry[2]::Symbol, entry[3]::Symbol
             changes_shows(m, name) === how || Base.set_binding_visibility!(m, name, how)
+            changes_collect_garbage!()
         end
         # Julia computes the meaning of a settled name now, from the used
         # modules and the exports of now.
@@ -1630,6 +1641,7 @@ function changes_warm()
     precompile(changes_install_restored!, (Core.SimpleVector,))
     precompile(changes_install!, (Module,))
     precompile(changes_readers!, (Base.IdSet{Method}, Module, Core.Binding))
+    precompile(changes_collect_garbage!, ())
     precompile(changes_build, (String, String, String))
     precompile(changes_main, (Vector{String},))
     precompile(rc_in_copy, (Any, String))
