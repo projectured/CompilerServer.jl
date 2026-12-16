@@ -48,22 +48,36 @@ function (work::InferWork)()
     end
 end
 
-# Infer the method instances `marked` on `count` threads. The inference keeps the source of each one
-# in its cache, so the exit finds it there and only makes the machine code.
+# How many method instances a child infers before it gives its free memory back.
+const INFER_GROUP = 400
+
+# Collect the garbage and give the free memory of the C library back to the system. The inference on many threads
+# leaves many times the live memory there: after 3,717 instances, a child had 13.2 GB with 1.2 GB of live objects.
+function return_memory!(is_full::Bool)
+    GC.gc(is_full)
+    ccall(:malloc_trim, Cint, (Csize_t,), 0)
+    return nothing
+end
+
+# Infer the method instances `marked` on `count` threads, one group after the other. The inference keeps the source of
+# each one in its cache, so the exit finds it there and only makes the machine code.
 function infer_marked!(marked::Vector{Core.MethodInstance}, count::Int)
     isempty(marked) && return nothing
     Threads.nthreads(:default) == 1 && add_threads!(count, 0)
-    work = InferWork(marked, Threads.Atomic{Int}(1), Base.get_world_counter())
     ccall(:jl_set_type_infer_preserve_ir, Cvoid, (Int8,), 1)
-    tasks = Task[]
-    for _ in 1:count
-        task = Task(work)
-        task.sticky = false
-        schedule(task)
-        push!(tasks, task)
-    end
-    for task in tasks
-        wait(task)
+    for start in 1:INFER_GROUP:length(marked)
+        work = InferWork(marked[start:min(end, start + INFER_GROUP - 1)], Threads.Atomic{Int}(1), Base.get_world_counter())
+        tasks = Task[]
+        for _ in 1:count
+            task = Task(work)
+            task.sticky = false
+            schedule(task)
+            push!(tasks, task)
+        end
+        for task in tasks
+            wait(task)
+        end
+        length(marked) > INFER_GROUP && return_memory!(false)
     end
     ccall(:jl_set_type_infer_preserve_ir, Cvoid, (Int8,), 0)
     return nothing
@@ -312,6 +326,7 @@ function write_changes!(holder::Holder, out::String, names::Vector{String}, fact
         write(joinpath(out, "keep-child.tsv"), join(keep.notes, '\n') * "\n")
         merge!(facts, keep.counts)
     end
+    length(lacking.instances) > INFER_GROUP && return_memory!(true)
     facts["infer_ms"] = round(Int, (time_ns() - started) / 1e6)
     facts["file_methods"], facts["file_code"], facts["calls_marked"], facts["calls_left"] =
         length(selection.methods), length(selection.code), length(lacking.signatures), length(left.signatures)
