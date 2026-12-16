@@ -26,9 +26,9 @@ AI tool, because the contribution rules of Julia ask for it.
 | 10 | Exceptions stay fast in a long session | Julia | [#65482](https://github.com/JuliaLang/julia/issues/65482) | open; [#62395](https://github.com/JuliaLang/julia/pull/62395) closes it |
 | 11 | Two builds of the same sources give the same image | Julia | [#63149](https://github.com/JuliaLang/julia/issues/63149), [#63150](https://github.com/JuliaLang/julia/pull/63150) | rebased, with a fourth commit; pushed 2026-12-15, the CI is green |
 | 12 | A full collection does not write to the whole heap (`GC.freeze`) | Julia | comment on [#56646](https://github.com/JuliaLang/julia/issues/56646) | that issue is closed; needed only with item 5 |
-| 13 | The peak of the memory is low when Julia compiles a package or writes a system image | Julia | issue to post | the draft is at the end of this file, not posted |
+| 13 | The peak of the memory is low when Julia compiles a package or writes a system image | Julia | [#65762](https://github.com/JuliaLang/julia/issues/65762) | posted 2026-12-16 |
 | 14 | The GC heap stays small after much compilation | Julia | issue to post | the draft is at the end of this file, not posted |
-| 15 | An edit tells which tests it can reach, and only those run | Julia, the standard library Test | issue to post | to write; no existing issue found |
+| 15 | An edit tells which tests it can reach, and only those run | Julia, the standard library Test | issue to post | the draft is at the end of this file, not posted |
 
 ## The end state
 
@@ -144,6 +144,10 @@ is an estimate, not a measure.
     const kept = work(80_000_000, 1)    # or 1000 in place of 1
     GC.gc(); GC.enable_logging(); GC.gc()
     ```
+  - The free space grows with the compiled code. The whole suite of DataFrames in one session leaves
+    1,066 MB free in a heap of 1,735 MB, after 322 s of compilation. In our own project, the kernel and
+    the JSON tests leave 466 MB free in a heap of 749 MB, after 374 s of compilation, and the process
+    has 2.2 GB of private memory.
   - So the size of the problem depends on where the live objects are, not on their number. A change
     that puts the short-lived objects of the compiler on their own pages can help. This is not tested.
   - The whole test suite of JSON on 1.12.7 leaves 427 MB of live objects in a heap of 1,213 MB, 35 %.
@@ -167,6 +171,19 @@ is an estimate, not a measure.
   - Julia can prove this by its effect analysis only for simple code. For other tests, the test needs a
     declaration, or Julia must record these inputs too. The test cache of Go does the second for files
     and environment variables.
+- **Item 15, the measure (2026-12-16):** the suite of DataFrames 1.8.3 on the nightly, with a record of
+  the lines that each testset runs. The short script gives the same counts on 1.14.0-beta2.
+  - The median function is reached by 5 of the 577 testsets. The median of the last 100 commits that
+    changed a function reaches 22 testsets, 4 % of them, and 5 % of the test time. 78 commits reach at
+    most 10 % of the testsets, and 8 reach more than half. This counts the lines of each commit that are
+    still in the release.
+  - The unit must be the testset. By test file, the median commit reaches 7 of 29 files, but these
+    take about half of the time.
+  - Coverage costs little on the nightly: 15 minutes against 14 for the whole suite with two threads.
+    Its limit is what it can see: not a new method, and not a changed constant. The validity of the
+    compiled code shows both, on 1.12.7, 1.14.0-beta2 and the nightly.
+  - `jl_write_coverage_data` appends to a file that exists. A record for each testset needs a new file
+    each time.
 - **Item 15, related work:** [#59437](https://github.com/JuliaLang/julia/pull/59437) and
   [#33672](https://github.com/JuliaLang/julia/pull/33672) (both open) run only the testsets that the
   user names. This is the other half: a way to run the tests that the record selects. The first issue
@@ -208,7 +225,7 @@ is an estimate, not a measure.
   compiles. No issue that is open names the whole peak.
 - **Item 13, the measure (2026-12-15):** the workload is not the peak. After it, the process has only
   0.15 GB for DataFrames. The peak comes later, when Julia infers the whole program, makes its LLVM
-  code and compiles it. The numbers are in the draft at the end of this file.
+  code and compiles it. The numbers are in [#65762](https://github.com/JuliaLang/julia/issues/65762).
   - In the old IDE build on Julia 1.13.4, the LLVM threads added 12 GiB, from 17.6 to 29.5 GiB. Since
     #63363 they add about 1 to 2 GB in the examples, so a newer Julia must lower that part.
   - The compiler server, which compiles in parts, needs 9.6 GiB for the same IDE, against 28 to 30 GiB.
@@ -236,7 +253,7 @@ Not posted yet (2026-12-16). The script and each number were measured on the off
 **Title:** After much compilation, most of the GC heap is free space that stays in the process
 
 ````markdown
-In a session that compiled much code, for example because it ran some tests, live objects fill only a small part of the GC heap. A full collection frees the other objects, but the process keeps the memory, because most pages still hold a few live objects.
+In a session that compiled much code, for example because it ran some tests, live objects fill only 16 to 40% of the GC heap. A full collection frees the other objects, but the process keeps the memory, because most pages still hold a few live objects.
 
 This example runs one test file of DataFrames, which spends 98% of its time in compilation:
 
@@ -266,7 +283,7 @@ Heap stats: bytes_mapped 384.09 MB, bytes_resident 384.09 MB,
 heap_size 318.64 MB, heap_target 453.18 MB, Fragmentation 0.193
 ```
 
-Before the test file, 17 MB of 25 MB are live. The size of the heap changes from run to run, but it is not a regression:
+The size of the heap changes from run to run, but it is not a regression:
 
 | | live objects | `heap_size` in several runs | live part |
 | --- | --- | --- | --- |
@@ -276,7 +293,16 @@ Before the test file, 17 MB of 25 MB are live. The size of the heap changes from
 
 Empty pages that the GC keeps on purpose (#64040) are only 36 MB of this.
 
-Later allocations can use the free space, so this is not a leak. But it is a cost for each process. With agentic development, several coding agents work on one machine, and each keeps a warm session that waits most of the time. In this example, the free space in the GC heap is about half of the private memory of the session.
+The free space grows with the amount of compiled code. This is the nightly again, with more test files of DataFrames in the same session:
+
+| | live objects | `heap_size` | free space | private memory of the process |
+| --- | --- | --- | --- | --- |
+| package loaded | 17 MB | 31 MB | 14 MB | 132 MB |
+| after 3 test files | 71 MB | 380 MB | 309 MB | 639 MB |
+| after 14 test files | 498 MB | 1,241 MB | 743 MB | 2,077 MB |
+| after all 29 test files | 669 MB | 1,735 MB | 1,066 MB | 2,918 MB |
+
+Later allocations can use the free space, so this is not a leak. But it is a cost for each process. With agentic development, several coding agents work on one machine, and each keeps a warm session that waits most of the time. The free space in the GC heap is a third to a half of the private memory of such a session. Five sessions that each ran the whole suite of DataFrames would hold about 5 GB of memory that nothing uses.
 
 `--heap-size-hint=100M` makes the heap smaller, 128 MB, but then the test file takes 16 s in place of 8 s.
 
@@ -285,63 +311,108 @@ Could the GC heap stay denser in this case, for example if objects that the comp
 Disclosure: I used a generative AI tool (Claude) for the measurements and this text.
 ````
 
-### Item 13: the peak memory of a system image
+### Item 15: the tests that an edit can reach
 
 Not posted yet (2026-12-16).
 
-**Title:** Writing a system image needs a peak memory of 17 to 35 times the size of the image
+**Title:** Test: tell which testsets an edit can reach
 
 ````markdown
-Julia needs much memory to write a system image. All of it is in one process, and it grows with the size of the program. For a large application, this decides on which machines a build can run at all.
+After a small edit, Julia does not tell which tests can change their result. A developer runs the whole test suite, which is often slow, or guesses from the names of the files. With agentic development this is a large part of each cycle: a coding agent makes many small edits, and after each one it waits for the whole suite or runs too few tests.
 
-```bash
-mkdir mwe && cd mwe
-export JULIA_IMAGE_THREADS=8
-julia --project=. -e 'using Pkg; Pkg.add(["PackageCompiler", "DataFrames", "CairoMakie"])'
-for packages in 'String[]' '["DataFrames"]' '["CairoMakie"]'; do
-    /usr/bin/time -f "$packages: peak %M kB, time %E" julia --project=. -e "using PackageCompiler
-        create_sysimage($packages; sysimage_path = \"sys.so\", cpu_target = \"native\")"
-    ls -l sys.so
-done
+Most edits reach only a few tests. The suite of DataFrames 1.8.3 has 577 testsets and takes 11 minutes. I recorded which lines of the package each testset runs (the script is at the end), and then ran only the testsets that reach one function:
+
+| edited function | testsets that reach it | time of only these, in a new session |
+| --- | --- | --- |
+| `flatten` | 4 | 8 s |
+| `unstack` | 19 | 17 s |
+| `dropmissing` | 8 | 40 s |
+| `innerjoin` | 31 | 3 min |
+| all | 577 | 11 min |
+
+I also looked at the last 100 commits that changed a function of the package. For the lines of each commit that are still in the release, I counted the testsets that reach the changed functions. The median commit reaches 22 testsets, 4% of them. Only 8 commits reach more than half.
+
+Line coverage can give this record today, but it only sees lines that ran. It misses an edit that adds a method or changes a constant. Julia already tracks these edits for the code that it compiled:
+
+```julia
+const limit = 10
+weight(x) = 1
+check(x) = weight(x) < limit
+
+# is the compiled code of check(::Int) still valid?
+valid() = only(Base.specializations(only(methods(check)))).cache.max_world == typemax(UInt)
+
+check(1);  println(valid())      # true
+other(x) = 2
+println(valid())                 # true
+weight(x::Int) = 2
+println(valid())                 # false: the new method takes over the call
+check(1);  println(valid())      # true: compiled again
+const limit = 20
+println(valid())                 # false: the constant changed
 ```
 
-The peak of the largest process, and the size of the image file:
+The missing part is which compiled code each testset called. I found no option that records it. `--trace-dispatch` writes a call only the first time in a process, so a second testset that makes the same call leaves no trace.
 
-| | 1.14.0-beta2 | 1.15.0-DEV.1290 |
-| --- | --- | --- |
-| no package | 5.9 GB for 170 MB | 4.4 GB for 177 MB |
-| DataFrames | 7.1 GB for 267 MB | 6.5 GB for 282 MB |
-| CairoMakie | 12.5 GB for 735 MB | 13.6 GB for 817 MB |
+With this record, an edit reaches a testset if it makes code invalid that the testset called. Could `Test` keep the record, and list the testsets that the edits in a session can reach?
 
-PackageCompiler is not the cause. Julia alone has almost the same peak when it only writes its own image again:
+`Test` does not need to skip tests by itself. A test can also depend on a file, on the clock or on the state that another test left, so the developer, the agent or the test runner must decide. #33672 and #59437 fit well here, because they run only selected testsets.
+
+<details>
+<summary>The script that counts the testsets for each function</summary>
 
 ```bash
-image=$(julia -e 'print(unsafe_string(Base.JLOptions().image_file))')
-JULIA_IMAGE_THREADS=8 /usr/bin/time -f "peak %M kB" julia --startup-file=no -C native --sysimage="$image" --output-o=sys.o -e 'nothing'
+mkdir reach && cd reach
+julia --project=. -e 'using Pkg; Pkg.add(["DataFrames", "CategoricalArrays", "Combinatorics", "Compat", "DataAPI", "DataStructures", "DataValues", "Dates", "InlineStrings", "IteratorInterfaceExtensions", "Logging", "Markdown", "OffsetArrays", "PooledArrays", "Random", "ShiftedArrays", "SortingAlgorithms", "SparseArrays", "StableRNGs", "Statistics", "TableTraits", "Tables", "Test", "Unicode", "Unitful"])'
+src=$(julia --project=. -e 'using DataFrames; print(joinpath(pkgdir(DataFrames), "src"))')
+julia --project=. --code-coverage=@$src reach.jl    # 10 minutes
 ```
 
-This needs 5.7 GB on 1.14.0-beta2 and 4.3 GB on 1.15.0-DEV.1290.
+```julia
+# reach.jl
+using DataFrames, Dates, InlineStrings, Random, Test    # as the runtests.jl of DataFrames
 
-I stopped the process at the start of each step, for the image with DataFrames on the nightly:
+const reached = Set{String}[]    # for each testset, the lines of DataFrames that it ran
 
-| | memory of the process | live Julia objects |
-| --- | --- | --- |
-| packages loaded | 0.15 GB | 0.02 GB |
-| type inference done | 2.7 GB | 1.2 GB |
-| the same, after a full collection | 2.7 GB | 0.45 GB |
-| LLVM code of the whole program exists | 4.4 GB | 0.45 GB |
-| image data exists, the LLVM threads start | 4.6 GB | 0.45 GB |
-| end | 5.5 GB | |
+function covered_lines()
+    file = tempname() * ".info"
+    ccall(:jl_write_coverage_data, Cvoid, (Cstring,), file)
+    lines = Set{String}()
+    path = ""
+    for line in eachline(file)
+        startswith(line, "SF:") && (path = line[4:end])
+        data = match(r"^DA:(\d+),[1-9]", line)
+        data === nothing || push!(lines, "$path:$(data[1])")
+    end
+    return lines
+end
 
-So two things make most of the peak: about 2.2 GB of the GC heap that holds no live objects, and 1.7 GB of LLVM code, because the code of the whole program exists at the same time.
+# `include` calls this for each expression of a test file
+function record(expr)
+    if Meta.isexpr(expr, :module)
+        return Expr(:module, expr.args[1:2]..., Expr(:block, map(record, expr.args[3].args)...))
+    elseif Meta.isexpr(expr, :macrocall) && expr.args[1] === Symbol("@testset")
+        return quote
+            ccall(:jl_clear_coverage_data, Cvoid, ())
+            $expr
+            push!(Main.reached, Main.covered_lines())
+        end
+    end
+    return expr
+end
 
-#63531 frees the heap before the LLVM threads start. I tried it with a small local fix for the crash that its CI shows now. The memory of the last step is then below 4 GB, but the peak only moves to the moment before it: 6.0 GB in place of 6.5 GB for DataFrames, and 3.9 GB in place of 4.4 GB with no package.
+tests = joinpath(pkgdir(DataFrames), "test")
+for name in eachmatch(r"\"(\w+\.jl)\"", read(joinpath(tests, "runtests.jl"), String))
+    include(record, joinpath(tests, name[1]))
+end
 
-A part of the memory is not necessary. With `JULIA_HEAP_SIZE_HINT=2G`, the peak for DataFrames is 5.4 GB in place of 6.5 GB, and the build takes the same time.
+for edited in (flatten, unstack, dropmissing, innerjoin)
+    lines = Set(join(functionloc(method), ":") for method in methods(edited))
+    println(edited, ": ", count(!isdisjoint(lines), reached), " of ", length(reached), " testsets")
+end
+```
 
-Large applications need much more. An application of ours has about 117,000 functions and an image of 1.8 GB, and its build needs 30 GB on Julia 1.13. An experimental builder that compiles the code in parts needs about 10 GB for almost the same code. With agentic development, several worktrees of one project also build on one machine, and then even a smaller peak is a problem.
-
-Could Julia hold less at the same time here, for example by making the LLVM code in parts, and by giving memory of the heap back before that step? Or is more work planned after #63531?
+</details>
 
 Disclosure: I used a generative AI tool (Claude) for the measurements and this text.
 ````
