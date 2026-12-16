@@ -17,7 +17,7 @@ AI tool, because the contribution rules of Julia ask for it.
 | 1 | An edit compiles only the code that depends on it | Julia | [#65716](https://github.com/JuliaLang/julia/issues/65716) | posted |
 | 2 | Worktrees share package caches | Julia | [#65717](https://github.com/JuliaLang/julia/issues/65717) | posted |
 | 3 | An edit does not rebuild its whole package and each package above it | Julia | [#65735](https://github.com/JuliaLang/julia/issues/65735) | closed by vtjnash on 2026-12-16; upstream works on its own caches, see the notes |
-| 4 | A small edit in a low-level package of a large program does not stop the sharing of memory | Julia | issue to post | to write again; needs a measure on a large public program |
+| 4 | Sessions of a large program share their memory, also when the code differs a little | Julia | issue to post | the draft is at the end of this file, not posted |
 | 5 | A clean process starts from a loaded and compiled state (`fork`, in a limited form) | Julia | discussion or issue to post | first draft exists |
 | 6 | The compiled code of a session survives the end of the session | Julia | issue to post | the draft is at the end of this file, not posted; [#65489](https://github.com/JuliaLang/julia/pull/65489) and [#65672](https://github.com/JuliaLang/julia/pull/65672) cover a part |
 | 7 | Worktrees share the object cache of the JIT, and an edit does not empty a part of it | Julia | issue to post | the draft is at the end of this file, not posted |
@@ -82,21 +82,24 @@ is an estimate, not a measure.
 
   On the nightly, each further session needs about 550 MB: 450 MB of anonymous memory, 85 MB of
   image pages that the process wrote to, and 10 MB of other memory.
-- **Item 4, the case that the issue must show:** [#64840](https://github.com/JuliaLang/julia/pull/64840)
-  lets processes share the pages of the same image file. An edit in a low-level package makes a new
-  file for each package above it. So two worktrees share nothing of those packages, not even the
-  machine code that did not change. Item 4 is the memory side of item 3.
+- **Item 4, the measure with CairoMakie (2026-12-16):** the edit is not the problem. Each session
+  loads CairoMakie and saves one plot. The table gives the sum of Pss.
 
-  | Case | Images that #64840 shares | What `fork` adds |
+  | | 1.14.0-beta2 | nightly 1.15.0-DEV.1290 |
   | --- | --- | --- |
-  | no edit | most pages | heap, JIT code |
-  | an edit in a package at the top | all except one file | heap, JIT code |
-  | an edit in a low-level package of a large program | almost only the system image | all that the edit does not reach |
+  | one session | 757 MB | 823 MB |
+  | four sessions, one checkout | 2,244 MB | 2,351 MB |
+  | four sessions, four checkouts, each with a line in GeometryBasics | 2,379 MB | 2,475 MB |
+  | one loaded session and three idle children of `fork` | 776 MB | 860 MB |
 
-- **Item 4, the example:** DataFrames is too small. Only five packages are above DataAPI, and an
-  edit there adds only about 15 MB for each process. The example must be a large public program, for
-  example Makie with an edit in a package below it. It must only load the packages, because the free
-  space of the GC (item 14) hides the effect when tests run. Not measured yet.
+  - We expected that an edit in a low-level package stops the sharing. It adds only 5 %, because
+    sessions that load the same files also share little.
+  - On the nightly, each session copies 212 of the 294 MB that it uses from the package images. Only
+    the system image has a preferred address. A preferred address for package images alone saves 2 MB,
+    and fixed addresses for all images save 12 MB. The other pages have a pointer to a type, a method
+    instance, a symbol or a function that gets its address when the process runs.
+  - The same edit with Revise in one open session adds about 50 MB on the nightly and 30 MB on the beta.
+  - A child of `fork` crashes on a stock Julia when it makes a plot, so only idle children are measured.
 - **Item 5, where `fork` wins:** the memory of a child depends on the effect of the edit, not on the
   size of the program. The child also does not build or load the packages again. Three limits:
   - The effect of an edit can be large, for example a changed struct or a small inlined function.
@@ -221,6 +224,17 @@ is an estimate, not a measure.
   - The text of November asked for one mechanism: a package image that carries a new body for a method
     of another image. It is not in the new draft, because it is a solution and not the problem. Our
     file of changes needs it only if upstream does not save the code of a session itself.
+  - The scale with our own project, the tests of the kernel, JSON and the platform on our Julia 1.14:
+
+    | Process | Compile time | Hits | Misses |
+    | --- | --- | --- | --- |
+    | first | 1,996 s | 16,739 | 48,161 |
+    | next, object cache of 512 MB (the default) | 2,070 s | | |
+    | the same tests again in that process | 184 s | | |
+    | next, object cache of 8 GB | 602 s | 64,784 | 26 |
+
+    The code needs 650 MB in the cache. With the default size, the next process gets almost nothing from
+    it. A second first process, with more other load on the machine, needed 2,969 s.
 - **Item 7, the measure (2026-12-16):** the key of the object cache is a hash of the LLVM module, and
   the module has the path and the line numbers of the source. With the test file `data.jl` of DataFrames
   on the nightly, a process with a full cache takes 8 s. A comment line at the top of one source file
@@ -289,6 +303,59 @@ is an estimate, not a measure.
 
 ## Drafts that are ready to post
 
+### Item 4: the memory of many sessions
+
+Not posted yet (2026-12-16).
+
+**Title:** Each further session of a large program needs about 500 MB of its own, even when it loads the same files
+
+````markdown
+Two sessions that load the same large program share only a small part of their memory. This sets a limit to the number of coding agents that can work on one machine, because each agent has at least one session of its own.
+
+This script starts one session of CairoMakie, then four at the same time, and adds up their proportional set size (Pss), which counts a shared page only once:
+
+```bash
+mkdir sessions && cd sessions
+julia --project=. -e 'using Pkg; Pkg.add("CairoMakie")'
+cat > session.jl <<'END'
+using CairoMakie
+save("plot-$(getpid()).png", scatter(1:10, rand(10)))
+GC.gc()
+sleep(20)    # until all sessions are ready
+println(match(r"Pss:\s+(\d+)", read("/proc/self/smaps_rollup", String))[1])
+sleep(5)     # until all sessions printed their number
+END
+for n in 1 4; do
+    for i in $(seq $n); do julia --project=. session.jl & done |
+        awk -v n=$n '{ s += $1 } END { print n, "sessions:", int(s / 1024), "MB" }'
+done
+```
+
+With CairoMakie 0.15.17 on Linux:
+
+| | 1.14.0-beta2 | 1.15.0-DEV.1290 |
+| --- | --- | --- |
+| one session | 727 MB | 802 MB |
+| four sessions, the same files | 2,230 MB | 2,351 MB |
+| four sessions, each with another one-line edit in GeometryBasics | 2,379 MB | 2,475 MB |
+
+So a further session costs about 500 MB, and it makes little difference if the sessions run the same code or slightly different code. On the nightly, the 500 MB are:
+
+| | |
+| --- | --- |
+| anonymous memory of the process | 219 MB |
+| pages of the package images that the loader wrote to | 212 MB |
+| pages of the system image that the process wrote to | 64 MB |
+
+#64840 made most of the system image shareable. A fixed address for the package images alone would not do the same for them. I compared their pages in memory with the files: 210 of the 212 MB are pages that have a pointer into the same image, but almost all of them also have a pointer to the system image, or to a type, a method instance, a symbol or a function that gets its address when the process runs. With fixed addresses for all images, only 12 MB of the 212 MB would stay shared.
+
+A system image with CairoMakie inside shares more, but it takes minutes and much memory to build (#65762), and each edit makes it stale.
+
+Is there a plan to let sessions share the state after the load? The most direct way on Linux is that one process loads the program, and the sessions start as its children with `fork`. As a test of the limit, I forked an idle session three times: the four processes together have 860 MB, against 2,351 MB. This is not usable now, because Julia does not support `fork`, and a child crashes when it makes a plot. In #63152 the question was for a good reason to support it, and this would be mine. A limited form would be enough: the parent has one thread and only loads code. But another way to share the loaded state would solve the problem as well.
+
+Disclosure: I used a generative AI tool (Claude) for the measurements and this text.
+````
+
 ### Item 6: the code that a process compiled
 
 Not posted yet (2026-12-16).
@@ -344,6 +411,8 @@ The cost grows with the code that a process uses. This is the whole test suite o
 | next process | 444 s | 188 s |
 
 So with one test file and with the whole suite, the next process still pays about a third of the compilation of the first one. For the whole suite this is 3 minutes in each new process, with nothing changed.
+
+For larger programs this becomes long. Three test suites of an application of ours, on a build of the 1.14 branch, need about 2,000 s of compilation in the first process and 600 s in the next one. This is only so with a larger `JULIA_OBJCACHE_CAPACITY`. The code needs 650 MB in the object cache, and with the default of 512 MB the next process needs the full 2,000 s again, because most entries are evicted before it reads them.
 
 #65672 helps one part of this: it keeps the package code for a script that runs again. It does not cover the functions of the script itself or a session, and it starts again when a package changes. For an agent, new scripts, sessions and packages that change are the normal case.
 
