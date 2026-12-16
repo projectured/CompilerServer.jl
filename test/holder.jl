@@ -73,7 +73,10 @@ const EDITS = [
     Edit("a new recursion", (LOW, "x > 0 ? 1 : 2", "x > 0 ? 1 : settle_again(x)")),
     Edit("a new generated function, and the body of a function that its generator reaches", (LOW, "x + 200", "x + 300"),
          (CALLERS, "hide_more(1))", "hide_more(1) + hide_most(1))"),
-         (CALLERS, "@noinline loop_more(x::Int)", "@generated hide_most(x::Int) = :(x + \$(hide_more(1)))\n@noinline loop_more(x::Int)"))]
+         (CALLERS, "@noinline loop_more(x::Int)", "@generated hide_most(x::Int) = :(x + \$(hide_more(1)))\n@noinline loop_more(x::Int)")),
+    Edit("a constructor of a type that moves", (SHAPES, "# An edit of one constructor", "# The limits of a range.\n#\n# An edit of one constructor"),
+         (SHAPES, "low + 1", "low + 2")),
+    Edit("a deleted constructor", (SHAPES, "    Span(low::Int, high::Int) = new(low, high)\n", ""))]
 
 # The sources of the two packages with the edits `on`, the numbers of `EDITS`: each file and its text.
 function render_sources(base::Dict{String, String}, on::Vector{Int})
@@ -471,8 +474,9 @@ function test_tree_of_holders(work::String)
         end
     end
     # In the second step of the first chain, the compiler runs kept code whose machine code calls an old body.
+    # The second step of the last chain deletes a method that the first one kept in an expression that moved.
     @testset "the chains that showed a fault" begin
-        chains = ([1, -1], [15, 1, -15, -1], [16, -16], [8, -8, 15])
+        chains = ([1, -1], [15, 1, -15, -1], [16, -16], [8, -8, 15], [17, 18, -17, -18])
         test_results(run_in_trees(Any[tree -> run_chain(tree, chain) for chain in chains], trees, joinpath(work, "faults")))
     end
     @testset "two worktrees" begin

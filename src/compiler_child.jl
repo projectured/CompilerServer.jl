@@ -222,7 +222,7 @@ function write_changes!(holder::Holder, out::String, names::Vector{String}, fact
     keep = nothing
     if keeps
         started = time_ns()
-        keep = compute_keep(world, find_changed(gone, world), get_set_globals(session.set), Any[])
+        keep = compute_keep(world, find_changed(gone, world), get_set_globals(session.set), Any[]; redefined = session.redefined)
         keep!(keep)
         lacking = find_lacking_calls(lists)
         facts["keep_members_marked"] = add_members_to_compile!(lacking, keep)

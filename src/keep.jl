@@ -14,7 +14,8 @@
 # - another answer: the method instance goes into the list;
 # - no question that the change can have given another answer (`can_have_other_answer`): the record
 #   does not show why the code ended, so the method instance goes into the list and counts as
-#   `keep_unexplained`;
+#   `keep_unexplained`. When one of its questions finds a method that the apply defined again with the
+#   same code, that is why its code ended (`can_find_redefined`), and it counts as `keep_redefined`;
 # - else the code stays.
 #
 # The program holds the answers only when the record of valid code names valid code. So after each
@@ -436,6 +437,24 @@ function can_have_other_answer(ci::Core.CodeInstance, trace, ended::Base.IdDict{
     return false
 end
 
+# Whether a question of the record of `ci` can find a method of `redefined`. Those methods stay, but
+# the definition that the apply then deleted ended the code of their callers.
+function can_find_redefined(ci::Core.CodeInstance, trace, redefined::Vector{Method})
+    isempty(redefined) && return false
+    edges = isdefined(ci, :edges) ? ci.edges : Core.svec()
+    for i in 1:length(edges)
+        isassigned(edges, i) || continue
+        item = edges[i]
+        item isa Method && item in redefined && return true
+        sig = item isa Core.CodeInstance ? Base.get_ci_mi(item).specTypes : item isa Core.MethodInstance ? item.specTypes : item
+        sig isa Type && can_find_added(sig, redefined) && return true
+    end
+    for list in (trace.copies, trace.values), callee in list
+        can_find_added(callee.specTypes, redefined) && return true
+    end
+    return false
+end
+
 # The valid code instance of the native compiler of `mi`, or `nothing`.
 function find_valid_code(mi::Core.MethodInstance)
     isdefined(mi, :cache) || return nothing
@@ -463,8 +482,10 @@ end
 # and the stock check of a holder refuses the copy, because the copy names the ended code of a
 # member. The body of such code did not change, so it starts no rule of a member until a rule puts
 # it into the list. `recursions` holds the members that a compiler child put into the list because of a
-# new recursion (`add_new_recursions!`).
-function compute_keep(world::UInt, changed::Base.IdSet{Any}, set::SetGlobals, recursions::Vector{Any})
+# new recursion (`add_new_recursions!`). `redefined` holds the methods that the apply of a compiler child
+# defined again with the same code.
+function compute_keep(world::UInt, changed::Base.IdSet{Any}, set::SetGlobals, recursions::Vector{Any};
+                      redefined::Vector{Method} = Method[])
     methods = Any[]
     Base.visit(Core.methodtable) do m
         push!(methods, m)
@@ -564,6 +585,10 @@ function compute_keep(world::UInt, changed::Base.IdSet{Any}, set::SetGlobals, re
             mi in list && break
             can_have_other_answer(ci, find_read_trace(ci), cone, set, replaced) && continue
             push!(list, mi)
+            if can_find_redefined(ci, find_read_trace(ci), redefined)
+                counts["keep_redefined"] += 1
+                continue
+            end
             counts["keep_unexplained"] += 1
             counts["keep_unexplained"] <= 20 && push!(notes, string("unexplained\t", mi))
         end
@@ -626,7 +651,7 @@ end
 
 # The counts of the reasons for which a method instance goes into the list.
 const KEEP_REASONS = ("keep_of_changed", "keep_no_trace", "keep_value", "keep_copy", "keep_cone_code", "keep_of_gone",
-                      "keep_binding", "keep_dispatch", "keep_stale", "keep_unexplained", "keep_in_no_image", "keep_generator",
+                      "keep_binding", "keep_dispatch", "keep_stale", "keep_unexplained", "keep_redefined", "keep_in_no_image", "keep_generator",
                       "keep_generator_body", "keep_generator_limit", "keep_no_code", "keep_exception", "keep_instance_edge", "keep_recursion",
                       "keep_new_recursion", "keep_failed", "keep_ended_again")
 

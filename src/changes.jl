@@ -93,7 +93,9 @@ end
 # find, and the look at the modules of the program at the start of the session
 # (`changes_look`), or `nothing` for a session that did not look. `set` holds
 # the globals that the apply set (`list_set_globals`), for the load in a
-# holder (`install_with_keep!`). A meaning of a name is of the session when its
+# holder (`install_with_keep!`). `redefined` holds the methods that the apply
+# defined again with the same code and kept (`rc_method_filter`): their callers
+# ended. A meaning of a name is of the session when its
 # first world is `first_world` or later: a holder loaded other files of changes
 # before, and the meanings that they gave are in no image.
 mutable struct ChangesSession
@@ -105,6 +107,7 @@ mutable struct ChangesSession
     look::Union{ChangesLook, Nothing}
     set::Vector{Any}
     recursions::Vector{Any}
+    redefined::Vector{Method}
     first_world::UInt
 end
 const CHANGES_SESSION = Ref{Union{ChangesSession, Nothing}}(nothing)
@@ -215,16 +218,21 @@ function changes_begin!(out::String)
         changes_set_option!(:outputji, C_NULL)
         changes_set_option!(:incremental, 0)
     end
-    session = ChangesSession(mod, Any[], Any[], Any[], Any[], nothing, Any[], Any[], UInt(0))
+    session = ChangesSession(mod, Any[], Any[], Any[], Any[], nothing, Any[], Any[], Method[], UInt(0))
     CHANGES_SESSION[] = session
     return session
 end
 
-# The apply moved a method (`rc_move_place!`) or removed a name
-# (`rc_remove_name!`): the session keeps it for the file.
+# The apply moved a method (`rc_move_place!`), gave a kept method its places (`rc_take_places!`), kept a
+# method that it defined again or removed a name (`rc_remove_name!`): the session keeps it.
 function changes_record_move!(method::Method, field::Symbol, place)
     session = CHANGES_SESSION[]
     session === nothing || !changes_in_image(method) || push!(session.moves, (method, field, place))
+    return nothing
+end
+function changes_record_redefined!(method::Method)
+    session = CHANGES_SESSION[]
+    session === nothing || push!(session.redefined, method)
     return nothing
 end
 function changes_record_removal!(mod::Module, name::Symbol, how::Symbol)
@@ -1437,7 +1445,11 @@ function changes_install!(mod::Module)
         end
     end
     for entry in moves
-        rc_move_place!(entry[1]::Method, entry[2]::Symbol, entry[3])
+        if entry[2] === :places
+            rc_take_places!(entry[1]::Method, entry[3]::Tuple)
+        else
+            rc_move_place!(entry[1]::Method, entry[2]::Symbol, entry[3])
+        end
     end
     # The docstrings that left go before the new ones come: an expression that
     # the edit replaces loses its docstring and its new text gives one again.

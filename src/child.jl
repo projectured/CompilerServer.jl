@@ -244,15 +244,27 @@ function rc_method_filter(m::Method, world::UInt)
     isequal(a.code, b.code) && a.slotflags == b.slotflags && a.ssaflags == b.ssaflags &&
         isequal(a.ssavaluetypes, b.ssavaluetypes) && a.propagate_inbounds == b.propagate_inbounds &&
         a.has_fcall == b.has_fcall && a.inlining == b.inlining || return false
-    setfield!(old, :file, m.file)
-    setfield!(old, :line, m.line)
-    rc_set_definer!(old, rc_toplevel_file(m), rc_toplevel_line(m))
-    isdefined(m, :debuginfo) && !(isdefined(old, :debuginfo) && rc_same_debuginfo(old.debuginfo, m.debuginfo)) &&
-        setfield!(old, :debuginfo, m.debuginfo)
+    rc_take_places!(old, (m.file, m.line, rc_toplevel_file(m), rc_toplevel_line(m), isdefined(m, :debuginfo) ? m.debuginfo : nothing))
     push!(RC_KEPT, old)
+    changes_record_redefined!(old)
     return true
 end
 
+
+# Give the method `method` the places `places`: the file and the line of its text, the file and the
+# line of its definer, and its line table, or `nothing` for a method that has none. A place that the
+# method has already is not stored, and a method with all of them has no move for the file of changes.
+function rc_take_places!(method::Method, places::Tuple)
+    file, line, definer_file, definer_line, lines = places
+    has_lines = lines === nothing || (isdefined(method, :debuginfo) && rc_same_debuginfo(method.debuginfo, lines))
+    has_lines && (method.file, method.line) == (file, line) && rc_definer(method) == (definer_file, definer_line) && return nothing
+    changes_record_move!(method, :places, places)
+    method.file === file || setfield!(method, :file, file)
+    method.line == line || setfield!(method, :line, line)
+    rc_set_definer!(method, definer_file, definer_line)
+    has_lines || setfield!(method, :debuginfo, lines)
+    return nothing
+end
 
 # The methods kept since the last call.
 function rc_take_kept!()

@@ -2,10 +2,12 @@
 # sorted, so that a comparison of two lists compares two programs. It comes
 # from `tool/oracle.jl` of the reactive compiler in the fork, as a function.
 #
-#   method <signature> @<file>:<line> <hash of the lowered code>
+#   method <signature> @<file>:<line> text <file>:<line> <hash of the lowered code>
 #                       a method of a tracked module, valid in the world, with
 #                       the place of the top-level expression that defined it
-#                       (`rc_toplevel_file`, `rc_toplevel_line`); the hash is
+#                       (`rc_toplevel_file`, `rc_toplevel_line`) and the place of
+#                       its text, which can be in a macro (not for a constructor
+#                       of a `struct`, `oracle_text_place`); the hash is
 #                       without gensym counters and quoted line numbers
 #   root <signature> compiled|inferred|absent|unresolved|gensym
 #                       a statement of the trace
@@ -58,6 +60,11 @@ function oracle_dead()
     return nentries, ninstances
 end
 
+# The place of the text of a method. A constructor of a `struct` has none here: a default one has no text, and its
+# line is that of the `struct` or of its first field.
+oracle_text_place(m::Method) =
+    startswith(m.slot_syms, "#ctor-self#") ? "" : string(" text ", basename(String(m.file)), ":", m.line)
+
 # The hash of the lowered code of a method, without line information. A
 # generated method stands for the code of its generator.
 function oracle_lowered(m::Method)
@@ -74,6 +81,8 @@ oracle_strip_lines(x) = x
 oracle_strip_lines(::LineNumberNode) = LineNumberNode(0)
 oracle_strip_lines(q::QuoteNode) = QuoteNode(oracle_strip_lines(q.value))
 oracle_strip_lines(e::Expr) = Expr(e.head, Any[oracle_strip_lines(a) for a in e.args]...)
+# The expansion of a macro can hold the text of its call in a vector, as `@test` does.
+oracle_strip_lines(v::Vector{Any}) = Any[oracle_strip_lines(x) for x in v]
 
 # The text without the gensym counters, which two processes count differently.
 oracle_canonical(text::AbstractString) = replace(text, r"#+s?\d+" => "#")
@@ -147,7 +156,7 @@ function oracle_lines(roots::Vector{Module}; trace::Union{Nothing, String} = not
             end
         end
         push!(lines, string("method ", oracle_canonical(string(m.sig)), " @", basename(String(rc_toplevel_file(m))), ":",
-                            rc_toplevel_line(m), " ", oracle_lowered(m)))
+                            rc_toplevel_line(m), oracle_text_place(m), " ", oracle_lowered(m)))
     end
     for mod in roots, name in names(mod; all = true, imported = false)
         startswith(string(name), '#') && continue

@@ -17,6 +17,8 @@
 @noinline has_hidden() = isdefined(@__MODULE__, :hidden)
 @noinline find_line() = Int(only(methods(scale)).line)
 @noinline count_names() = length(names(HolderLow))
+@noinline find_high(x::Int) = HolderLow.Span(x).high
+@noinline count_constructors() = length(methods(HolderLow.Span))
 
 # The compiler removes the call when `settle_again` always ends. With a recursion that does not end, the call
 # gives an error.
@@ -41,6 +43,7 @@ list_results() = String[string("scale_most ", scale_most(3)), string("limit_more
                         string("read_named_limit ", read_named_limit()), string("read_limit_of_module ", read_limit_of_module()),
                         string("add_limit_more ", add_limit_more(1)), string("read_level ", read_level()),
                         string("describe ", describe(1)), string("has_hidden ", has_hidden()), string("find_line ", find_line()),
-                        string("count_names ", count_names()),
+                        string("count_names ", count_names()), string("find_high ", find_high(1)),
+                        string("count_constructors ", count_constructors()),
                         string("find_settled ", find_settled(0)),
                         string("values ", SCALED, ' ', KINDS, ' ', sort!(collect(WEIGHTS)), ' ', LIMITED[])]
