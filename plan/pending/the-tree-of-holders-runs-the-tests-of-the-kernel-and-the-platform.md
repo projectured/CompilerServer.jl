@@ -5,7 +5,7 @@
 > approved the rule of the second stop, and gave a second rule for a new recursion ("yes, write the
 > rule and continue with T1"). The third stop was the first replay, which lost the bar of 80 %, mostly because
 > of loops that `main` of projectured no longer has. The replay with the new apply holds the bar, so T1 is done.
-> T2 is in work.**
+> T2 is done. T3 is in work.**
 
 The map is [edit-to-result.md](../../documentation/design/edit-to-result.md). It says which process
 does each step from a saved edit to a test result, and what is missing. This plan builds what is
@@ -453,6 +453,35 @@ Four new edits of the test show the rules. **The whole check passes:** 1,039 tes
 chains, 510 and 512 tests of the suite with the two Julias, and the four edits of the study with 0 results that
 differ. The code on `main` has the same lines, so `refresh` and each file of changes have the
 fault too. No run on `main` shows it yet.
+
+#### T2: 100 states on one holder (2026-12-16)
+
+One holder took the 13 real commits of the states 67 to 79 of the replay, forward and back, until it had 100 states.
+No state was refused, and a state took 13.4 s in the median, from the edit to the load. After some of the states, the small edit of the study ran on a holder below it, with the 10
+sample parts:
+
+| States | The edit to the load | The edit to the last result | The memory that the holder has alone |
+| --- | --- | --- | --- |
+| 1 | 8.65 s | 15.68 s | 222 MB |
+| 10 | 8.64 s | 15.61 s | 247 MB |
+| 25 | 9.02 s | 16.09 s | 319 MB |
+| 50 | 9.34 s | 16.37 s | 555 MB |
+| 75 | 9.39 s | 16.44 s | 763 MB |
+| 100 | 9.82 s | 17.16 s | 985 MB |
+
+**The first half of the bar holds:** the small edit takes 9 % more time after 100 states than after 1. The bar allows
+20 %.
+
+After 25, 50, 75 and 100 states, the program was compared with that of a new process. Only the known kinds of lines
+differ (step A7 of the plan of the apply), and no record of valid code names ended code.
+
+**The second half of the bar holds too.** The long chain ended just below the limit, so a shorter chain ran with a limit
+of 250 MB. After 10 states, and again after 11, a new holder of the commit took all the edits in one file. It has the
+program of the holder before it: one line of 47,376 differs, a test with a macro that makes a new value for each
+expansion. The one file took 33 to 48 s, while the old holder still answers requests.
+
+**The limit of P2 stays 1 GB.** A state takes 4 MB in the first 25 states and about 9 MB later, so a holder reaches the
+limit after about 100 states.
 
 ### T3 Whole suites
 
