@@ -18,7 +18,7 @@ AI tool, because the contribution rules of Julia ask for it.
 | 2 | Worktrees share package caches | Julia | [#65717](https://github.com/JuliaLang/julia/issues/65717) | posted |
 | 3 | An edit does not rebuild its whole package and each package above it | Julia | [#65735](https://github.com/JuliaLang/julia/issues/65735) | closed by vtjnash on 2026-12-16; upstream works on its own caches, see the notes |
 | 4 | Sessions of a large program share their memory, also when the code differs a little | Julia | issue to post | the draft is at the end of this file, not posted |
-| 5 | A clean process starts from a loaded and compiled state (`fork`, in a limited form) | Julia | discussion or issue to post | first draft exists |
+| 5 | A clean process starts from a loaded and compiled state (`fork`, in a limited form) | Julia | issue to post | the draft is at the end of this file, not posted; post it after item 4 |
 | 6 | The compiled code of a session survives the end of the session | Julia | issue to post | the draft is at the end of this file, not posted; [#65489](https://github.com/JuliaLang/julia/pull/65489) and [#65672](https://github.com/JuliaLang/julia/pull/65672) cover a part |
 | 7 | Worktrees share the object cache of the JIT, and an edit does not empty a part of it | Julia | issue to post | the draft is at the end of this file, not posted |
 | 8 | A changed macro reaches the code that used it | Revise | [Revise #1173](https://github.com/timholy/Revise.jl/issues/1173) | posted 2026-12-16; computed constants are refused ([#1163](https://github.com/timholy/Revise.jl/pull/1163), [#1168](https://github.com/timholy/Revise.jl/pull/1168)) |
@@ -108,6 +108,20 @@ is an estimate, not a measure.
   - `fork` is not the only solution. If Julia wrote only the changed code to a small new image on top
     of the old one (a solution of item 3), the old files would stay shared. This also works on Windows
     and after the process ends, but it does not share the heap and the JIT code.
+- **Item 5, the measure with CairoMakie (2026-12-16):** one parent and three children on our Julia
+  branch, against four sessions on 1.14.0-beta2. Each process saves a plot. An edited function is
+  `widths`, `maximum` or `minimum` of a `Rect` in GeometryBasics, and the plot calls each of them
+  several hundred times. The table gives the sum of Pss and the time until the plot is saved.
+
+  | | four sessions | parent and children | the same, with a frozen GC heap |
+  | --- | --- | --- | --- |
+  | same code | 2,241 MB, 2 s | 1,216 MB, 0.05 s | 924 MB, 0.05 s |
+  | three different edits | 2,360 MB, about 70 s | 1,756 MB, 1.6 to 2.5 s | 1,480 MB, 1.6 to 2.4 s |
+
+  - So the edit costs memory also in a child, about 180 MB for each of these edits. A child with an edit
+    that its plot does not use costs almost the same as a child with no edit.
+  - The time with an edit in normal sessions was 65, 66, 71, 72 and 110 s. Other jobs ran at that time.
+  - A child is ready 6 to 15 ms after the start of `fork`, with its threads.
 - **Item 5, an open question:** three idle worktree sessions of the platform sample need about 1 GB
   with the holder tree, and 8.6 GB without it. A part of this gain can come from item 14, because the
   test parts compile in children that end. The size of that part is not known.
@@ -355,6 +369,73 @@ Is there a plan to let sessions share the state after the load? The most direct 
 
 Disclosure: I used a generative AI tool (Claude) for the measurements and this text.
 ````
+
+### Item 5: a limited form of fork
+
+Not posted yet (2026-12-16). Post it after item 4, and then add the number of that issue to the first paragraph.
+
+**Title:** Feature request: a limited `fork`, to start clean sessions from a process that already loaded the program
+
+`````markdown
+A coding agent makes a small edit, runs something in a clean process, and does this many times in an hour, often in several worktrees at once. Each run loads the same large program again. After an edit in a low-level package, it first precompiles that package and every package above it (#65735). With `fork`, one process could load the program once, and each run could start as its child: with all the compiled code, and with shared memory for everything that the run does not change.
+
+General support for `fork` was declined in #8295, and in #63152 the question was for a good reason to support it. This is my reason, and I only ask for a limited form.
+
+I tried it with CairoMakie and a prototype. There are four processes, and each one saves a plot. In the last two rows, three of them have a one-line edit of `widths`, `maximum` or `minimum` of a `Rect` in GeometryBasics:
+
+| | four sessions, 1.14.0-beta2 | one session and three children, prototype on 1.14 |
+| --- | --- | --- |
+| same code: until the plot is saved | 2 s | 0.05 s |
+| same code: memory of all four (sum of Pss) | 2,241 MB | 1,216 MB |
+| edited code: until the plot is saved | about 70 s | 1.6 to 2.5 s |
+| edited code: memory of all four (sum of Pss) | 2,360 MB | 1,756 MB |
+
+A child applies its edit with `eval`, as Revise does. One long session with Revise is as fast, but there the runs share their state and have to wait for each other.
+
+Without changes in Julia, a child can run code that is already compiled, but it is not safe to compile in it. In this script, the parent and its child each compile 300 functions and check the results:
+
+```julia
+work(n) = all(k -> Base.invokelatest(eval(:(x -> x + $(1000n + k))), 1) == 1 + 1000n + k, 1:300)
+
+function main()
+    work(1)
+    pid = ccall(:fork, Cint, ())
+    ok = try work(pid == 0 ? 2 : 3) catch; false end
+    pid == 0 && ccall(:_exit, Cvoid, (Cint,), ok ? 0 : 1)
+    status = Ref{Cint}()
+    ccall(:waitpid, Cint, (Cint, Ptr{Cint}, Cint), pid, status, 0)
+    println("parent: ", ok ? "correct" : "wrong", ", child: ", status[] == 0 ? "correct" : "wrong")
+end
+main()
+```
+
+I ran it 40 times with `JULIA_OBJCACHE=0 julia -t1,0 --gcthreads=1 fork.jl` on Linux x86_64:
+
+| | 1.14.0-beta2 | 1.15.0-DEV.1290 |
+| --- | --- | --- |
+| both correct | 0 | 22 |
+| child wrong | 39 | 10 |
+| parent wrong | 0 | 8 |
+| both wrong | 1 | 0 |
+
+On 1.14.0-beta2, the child still writes its machine code through the `/proc/self/mem` file of its parent. On the nightly, both processes write their machine code into the same shared memory file. The child also shares the files of the event loop with its parent, it has the same random numbers as its siblings, and it has no way to start threads.
+
+The limited form that I have in mind:
+
+- It works on Linux only, and the documentation says so.
+- The parent has one Julia thread and one GC thread. It only loads packages, compiles code and forks. Otherwise the call gives an error.
+- The child first gets its own event loop, signal handling, JIT memory and random seeds. Then it can start its threads, and from there it is a normal session.
+
+The prototype does this for 1.14 in [212 lines](https://github.com/levy/julia/commit/c5bf1d88c4e351b7066e0e5e4fdfd0479ce9fd8c). In a stress test, 1,000 of 1,000 children ran tasks on four threads without an error. There are three open points:
+
+- It does not cover the shared memory file that the JIT uses on master. That needs another solution.
+- The parent still has a few threads that do not run Julia code, for example for signals and OpenBLAS. A lock that one of them holds at the moment of the `fork` stays locked in the child.
+- A full collection in a child writes to pages that it shares with the parent. With a function like `gc.freeze()` of CPython (see my comment in #56646), the 1,216 MB become 924 MB, and the 1,756 MB become 1,480 MB.
+
+Would such a limited form be acceptable, with a test for it in CI? Or is there a better way to start a clean session from a program that is already loaded?
+
+Disclosure: I used a generative AI tool (Claude) for the prototype, the measurements and this text.
+`````
 
 ### Item 6: the code that a process compiled
 
