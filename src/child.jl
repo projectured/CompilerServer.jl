@@ -330,11 +330,23 @@ function rc_parsed_entries(path::String, text::String)
     return parsed[2]
 end
 
-# Keep the parses of the files `files` with the texts of `copies`, and of no other file.
-function rc_keep_parses!(files::Vector{String}, copies::Vector{String})
-    foreach((file, copy) -> rc_parsed_entries(file, read(copy, String)), files, copies)
+# The files whose text in `copies` is not that of `RC_PARSED`, each with its copy, and the files of
+# `RC_PARSED` that `files` does not have, each with no copy.
+function rc_unparsed(files::Vector{String}, copies::Vector{String})
+    found = Tuple{String, String}[]
+    for (file, copy) in zip(files, copies)
+        parsed = get(RC_PARSED, file, nothing)
+        (parsed === nothing || parsed[1] != read(copy, String)) && push!(found, (file, copy))
+    end
     tracked = Set(files)
-    filter!(entry -> entry.first in tracked, RC_PARSED)
+    return append!(found, ((file, "") for file in keys(RC_PARSED) if !(file in tracked)))
+end
+
+# Make the parses of the files of `changed`, an answer of `rc_unparsed`, those of their copies.
+function rc_keep_parses!(changed::Vector{Tuple{String, String}})
+    for (file, copy) in changed
+        isempty(copy) ? delete!(RC_PARSED, file) : rc_parsed_entries(file, read(copy, String))
+    end
     return nothing
 end
 

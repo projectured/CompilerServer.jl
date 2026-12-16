@@ -14,6 +14,7 @@
 #     facts.tsv         the counts and the times, as `key=value` words
 #     ended.txt         the stored results that the edit ended (`write_ended_results`)
 #     reached.tsv       for each list of calls: how many of its calls lost their code, and how many it has
+#     new-texts.txt     the files of the sources with another text than in the holder (`write_new_texts`)
 #     child.log         the output of the child; `apply.log` is that of the apply
 
 const CHILD_NEXT_ID = "Next.id"
@@ -21,6 +22,7 @@ const CHILD_STATUS = "status.tsv"
 const CHILD_FACTS = "facts.tsv"
 const CHILD_REACHED = "reached.tsv"
 const CHILD_ENDED = "ended.txt"
+const CHILD_TEXTS = "new-texts.txt"
 const CHILD_EXIT_NOTHING = Cint(10)
 const CHILD_EXIT_REFUSED = Cint(11)
 
@@ -177,6 +179,16 @@ function read_ended_results(out::String)
     return Set{UInt}(parse(UInt, line; base = 16) for line in lines[2:end])
 end
 
+# Write the files whose parse the holder has to make again (`rc_unparsed`), one line for each: the file, and
+# the copy of its text, or nothing for a file that left the sources.
+write_new_texts(out::String, changed::Vector{Tuple{String, String}}) =
+    write(joinpath(out, CHILD_TEXTS), join((string(file, '\t', copy, '\n') for (file, copy) in changed)))
+
+# What `write_new_texts` wrote.
+read_new_texts(out::String) =
+    Tuple{String, String}[(String(first(words)), String(last(words))) for words in
+                          (split(line, '\t'; limit = 2) for line in eachline(joinpath(out, CHILD_TEXTS)))]
+
 # The answer of `write_changes!`: `:written`, `:nothing` or `:refused`, and the reason.
 struct ChildAnswer
     status::Symbol
@@ -195,6 +207,7 @@ function write_changes!(holder::Holder, out::String, names::Vector{String}, fact
         return ChildAnswer(:refused, string("an input of the build changed: ", join(stopped, ", ")))
     snapshot = joinpath(out, "snapshot")
     files, roots, copies = chain_snapshot(now, snapshot)
+    write_new_texts(out, rc_unparsed(files, copies))
     session.look = changes_look(changes_program_modules(files, roots))
     isempty(names) && (names = sort!(collect(keys(holder.calls))))
     lists = Vector{RecordedCall}[holder.calls[name] for name in names]

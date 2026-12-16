@@ -455,8 +455,7 @@ function load_changes!(holder::Holder, out::String)
     register_changes_module!(mod)
     facts["calls_refreshed"] = refresh_calls!(holder, Base.invokelatest(getglobal, mod, :SET)::Vector{Any})
     holder.snapshot = joinpath(out, "snapshot")
-    files, _, copies = _reactive_read_sources(holder.snapshot)
-    facts["parse_us"] = round(Int, 1e6 * @elapsed rc_keep_parses!(files, copies))
+    facts["parse_us"] = round(Int, 1e6 * @elapsed rc_keep_parses!(read_new_texts(out)))
     CHANGES_IMAGE[] = read(joinpath(out, CHILD_NEXT_ID), String)
     rc_forget_results!(read_ended_results(out))
     facts["results"] = RC_STORED[] === nothing ? 0 : length(RC_STORED[])
@@ -696,7 +695,7 @@ end
 function warm_holder!()
     for signature in (Tuple{typeof(handle_request), Holder, Vector{String}, Cint, Cint}, Tuple{typeof(serve_requests), Holder, Cint},
                       Tuple{typeof(reap_forks!), Holder}, Tuple{typeof(load_changes!), Holder, String},
-                      Tuple{typeof(rc_keep_parses!), Vector{String}, Vector{String}},
+                      Tuple{typeof(rc_keep_parses!), Vector{Tuple{String, String}}},
                       Tuple{typeof(run_call_child), String, String, String, Vector{String}},
                       Tuple{typeof(run_compiler_child), Holder, String, String, Vector{String}},
                       Tuple{typeof(finish_child), String}, Tuple{typeof(refresh_calls!), Holder, Vector{Any}},
@@ -752,6 +751,8 @@ function serve_root(socket::String, folder::String, store::String; name::String 
     changes_warm()
     Base.invokelatest(warm_holder!)
     Base.invokelatest(warm)
+    # The warm-up parses small files of its own.
+    foreach(file -> delete!(RC_PARSED, file), setdiff(keys(RC_PARSED), first.(tracked)))
     flush(stdout)
     GC.gc(true)
     println(name, ": ", show_facts(add_memory!(freeze!(Dict{String, Int}()), "after_")))
