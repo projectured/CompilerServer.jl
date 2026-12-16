@@ -1066,32 +1066,78 @@ How the record is made and used:
 | `B`, `N` | a binding of the image, or a binding by its module and its name (code asked for a name that the module does not bind) | its meaning of before the changes has an end: its partition ended, and the partition of now has another kind or another value. A partition that only shows the name in another way (an export that comes or leaves) keeps the meaning. |
 | `E` | a module whose names code listed | a print of what a list of its names shows differs: the count of its names, each name that it exports or marks as public, and the count of the modules that it uses |
 | `F`, `C` | the type of a function whose methods a query read (`methods`, `hasmethod`, `which`, `applicable`, type inference); a type whose constructors a query read | a changed method is a method of such a function; or code of a method of the function has an end now |
-| `U` | one entry for all forms: the evaluation used what type inference of the results process found | an `F` or `C` entry of any record is touched; or a change defines a function that had no method; or a change is an `export`, `using` or `import` line, or a name leaves by one (inference reads the meaning of a name with no entry) |
+| `U` | one entry, which some forms share: the evaluation used what type inference of the results process found, and no other entry bounds it | an `F` or `C` entry of any record is touched; or a change defines a function that had no method; or a change is an `export`, `using` or `import` line, or a name leaves by one (inference reads the meaning of a name with no entry) |
 
-Type inference at run time is the reason for the `U` entry. A comprehension
-asks inference for its element type each time it runs (`Base._return_type` in
-`collect`), and the type of the result can hold the answer. A copy of a
-process also compiles a function that the interpreter can not run (a function
-with a `ccall`), with inference of its own, and no other process has the list
-of what that code calls with no dispatch. Inference reads the methods of each
-function that the inferred code can call: those queries are `F` and `C`
-entries. It also takes what an earlier inference of the process found, so the
-record of one form does not hold each query that its result depends on. The
-`U` entry stands for each query of the whole results process, which is why
-the record is on between the forms too. A method instance with valid code in
-the image (machine code, or only what inference found) needs no `U`: Julia
-marks that code invalid in the process of the changes.
+Type inference at run time gives code a type that a result can hold. A
+comprehension asks inference for its element type each time it runs
+(`Base._return_type` in `collect`). The record tells the call that the question
+names (`rc_inference_question`). Inference keeps the code that it inferred for
+the answer, so the entries of the question are those of that code
+(`rc_question_entries!`): what it calls, the bindings that it reads, and its
+queries. A copy of a process also compiles a function that the interpreter can
+not run (a function with a `ccall`), with inference of its own. The entries of
+such code come from its edges too.
 
-The rule holds while each change that the trial evaluated is a definition of
-a method or of a macro, or an `export`, `using` or `import` line
-(`RC_SPARING_KINDS`). Such a line changes the meaning of names, how a module
-shows its names, and which modules it uses: the record holds each binding
-that an evaluation asked for, and the names of each module that it listed.
-After a change of another kind, after a statement that differs, and for a
-removal of another thing than a name of such a line, the trial goes on with
-the rule of the reach alone: what such an evaluation writes into the program
-has no record. With a reach of each candidate ("whole") the trial spares
-none.
+An evaluation can run inference in another way, with an interpreter of its own
+(`Base.infer_return_type`, `code_typed`). Inference takes what an earlier
+inference of the process found, and the record does not see those queries. Only
+such a form has the `U` entry. It stands for each query of the whole results
+process, which is why the record is on between the forms too.
+
+**What a change touches** (`rc_declares`, `rc_spare_change!`). An expression at
+the top level declares, or it runs code. It declares when it is a method, a
+macro, a type, a constant, a global, a module, a docstring, an `export`, a
+`using` or an `import` line, and when it is a macro call that expands to only
+such expressions. The trial looks at the expansion, so it needs no list of
+macros.
+
+| the change | what it touches |
+|---|---|
+| a method, a macro | the queries that its signature can answer, and the code that ended |
+| a type, a constant, a module | its name, and for a type its constructors |
+| an `export`, `using` or `import` line | the names that have another meaning now, and the list of the names of the module |
+| any of these, when its evaluation wrote into another value | each entry that read that value |
+| an expression that runs code (a loop, a call) | everything: the rule ends, and the trial evaluates each candidate |
+
+**Values that change in place** (`src/values.jl`). A constant can run code that
+writes into another value, as `const A = register!(TABLE)`. No method and no
+name tells that. So the trial compares the print of each value of the program
+that can change in place, before and after the evaluation of each change that
+can write into one. A file of changes carries definitions and no such write, so
+the apply refuses the edit, and the build loads the sources.
+
+**The check of the load order reads the uses too** (`src/order.jl`). A changed
+expression must give the same result at its own place, where nothing of after
+it exists. A walk starts at what its evaluation used, and goes through the code
+that ran. When it finds nothing that comes later, the result is that of its
+place. When it finds something, the check takes only those things out of the
+program and evaluates again, until no new one comes. An evaluation that throws,
+and a Julia with no record of uses, take the long way: each later method leaves
+the program, one by one.
+
+**A holder keeps the records true** (`src/holder.jl`). One edit ends the records
+of the forms that it touched, and the next edit needs them. So after the load of
+a file of changes, a fork of the holder evaluates only the forms with no record
+(the request `record`), and the holder takes the answer. An edit that comes
+before the fork ended evaluates these forms itself. The holder also keeps the
+parses of its sources, so a child parses only the files that the edit changed.
+The file of changes carries the docstring of a module, and the new place of each
+docstring that moved.
+
+Measured on projectured (2026-12-16; a job of 8 cores, two runs; the edits are
+those of [the study of the tree](../study/one-server/holder-tree/README.md);
+1,972 candidates):
+
+| edit | the apply | the apply before these rules |
+|---|---|---|
+| the first edit of a holder, 3 methods | 1.5 to 1.7 s | 9.7 s |
+| a medium edit, after the first one | 1.6 s | 17.5 s |
+| a second first edit, with methods that more forms use | 2.3 to 2.4 s | 21.4 s |
+| a large edit, after that one | 3.5 to 3.6 s | 165.2 s |
+
+In the last one, the check of the load order had 134 s. The same small edit
+takes 7.7 s for the whole work of the child as the first edit of a holder, and
+7.9 s after ten commits.
 
 A form is open when its record does not bound its evaluation; the trial then
 evaluates it as with no record:
@@ -1108,14 +1154,13 @@ parts of the form, and they get no entry.
 
 The check of the record is an option of the process of the changes
 (`--check-record`, `RC_RECORD_CHECK`): the trial evaluates each spared
-candidate too, and it reports each one that differs ("RECORD MISS"). The two
-gates run with it, and they fail on such a report.
+candidate too, and it reports each one that differs ("RECORD MISS"). The check
+of the load order then also takes its long way. The two gates run with the
+option, and they fail on such a report.
 
 The record does not see: a callback that C code calls through a pointer of
-`@cfunction`; a value that the evaluation of a changed definition writes into
-the program (a macro of its text with a side effect); the line of a method
-that a form reads by reflection; a global that only inference read, when a
-change of another kind than a new function gives it a value.
+`@cfunction`; a write of the evaluation of a changed definition into a value of
+another package; the line of a method that a form reads by reflection.
 
 Measured on the medium test project (433 candidates, 325 forms with a result
 and a record, 0 open; the results process takes 0.9 to 1.1 s with the record,
