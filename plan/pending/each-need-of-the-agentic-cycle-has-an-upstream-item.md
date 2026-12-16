@@ -476,7 +476,7 @@ With a real package, I ran the test file `data.jl` of DataFrames 1.8.3 in a new 
 
 With agentic development, this is the normal case. Almost every edit of a coding agent adds or removes a line, and each agent works in a git worktree of its own. So the cache helps least where new processes start most often.
 
-#64480 wants to use the same cache for package images. It already names the files of a package without the path of the depot, but its text says that the code in a changed file still misses, because the line numbers move.
+#64480 wants to use the same cache for package images. It already names the files of a package without the path of the depot, but its text says that the code in a changed file still misses, because the line numbers move. #64958 removes another cause of misses, the set of functions that are compiled together. With it, the module of each function below a new line still changes.
 
 Could the key leave out the path and the line numbers? For example, the debug information could use lines that are relative to the start of the method, and Julia could add the first line and the path when it loads the object file.
 
