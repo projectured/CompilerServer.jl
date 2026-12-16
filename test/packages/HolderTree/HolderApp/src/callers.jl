@@ -23,6 +23,12 @@
                                  HolderLow.MOVED_KIND, ' ', HolderLow.ALIAS_KIND, ' ', HolderLow.LATE_KIND, ' ', HolderLow.PASSED_KIND)
 @noinline list_tables() = string(HolderLow.TABLE_FIRST, ' ', HolderLow.TABLE_SUM, ' ', HolderLow.TABLE_SIZE, ' ', HolderLow.sum_table(), ' ', HolderLow.table_level, ' ', HolderLow.TABLE_LEVEL)
 
+# The compiler infers one method of `size_of` for this call, and the record names the two other ones only as
+# methods. Julia does not end this code when such a method goes.
+const SHAPES = Any[make_point(2), HolderLow.Span(1), "text", 3]
+@noinline measure(@nospecialize(shape), @nospecialize(scale)) = string(HolderLow.size_of(shape, scale), ' ', limit_of(9))
+find_size(x::Int) = measure(SHAPES[x], SHAPES[4])
+
 # The compiler removes the call when `settle_again` always ends. With a recursion that does not end, the call
 # gives an error.
 @noinline drop_settled(x::Int) = (HolderLow.settle_again(x); 5)
@@ -50,4 +56,5 @@ list_results() = String[string("scale_most ", scale_most(3)), string("limit_more
                         string("count_constructors ", count_constructors()),
                         string("find_settled ", find_settled(0)), string("list_places ", list_places()),
                         string("list_tables ", list_tables()),
+                        string("find_size ", find_size(1), ' ', find_size(2), ' ', find_size(3)),
                         string("values ", SCALED, ' ', KINDS, ' ', sort!(collect(WEIGHTS)), ' ', LIMITED[])]

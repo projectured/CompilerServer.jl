@@ -222,8 +222,13 @@ function check_chain(app::String, steps::Vector{ChainStep}; digest::Vector{Strin
 end
 
 # The entries of the record of valid code that name nothing valid, one line for each: a code
-# instance that no call can run, or an instance or a method that dispatch does not find. The keep asks the
+# instance that no call can run, or an instance of a method that dispatch does not find. The keep asks the
 # questions of a record again after an edit (`compute_keep`), so a record must name valid code.
+#
+# The edges can also name a method itself: a match of a call that the compiler did not infer, because the
+# result of the other matches was already `Any`. Such a call uses dispatch at run time, so Julia does not end the
+# code when that method goes, and valid code names a method that dispatch does not find. This is no fault: when
+# another change ends that code, the keep finds no method in that place and compiles the code again (`scan_edges!`).
 function list_stale_entries()
     lines = String[]
     methods = Any[]
@@ -247,12 +252,12 @@ function list_stale_entries()
     return sort!(lines)
 end
 
-# Each code instance, method instance and method that the record of `ci` names.
+# Each code instance and method instance that the record of `ci` names.
 function list_entries(ci::Core.CodeInstance)
     found = Any[]
     if isdefined(ci, :edges)
         for item in ci.edges
-            item isa Union{Core.CodeInstance, Core.MethodInstance, Method} && push!(found, item)
+            item isa Union{Core.CodeInstance, Core.MethodInstance} && push!(found, item)
         end
     end
     trace = has_read_traces() ? find_read_trace(ci) : nothing
@@ -268,7 +273,7 @@ end
 function find_stale_kind(@nospecialize(entry))
     entry isa Core.CodeInstance && entry.max_world != OPEN && return "ended code"
     entry isa Core.CodeInstance && (entry = Base.get_ci_mi(entry))
-    method = entry isa Core.MethodInstance ? entry.def : entry
+    method = (entry::Core.MethodInstance).def
     return method isa Method && !is_current(method) ? "replaced method" : ""
 end
 

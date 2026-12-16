@@ -518,11 +518,12 @@ function test_tree_of_holders(work::String)
         end
     end
     # In the second step of the first chain, the compiler runs kept code whose machine code calls an old body.
-    # The second step of the chain before the last one deletes a method that the first one kept in an expression
-    # that moved. One file of changes with both edits of the last chain gives a function a new method and takes
-    # one from it.
+    # The second step of the fifth chain deletes a method that the first one kept in an expression
+    # that moved. One file of changes with both edits of the chain before the last one gives a function a new method
+    # and takes one from it. The first step of the last chain deletes a method that the record of kept code names, and
+    # the second step ends that code.
     @testset "the chains that showed a fault" begin
-        chains = ([1, -1], [15, 1, -15, -1], [16, -16], [8, -8, 15], [17, 18, -17, -18], [5, 6])
+        chains = ([1, -1], [15, 1, -15, -1], [16, -16], [8, -8, 15], [17, 18, -17, -18], [5, 6], [7, 13])
         test_results(run_in_trees(Any[tree -> run_chain(tree, chain) for chain in chains], trees, joinpath(work, "faults")))
     end
     @testset "two worktrees" begin
