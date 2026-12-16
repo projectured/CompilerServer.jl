@@ -117,7 +117,33 @@ is an estimate, not a measure.
   The GC also keeps some empty pages on purpose
   ([#64040](https://github.com/JuliaLang/julia/pull/64040)), but only 36 MB of them in the DataFrames
   example. `--heap-size-hint=100M` lowers the heap of the small example from 207 to 92 MB, and its
-  time goes from 3.9 to 4.6 s. This is a workaround that the sessions of today can use.
+  time goes from 3.9 to 4.6 s. It is not a good workaround for real tests: for the DataFrames example
+  the heap goes to 128 MB, but the time goes from 8 to 16 s. Hints of 100M, 150M and 200M give the
+  same result.
+- **Item 14, the measure with a package (2026-12-16):** the draft now uses the test file `data.jl` of
+  DataFrames in place of the artificial code. On the nightly, the heap has 305 to 385 MB in seven
+  runs, and the free space is about half of the private memory of the process (538 to 630 MB).
+  - The compiler is not special here. Any code that keeps a few objects between many short-lived ones
+    gives the same result. With 80 million small objects of which 1 % stay alive (33 MB), the heap has
+    41 MB if 1000 live objects are in a row, and 696 MB if each one is alone. This is the answer if a
+    developer asks for an example with no compilation:
+
+    ```julia
+    function work(n, group, keep = Any[])
+        for i in 1:n
+            s = Ref((i, i + 1, i + 2))
+            i % (100 * group) < group && push!(keep, s)
+        end
+        keep
+    end
+    const kept = work(80_000_000, 1)    # or 1000 in place of 1
+    GC.gc(); GC.enable_logging(); GC.gc()
+    ```
+  - So the size of the problem depends on where the live objects are, not on their number. A change
+    that puts the short-lived objects of the compiler on their own pages can help. This is not tested.
+  - The whole test suite of JSON on 1.12.7 leaves 427 MB of live objects in a heap of 1,213 MB, 35 %.
+    On 1.14.0-beta2 that run did not end in 14 minutes, against 6 minutes on 1.12.7. The cause is not
+    known.
 - **Item 15, the idea of the owner:** the record of the code that each test reaches belongs to the
   test framework of Julia, so an edit can tell which tests must run. If the result of a test depends
   only on its code and its arguments, this can be fully automatic.
@@ -191,59 +217,54 @@ is an estimate, not a measure.
 
 ### Item 14: the GC heap
 
-Not posted yet (2026-12-15). Not tested: that short-lived objects of the compiler cause the free
-space. The draft only asks about it.
+Not posted yet (2026-12-16). The script and each number were measured on the official builds.
 
-**Title:** After much compilation, 85% of the GC heap is free space that stays in the process
+**Title:** After much compilation, most of the GC heap is free space that stays in the process
 
 ````markdown
 In a session that compiled much code, for example because it ran some tests, live objects fill only a small part of the GC heap. A full collection frees the other objects, but the process keeps the memory, because most pages still hold a few live objects.
 
-```julia
-using Test
+This example runs one test file of DataFrames, which spends 98% of its time in compilation:
 
-# each step defines a type and runs a few tests with it
-for n in 1:100
-    T = Symbol("T", n)
-    @eval begin
-        struct $T; a::Int; b::String; end
-        Base.isless(x::$T, y::$T) = x.a < y.a
-        v = [$T(3, "c"), $T(1, "a"), $T(2, "b")]
-        @test sort(v)[1].a == 1
-        @test occursin("a", repr(v))
-        @test Dict(x => x.a for x in v)[v[1]] == 3
-    end
-end
+```bash
+mkdir heap && cd heap
+julia --project=. -e 'using Pkg; Pkg.add(["DataFrames", "CategoricalArrays"])'
+cat > heap.jl <<'END'
+using DataFrames
+@time include(joinpath(pkgdir(DataFrames), "test", "data.jl"))
 
 GC.gc()
 println("live objects: ", Base.gc_live_bytes() / 2^20, " MB"); flush(stdout)
 GC.enable_logging()
 GC.gc()
+END
+julia --project=. heap.jl
 ```
 
-On 1.15.0-DEV.1290:
+The end of the output on 1.15.0-DEV.1290, with DataFrames 1.8.3:
 
 ```
-live objects: 31.44074249267578 MB
+  8.139718 seconds (81.69 M allocations: 4.779 GiB, 10.54% gc time, 97.98% compilation time: 2% of which was recompilation)
+live objects: 61.64594268798828 MB
 
-GC: pause 14.91ms. collected 2.367874MB. full recollect
-Heap stats: bytes_mapped 256.06 MB, bytes_resident 256.06 MB,
-heap_size 204.24 MB, heap_target 290.73 MB, Fragmentation 0.154
+GC: pause 24.15ms. collected 2.367218MB. full recollect
+Heap stats: bytes_mapped 384.09 MB, bytes_resident 384.09 MB,
+heap_size 318.64 MB, heap_target 453.18 MB, Fragmentation 0.193
 ```
 
-It is not a regression:
+Before the test file, 17 MB of 25 MB are live. The size of the heap changes from run to run, but it is not a regression:
 
-| | live objects | `heap_size` | live part |
+| | live objects | `heap_size` in several runs | live part |
 | --- | --- | --- | --- |
-| 1.12.7 | 27 MB | 179 MB | 15% |
-| 1.14.0-beta2 | 29 MB | 199 MB | 15% |
-| 1.15.0-DEV.1290 | 31 MB | 207 MB | 15% |
+| 1.12.7 | 61 MB | 272 to 287 MB | 21 to 22% |
+| 1.14.0-beta2 | 61 MB | 290 to 354 MB | 17 to 21% |
+| 1.15.0-DEV.1290 | 62 MB | 305 to 385 MB | 16 to 20% |
 
-With 400 steps in place of 100, 106 MB of 527 MB are live. After the test file `data.jl` of DataFrames, it is 61 MB of 305 MB. Empty pages that the GC keeps on purpose (#64040) are only 36 MB of memory in that case.
+Empty pages that the GC keeps on purpose (#64040) are only 36 MB of this.
 
-Later allocations can use the free space, so this is not a leak. But it is a cost for each process. With agentic development, several coding agents work on one machine, and each keeps a warm session that waits most of the time. The free space in the GC heap is then the largest part of the private memory of each session.
+Later allocations can use the free space, so this is not a leak. But it is a cost for each process. With agentic development, several coding agents work on one machine, and each keeps a warm session that waits most of the time. In this example, the free space in the GC heap is about half of the private memory of the session.
 
-`--heap-size-hint=100M` helps: the heap of this example is then 92 MB in place of 207 MB, and the run takes 4.6 s in place of 3.9 s. But the user must know the option and find a good value.
+`--heap-size-hint=100M` makes the heap smaller, 128 MB, but then the test file takes 16 s in place of 8 s.
 
 Could the GC heap stay denser in this case, for example if objects that the compiler needs only for a short time had their own pages? Or is this a limit of a GC that does not move objects (#56819)?
 
