@@ -376,7 +376,9 @@ meet the work of the branch `top-level-state`.
 
 **Done on the branch `test-files-declare` of projectured-julia (2026-12-16, `70c463267`, `15e69a6a6`). It is not on
 `main`.** The suites of the kernel and the platform gave 245,230 pass in 396 parts, with one part that failed: the
-test of the guard expected that the guard does not read `test/`. It is corrected, and it passes. The guard counts 140 forms in 123 test files, not 15:
+test of the guard expected that the guard does not read `test/`. It is corrected, and it passes. The suites of the
+eight other changed packages gave 3,528 pass in 87 parts, and the ten changed parts of the umbrella 3,848 pass, with
+no failure. The guard counts 140 forms in 123 test files, not 15:
 
 | The forms | count | what the branch does |
 | --- | --- | --- |
