@@ -5,7 +5,7 @@
 > approved the rule of the second stop, and gave a second rule for a new recursion ("yes, write the
 > rule and continue with T1"). The third stop was the first replay, which lost the bar of 80 %, mostly because
 > of loops that `main` of projectured no longer has. The replay with the new apply holds the bar, so T1 is done.
-> T2 is done. T3 is in work.**
+> T2 and T3 are done. T4 is in work.**
 
 The map is [edit-to-result.md](../../documentation/design/edit-to-result.md). It says which process
 does each step from a saved edit to a test result, and what is missing. This plan builds what is
@@ -545,6 +545,27 @@ in place of 176.
 | `test_kernel_frame_guards` | 1 check of a time fails in some runs | With warm code it fails in 19 of 56 normal runs, and in 5 of 48 runs in the tree |
 | `test_feed_frame_guards` | 1 check of a time failed one time, with the ratio 3.12 and the limit 3 | 0 of 48 in the tree and 0 of 56 in normal processes. Another job of mine ran beside it |
 | `test_file_change_store` | 1 check failed one time | 0 of 144 in the tree and 0 of 160 in normal processes |
+| `test_task_list_pane` | 1 error after ten states in the tree | The stop that gets lost, as in `test_task_work_item`. 1 of 48 in the tree and 4 of 52 in normal processes |
+
+**After ten states** (2026-12-17, point 4). T3 chose the states 67 to 76 of the replay before its first run: ten
+real commits that follow one another. T2 had shown that a file takes each of them. One holder took them one after the
+other. The time from the edit to the program in the holder was 23 s in the median, with 63 s for the first state and 14 s for the
+shortest. Then both suites ran, 390 parts at the commit `c4bd737bc`. The normal run started from warm package files
+of the state before:
+
+| | Time | Processor time | Peak memory |
+| --- | --- | --- | --- |
+| both suites, normal | 933 s | 3,120 s | 13,822 MB |
+| both suites, tree | **160 s** | **636 s** | **8,071 MB** |
+
+387 of the 390 parts have the result and the counts of the normal run. The others are `test_build_editor`,
+`test_kernel_frame_guards` (1 check failed in the normal run) and `test_task_list_pane`, with the causes of the table.
+
+**A library of changes must stay on the disk while a holder has its code.** Julia reads the line of a stack frame from the
+file. The measure scripts of T3 deleted the libraries after the load, and a stack trace then had no line of the
+test. The tree of T4 keeps them.
+
+**T3 is done (2026-12-17).**
 
 ### T4 The daily command
 
