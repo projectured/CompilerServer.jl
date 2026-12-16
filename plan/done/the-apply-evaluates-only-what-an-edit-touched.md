@@ -1,16 +1,16 @@
 # The apply evaluates only what an edit touched
 
-> **Status (2026-12-16): approved; steps A1, A2 and A4 are done. The code of A3, A5 and A6 is done.
-> Two bars did not hold: the memory of a holder after ten commits (see A3), and the apply of B2 and W2, because of
-> one function of projectured (see A5). So the work stopped before A7, as section 5 says. The owner answered
+> **Status (2026-12-16): done.** Two bars did not hold at first: the memory of a holder after ten commits (see A3),
+> and the apply of B2 and W2, because of one function of projectured (see A5). The owner answered
 > "yes, make both changes and continue with A7" to the question for the two changes and for the move of the memory
-> limit to step T2 of the plan of the tree. Both changes are made. A7 is in work.** The owner answered "Yes" to the question for the steps A1 to
+> limit to step T2 of the plan of the tree. With both changes, each bar holds. The replay takes 62 of 77 states,
+> which is 80.5 %: the margin is one state. The owner answered "Yes" to the question for the steps A1 to
 > A7 on local branches, with no merge and no push. The owner asked for the plan: "write the plan for the faster
 > apply. But also note that projectured and omnet are moving towards only having definitions at the top
 > level. See the other agents' work".
 
 This plan belongs to
-[the tree of holders runs the tests](the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md).
+[the tree of holders runs the tests](../pending/the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md).
 Its step T5 compares the tree with the cycle of today. With the apply of today, the tree loses that
 comparison.
 
@@ -421,7 +421,52 @@ The bars of A5 hold too, with the change of `get_theme_defaults` in the sources.
 beside its 10 parts, as in real work. Each of the 100 runs of a part passed, and each state has the same 396 checks.
 The conditions of the last column differ: in the study, three worktrees got their edits at one time.
 
-Then T2 of the plan of the tree continues, and this plan goes to `plan/done/`.
+**Point 2 is done (2026-12-16). The bar of 80 % holds: a file takes 62 of 77 states, which is 80.5 %.** The
+other 23 of the 100 states count apart:
+
+- 20 states are refused only because of an expression that runs code at the top level and that the rule of the sources
+  removed from `main` (D11).
+- 3 states (92 to 94) have no root before them. The commits `1c51ff74d`, `8c05bc617` and `bc8b64c8a` do not load from
+  their sources, with any Julia ("cannot declare ProjecturedPlatform.AgentModule constant; it was already declared as
+  an import"). The change of 91 to 94 is one change in four commits, and it counts as one refused state.
+
+The states 1 to 91 ran on `b510779`, and the states 95 to 100 on `8dfb98e`, with a root at `287c10e63`.
+
+**The 15 refused states:**
+
+| Why | States | Can it occur on `main` of now |
+| --- | --- | --- |
+| a changed call of a macro whose expansion is a constant and a method (`@gestures`, `@command`), with loops | 46, 47, 49, 50 | yes: the macros are the same |
+| a `using`, or a name of it, leaves its module: stock Julia can not take it back | 48, 55, 91 to 94, 100 | yes |
+| a new module in a test file that exists, and two later edits of it | 26, 27, 29 | yes (section 7) |
+| a text before `using Test` at the top of a test file | 5 | yes (section 7) |
+| a constant writes into the value of `_THEME_DEFAULTS` in place | 83 | yes: 1 commit of 100 |
+| an expression of another form in the root file of a package | 96 | yes |
+| loops, and five constants with calls that run code | 89 | no |
+
+**The comparisons with a new process show no difference of the program.** There are six, at the states 15, 30, 51, 68,
+78 and 99. Three kinds of lines differ, and none is a fault of the
+program:
+
+- 12 functions that also differ between two new processes: the hash of an enum, and tests with a macro that makes a new
+  value for each expansion;
+- the number in the name of a closure type, which depends on the order of the evaluations;
+- the text line of 3 to 11 closures, which is 1 to 2 lines away. `include` of this Julia evaluates syntax trees with the
+  exact place of each expression, and the apply evaluates an `Expr`, which knows only the place of a line. This shows
+  in the trace of an error. It is open (section 7).
+
+**One report of the check was no fault of the keep.** After the state 67, the record of one valid code instance named a
+method that the edit deleted. The edges name a method itself when the compiler did not infer that match of a call,
+because the result of another match was already `Any`. Such a call uses dispatch at run time, so Julia does not end
+the code when that method goes. A small program shows the same with the default Julia. The check
+`list_stale_entries` no longer reports such an entry, and the test of the holder has this case (`8dfb98e`): the next
+edit that ends the code compiles it again.
+
+**The time.** For the 62 taken states, the compiler child takes 13.5 s in the median and at most 51.8 s. In the first
+replay it was 32 s and 165 s. The apply is 6.5 s of it in the median, and at most 35.5 s (26 s and 150 s before). The
+record of a state takes 8.6 s in the median, beside the tests. Each of the runs of a sample part passed.
+
+This plan goes to `plan/done/`, and T2 of the plan of the tree continues.
 
 **The design document has the new text (2026-12-16, `d968ed3`):** `documentation/design/architecture.md`, "The trial
 spares a form by the record of what it used".
@@ -451,4 +496,6 @@ The work stops and I report, with no repair that this plan does not name, when:
   edits stay refused, and a whole build takes them.
 - The build of an image with `src/`. It uses the same apply, so it gets faster too, but this plan does not
   measure it.
+- The exact text line of a closure (A7). The apply would evaluate syntax trees, as `include` does.
+- A file of changes that carries a changed call of `@gestures` or `@command` (A7).
 - A merge into `main` or a push. Each needs the word of the owner.

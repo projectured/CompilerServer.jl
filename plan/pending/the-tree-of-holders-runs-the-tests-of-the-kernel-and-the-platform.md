@@ -3,8 +3,9 @@
 > **Status (2026-12-16): approved by the owner on 2026-12-15 ("yes, implement the plan"). T1 stopped three times
 > by section 5. The faults of the first stop are repaired by the plan of the complete record. The owner
 > approved the rule of the second stop, and gave a second rule for a new recursion ("yes, write the
-> rule and continue with T1"). The third stop is the end of the replay: the bar of 80 % is lost, mostly because
-> of loops that `main` of projectured no longer has. See "T1: points 5 and 6, the replay".**
+> rule and continue with T1"). The third stop was the first replay, which lost the bar of 80 %, mostly because
+> of loops that `main` of projectured no longer has. The replay with the new apply holds the bar, so T1 is done.
+> T2 is in work.**
 
 The map is [edit-to-result.md](../../documentation/design/edit-to-result.md). It says which process
 does each step from a saved edit to a test result, and what is missing. This plan builds what is
@@ -369,7 +370,7 @@ program is that of a new process.
 **The time** of the compiler child for the 17 taken states is 32 s in the median, with a maximum of 165 s. The
 apply is 26 s of it in the median, with a maximum of 150 s. For the small edit on 9 of these holders, the
 load ended 31 s after the edit, and the last of the 10 parts 41 s after it. The plan
-[the apply evaluates only what an edit touched](the-apply-evaluates-only-what-an-edit-touched.md) is for this
+[the apply evaluates only what an edit touched](../done/the-apply-evaluates-only-what-an-edit-touched.md) is for this
 time. It is written and not approved. It comes before T2, and it repeats the replay with the new apply.
 
 **The comparison with a fresh load** ran one time, at commit `0fe860225`, the 10th taken state. Each program has
@@ -403,6 +404,11 @@ runs, the tree took 1,182 of 1,213 steps, and no program differs from that of a 
 
 **The stop.** A bar does not hold, and the comparison showed a fault of the holder. So T1 stops here. The replay
 runs again in step A7 of the plan of the apply, when the owner approves that plan.
+
+**T1 is done (2026-12-16).** The replay ran again with the new apply: a file takes 62 of 77 states, which is 80.5 %.
+20 other states are refused only because of loops that the rule of the sources removed, and 3 states have no root before
+them, because their commits do not load. The six comparisons with a new process show no difference of the program. The
+reasons and the times are in step A7 of [that plan](../done/the-apply-evaluates-only-what-an-edit-touched.md).
 
 ### T2 Many edits in one worktree
 

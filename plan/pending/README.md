@@ -103,17 +103,15 @@
   decides from that record only. It repaired the four faults that stopped step T1 of the next plan.
   The load of a file of changes takes up to 15 % more time, which the owner accepted.
 - `the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md`: approved by the
-  owner (2026-12-15). T1 stopped at the end of its replay of real commits (2026-12-16): the tree took 17 of
-  38, and 16 of the 21 refused ones hold only loops that `main` of projectured no longer has. The replay
-  runs again with the next plan. It brings the tree of holders from the study into the package, so that
+  owner (2026-12-15). T1 is done (2026-12-16): of the real commits that count, a file of changes takes 62 of 77.
+  It brings the tree of holders from the study into the package, so that
   `tool/run-tests.jl` of projectured-julia uses it in the edit loop and before a land, for the
   suites of the kernel and the platform. Its map is `documentation/design/edit-to-result.md`.
-- `the-apply-evaluates-only-what-an-edit-touched.md`: written on 2026-12-16 on the ask of the owner, and
-  approved by the owner on the same day. The first work after an edit evaluated 1,921 expressions again, and
-  took 10 to 165 s. With the rule "the top level of the sources only declares", a record of what each
-  expression used is enough, so an edit evaluates only the expressions that it touched. The code of the
-  steps A1 to A6 is done: this work takes 1.4 s now for two of the four edits of the study, and 11 s for the
-  other two, because of one function of projectured.
+- The plan of the faster apply is done (2026-12-16): `plan/done/the-apply-evaluates-only-what-an-edit-touched.md`.
+  The first work after an edit evaluated 1,921 expressions again, and took 10 to 165 s. With the rule "the top
+  level of the sources only declares", a record of what each expression used is enough, so an edit evaluates only
+  the expressions that it touched. The work takes 1.5 to 3.6 s for the four edits of the study, and 6.5 s in the
+  median for real commits.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its
