@@ -164,7 +164,9 @@ end
 # Start the tree `number` in the folder `work`. Two trees of three record the results of their top-level
 # expressions, at the root and after each load. One of these two compares each expression that the record spares
 # and takes the long way of the check of the load order too (`RC_RECORD_CHECK`).
-function start_tree(work::String, number::Int)
+# A compiler child compiles at most `call_limit` calls, or all with 0. With the limit 1, the second call of the list has no
+# code in some programs of a chain.
+function start_tree(work::String, number::Int; call_limit::Int = 0)
     folder = joinpath(work, "app")
     cp(joinpath(@__DIR__, "packages", "HolderTree"), folder)
     run(`chmod -R u+w $folder`)
@@ -177,7 +179,7 @@ function start_tree(work::String, number::Int)
         using HolderApp, HolderLow, CompilerServer
         CompilerServer.RC_RECORD_CHECK[] = CompilerServer.RC_STORED_CHECK[] = $(number % 3 == 1)
         CompilerServer.serve_root($(repr(socket)), $(repr(folder)), $(repr(joinpath(work, "root")));
-                                  calls = $(repr(joinpath(work, "calls"))), options = CompilerServer.ChildOptions(4, 2, -1),
+                                  calls = $(repr(joinpath(work, "calls"))), options = CompilerServer.ChildOptions(4, 2, -1, $call_limit),
                                   is_recording = $(number % 3 != 0))
         """
     mkpath(joinpath(work, "calls"))
@@ -378,7 +380,7 @@ function run_in_trees(works::Vector{Any}, count::Int, work::String)
     results = StepResult[]
     @sync for number in 1:min(count, length(works))
         @async begin
-            tree = start_tree(mkpath(joinpath(work, "tree-$number")), number)
+            tree = start_tree(mkpath(joinpath(work, "tree-$number")), number; call_limit = number % 2)
             try
                 for function_of_tree in queue
                     append!(results, function_of_tree(tree))
@@ -474,10 +476,23 @@ function trace_report(tree::TestTree, holder::String, name::String)
     return readlines(calls), readlines(report)
 end
 
-# A fork writes the calls that it compiled into a list. A file of changes with no edit then gives the holder the code of
-# that list, and a second run compiles none of it.
-function test_traced_calls(work::String)
-    tree = start_tree(mkpath(work), 2)
+# Give the holder `holder` the code of the calls of `names` that have none, and answer how many files that took.
+function prepare_calls(tree::TestTree, holder::String, names::String...)
+    for count in 1:100
+        out = joinpath(mkpath(find_changes_folder(tree, holder)), make_name(tree, "calls"))
+        answer = ask(tree, holder, "compile", out, "0", names...)
+        @test get(answer, "compile", "") == "written"
+        @test get(ask(tree, holder, "load", out), "status", "") == "ok"
+        get(answer, "calls_left", "") == "0" && return count
+    end
+    error("a child has calls left after 100 files")
+end
+
+# A fork writes the calls that it compiled into a list. Files of changes with no edit then give the holder the code of
+# that list, and a second run compiles none of it. One child compiles at most `call_limit` calls, or all with 0. The same
+# holds after an edit of a method that many of these calls use.
+function test_traced_calls(work::String, call_limit::Int)
+    tree = start_tree(mkpath(work), 2; call_limit)
     try
         holder = start_holder(tree, "root")
         first_calls, report = trace_report(tree, holder, "traced")
@@ -485,12 +500,16 @@ function test_traced_calls(work::String)
         answer = ask(tree, holder, "calls", joinpath(tree.work, "calls"), "traced")
         @test get(answer, "lists", "") == "1"
         @test get(answer, "calls", "") == string(length(unique(replace.(first_calls, " # recompile" => ""))))
-        out = joinpath(tree.work, "traced-changes")
-        @test get(ask(tree, holder, "compile", out, "0", "traced"), "compile", "") == "written"
-        @test get(ask(tree, holder, "load", out), "status", "") == "ok"
+        files = prepare_calls(tree, holder, "traced")
+        @test call_limit == 0 ? files == 1 : files > 1
         again, report_again = trace_report(tree, holder, "traced-again")
         @test isempty(intersect(again, first_calls))
         @test report_again == report
+        write_sources(tree, [1])
+        prepare_calls(tree, holder, "traced")
+        again, report_again = trace_report(tree, holder, "traced-edited")
+        @test isempty(intersect(again, first_calls))
+        @test report_again == first(read_fresh(tree, [1]))
         stop_holder(tree, holder)
     finally
         ask(tree, "root", "stop")
@@ -538,7 +557,7 @@ function test_tree_of_holders(work::String)
     trees = read_count("HOLDER_TEST_TREES", 4, Sys.CPU_THREADS)
     numbers = collect(eachindex(EDITS))
     get(ENV, "HOLDER_TEST_ONLY", "") == "worktrees" && return test_worktrees(work)
-    get(ENV, "HOLDER_TEST_ONLY", "") == "calls" && return test_traced_calls(work)
+    get(ENV, "HOLDER_TEST_ONLY", "") == "calls" && return foreach(limit -> test_traced_calls(joinpath(work, string(limit)), limit), (0, 5))
     if haskey(ENV, "HOLDER_TEST_ONLY")
         chain = parse.(Int, split(ENV["HOLDER_TEST_ONLY"], ','))
         results = run_in_trees(Any[tree -> run_chain(tree, chain)], 1, work)
@@ -565,7 +584,8 @@ function test_tree_of_holders(work::String)
         test_worktrees(joinpath(work, "worktrees"))
     end
     @testset "the calls that a fork compiled" begin
-        test_traced_calls(joinpath(work, "traced"))
+        test_traced_calls(joinpath(work, "traced"), 0)
+        test_traced_calls(joinpath(work, "traced-limit"), 5)
     end
     taken = [number for number in numbers if EDITS[number].is_taken]
     random = Xoshiro(read_count("HOLDER_TEST_SEED", 1, 1))

@@ -275,16 +275,22 @@ end
 # Infer the marked instances of `lacking` on `threads` threads, and ask the questions of this file until
 # no question ends code. `lists` are the lists of calls that the file prepares, and `code` and `methods` the
 # new code and the new methods that the file carries (`changes_select`). `lacking` takes each instance
-# that a round adds: a member of the list that the file must hold, and a call of `lists` whose code
-# ended again.
-function run_rounds!(keep::Keep, lists::Vector{Vector{RecordedCall}}, lacking::LackingCalls, code::Vector{Any},
-                     methods::Vector{Any}, threads::Int)
+# that a round adds: a member of the list that the file must hold, a call of `lists` whose code
+# ended again, and a call of `left` that a round inferred (`take_inferred_calls!`). The others of `left` are for a next child.
+function run_rounds!(keep::Keep, lists::Vector{Vector{RecordedCall}}, lacking::LackingCalls, left::LackingCalls,
+                     code::Vector{Any}, methods::Vector{Any}, threads::Int)
     rounds = exit_ns = question_ns = 0
     while true
         rounds += 1
         infer_marked!(lacking.instances, threads)
         started = time_ns()
         infer_for_exit!(lacking.instances, code, methods)
+        while true
+            taken = take_inferred_calls!(lacking, left)
+            isempty(taken) && break
+            infer_marked!(taken, threads)
+            infer_for_exit!(taken, Any[], Any[])
+        end
         inferred = time_ns()
         new = find_new_code_of_child()
         has_ended = add_new_recursions!(keep, new) > 0 || !isempty(test_summaries!(keep, false))
@@ -294,7 +300,7 @@ function run_rounds!(keep::Keep, lists::Vector{Vector{RecordedCall}}, lacking::L
         has_ended || !isempty(renewed) || break
         infer_marked!(renewed, threads)
         add_members_to_compile!(lacking, keep)
-        more = find_calls_ended_again(lists, lacking)
+        more = find_calls_ended_again(lists, lacking, left)
         append!(lacking.signatures, more.signatures)
         append!(lacking.instances, more.instances)
     end

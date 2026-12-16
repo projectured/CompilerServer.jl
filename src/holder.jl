@@ -17,7 +17,8 @@
 #
 #     holder SOCKET NAME              fork a holder that waits at SOCKET
 #     compile OUT SANDBOX [CALLS...]  fork a compiler child for the sources of now: it writes the file of
-#                                     changes, and what `compiler_child.jl` lists, into the folder OUT
+#                                     changes, and what `compiler_child.jl` lists, into the folder OUT. When the
+#                                     answer has `calls_left` above 0, a child after the load compiles more of them
 #     load OUT                        load the file of changes of the folder OUT
 #     record OUT                      fork a process that evaluates each top-level expression of the
 #                                     sources of this holder that has no record, and writes the results
@@ -66,11 +67,13 @@ mutable struct RecordedCall
 end
 
 # How the compiler children of a tree work: the threads of the inference and of the machine code
-# of one child, and the level of optimization of the machine code, or -1 for the level of the process.
+# of one child, the level of optimization of the machine code, or -1 for the level of the process, and how many calls one
+# child compiles at most, or 0 for no limit.
 struct ChildOptions
     infer_threads::Int
     image_threads::Int
     opt_level::Int
+    call_limit::Int
 end
 
 # A fork that runs a request: the connection that waits for its end (-1 for none), its start, the
@@ -369,9 +372,7 @@ function compile_calls_of_images!(holder::Holder, names)
     count = 0
     for name in names, call in holder.calls[name]
         mi = find_lacking_instance(call.signature, world)
-        mi === nothing && continue
-        ci = find_valid_code(mi)
-        (ci === nothing || iszero(ccall(:jl_object_in_image, Cint, (Any,), ci))) && continue
+        (mi === nothing || !has_code_of_image(mi)) && continue
         precompile(call.signature) && (count += 1)
     end
     return count
@@ -754,7 +755,7 @@ function warm_holder!()
                       Tuple{typeof(changes_restore), String}, Tuple{typeof(changes_install!), Module},
                       Tuple{typeof(install_with_keep!), Dict{String, Int}, Core.SimpleVector, UInt, Base.IdSet{Any}, String},
                       Tuple{typeof(compute_keep), UInt, Base.IdSet{Any}, SetGlobals, Vector{Any}},
-                      Tuple{typeof(run_rounds!), Keep, Vector{Vector{RecordedCall}}, LackingCalls, Vector{Any}, Vector{Any}, Int})
+                      Tuple{typeof(run_rounds!), Keep, Vector{Vector{RecordedCall}}, LackingCalls, LackingCalls, Vector{Any}, Vector{Any}, Int})
         precompile(signature)
     end
     return nothing
@@ -772,7 +773,7 @@ freezes, so each fork has the code that it compiled. With `is_recording`, each h
 missing records of the top-level expressions after each load.
 """
 function serve_root(socket::String, folder::String, store::String; name::String = "root", calls::Union{String, Nothing} = nothing,
-                    options::ChildOptions = ChildOptions(Sys.CPU_THREADS, Sys.CPU_THREADS, -1), warm = () -> nothing,
+                    options::ChildOptions = ChildOptions(Sys.CPU_THREADS, Sys.CPU_THREADS, -1, 2500), warm = () -> nothing,
                     is_recording::Bool = true)
     Threads.nthreads(:default) + Threads.nthreads(:interactive) == 1 || error("a holder runs with one thread: --threads=1 --gcthreads=1,0")
     find_fork_functions!() || error("this Julia can not start a fork")

@@ -5,6 +5,9 @@
 # the machine code and writes the package file. The child then ends, so no holder has the memory
 # that a compile needs.
 #
+# The memory of a child grows with the calls that it compiles, so `ChildOptions` limits their count. The fact
+# `calls_left` then counts the calls that still have no code: after the load of the file, a next child compiles them.
+#
 # The folder OUT of a child holds:
 #
 #     Changes.*         the file of changes
@@ -86,8 +89,16 @@ function find_lacking_instance(@nospecialize(signature), world::UInt)
     return mi isa Core.MethodInstance && !has_valid_code(mi) ? mi : nothing
 end
 
+# Whether the valid code of the method instance `mi` is in an image: such an image can hold only the result of the
+# inference, with no machine code. No file can give machine code to the object of another image.
+function has_code_of_image(mi::Core.MethodInstance)
+    ci = find_valid_code(mi)
+    return ci !== nothing && !iszero(ccall(:jl_object_in_image, Cint, (Any,), ci))
+end
+
 # The signatures of the calls of `lists` whose method instance has no valid code, each with that
-# method instance. `seen` holds each signature that the walk asked for.
+# method instance. A call with code of an image is none of them (`has_code_of_image`): the holder compiles it
+# (`compile_calls_of_images!`).
 struct LackingCalls
     of_signature::Base.IdDict{Any, Any}   # each signature: its method instance with no valid code, or `nothing`
     signatures::Vector{Any}
@@ -101,12 +112,47 @@ function find_lacking_calls(lists::Vector{Vector{RecordedCall}})
         signature = call.signature
         (signature === nothing || haskey(found.of_signature, signature)) && continue
         mi = find_lacking_instance(signature, world)
+        mi !== nothing && has_code_of_image(mi) && (mi = nothing)
         found.of_signature[signature] = mi
         mi === nothing && continue
         push!(found.signatures, signature)
         push!(found.instances, mi)
     end
     return found
+end
+
+# Take the calls after the first `limit` ones out of `found`, and answer them: a next child compiles them. With the limit 0,
+# `found` keeps each call.
+function take_left_calls!(found::LackingCalls, limit::Int)
+    left = LackingCalls(found.of_signature, Any[], Core.MethodInstance[])
+    (limit == 0 || length(found.signatures) <= limit) && return left
+    append!(left.signatures, @view found.signatures[(limit + 1):end])
+    append!(left.instances, @view found.instances[(limit + 1):end])
+    resize!(found.signatures, limit)
+    resize!(found.instances, limit)
+    return left
+end
+
+# Move each call of `left` that has valid code now to `found`, and answer their method instances. This child inferred it
+# for a caller, so the file holds its code instance. With no machine code in this file, no later file could give it any
+# (`has_code_of_image`).
+function take_inferred_calls!(found::LackingCalls, left::LackingCalls)
+    taken = Core.MethodInstance[]
+    count = 0
+    for (signature, mi) in zip(left.signatures, left.instances)
+        if find_valid_code(mi) === nothing
+            count += 1
+            left.signatures[count] = signature
+            left.instances[count] = mi
+        else
+            push!(found.signatures, signature)
+            push!(found.instances, mi)
+            push!(taken, mi)
+        end
+    end
+    resize!(left.signatures, count)
+    resize!(left.instances, count)
+    return taken
 end
 
 # The lines of `reached.tsv`: for each list, how many of its calls have no valid code now and had it
@@ -145,11 +191,14 @@ function add_members_to_compile!(found::LackingCalls, keep::Keep)
     return count
 end
 
-# The calls of `lists` that have no valid code now and that `found` does not hold: a failed test of a
+# The calls of `lists` that have no valid code now and that neither `found` nor `left` holds: a failed test of a
 # summary ended their code again.
-function find_calls_ended_again(lists::Vector{Vector{RecordedCall}}, found::LackingCalls)
+function find_calls_ended_again(lists::Vector{Vector{RecordedCall}}, found::LackingCalls, left::LackingCalls)
     seen = Base.IdSet{Any}()
     for mi in found.instances
+        push!(seen, mi)
+    end
+    for mi in left.instances
         push!(seen, mi)
     end
     again = find_lacking_calls(lists)
@@ -238,8 +287,12 @@ function write_changes!(holder::Holder, out::String, names::Vector{String}, fact
         keep = compute_keep(world, find_changed(gone, world), get_set_globals(session.set), Any[]; redefined = session.redefined)
         keep!(keep)
         lacking = find_lacking_calls(lists)
+        # Kept code calls the members, so this file holds each of them and the limit is for the calls only.
+        left = take_left_calls!(lacking, holder.options.call_limit)
         facts["keep_members_marked"] = add_members_to_compile!(lacking, keep)
         facts["keep_ms"] = round(Int, (time_ns() - started) / 1e6)
+    else
+        left = take_left_calls!(lacking, holder.options.call_limit)
     end
     started = time_ns()
     selection = Base.invokelatest(changes_select, mods, before, session.look)
@@ -251,15 +304,17 @@ function write_changes!(holder::Holder, out::String, names::Vector{String}, fact
     started = time_ns()
     if keep === nothing
         Base.invokelatest(infer_marked!, lacking.instances, holder.options.infer_threads)
+        taken = Base.invokelatest(take_inferred_calls!, lacking, left)
+        Base.invokelatest(infer_marked!, taken, holder.options.infer_threads)
     else
-        Base.invokelatest(run_rounds!, keep, lists, lacking, selection.code, selection.methods, holder.options.infer_threads)
+        Base.invokelatest(run_rounds!, keep, lists, lacking, left, selection.code, selection.methods, holder.options.infer_threads)
         append!(session.recursions, keep.recursions)
         write(joinpath(out, "keep-child.tsv"), join(keep.notes, '\n') * "\n")
         merge!(facts, keep.counts)
     end
     facts["infer_ms"] = round(Int, (time_ns() - started) / 1e6)
-    facts["file_methods"], facts["file_code"], facts["calls_marked"] =
-        length(selection.methods), length(selection.code), length(lacking.signatures)
+    facts["file_methods"], facts["file_code"], facts["calls_marked"], facts["calls_left"] =
+        length(selection.methods), length(selection.code), length(lacking.signatures), length(left.signatures)
     write(joinpath(out, CHILD_NEXT_ID), bytes2hex(sha256(string(CHANGES_IMAGE[], ' ', time_ns(), ' ', getpid())))[1:16])
     holder.options.opt_level >= 0 && changes_set_option!(:opt_level, holder.options.opt_level)
     ENV["JULIA_IMAGE_THREADS"] = string(holder.options.image_threads)
