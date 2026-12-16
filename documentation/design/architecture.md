@@ -1115,6 +1115,15 @@ program and evaluates again, until no new one comes. An evaluation that throws,
 and a Julia with no record of uses, take the long way: each later method leaves
 the program, one by one.
 
+**An old method leaves before an expression of the edited sources can call it**
+(`rc_writes_again`, `rc_evaluate_next!`). In a load of the edited sources, an
+expression sees no method of a text that left. So a method whose signature no
+changed definition writes again leaves with the removals, before the first
+evaluation. Each other old method leaves after the last change that names it. A
+changed definition that comes after an expression now, and came before it,
+makes that expression a moved one: the check of the load order decides about its
+result.
+
 **A holder keeps the records true** (`src/holder.jl`). One edit ends the records
 of the forms that it touched, and the next edit needs them. So after the load of
 a file of changes, a fork of the holder evaluates only the forms with no record
