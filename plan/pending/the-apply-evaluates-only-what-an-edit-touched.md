@@ -406,6 +406,19 @@ So 12 forms are on the known list, each with its reason, and each one counts as 
 **The bar:** the last result comes before that of the normal way: 26.1 s for W1, and 113.9 s for W2. No
 comparison shows a difference.
 
+**Point 1 is done (2026-12-16, `b510779`, 8 cores). The bar of the last result holds**, in both runs:
+
+| Edit | the apply | from the edit to the last result of the 10 parts | the tree before this plan | the normal way (the study) |
+| --- | --- | --- | --- | --- |
+| B1 | 1.5 to 1.7 s | 10.4 to 10.9 s | | |
+| W1 | 1.6 s | 10.4 to 10.9 s | 31.9 s | 26.1 s |
+| B2 | 2.3 to 2.4 s | 13.7 to 13.9 s | | |
+| W2 | 3.5 to 3.6 s | 25.5 to 26.0 s | 195.2 s | 113.9 s |
+
+The bars of A5 hold too, with the change of `get_theme_defaults` in the sources. The records of a holder are made
+beside its 10 parts, as in real work. Each of the 100 runs of a part passed, and each state has the same 396 checks.
+The conditions of the last column differ: in the study, three worktrees got their edits at one time.
+
 Then T2 of the plan of the tree continues, this plan goes to `plan/done/`, and the design documents that
 describe the apply get the new text.
 
