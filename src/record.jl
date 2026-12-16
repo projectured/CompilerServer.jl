@@ -23,7 +23,7 @@
 # An entry of a record names an object of the image by its place
 # (`rc_image_place`), which each process from the image shares:
 #   I  a method instance
-#   M  a method: the instance of the call is one that the results process made
+#   M  a method: the image does not hold the instance of the call
 #   B  a binding
 #   N  a binding that the results process made, by the place of its module and
 #      its name: code asked for a name that the module does not bind
@@ -46,7 +46,10 @@
 # dispatch (the edges of its code instance), and no other process has that
 # list. The record of a form that ran such code holds an entry for each edge,
 # through each callee that the process inferred too (`rc_code_entries`): the
-# callee, the binding, and the query of a call with no one method.
+# callee, the binding, and the query of a call with no one method. The same
+# holds for code of a file of changes for an instance that the holder made: the
+# instance has no place that the processes share, so no entry of its own tells
+# that Julia marked the code invalid.
 #
 # Type inference at run time gives code a type that a result can hold: the
 # element type of a comprehension. It also runs when the results process
@@ -259,16 +262,16 @@ function rc_code_made_here(mi::Core.MethodInstance, interpreter::Ptr{Cvoid})
     end
 end
 
-# Whether the image holds code of the method instance that is valid: a code
-# instance of the runtime, with machine code or with what inference found
-# only. Julia marks such code invalid in each process from the image after a
-# change of what it calls or reads with no dispatch.
-function rc_has_image_code(mi::Core.MethodInstance)
-    isdefined(mi, :cache) || return false
+# The valid code of the method instance that the image holds: a code instance
+# of the runtime, with machine code or with what inference found only; or
+# `nothing`. Julia marks such code invalid in each process from the image after
+# a change of what it calls or reads with no dispatch.
+function rc_image_code(mi::Core.MethodInstance)
+    isdefined(mi, :cache) || return nothing
     ci = mi.cache
     while true
-        ci.owner === nothing && ci.max_world == typemax(UInt) && rc_image_place(ci) != 0 && return true
-        isdefined(ci, :next) || return false
+        ci.owner === nothing && ci.max_world == typemax(UInt) && rc_image_place(ci) != 0 && return ci
+        isdefined(ci, :next) || return nothing
         ci = ci.next
     end
 end
@@ -406,8 +409,11 @@ end
 # through each callee whose code the process inferred too; or why an edge has
 # no entry. An edge is what Julia keeps a back edge for
 # (`ForwardToBackedgeIterator`): a callee, a binding, or the signature of a
-# call with no one method. A callee with valid code in the image ends the
-# walk: Julia marks that code invalid in each process from the image.
+# call with no one method. A callee that the image holds with valid code ends the
+# walk: its own entry is touched when Julia marks that code invalid. The image
+# can hold the code and not the method instance: the code of a file of changes
+# for an instance that the holder made. Such an instance has no entry of its
+# own, so the walk goes through its code too.
 function rc_code_entries(recorder::RcRecorder, root::Core.CodeInstance, world::UInt)
     known = get(recorder.walked, root, nothing)
     known === nothing || return known
@@ -433,8 +439,9 @@ function rc_code_entries(recorder::RcRecorder, root::Core.CodeInstance, world::U
                     place = rc_image_place(method)
                     own = rc_image_place(item)
                     place == 0 || push!(entries, own != 0 ? ('I', own, RC_NO_NAME) : ('M', place, RC_NO_NAME))
-                    if !rc_has_image_code(item)
-                        inner = rc_code_inferred_here(item)
+                    inner = rc_image_code(item)
+                    if own == 0 || inner === nothing
+                        inner === nothing && (inner = rc_code_inferred_here(item))
                         inner === nothing || inner in seen || (push!(seen, inner); push!(queue, inner))
                     end
                 end
@@ -466,15 +473,17 @@ function rc_use_entries!(entries::Vector{RcUseEntry}, @nospecialize(used), world
         rc_reads_docs(method) && return :docs
         # Code that this process compiled lists what it calls with no
         # dispatch, and no other process has that list: the record holds an
-        # entry for each edge of it. Code of the image for the same instance
-        # has the same list, and Julia keeps it valid or not. When an edge has
-        # no entry, the queries of the inference of the code stand for it,
-        # which the record holds for code that is newer than its start.
-        made = rc_has_image_code(used) ? nothing : rc_code_made_here(used, recorder.interpreter)
+        # entry for each edge of it. Code of the image for an instance of the
+        # image has the same list, and Julia keeps it valid or not. When an
+        # edge has no entry, the queries of the inference of the code stand for
+        # it, which the record holds for code that is newer than its start.
+        own = rc_image_place(used)
+        code = rc_image_code(used)
+        made = own != 0 && code !== nothing ? nothing : code !== nothing ? code : rc_code_made_here(used, recorder.interpreter)
         if made !== nothing
             walked = rc_code_entries(recorder, made, world)
             if walked isa Symbol
-                made in recorder.before && return :compiled
+                (made === code || made in recorder.before) && return :compiled
                 push!(entries, shared)
             else
                 append!(entries, walked)
@@ -485,7 +494,6 @@ function rc_use_entries!(entries::Vector{RcUseEntry}, @nospecialize(used), world
         # function of a `->`, of a `do` block or of a comprehension of its
         # text.
         place == 0 && return method.primary_world > started ? nothing : :noplace
-        own = rc_image_place(used)
         push!(entries, own != 0 ? ('I', own, RC_NO_NAME) : ('M', place, RC_NO_NAME))
         return nothing
     elseif used isa Core.Binding
@@ -599,6 +607,27 @@ function rc_read_record(lines)
     end
     return RcRecord(entries, forms, open, settled ? shown : nothing)
 end
+
+# The records of `record` and those of `more`, which a process with the same
+# program made: the entries of `record` keep their numbers, and the arrays of
+# `record` grow. The shown names are those of `more`.
+function rc_join_records(record::RcRecord, more::RcRecord)
+    ids = Dict{RcUseEntry, Int32}(entry => Int32(id) for (id, entry) in enumerate(record.entries))
+    numbers = Int32[]
+    for entry in more.entries
+        push!(numbers, get!(ids, entry) do
+            push!(record.entries, entry)
+            Int32(length(record.entries))
+        end)
+    end
+    for (key, uses) in more.forms
+        record.forms[key] = sort!(Int32[numbers[id] for id in uses])
+        delete!(record.open, key)
+    end
+    merge!(record.open, more.open)
+    return RcRecord(record.entries, record.forms, record.open, more.shown)
+end
+rc_join_records(::Nothing, more::RcRecord) = more
 
 # The object of the image at a place (`rc_image_place`).
 function rc_image_object(place::Int)
@@ -1049,6 +1078,18 @@ function rc_forget_results!(ended::Union{Nothing, Set{UInt}})
     end
     filter!(pair -> !(pair.first in ended), record.forms)
     filter!(pair -> haskey(record.forms, pair.first), RC_STORED[]::Dict{UInt, Tuple{UInt, UInt}})
+    return nothing
+end
+
+# The keys of the forms with a record.
+rc_recorded_keys() = (record = RC_RECORD[]; record isa RcRecord ? Set{UInt}(keys(record.forms)) : Set{UInt}())
+
+# Take the results and the records of forms that had none, from a process with
+# the program of this one.
+function rc_add_results!(results::Dict{UInt, Tuple{UInt, UInt}}, record::Union{Nothing, RcRecord})
+    stored = RC_STORED[]
+    RC_STORED[] = stored === nothing ? results : merge!(stored, results)
+    record === nothing || (RC_RECORD[] = rc_join_records(RC_RECORD[]::Union{Nothing, RcRecord}, record))
     return nothing
 end
 

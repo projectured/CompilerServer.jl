@@ -1586,9 +1586,9 @@ const PACKAGES = joinpath(@__DIR__, "packages")
                                   "e ShownApp.Hub second_name leaves, no statement shows it; " *
                                   "e ShownApp.Hub third_name leaves, no statement shows it"
                 # The replay at the end of the trial settles the shown names.
-                # Each of the two loops shows fewer names than before the
-                # edit, so the apply evaluates it again.
-                @test lines[4] == "1 2"
+                # Each of the two loops shows only names that the program
+                # shows already, so the apply evaluates none of them.
+                @test lines[4] == "1 0"
                 # The program after the apply, in `Inner`, `Extra`, `Hub` and
                 # the root module: as a load of the edited sources gives it.
                 @test lines[5] == "export none export export | none none none none | none none none none | export none export export"

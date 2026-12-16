@@ -956,8 +956,8 @@ end
 # A candidate has a print of before the changes when it has a record or when the
 # edit can reach it (`rc_reach`), and when a change comes before it in the load
 # order or the apply removes a method: no other candidate can differ. A line
-# `problem <text>` names a candidate that the trial can not compare, and a line `stopped <text>` the error or the refusal that ends the
-# trial early; the apply of the process meets the same one. A line
+# `problem <text>` names a candidate that the trial can not compare, and a line
+# `stopped <text>` the error or the refusal that ends the trial early; the apply of the process meets the same one. A line
 # `refuse <text>` is the refusal of the check of the statement group, or of a
 # statement that can export a name that leaves an export line, which
 # the apply of the process takes as its own. A line `again <index> <id>` names
@@ -1051,17 +1051,23 @@ end
 # print, and a line `done <candidates> <results> <seconds>` ends the report.
 # With `recorder`, a recorder that runs (`rc_record_start!`), the evaluation of
 # each candidate has its record of uses, and the report holds the record of
-# each form (`rc_record_report!`).
-function rc_results!(report::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate}, recorder = nothing)
+# each form (`rc_record_report!`). With `known`, the keys of the forms that have a
+# record, it evaluates only the other candidates.
+function rc_results!(report::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate}, recorder = nothing,
+                     known::Set{UInt} = Set{UInt}())
     return rc_with_empty_task_storage() do
         rc_with_fresh_log_ids() do
             problems = String[]
             before = Dict{Int, Tuple{UInt, UInt}}()
-            active = Set{Int}(candidate.index for candidate in candidates)
             form_keys = rc_form_keys(candidates, evaluation.roots)
+            active = Set{Int}(candidate.index for candidate in candidates
+                              if !(get(form_keys, candidate.index, nothing) in known))
             # The names that the image shows, before a statement runs again.
             image_shown = recorder === nothing ? nothing : Base.invokelatest(rc_shown_names, rc_program_paths(evaluation))
-            seconds = @elapsed rc_first_half!(before, candidates, active, evaluation, problems, nothing, form_keys, recorder)
+            # With an empty table of results, each statement runs first, as in
+            # the process that has none of them.
+            seconds = @elapsed rc_first_half!(before, candidates, active, evaluation, problems, Dict{UInt, Tuple{UInt, UInt}}(),
+                                              form_keys, recorder)
             rc_record_stop!(recorder)
             results = 0
             for candidate in candidates
@@ -1084,7 +1090,7 @@ function rc_results!(report::IO, evaluation::RcEvaluation, candidates::Vector{Rc
                     println(report, "use replay open ", first(split(sprint(showerror, e), '\n')))
                 end
             end
-            println(report, "done ", length(candidates), " ", results, " ", round(seconds; digits = 2))
+            println(report, "done ", length(active), " ", results, " ", round(seconds; digits = 2))
             return nothing
         end
     end
@@ -1992,10 +1998,12 @@ end
 # the key of each form: the sources are the files `files`, read from their
 # copies `copies`, which are the sources of the image of the process. A copy
 # of the process evaluates the candidates (`rc_results!`), with its output in
-# the file `log`. Answer the results, the count of the candidates and the
+# the file `log`. Only the candidates with no record in `known` are evaluated
+# (`rc_results!`). Answer the results, the count of the evaluated candidates and the
 # seconds of the evaluations; or `nothing` when the process can not fork, or
 # when its copy failed.
-function rc_image_results(files::Vector{String}, roots::Vector{Vector{Symbol}}, copies::Vector{String}, log::String)
+function rc_image_results(files::Vector{String}, roots::Vector{Vector{Symbol}}, copies::Vector{String}, log::String;
+                          known::Set{UInt} = Set{UInt}())
     handle = rc_fork_handle()
     handle < 0 && return nothing
     # The record of uses runs from here to the end of the copy, when Julia has
@@ -2012,14 +2020,14 @@ function rc_image_results(files::Vector{String}, roots::Vector{Vector{Symbol}}, 
         evaluation = RcEvaluation(items, roots, Set(files), queue, RcChange[], String[], nothing, RcMoved[], RcNameRemoval[])
         evaluation.whole_ledger = true
         candidates = rc_candidates(items, queue.order)
-        rc_in_fork(io -> rc_results!(io, evaluation, candidates, recorder), log, handle)
+        rc_in_fork(io -> rc_results!(io, evaluation, candidates, recorder, known), log, handle)
     finally
         rc_record_stop!(recorder)
     end
     report === nothing && return nothing
     results = Dict{UInt, Tuple{UInt, UInt}}()
     record = String[]
-    seconds = 0.0
+    evaluated, seconds = 0, 0.0
     done = false
     for line in split(report, '\n'; keepempty = false)
         parts = split(line, ' ')
@@ -2030,10 +2038,10 @@ function rc_image_results(files::Vector{String}, roots::Vector{Vector{Symbol}}, 
         elseif parts[1] == "problem"
             println("rc: results: ", SubString(line, 9))
         elseif parts[1] == "done"
-            seconds = parse(Float64, parts[4])
+            evaluated, seconds = parse(Int, parts[2]), parse(Float64, parts[4])
             done = true
         end
     end
     done || return nothing
-    return (results = results, record = record, candidates = length(candidates), seconds = seconds)
+    return (results = results, record = record, candidates = evaluated, seconds = seconds)
 end

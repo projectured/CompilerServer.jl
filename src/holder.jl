@@ -20,8 +20,9 @@
 #                                     changes, and what `compiler_child.jl` lists, into the folder OUT
 #     load OUT                        load the file of changes of the folder OUT
 #     record OUT                      fork a process that evaluates each top-level expression of the
-#                                     sources of this holder, and writes the results and what each one
-#                                     used into the folder OUT; the holder then takes them
+#                                     sources of this holder that has no record, and writes the results
+#                                     and what each one used into the folder OUT; the holder then takes
+#                                     them. When such a fork runs, the answer is that of this one
 #     calls FOLDER                    read the lists of calls of FOLDER, one for each file `NAME.jl`
 #     run LOG SANDBOX FUNCTION [ARGUMENTS...]
 #                                     fork a process that calls the function `Package.name` with the
@@ -39,7 +40,9 @@
 # edit can reach again, and compares the results of before and after the edit (`replay.jl`). With the
 # results of `record`, it evaluates only the expressions that used something that the edit changed.
 # A holder below takes the results with the memory of its parent. Each file that a holder loads
-# ends some of them (`rc_forget_results!`), and an expression with no result costs its evaluation.
+# ends some of them (`rc_forget_results!`), and an expression with no result costs its evaluation. So
+# the holder forks the process of `record` by itself after each load, and the next edit finds the
+# results there. An edit that comes before this fork ended evaluates the missing ones itself.
 
 const HOLDER_CLONE_NEWUSER = Cint(0x10000000)
 const HOLDER_CLONE_NEWNS = Cint(0x00020000)
@@ -66,8 +69,8 @@ struct ChildOptions
     opt_level::Int
 end
 
-# A fork that runs a request: the connection that waits for its end, its start, the kind of the
-# request, and the folder that a compiler child or a `record` writes into.
+# A fork that runs a request: the connection that waits for its end (-1 for none), its start, the
+# kind of the request, and the folder that a compiler child or a `record` writes into.
 struct RunningFork
     connection::Cint
     started::UInt64
@@ -78,8 +81,8 @@ end
 # The state of a holder. `folder` is the folder of the sources, at which each worktree stands in
 # its sandbox, and `packages` the folders of the tracked packages: each loaded package inside
 # `folder`. `snapshot` is the folder with the copies of the sources of the program of this holder,
-# and `projects` the prints of the project files (`chain_projects`). `warm` runs in the root before
-# its freeze, with the streams of a fork.
+# and `projects` the prints of the project files (`chain_projects`). With `is_recording`, the holder
+# makes the missing records after each load.
 mutable struct Holder
     name::String
     const folder::String
@@ -88,6 +91,7 @@ mutable struct Holder
     const projects::Dict{String, String}
     const calls::Dict{String, Vector{RecordedCall}}
     const options::ChildOptions
+    const is_recording::Bool
     const running::Dict{Cint, RunningFork}
 end
 
@@ -125,7 +129,7 @@ function start_fork!(closed::Cint...)
     end
     running = (HOLDER[]::Holder).running
     for fork in values(running)
-        ccall(:close, Cint, (Cint,), fork.connection)
+        fork.connection >= 0 && ccall(:close, Cint, (Cint,), fork.connection)
     end
     empty!(running)
     return nothing
@@ -496,7 +500,7 @@ function run_record_child(holder::Holder, out::String)
         GC.enable(true)
         changes_release_start_handles!()
         files, roots, copies = _reactive_read_sources(holder.snapshot)
-        found = rc_image_results(files, rc_root_paths(roots), copies, joinpath(out, "evaluations.log"))
+        found = rc_image_results(files, rc_root_paths(roots), copies, joinpath(out, "evaluations.log"); known = rc_recorded_keys())
         if found !== nothing
             forms, open = changes_write_results!(out, found)
             facts = Dict("candidates" => found.candidates, "results" => length(found.results), "forms" => forms, "open" => open,
@@ -511,20 +515,26 @@ function run_record_child(holder::Holder, out::String)
     ccall(:_exit, Cvoid, (Cint,), code)
 end
 
-# Take the results and the record that a fork of this holder wrote into the folder `out`, when they
-# are those of the program of now, and make the heap ready for forks again. Answer the words of the
-# answer of `record`.
+# Add the results and the records that a fork of this holder wrote into the folder `out` to those of
+# the holder, when they are those of the program of now, and make the heap ready for forks again.
+# Answer the words of the answer of `record`.
 function take_results!(out::String)
     file = joinpath(out, CHILD_FACTS)
     isfile(file) || return string("record=failed\treason=the fork wrote no results, see ", joinpath(out, "record.log"))
     GC.enable(true)
-    facts = Dict{String, Int}()
+    facts = add_memory!(Dict{String, Int}(), "before_")
+    is_taken = false
     facts["read_ms"] = round(Int, 1000 * @elapsed begin
-        RC_STORED[] = changes_read_results(out)
-        RC_RECORD[] = RC_STORED[] === nothing ? nothing : changes_read_record(out)
+        results = changes_read_results(out)
+        if results !== nothing
+            is_taken = true
+            rc_add_results!(results, changes_read_record(out))
+            facts["recorded"] = length(rc_recorded_keys())
+        end
     end)
     freeze!(facts)
-    return string("record=", RC_STORED[] === nothing ? "other" : "taken", "\t", strip(read(file, String)), "\t", show_facts(facts))
+    add_memory!(facts, "after_")
+    return string("record=", is_taken ? "taken" : "other", "\t", strip(read(file, String)), "\t", show_facts(facts))
 end
 
 # Reap each fork that ended, and answer its request: its exit code, its signal, and from the rusage
@@ -548,11 +558,44 @@ function reap_forks!(holder::Holder)
                         "\tpeak_kb=", usage[5])
         fork.kind == "compile" && (answer = string(answer, "\t", Base.invokelatest(finish_child, fork.out)::String))
         fork.kind == "record" && (answer = string(answer, "\t", Base.invokelatest(take_results!, fork.out)::String))
-        write_line(fork.connection, answer)
-        ccall(:close, Cint, (Cint,), fork.connection)
+        if fork.connection >= 0
+            write_line(fork.connection, answer)
+            ccall(:close, Cint, (Cint,), fork.connection)
+        end
         println(holder.name, ": ", first(answer, 400))
         flush(stdout)
     end
+end
+
+# Start the fork that makes the missing records of the program of now, in the folder `out`. `closed`
+# are the descriptors that the fork closes, and `connection` waits for its end. Answer the process
+# number of the fork, or a negative number.
+function start_record!(holder::Holder, out::String, connection::Cint, closed::Cint...)
+    mkpath(out)
+    flush(stdout)
+    started = time_ns()
+    pid = ccall(:fork, Cint, ())
+    if pid == 0
+        start_fork!(closed..., connection)
+        run_record_child(holder, out)
+    end
+    pid > 0 && (holder.running[pid] = RunningFork(connection, started, "record", out))
+    return pid
+end
+
+# The process number of the running fork of a `record` that no connection waits for, or 0.
+function find_free_record(holder::Holder)
+    for (pid, fork) in holder.running
+        fork.kind == "record" && fork.connection < 0 && return pid
+    end
+    return Cint(0)
+end
+
+# End the fork that makes the records of the program of before a load: no holder can take them.
+function stop_free_record!(holder::Holder)
+    pid = find_free_record(holder)
+    pid == 0 || ccall(:kill, Cint, (Cint, Cint), pid, RC_SIGKILL)
+    return nothing
 end
 
 # ── the requests ────────────────────────────────────────────────────────────
@@ -572,10 +615,21 @@ function handle_request(holder::Holder, words::Vector{String}, listener::Cint, c
         end
         ccall(:close, Cint, (Cint,), below)
         return string("status=ok\tpid=", pid)
-    elseif kind == "compile" || kind == "run" || kind == "record"
+    elseif kind == "record"
+        pid = find_free_record(holder)
+        if pid == 0
+            pid = start_record!(holder, words[2], connection, listener)
+            pid > 0 || return "status=failed\treason=no fork"
+        else
+            fork = holder.running[pid]
+            holder.running[pid] = RunningFork(connection, fork.started, fork.kind, fork.out)
+        end
+        write_line(connection, string("status=started\tpid=", pid))
+        return ""
+    elseif kind == "compile" || kind == "run"
         out = kind == "run" ? "" : words[2]
         isempty(out) || mkpath(out)
-        sandbox = kind == "record" ? 0 : parse(Int, words[3])
+        sandbox = parse(Int, words[3])
         flush(stdout)
         started = time_ns()
         pid = ccall(:fork, Cint, ())
@@ -583,14 +637,14 @@ function handle_request(holder::Holder, words::Vector{String}, listener::Cint, c
             no_sandbox = enter_sandbox!(sandbox, holder.folder)
             start_fork!(listener, connection)
             kind == "compile" ? run_compiler_child(holder, out, no_sandbox, words[4:end]) :
-            kind == "record" ? run_record_child(holder, out) :
-                               run_call_child(words[2], no_sandbox, words[4], words[5:end])
+                                run_call_child(words[2], no_sandbox, words[4], words[5:end])
         end
         pid > 0 || return "status=failed\treason=no fork"
         holder.running[pid] = RunningFork(connection, started, kind, out)
         write_line(connection, string("status=started\tpid=", pid))
         return ""
     elseif kind == "load"
+        stop_free_record!(holder)
         return string("status=ok\t", show_facts(load_changes!(holder, words[2])))
     elseif kind == "calls"
         counts = read_calls!(holder, words[2])
@@ -623,6 +677,8 @@ function serve_requests(holder::Holder, listener::Cint)
         println(holder.name, ": ", join(words, ' '), " -> ", first(answer, 400))
         flush(stdout)
         words[1] == "stop" && return nothing
+        words[1] == "load" && holder.is_recording && startswith(answer, "status=ok") &&
+            start_record!(holder, joinpath(words[2], "record"), Cint(-1), listener)
     end
 end
 
@@ -643,6 +699,8 @@ function warm_holder!()
                       Tuple{typeof(finish_child), String}, Tuple{typeof(refresh_calls!), Holder, Vector{Any}},
                       Tuple{typeof(run_record_child), Holder, String}, Tuple{typeof(take_results!), String},
                       Tuple{typeof(rc_forget_results!), Nothing}, Tuple{typeof(rc_forget_results!), Set{UInt}},
+                      Tuple{typeof(start_record!), Holder, String, Cint, Cint}, Tuple{typeof(stop_free_record!), Holder},
+                      Tuple{typeof(rc_add_results!), Dict{UInt, Tuple{UInt, UInt}}, RcRecord},
                       Tuple{typeof(start_fork!), Cint, Cint}, Tuple{typeof(freeze!), Dict{String, Int}},
                       Tuple{typeof(enter_sandbox!), Int, String}, Tuple{typeof(redirect_to_file!), String},
                       Tuple{typeof(changes_restore), String}, Tuple{typeof(changes_install!), Module},
@@ -655,16 +713,19 @@ function warm_holder!()
 end
 
 """
-    serve_root(socket, folder, store; name = "root", calls = nothing, options = ChildOptions(...), warm = () -> nothing)
+    serve_root(socket, folder, store; name = "root", calls = nothing, options = ChildOptions(...), warm = () -> nothing,
+               is_recording = true)
 
 Make this process the root holder of a tree, and serve its requests at `socket` until `stop`. The
 process has loaded its packages from their package files. Each package inside `folder` is tracked: a
 compiler child takes the edits of its sources. The folder `store` takes the copy of the sources of
 the root. `calls` is a folder with lists of calls (`read_calls!`). `warm` runs before the heap
-freezes, so each fork has the code that it compiled.
+freezes, so each fork has the code that it compiled. With `is_recording`, each holder makes the
+missing records of the top-level expressions after each load.
 """
 function serve_root(socket::String, folder::String, store::String; name::String = "root", calls::Union{String, Nothing} = nothing,
-                    options::ChildOptions = ChildOptions(Sys.CPU_THREADS, Sys.CPU_THREADS, -1), warm = () -> nothing)
+                    options::ChildOptions = ChildOptions(Sys.CPU_THREADS, Sys.CPU_THREADS, -1), warm = () -> nothing,
+                    is_recording::Bool = true)
     Threads.nthreads(:default) + Threads.nthreads(:interactive) == 1 || error("a holder runs with one thread: --threads=1 --gcthreads=1,0")
     find_fork_functions!() || error("this Julia can not start a fork")
     HOLDER_NO_BUFFER[] = find_no_buffer_mode()
@@ -675,7 +736,7 @@ function serve_root(socket::String, folder::String, store::String; name::String 
     chain_snapshot(tracked, snapshot)
     CHANGES_IMAGE[] = compute_root_identity()
     holder = Holder(name, folder, packages, snapshot, chain_projects(tracked), Dict{String, Vector{RecordedCall}}(), options,
-                    Dict{Cint, RunningFork}())
+                    is_recording, Dict{Cint, RunningFork}())
     HOLDER[] = holder
     println(name, ": ", length(packages), " tracked packages with ", length(tracked), " files in ", folder)
     places = settle_places!(tracked)

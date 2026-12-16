@@ -114,6 +114,7 @@ struct TestTree
     folder::String    # the sources of the root: the two packages and their environment
     base::Dict{String, String}   # each source file and its text with no edit
     root::Base.Process
+    is_recording::Bool           # the holders make the records of the top-level expressions
     fresh::Dict{Vector{Int}, Any}
     count::Ref{Int}   # the count of the holders and of the programs, for their names
     writes::ReentrantLock        # held by a task that writes the sources in `folder` and reads them in a new process
@@ -148,9 +149,9 @@ function ask(tree::TestTree, name::String, words::String...)
     return Dict{String, String}(String(first(word)) => String(last(word)) for word in split.(split(line, '\t'), '='; limit = 2))
 end
 
-# Start the tree `number` in the folder `work`. Two roots of three record the results of their top-level
-# expressions, and one of these two compares each expression that the record spares and takes the long way
-# of the check of the load order too (`RC_RECORD_CHECK`).
+# Start the tree `number` in the folder `work`. Two trees of three record the results of their top-level
+# expressions, at the root and after each load. One of these two compares each expression that the record spares
+# and takes the long way of the check of the load order too (`RC_RECORD_CHECK`).
 function start_tree(work::String, number::Int)
     folder = joinpath(work, "app")
     cp(joinpath(@__DIR__, "packages", "HolderTree"), folder)
@@ -164,7 +165,8 @@ function start_tree(work::String, number::Int)
         using HolderApp, HolderLow, CompilerServer
         CompilerServer.RC_RECORD_CHECK[] = CompilerServer.RC_STORED_CHECK[] = $(number % 3 == 1)
         CompilerServer.serve_root($(repr(socket)), $(repr(folder)), $(repr(joinpath(work, "root")));
-                                  calls = $(repr(joinpath(work, "calls"))), options = CompilerServer.ChildOptions(4, 2, -1))
+                                  calls = $(repr(joinpath(work, "calls"))), options = CompilerServer.ChildOptions(4, 2, -1),
+                                  is_recording = $(number % 3 != 0))
         """
     mkpath(joinpath(work, "calls"))
     # The calls of one list: those of the report.
@@ -172,12 +174,12 @@ function start_tree(work::String, number::Int)
           "precompile(Tuple{typeof(HolderApp.report), String})\nprecompile(Tuple{typeof(HolderApp.scale_most), Int64})\n")
     log = joinpath(work, "root.log")
     root = run(pipeline(make_julia_command(folder, ["--threads=1", "--gcthreads=1,0"], code); stdout = log, stderr = log); wait = false)
-    tree = TestTree(work, folder, base, root, Dict{Vector{Int}, Any}(), Ref(0), ReentrantLock())
+    tree = TestTree(work, folder, base, root, number % 3 != 0, Dict{Vector{Int}, Any}(), Ref(0), ReentrantLock())
     while !ispath(socket)
         process_running(root) || error("the root ended: ", read(log, String))
         sleep(0.1)
     end
-    if number % 3 != 0
+    if tree.is_recording
         answer = ask(tree, "root", "record", joinpath(work, "record"))
         get(answer, "record", "") == "taken" && get(answer, "open", "") == "0" || error("the root has no record: ", show_words(answer))
     end
@@ -280,6 +282,13 @@ function apply_step(tree::TestTree, holder::String, before::Vector{Int}, step::I
         push!(words, show_words(loaded))
         get(loaded, "status", "") == "ok" || push!(faults, "the load failed")
         get(loaded, "keep_unexplained", "0") == "0" || push!(faults, "the record of ended code does not show why it ended")
+        # The holder makes the missing records by itself. Each second step waits for them, and the next edit
+        # of the other ones can come before.
+        if tree.is_recording && isodd(length(on))
+            recorded = ask(tree, holder, "record", joinpath(out, "waited"))
+            push!(words, show_words(recorded))
+            get(recorded, "record", "") == "taken" && get(recorded, "open", "") == "0" || push!(faults, "the holder has no record")
+        end
     elseif !(status in ("nothing", "refused"))
         push!(faults, "the child failed")
     end
