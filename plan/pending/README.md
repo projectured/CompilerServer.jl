@@ -109,9 +109,11 @@
   `tool/run-tests.jl` of projectured-julia uses it in the edit loop and before a land, for the
   suites of the kernel and the platform. Its map is `documentation/design/edit-to-result.md`.
 - `the-apply-evaluates-only-what-an-edit-touched.md`: written on 2026-12-16 on the ask of the owner, and
-  approved by the owner on the same day. Step A1 is done. The first work after an edit evaluates 1,921 expressions again, and takes 10 to 165 s.
-  With the rule "the top level of the sources only declares", a record of what each expression used is
-  enough, so an edit evaluates only the expressions that it touched.
+  approved by the owner on the same day. The first work after an edit evaluated 1,921 expressions again, and
+  took 10 to 165 s. With the rule "the top level of the sources only declares", a record of what each
+  expression used is enough, so an edit evaluates only the expressions that it touched. The code of the
+  steps A1 to A6 is done: this work takes 1.4 s now for two of the four edits of the study, and 11 s for the
+  other two, because of one function of projectured.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its

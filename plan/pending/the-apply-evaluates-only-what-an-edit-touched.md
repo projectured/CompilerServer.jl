@@ -1,6 +1,8 @@
 # The apply evaluates only what an edit touched
 
-> **Status (2026-12-16): approved; step A1 is done, step A2 is in work.** The owner answered "Yes" to the question for the steps A1 to
+> **Status (2026-12-16): approved; steps A1, A2 and A4 are done. The code of A3, A5 and A6 is done. The bar of A5 does
+> not hold for B2 and W2, because of one function of projectured (see A5). The measure of A3 and the tests of A6
+> are in work.** The owner answered "Yes" to the question for the steps A1 to
 > A7 on local branches, with no merge and no push. The owner asked for the plan: "write the plan for the faster
 > apply. But also note that projectured and omnet are moving towards only having definitions at the top
 > level. See the other agents' work".
@@ -240,6 +242,24 @@ and names each one that differs (`RC_RECORD_CHECK`).
 
 **The bar:** a commit that adds a struct or a constant keeps each result that it did not touch.
 
+**Done (2026-12-16, `486f7bc`; the values that can change in place are in `src/values.jl`). The bar holds:** an edit
+of projectured that adds a struct and a constant keeps each of the 1,972 results. Its apply takes 3.8 s in
+place of 20.6 s. Before step A4, it still touched the shared entry of F3.
+
+- **The classes of D1.** The expansions of the macros of projectured hold only declarations, with one exception:
+  `@enum`, which has 2 uses.
+- **The values of D4.** The program has 629 values that can change in place, in 136 modules. One comparison of all
+  of them takes 0.1 s, below the limit of 0.3 s, so the child compares all of them. The evaluation of all
+  1,972 expressions changes 3 of them, and one expression does it: `_ITW_PROJECTION` in
+  `ImageToWidgetTest.jl`.
+- **A decision of the implementation: a write into another value is refused.** The new edit "a constant that writes
+  another value into a table" showed an older fault. The file of changes does not carry such a write, so the
+  holder kept the old table, and nothing named it. Now the child refuses the edit with its reason, also when
+  no record exists. A7 counts how many commits this refuses.
+- **The print of a loop (D9).** The old code refused the edit "a name near a loop", and the new code takes it. So the
+  cause that I read in the code was the right one.
+- The small test has five new edits for this step.
+
 ### A3 The record comes back
 
 1. The request `record` of a holder gets a form that evaluates only the expressions with no record.
@@ -249,6 +269,13 @@ and names each one that differs (`RC_RECORD_CHECK`).
 **The bar:** W1 after 10 commits takes at most 20 % longer than W1 as the first edit. The holder has at most
 20 MB more alone.
 
+**The code is done (2026-12-16, `b8cd42b`). The measure of the bar runs.** In the small test, the record after a load
+evaluates 4 to 6 expressions, in about 0.25 s.
+
+- **The check mode found a fault in the record, and it is repaired.** A file of changes can hold the code of a
+  function while no image holds the instance of its call. The record then named only the instance, and nothing
+  touched it when that code ended. Now the record goes through the code to each thing that it uses.
+
 ### A4 Each expression has its own questions to inference
 
 1. Count why each of the 770 expressions has the shared entry: the evaluation asked for a type, or the process
@@ -256,6 +283,20 @@ and names each one that differs (`RC_RECORD_CHECK`).
 2. The record of the question and its answer (D5).
 
 **The bar:** B1 evaluates at most 60 expressions again. Today it evaluates 768.
+
+**Done (2026-12-16, `835d9ab`, `b23a2f2`). The bar holds:** B1 evaluates 0 of the 1,972 expressions. B2 evaluates 103,
+and W2 evaluates 31. No expression of projectured has the shared entry now.
+
+- **The cause of F3.** 762 of the 770 expressions asked inference on one path: a macro asks for the type of a call.
+- **A decision of the implementation, in place of the question of D5.** The record holds no question and no
+  answer. It holds the entries of the code that inference kept for its answer. So an edit that can change the
+  answer touches the expression, and the child evaluates it again. The comparison of the results decides.
+  The child asks no question two times, and the record needs no new kind of entry.
+- An expression that runs inference itself, with an interpreter of its own, still gets the shared entry. The
+  test of the suite has one of each kind.
+- **The check of A2 to A4:** the small test passes with each edit, all pairs and 100 random chains (914 tests), with 0
+  differences. The four edits give 0 differences. The suite had one failure with both Julias. Its
+  expectation named the old shared entry, and `12fc6f1` corrects it.
 
 ### A5 The rest of the apply
 
@@ -265,11 +306,53 @@ carries the docstring of a module (D12), with an edit of the small test for it.
 
 **The bar:** the apply takes at most 4 s for B1 and W1, 6 s for B2, and 8 s for W2, on 8 cores.
 
+**The code is done (2026-12-16, `7eedfe3`, `3cc67a6`). The bar holds for B1 and W1, and it does NOT hold for B2 and W2.**
+
+| Edit | the apply, on the sources of now | the bar | the apply, when one function of projectured changes (below) |
+| --- | --- | --- | --- |
+| B1 | 1.4 s | 4 s | 1.4 s |
+| W1 | 1.4 s | 4 s | 1.5 s |
+| B2 | **10.7 s** | 6 s | 2.6 s |
+| W2 | **11.6 s** | 8 s | 3.3 s |
+
+**The cause is one function of projectured.** 9.3 s of B2 and of W2 is one expression, `_ITW_PROJECTION` in
+`ImageToWidgetTest.jl`. It calls `get_theme_defaults` for 17 theme types. That function calls
+`get!(table, T) do … end`, and the `get!` of this table holds a direct call into C. Julia must compile each function
+with such a call, also in a process that only interprets. So it compiles the function, with type
+inference, for each of the 17 types. Of the 9.0 s of compile in all 1,972 evaluations, this function has 8.7 s.
+
+**The change that the last column measures,** in `source/platform/style/Theme.jl` of projectured: read the table
+with `get`, compute the value, and store it with `table[T] = value`. It also shortens the record of the root,
+from 21 s to 12.1 s. This plan does not name the change, so section 5 makes it a question for the owner.
+
+- **The holder keeps the parses.** A child read all files again, for 1.3 s. Now this takes 0.11 s. The parses cost the
+  root holder 100 to 190 MB one time, and all holders and forks share them. The memory that a holder has alone
+  after an edit is 48 MB for B1 and 30 MB for W1. Before this step it was 53 MB and 26 MB.
+- **The comparison of the edit with the record** takes 0.06 to 0.11 s, so this item needed no work.
+- **The docstring of a module (D12)** is in the file of changes. The small test has two new edits for it, and it
+  compares each docstring and its line after each edit. This comparison found an older fault: a documented
+  function that moved kept the old line of its docstring in the holder. It is repaired.
+
 ### A6 The test files follow the rule
 
 D10, on a branch of projectured-julia. First count the expressions of the test files with the guard, because
 the 15 are only those that the apply evaluates again. The land needs the word of the owner, and it must not
 meet the work of the branch `top-level-state`.
+
+**The code is done on the branch `test-files-declare` of projectured-julia (2026-12-16, `70c463267`). Its test suites
+did not run yet.** The guard counts 140 forms in 123 test files, not 15:
+
+| The forms | count | what the branch does |
+| --- | --- | --- |
+| a text in quotes at the top of a file that documents nothing | 103 | it is a comment now |
+| a global with no `const` | 16 | it has a `const` and a name in upper case |
+| a loop | 5 | 3 are methods now, and 2 are on the known list |
+| a condition or an `include` with a condition, in the 6 files of `test/suite/` that are also scripts | 10 | on the known list |
+| an `__init__` that starts the SDL library | 2 | on the list of the work of a process |
+| a call of a macro that the guard did not know | 4 | `@document_preset` and `@gesture_set` are on its list |
+
+So 12 forms are on the known list, each with its reason, and each one counts as broken in the umbrella test
+`test_top_level`. The branch merges with `top-level-state` with no conflict (`git merge-tree`).
 
 ### A7 The measure
 
