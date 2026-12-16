@@ -445,7 +445,8 @@ end.
 
 Four new edits of the test show the rules. **The whole check passes:** 1,039 tests of the small holders with 100
 chains, 510 and 512 tests of the suite with the two Julias, and the four edits of the study with 0 results that
-differ. The code on `main` has the same fault, for `refresh` and for each file of changes.
+differ. The code on `main` has the same lines, so `refresh` and each file of changes have the
+fault too. No run on `main` shows it yet.
 
 ### T3 Whole suites
 
