@@ -51,8 +51,12 @@ is an estimate, not a measure.
 
 - Revise must apply the difference between two folders, because a holder has the code of the main
   branch and the edit is in another worktree.
-- The code of tests needs a low optimization level. Our Julia branch does this for images, and it
-  lowered the large edit from about 19 to 15 s.
+- The code of tests needs a low optimization level. This needs no upstream item: one line in the test
+  module, `Base.Experimental.@optlevel 0`, is enough when the JIT compiles the tests. A test function
+  with 400 checks then takes 2.5 to 2.9 s in place of 5.7 s for its first call (1.14.0-beta2 and the
+  nightly). Julia ignores the line when it writes the code into an image. Our Julia branch changes
+  that, and it lowered the large edit from about 19 to 15 s. A child of `fork` that compiles with the
+  JIT does not need this change, but that case is not measured.
 - The compiler child must be able to start threads after `fork`.
 
 ## Notes
