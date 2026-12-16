@@ -415,6 +415,38 @@ runs again in step A7 of the plan of the apply, when the owner approves that pla
 **The bar:** the small edit takes at most 20 % more time after 100 states than after 1. A
 replaced holder has the same program as the one before it, by the comparison of T1.
 
+#### T2: the test of a replaced holder found a fault of the apply (2026-12-16)
+
+`test/holder.jl` now ends each chain of edits with a replacement: a new holder of the root takes all the edits of
+the chain in one file, and its program must be that of a fresh process. The first run of 30 chains failed in two of
+them. The smallest case, in one file of changes:
+
+```julia
+kind_of(x::Integer) = "integer"                  # the edit deletes this method
+kind_of(x::Float64) = "float"                    # the edit adds this method
+const KINDS = [kind_of(1), kind_of(1.5)]         # later in the load order, not changed
+```
+
+A fresh process gives `KINDS = ["any", "float"]`. The tree gave `["integer", "float"]`.
+
+**The cause is older than the plan of the apply.** The apply paired the deleted method with the new one, as one
+changed expression. It deleted an old method at once only when the new expression had the same signature, and each
+other one at the end. So `KINDS` was evaluated while the deleted method was still there. An edit of one line shows
+the fault too: `const KindShape = Point` becomes `= Span`, and a method for `KindShape` has the old type until the
+end.
+
+**The repair (`afafeda`), three rules:**
+
+- an old method whose signature no changed definition writes again leaves with the removals, before the first
+  evaluation;
+- each other old method leaves after the last change that names it;
+- a changed definition that passes another expression of the load order counts as a moved one, so the check of the
+  load order decides about that expression.
+
+Four new edits of the test show the rules. **The whole check passes:** 1,039 tests of the small holders with 100
+chains, 510 and 512 tests of the suite with the two Julias, and the four edits of the study with 0 results that
+differ. The code on `main` has the same fault, for `refresh` and for each file of changes.
+
 ### T3 Whole suites
 
 1. Record the calls of each part of both suites, the fast and the slow ones.
