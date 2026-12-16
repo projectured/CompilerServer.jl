@@ -1685,8 +1685,10 @@ end
 # again and no evaluation decided yet, the items by the names that their
 # evaluation resolves, made at the first evaluation that binds a constant
 # again, the items that run tracked code when they are loaded and that come
-# at another place of the load order (H4), the methods that left the table, and
-# whether the ledger holds each tracked file (the rule of the reach needs it).
+# at another place of the load order (H4), the methods that left the table,
+# whether the ledger holds each tracked file (the rule of the reach needs it),
+# and the old methods of the changes that no changed expression writes again:
+# the edited sources have them at no place.
 mutable struct RcEvaluation
     items::Vector{RcItem}
     roots::Vector{Vector{Symbol}}
@@ -1705,13 +1707,14 @@ mutable struct RcEvaluation
     order_moved::Base.IdSet{RcItem}
     gone::Base.IdSet{Method}
     whole_ledger::Bool
+    unwritten::Vector{Method}
 end
-RcEvaluation(items, roots, tracked, queue, removals, refusals, group, moved, names) =
+RcEvaluation(items, roots, tracked, queue, removals, refusals, group, moved, names, unwritten = Method[]) =
     RcEvaluation(items, roots, tracked, queue, removals, refusals, Dict{UInt, Dict{Symbol, Any}}(),
                  Core.MethodInstance[], 0, group, moved, names,
                  Set{Tuple{Vector{Symbol}, Symbol}}((removal.path, removal.name) for removal in names
                                                     if removal.how === :replaced),
-                 nothing, Base.IdSet{RcItem}(), Base.IdSet{Method}(), false)
+                 nothing, Base.IdSet{RcItem}(), Base.IdSet{Method}(), false, unwritten)
 
 # Whether the item is a statement that defines nothing: it holds no macro call
 # and no `eval`, so what it does is an effect on a value that exists. A
@@ -1783,8 +1786,42 @@ rc_evaluate_item(mod::Module, item::RcItem) = rc_evaluate_at(mod, item, get(RC_E
 rc_evaluate_at(mod::Module, item::RcItem, e) =
     rc_marked_eval(mod, Symbol(item.path), item.entry.lines.start, e)
 
-# Delete the methods of the removals, and take out the names that the edit
-# removes. The modules come last: the names inside a module go while its path
+# What tells the signature of a method in the text of a definition: the
+# function, the text of the type of each argument, whether it has a default and
+# whether the method has keywords, and the type parameters. An argument with
+# another name gives the same answer. `nothing` for an expression that shows no
+# signature.
+function rc_signature(e)
+    e = SourceDiff.definition(SourceDiff.without_docstrings(e))
+    e isa Expr && e.head in (:function, :macro, :(=)) || return nothing
+    signature = e.args[1]
+    parameters = Any[]
+    while signature isa Expr && (signature.head === :where || signature.head === :(::) && length(signature.args) == 2)
+        signature.head === :where && append!(parameters, signature.args[2:end])
+        signature = signature.args[1]
+    end
+    signature isa Expr && signature.head === :call || return nothing
+    return Any[signature.args[1], Any[rc_argument_type(argument) for argument in signature.args[2:end]], parameters]
+end
+rc_argument_type(argument) = :Any
+function rc_argument_type(argument::Expr)
+    argument.head === :(::) && return argument.args[end]
+    argument.head === :macrocall && return rc_argument_type(argument.args[end])
+    argument.head in (:kw, :...) && return Expr(argument.head, rc_argument_type(argument.args[1]))
+    argument.head === :parameters && return Expr(:parameters)
+    return :Any
+end
+
+# Whether the changed definition `new` can define the methods of the old one
+# `old` again: the two texts show one signature, or a text shows none.
+function rc_writes_again(new::RcItem, old::RcItem)
+    of_new, of_old = rc_signature(new.entry.expr), rc_signature(old.entry.expr)
+    return of_new === nothing || of_old === nothing || of_new == of_old
+end
+
+# Delete the methods of the removals and the old methods that no changed
+# expression writes again, and take out the names that the edit removes. The
+# modules come last: the names inside a module go while its path
 # still leads to it. How the names resolve is recorded first, and each
 # expression that resolves a name in another way afterwards joins the queue,
 # in every module: a method that an unchanged expression gave an imported
@@ -1796,6 +1833,11 @@ function rc_delete_removals!(evaluation::RcEvaluation)
     for change in evaluation.removals, method in change.old_methods
         rc_delete_method(method)
         change.deleted += 1
+    end
+    for method in evaluation.unwritten
+        method in evaluation.gone && continue
+        push!(evaluation.gone, method)
+        rc_delete_method(method)
     end
     is_module(removal) = removal.how === :bound &&
                          rc_module_or_nothing(vcat(removal.path, removal.name)) !== nothing
@@ -2072,16 +2114,18 @@ function rc_evaluate_next!(evaluation::RcEvaluation)
     for method in change.old_methods, mi in Base.specializations(method)
         mi isa Core.MethodInstance && push!(evaluation.replaced, mi)
     end
-    # An old method that this evaluation replaced leaves now, and not at the
-    # end of the apply. Julia keeps a replaced method in the table until its
-    # deletion, and a lookup of its function is valid only from the world of
-    # that deletion on. A generator runs in the first world of its generated
-    # method: when a later change defines that method, the code of a generator
-    # that calls the function must be valid in that world, or the program
-    # compiles the generator again when it runs.
+    # An old method that this evaluation replaced leaves now, and so does one
+    # that no later change names: an expression of after this one must not call
+    # it. Julia keeps a replaced method in the table until its deletion, and a
+    # lookup of its function is valid only from the world of that deletion on.
+    # A generator runs in the first world of its generated method: when a later
+    # change defines that method, the code of a generator that calls the
+    # function must be valid in that world, or the program compiles the
+    # generator again when it runs.
+    later = view(queue.changes, queue.cursor + 1:length(queue.changes))
     for method in change.old_methods
         method in evaluation.gone && continue
-        rc_is_replaced(method) || continue
+        rc_is_replaced(method) || !any(other -> method in other.old_methods, later) || continue
         push!(evaluation.gone, method)
         rc_delete_method(method)
     end
@@ -2235,6 +2279,9 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
     # edit leaves as it is, with its item of before.
     shifted = Base.IdSet{Method}()
     order_pairs = Tuple{RcItem, RcItem}[]
+    # The changed definitions with the old one that each writes again.
+    rewritten_pairs = Tuple{RcItem, RcItem}[]
+    unwritten = Method[]
     for (i, j) in vcat(match.pairs, match.renamed)
         olds = RcItem[item for item in old_items if item.file == i]
         news = RcItem[item for item in new_items if item.file == j]
@@ -2307,6 +2354,13 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
                 # when the counterpart gives none: a method that the edit writes
                 # with the module of its function (`Base.iterate(x) = ...`).
                 push!(removed_named, (item, vcat(new_roots[j], item.entry.module_path)))
+                item.name === nothing && continue
+                is_method = rc_kind_class(item.kind) === :method
+                writers = RcItem[c for c in changed if counterpart(c, item) && (!is_method || rc_writes_again(c, item))]
+                # A method with another signature now is in no place of the
+                # edited sources: it leaves before the first evaluation.
+                is_method && isempty(writers) && append!(unwritten, item.methods)
+                length(writers) == 1 && push!(rewritten_pairs, (only(writers), item))
                 continue
             end
             item.kind === :include && continue
@@ -2327,7 +2381,8 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
     # H4: an expression that the edit leaves as it is and that comes at another
     # place of the load order, before or after another one: a moved
     # expression, the expressions of a file whose `include` line moved, and
-    # the expressions that those passed. A whole build evaluates it at its
+    # the expressions that those passed. A definition that the edit changed can
+    # pass an expression too. A whole build evaluates it at its
     # new place, so it sees other definitions than before. An item that runs
     # tracked code when it is loaded (a candidate of the replay) is evaluated
     # again, and the check of the load order (`rc_order_check!`) refuses it
@@ -2339,11 +2394,12 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
     # signature, a field, an initializer or a statement is refused: a whole
     # build fails at that item, and the process holds the name.
     order_moved = Base.IdSet{RcItem}()
-    if all_files && length(order_pairs) > 1
-        moves = rc_order_moves(order_pairs, rc_load_order(old_files, old_roots, old_items, true), queue.order)
+    placed_pairs = vcat(order_pairs, rewritten_pairs)
+    if all_files && length(placed_pairs) > 1
+        moves = rc_order_moves(placed_pairs, rc_load_order(old_files, old_roots, old_items, true), queue.order)
         if !isempty(moves)
             candidates = Base.IdSet{RcItem}(candidate.item for candidate in rc_candidates(new_items, queue.order))
-            old_of = IdDict{RcItem, RcItem}(order_pairs)
+            old_of = IdDict{RcItem, RcItem}(placed_pairs)
             is_state(item) = rc_is_plain_statement(item) || item.kind in RC_BINDING_KINDS
             evaluated = 0
             regrouped = Base.IdSet{RcItem}()
@@ -2450,7 +2506,7 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
         end
     end
     isempty(refusals) || rc_stop(refusals, refusal_out)
-    evaluation = RcEvaluation(new_items, new_roots, tracked, queue, removals, refusals, group, moved, names)
+    evaluation = RcEvaluation(new_items, new_roots, tracked, queue, removals, refusals, group, moved, names, unwritten)
     evaluation.order_moved = order_moved
     evaluation.whole_ledger = all_files
     # The replay: the expressions whose text stays and whose result changes.

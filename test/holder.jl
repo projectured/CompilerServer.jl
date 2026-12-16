@@ -7,9 +7,10 @@
 # record the results of their top-level expressions, so the apply evaluates only some of them.
 #
 # The parts of the test: each edit alone, each ordered pair of edits, and chains of random steps. A
-# step of a chain makes an edit, or it takes out one that an earlier step made. A run of all pairs
-# and of 100 chains takes about a quarter of an hour, so the test runs a few of them by default. The
-# environment sets more:
+# step of a chain makes an edit, or it takes out one that an earlier step made. After a chain, a new
+# holder of the root takes all its edits in one file: a tree replaces a holder that is too large in
+# this way. A run of all pairs and of 100 chains takes about a quarter of an hour, so the test runs a
+# few of them by default. The environment sets more:
 #
 # - HOLDER_TEST_PAIRS: the count of the first edits whose pairs run, or "all";
 # - HOLDER_TEST_CHAINS: the count of the chains;
@@ -92,7 +93,15 @@ const EDITS = [
     Edit("the value of a global that a constant reads", (TABLES, "table_level::Int = 4", "table_level::Int = 5"); is_taken = false),
     Edit("a new function in the module of a loop", (APP, "include(\"loop.jl\")", "before_loop(x::Int) = x\ninclude(\"loop.jl\")")),
     Edit("the docstring of a module", (LOW, "The low package of the test of the holder.", "The low package of the test of the holder.\nIt has a constant.")),
-    Edit("the first docstring of a module", (APP, "module HolderApp\n", "\"The program of the test of the holder.\"\nmodule HolderApp\n"))]
+    Edit("the first docstring of a module", (APP, "module HolderApp\n", "\"The program of the test of the holder.\"\nmodule HolderApp\n")),
+    Edit("a deleted method before a constant that called it, and the body of a later method", (PLACES, "moved_kind(x::Integer) = \"integer\"\n", ""),
+         (PLACES, "moved_kind(x::String) = \"text\"", "moved_kind(x::String) = \"a text\"")),
+    Edit("the type that an alias names", (PLACES, "const KindShape = Point", "const KindShape = Span")),
+    Edit("a method that moves past the constant that calls it", (PLACES, "late_kind(x::Integer) = \"integer\"\nconst LATE_KIND = late_kind(1)\n",
+                                                                 "const LATE_KIND = late_kind(1)\nlate_kind(x::Integer) = \"integer\"\n"); is_taken = false),
+    Edit("a method that changes and moves past the constant that calls it",
+         (PLACES, "passed_kind(x::Integer) = \"integer\"\nconst PASSED_KIND = passed_kind(1)\n",
+                  "const PASSED_KIND = passed_kind(1)\npassed_kind(x::Integer) = \"an integer\"\n"); is_taken = false)]
 
 # The sources of the two packages with the edits `on`, the numbers of `EDITS`: each file and its text.
 function render_sources(base::Dict{String, String}, on::Vector{Int})
@@ -259,17 +268,19 @@ show_words(words) = join((string(key, "=", words[key]) for key in sort!(collect(
 # What one step gave: whether the child took it, and the words of each difference.
 struct StepResult
     before::Vector{Int}      # the edits that the program had before the step
-    step::Int                # the number of the edit that the step makes, or minus that of the one that it takes out
+    step::Int                # the number of the edit that the step makes, minus that of the one that it takes out,
+                             # or 0 for a new holder that takes all the edits in one file
     status::String
     reason::String
     faults::Vector{String}
 end
 
 # The edits of the program after the step `step` on top of the edits `before`.
-make_step(before::Vector{Int}, step::Int) = step > 0 ? [before; step] : filter(!=(-step), before)
+make_step(before::Vector{Int}, step::Int) = step == 0 ? before : step > 0 ? [before; step] : filter(!=(-step), before)
 
 # Make the step `step` on top of the edits `before` in the holder `holder`, and compare the program of the
-# holder with that of a new process. A refused step leaves the holder as it is.
+# holder with that of a new process. A refused step leaves the holder as it is. The step 0 makes all the edits
+# `before`, in a holder that has the program of the root.
 function apply_step(tree::TestTree, holder::String, before::Vector{Int}, step::Int)
     on = make_step(before, step)
     write_sources(tree, on)
@@ -319,7 +330,8 @@ function apply_step(tree::TestTree, holder::String, before::Vector{Int}, step::I
     return StepResult(before, step, status, get(answer, "reason", ""), faults)
 end
 
-# Each step of `chain` in a new holder, each on top of the ones before it that the child took.
+# Each step of `chain` in a new holder, each on top of the ones before it that the child took. Then the holder
+# that replaces this one: it takes the edits of the last state in one file.
 function run_chain(tree::TestTree, chain::Vector{Int})
     results = StepResult[]
     holder = start_holder(tree, "root")
@@ -332,6 +344,11 @@ function run_chain(tree::TestTree, chain::Vector{Int})
         result.status == "refused" || (before = make_step(before, step))
     end
     stop_holder(tree, holder)
+    if length(before) > 1
+        replacement = start_holder(tree, "root")
+        push!(results, apply_step(tree, replacement, before, 0))
+        stop_holder(tree, replacement)
+    end
     return results
 end
 
@@ -455,7 +472,8 @@ function test_results(results::Vector{StepResult})
     refused = Dict{String, Int}()
     for result in results
         result.status == "refused" || continue
-        words = string(result.step < 0 ? "without " : "", EDITS[abs(result.step)].name, ": ", result.reason)
+        name = result.step == 0 ? string("the edits ", join(result.before, ','), " in one file") : EDITS[abs(result.step)].name
+        words = string(result.step < 0 ? "without " : "", name, ": ", result.reason)
         refused[words] = get(refused, words, 0) + 1
     end
     taken = count(result -> result.status != "refused", results)
@@ -500,9 +518,11 @@ function test_tree_of_holders(work::String)
         end
     end
     # In the second step of the first chain, the compiler runs kept code whose machine code calls an old body.
-    # The second step of the last chain deletes a method that the first one kept in an expression that moved.
+    # The second step of the chain before the last one deletes a method that the first one kept in an expression
+    # that moved. One file of changes with both edits of the last chain gives a function a new method and takes
+    # one from it.
     @testset "the chains that showed a fault" begin
-        chains = ([1, -1], [15, 1, -15, -1], [16, -16], [8, -8, 15], [17, 18, -17, -18])
+        chains = ([1, -1], [15, 1, -15, -1], [16, -16], [8, -8, 15], [17, 18, -17, -18], [5, 6])
         test_results(run_in_trees(Any[tree -> run_chain(tree, chain) for chain in chains], trees, joinpath(work, "faults")))
     end
     @testset "two worktrees" begin
@@ -519,7 +539,10 @@ function test_tree_of_holders(work::String)
         results = run_in_trees(Any[tree -> run_chain(tree, chain) for chain in chains], trees, joinpath(work, "chains"))
         test_results(results)
         # The chains test too little when the child refuses too many edits.
-        @test 4 * count(result -> result.status != "refused", results) >= 3 * length(results)
+        steps = filter(result -> result.step != 0, results)
+        @test 4 * count(result -> result.status != "refused", steps) >= 3 * length(steps)
+        # Each edit of a replaced holder is one that a file took, and so a file takes them all.
+        @test all(result -> result.status == "written", filter(result -> result.step == 0, results))
     end
     return nothing
 end

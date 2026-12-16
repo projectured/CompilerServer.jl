@@ -1181,7 +1181,7 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
                                          (check && (push!(unreached, candidate.index); true))
     first_change = isempty(queue.changes) ? nothing : minimum(change -> rc_order(order, change.item), queue.changes)
     for candidate in candidates
-        isempty(evaluation.removals) && isempty(evaluation.names) &&
+        isempty(evaluation.removals) && isempty(evaluation.names) && isempty(evaluation.unwritten) &&
             (first_change === nothing || rc_order(order, candidate.item) < first_change) && continue
         objectid(candidate.item) in queue.queued && continue
         is_reached(candidate) && push!(active, candidate.index)

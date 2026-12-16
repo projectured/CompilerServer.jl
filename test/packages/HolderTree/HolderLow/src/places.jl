@@ -16,3 +16,23 @@ const PLACE_READ = length("read")
 place_kind(x::Integer) = "integer"
 place_label(x::Integer) = "integer"
 const PLACE_LATE = 3
+
+# What a constant gives when the edit deletes or changes the method that it called: the method must leave the
+# program before the evaluation of the constant.
+moved_kind(x) = "any"
+moved_kind(x::Integer) = "integer"
+const MOVED_KIND = moved_kind(1)
+moved_kind(x::String) = "text"
+
+const KindShape = Point
+alias_kind(x) = "any"
+alias_kind(x::KindShape) = "shape"
+const ALIAS_KIND = alias_kind(make_point(1))
+
+late_kind(x) = "any"
+late_kind(x::Integer) = "integer"
+const LATE_KIND = late_kind(1)
+
+passed_kind(x) = "any"
+passed_kind(x::Integer) = "integer"
+const PASSED_KIND = passed_kind(1)

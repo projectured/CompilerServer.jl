@@ -19,7 +19,8 @@
 @noinline count_names() = length(names(HolderLow))
 @noinline find_high(x::Int) = HolderLow.Span(x).high
 @noinline count_constructors() = length(methods(HolderLow.Span))
-@noinline list_places() = string(HolderLow.PLACE_KIND, ' ', HolderLow.PLACE_COUNT, ' ', HolderLow.PLACE_READ, ' ', HolderLow.find_label())
+@noinline list_places() = string(HolderLow.PLACE_KIND, ' ', HolderLow.PLACE_COUNT, ' ', HolderLow.PLACE_READ, ' ', HolderLow.find_label(), ' ',
+                                 HolderLow.MOVED_KIND, ' ', HolderLow.ALIAS_KIND, ' ', HolderLow.LATE_KIND, ' ', HolderLow.PASSED_KIND)
 @noinline list_tables() = string(HolderLow.TABLE_FIRST, ' ', HolderLow.TABLE_SUM, ' ', HolderLow.TABLE_SIZE, ' ', HolderLow.sum_table(), ' ', HolderLow.table_level, ' ', HolderLow.TABLE_LEVEL)
 
 # The compiler removes the call when `settle_again` always ends. With a recursion that does not end, the call

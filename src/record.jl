@@ -1078,6 +1078,7 @@ function rc_spare_removals!(sparing::RcSparing, evaluation::RcEvaluation)
         end
         rc_touch_methods!(sparing, removal.old_methods)
     end
+    rc_touch_methods!(sparing, evaluation.unwritten)
     rc_touch_changed!(sparing)
     return nothing
 end
