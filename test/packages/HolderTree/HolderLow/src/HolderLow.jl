@@ -12,6 +12,7 @@ global level::Int = 3
 
 include("shapes.jl")
 include("places.jl")
+include("tables.jl")
 
 @noinline scale(x::Int) = x * 2
 

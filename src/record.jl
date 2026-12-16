@@ -71,9 +71,13 @@
 #   noplace    it used a thing of the program that the image does not hold:
 #              a method, a module, or a type whose methods reflection read
 #
+# A change touches entries by what its evaluation did, and not by its text: the
+# methods that it defined or replaced, the names that have another meaning
+# after it, and the values that it changed in place (`values.jl`).
+#
 # The record does not see: a callback that C code calls through a pointer of
-# `@cfunction`; a value that the evaluation of a changed definition writes into
-# the program; the line of a method that a form reads by reflection.
+# `@cfunction`; a write of the evaluation of a changed definition into a value
+# of another package; the line of a method that a form reads by reflection.
 #
 # `RC_RECORD_CHECK` is the check of the rule: the trial evaluates each spared
 # candidate too, and it reports each one that differs. The check of the load
@@ -612,14 +616,14 @@ end
 #                meets when a method of that signature can take a call of the
 #                entry
 #   functions  - the type of the function of `types`, or `nothing`
-#   names      - the count of the names of the module of an `E` entry before
-#                the changes
+#   names      - the print of the names of the module of an `E` entry before
+#                the changes (`rc_names_print`)
 #   touched    - the entries that a change touched
 #   shared     - the number of the `U` entry, or 0 for none
 #   forms      - the entries of each candidate with a record, by its index
 #   world      - the world of before the changes
-#   holds      - whether the rule holds: each evaluated change is of a kind
-#                whose effect the record bounds (`RC_SPARING_KINDS`)
+#   holds      - whether the rule holds: each evaluated change only declares
+#                (`rc_declares`)
 #   why        - why the rule ended
 #   spared     - the candidates that the rule spared
 #   seconds    - the time of the rule
@@ -663,20 +667,26 @@ function rc_meaning_ended(binding::Core.Binding, world::UInt)
     return isdefined(old, :restriction) && old.restriction !== now.restriction
 end
 
-# The sparing of a trial with the record of the image, in the program of
-# before the changes; `nothing` when the trial spares no candidate: no record,
-# or a reach of each candidate, whose reason no record bounds.
-function rc_trial_sparing(candidates::Vector{RcCandidate}, form_keys::Dict{Int, UInt}, whole::Bool)
-    record = RC_RECORD[]
-    record isa RcRecord && !whole || return nothing
+# The entries of each candidate that has a record, by its index. `form_keys`
+# holds the key of each form (`rc_form_keys`).
+function rc_recorded_forms(candidates::Vector{RcCandidate}, form_keys::Dict{Int, UInt})
     forms = Dict{Int, Vector{Int32}}()
+    record = RC_RECORD[]
+    record isa RcRecord || return forms
     for candidate in candidates
         key = get(form_keys, candidate.index, nothing)
         key === nothing && continue
         uses = get(record.forms, key, nothing)
         uses === nothing || (forms[candidate.index] = uses)
     end
-    return rc_sparing(record, forms)
+    return forms
+end
+
+# The sparing of a trial with the record of the image, in the program of
+# before the changes; `nothing` when no candidate has a record.
+function rc_trial_sparing(forms::Dict{Int, Vector{Int32}})
+    record = RC_RECORD[]
+    return record isa RcRecord && !isempty(forms) ? rc_sparing(record, forms) : nothing
 end
 
 # The sparing of the candidates of `forms`, the entries of each one by its
@@ -825,53 +835,127 @@ function rc_spare_end!(sparing::RcSparing, why::String)
 end
 rc_spare_end!(::Nothing, why::String) = nothing
 
-# The kinds of the items whose evaluation changes only what a record holds: a
-# definition of a method or of a macro defines methods, and an `export`, a
-# `using` or an `import` line changes the meaning of names, how a module shows
-# its names, and which modules it uses.
-const RC_SPARING_KINDS = (:method, :macro, :export, :using)
+# ── what the evaluation of a change touches ─────────────────────────────────
+#
+# An expression at the top level declares, or it runs code. It declares when it
+# is a method, a macro, a type, a constant, a global, a module, a docstring, an
+# `export`, a `using` or an `import` line, or the `include` of a file, and when
+# it is a macro call that expands to such expressions only. A declaration
+# touches what it declares, and what its evaluation changed in place. After
+# the evaluation of an expression that runs code (a loop, a call) the rule
+# ends: the trial evaluates each candidate, as with no record.
 
-# The kinds of them that change the meaning of names. Type inference of the
-# results process reads the meaning of a name with no entry, so such a change
-# touches the entry that all forms with inference share.
+# The kinds of the items that declare by their text. An item of the kind
+# `:method` or `:macro` in a macro call (`@inline f(x) = x`) is one of them too.
+const RC_DECLARING_KINDS = (:method, :macro, :type, :const, :global, :module, :using, :export, :include)
+
+# The kinds that change the meaning of names other than the one of the item.
 const RC_NAME_KINDS = (:export, :using)
 
-# The ways in which a name leaves its module by a line of these kinds
-# (`RcNameRemoval`): the record holds each binding that an evaluation asked
-# for, so the end of the meaning of the name touches its entries.
-const RC_SPARING_REMOVALS = (:exported, :imported, :replaced)
+# Whether the form of an expansion declares.
+function rc_is_declaration(@nospecialize(form))
+    form isa Expr || return true
+    form.head in (:block, :toplevel, :escape) && return all(rc_is_declaration, form.args)
+    form.head === Symbol("hygienic-scope") && return rc_is_declaration(form.args[1])
+    # The mark of a docstring for a macro, and the call that stores one.
+    form.head === :meta && return true
+    form.head === :call && return form.args[1] === Base.Docs.doc!
+    # A condition that the macro decided.
+    form.head === :if && form.args[1] isa Bool &&
+        return form.args[1] ? rc_is_declaration(form.args[2]) : length(form.args) < 3 || rc_is_declaration(form.args[3])
+    return SourceDiff.entry_kind(form) in RC_DECLARING_KINDS
+end
 
-# The removals of the trial left the program: touch what their methods took,
-# or end the rule for a removal of another thing.
+# Whether the evaluation of the item in the module `mod` only declares. For a
+# macro call, the answer comes from its expansion.
+function rc_declares(item::RcItem, mod::Union{Module, Nothing})
+    item.kind in RC_DECLARING_KINDS || item.kind === :other || return false
+    item.kind in (:method, :macro) && return true
+    e = SourceDiff.without_docstrings(item.entry.expr)
+    # A docstring for a name that another expression defines leaves the name.
+    e isa Expr || return true
+    e.head === :macrocall || return item.kind !== :other
+    mod === nothing && return false
+    expansion = try
+        rc_with_fresh_log_ids(() -> Base.invokelatest(macroexpand, mod, e))
+    catch
+        return false
+    end
+    return rc_is_declaration(expansion)
+end
+
+# Whether a name of the module has another meaning, or a first one, since the
+# world `world`. The names that Julia generates do not count: the type of a
+# closure is new at each evaluation, and only the code of that evaluation names
+# it.
+function rc_has_new_meaning(mod::Module, world::UInt)
+    for name in Base.unsorted_names(mod; all = true)
+        startswith(String(name), '#') && continue
+        binding = ccall(:jl_get_module_binding_or_nothing, Any, (Any, Any), mod, name)
+        binding isa Core.Binding && isdefined(binding, :partitions) && binding.partitions.min_world > world && return true
+    end
+    return false
+end
+
+# The removals of the trial left the program: touch what their methods took
+# and each name that left. What an expression that runs code did stays in the
+# program, so its removal touches nothing, and the rule ends.
 rc_spare_removals!(::Nothing, evaluation::RcEvaluation) = nothing
 function rc_spare_removals!(sparing::RcSparing, evaluation::RcEvaluation)
-    for removal in evaluation.names
-        removal.how in RC_SPARING_REMOVALS ||
-            return rc_spare_end!(sparing, string("the edit removes the name ", removal.name, " of ", removal.where))
-    end
     isempty(evaluation.names) || rc_touch_shared!(sparing)
     for removal in evaluation.removals
-        all(item -> item.kind in RC_SPARING_KINDS, removal.old_items) ||
-            return rc_spare_end!(sparing, string("the edit removes ", removal.where))
+        for item in removal.old_items
+            e = SourceDiff.without_docstrings(item.entry.expr)
+            item.kind in RC_DECLARING_KINDS || item.kind === :other && (!(e isa Expr) || e.head === :macrocall) ||
+                return rc_spare_end!(sparing, string("the edit removes ", removal.where, ", which runs code"))
+        end
         rc_touch_methods!(sparing, removal.old_methods)
     end
     rc_touch_changed!(sparing)
     return nothing
 end
 
-# The trial evaluated `change`, which defined `defined` in place of
-# `replaced`, the methods of the change of before its evaluation: touch what
-# those methods can take and what has another meaning now, or end the rule for
-# a change of a kind that the record does not bound.
-rc_spare_change!(::Nothing, change::RcChange, defined::Vector{Method}, replaced::Vector{Method}) = nothing
-function rc_spare_change!(sparing::RcSparing, change::RcChange, defined::Vector{Method}, replaced::Vector{Method})
+# Touch each entry that read the value of a binding of `changed`, a value that
+# the evaluation of a change wrote: the binding of its name, and code that reads
+# the binding. `modules` are the modules of the program.
+function rc_touch_values!(sparing::RcSparing, changed::Vector{Core.Binding}, modules::Vector{Module})
+    for binding in changed
+        bindings = rc_bindings_of(binding, modules)
+        read = Base.IdSet{Core.Binding}()
+        foreach(of -> push!(read, of), bindings)
+        for (id, object) in enumerate(sparing.objects)
+            object isa Core.Binding || continue
+            (object in read || object.globalref.name === binding.globalref.name && rc_means(object, binding)) &&
+                (sparing.touched[id] = true)
+        end
+        rc_end_readers!(bindings) ||
+            return rc_spare_end!(sparing, string("the value of ", binding.globalref.name,
+                                                 " changed in place, and this Julia does not tell who reads it"))
+    end
+    return nothing
+end
+
+# The trial evaluated `change` from the world `world` on. It defined `defined`
+# in place of `replaced`, the methods of the change of before its evaluation,
+# and it changed the values of the bindings `changed` of the modules `modules`:
+# touch what those methods can take, what has another meaning now, and what read
+# one of the values; or end the rule for a change that runs code.
+rc_spare_change!(::Nothing, evaluation::RcEvaluation, change::RcChange, defined::Vector{Method}, replaced::Vector{Method},
+                 changed::Vector{Core.Binding}, modules::Vector{Module}, world::UInt) = nothing
+function rc_spare_change!(sparing::RcSparing, evaluation::RcEvaluation, change::RcChange, defined::Vector{Method},
+                          replaced::Vector{Method}, changed::Vector{Core.Binding}, modules::Vector{Module}, world::UInt)
     sparing.holds || return nothing
     item = change.item
-    item !== nothing && item.kind in RC_SPARING_KINDS ||
-        return rc_spare_end!(sparing, string("the trial evaluated ", change.where, ", of a kind that the record does not bound"))
-    item.kind in RC_NAME_KINDS && rc_touch_shared!(sparing)
+    mod = item === nothing ? nothing : Base.invokelatest(rc_module_or_nothing, rc_module_path(evaluation.roots, item))
+    item !== nothing && rc_declares(item, mod) ||
+        return rc_spare_end!(sparing, string("the trial evaluated ", change.where, ", which runs code"))
+    # Type inference of the results process reads the meaning of a name with no
+    # entry, so such a change touches the entry that all forms with inference
+    # share.
+    (item.kind in RC_NAME_KINDS || mod !== nothing && rc_has_new_meaning(mod, world)) && rc_touch_shared!(sparing)
     rc_touch_methods!(sparing, defined)
     rc_touch_methods!(sparing, replaced)
+    rc_touch_values!(sparing, changed, modules)
     rc_touch_changed!(sparing)
     return nothing
 end

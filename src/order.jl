@@ -361,6 +361,8 @@ end
 #   left_out  - the names that the print of a statement leaves out: the items
 #               after it give them to its module, and a whole build has none of
 #               them at the place of the statement
+#   known     - the names of the module of before the first evaluation of a
+#               statement, or `nothing` for another expression
 #   whole     - its prints in the whole program
 #   later     - what its evaluation in the whole program used of after it
 struct RcOrdered
@@ -369,6 +371,7 @@ struct RcOrdered
     mod::Module
     place::RcPlace
     left_out::Set{Symbol}
+    known::Union{Nothing, RcModuleNames}
     whole::Tuple{UInt, UInt}
     later::RcLaterUses
 end
@@ -376,14 +379,14 @@ end
 # The prints of the candidate, as `rc_candidate_prints` gives them, and what its
 # evaluation used of after `place`.
 function rc_ordered_prints(places::RcPlaces, candidate::RcCandidate, mod::Module, place::RcPlace, left_out::Set{Symbol},
-                           problems::Vector{String})
-    rc_has_use_record() || return (rc_candidate_prints(candidate, mod, nothing, problems; left_out = left_out),
+                           known::Union{Nothing, RcModuleNames}, problems::Vector{String})
+    rc_has_use_record() || return (rc_candidate_prints(candidate, mod, nothing, problems; left_out = left_out, known = known),
                                    RcLaterUses(Method[], RcBindingName[], "this Julia has no record of uses"))
     outer = RC_WAITING[]
     waiting = RcWaiting[]
     RC_WAITING[] = waiting
     part, used, started = try
-        rc_with_uses(() -> rc_candidate_start(candidate, mod, nothing, problems; left_out = left_out))
+        rc_with_uses(() -> rc_candidate_start(candidate, mod, nothing, problems; left_out = left_out, known = known))
     finally
         RC_WAITING[] = outer
     end
@@ -438,7 +441,7 @@ function rc_prints_at_place!(places::RcPlaces, ordered::RcOrdered, problems::Vec
         isempty(later.why) || break
         hidden = rc_hide!(places, later.methods, later.names)
         round > 1 && hidden == 0 && return prints
-        prints, later = rc_ordered_prints(places, ordered.candidate, ordered.mod, ordered.place, ordered.left_out, problems)
+        prints, later = rc_ordered_prints(places, ordered.candidate, ordered.mod, ordered.place, ordered.left_out, ordered.known, problems)
     end
     push!(problems, string(rc_where(ordered.candidate.item), " ", rc_what(ordered.candidate.item),
                            ": the check of its place takes each later method and name out of the program: ",
@@ -450,7 +453,7 @@ end
 # after it.
 function rc_long_prints_at_place!(places::RcPlaces, ordered::RcOrdered, problems::Vector{String})
     rc_hide_after!(places, ordered.place)
-    return rc_candidate_prints(ordered.candidate, ordered.mod, nothing, problems; left_out = ordered.left_out)
+    return rc_candidate_prints(ordered.candidate, ordered.mod, nothing, problems; left_out = ordered.left_out, known = ordered.known)
 end
 
 # Whether the prints `alone` of the expression at its place are another result
@@ -458,7 +461,7 @@ end
 # of the same program is no result of the load order.
 rc_is_early(ordered::RcOrdered, alone::Tuple{UInt, UInt}, problems::Vector{String}) =
     alone != ordered.whole &&
-    rc_candidate_prints(ordered.candidate, ordered.mod, nothing, problems; left_out = ordered.left_out) == alone
+    rc_candidate_prints(ordered.candidate, ordered.mod, nothing, problems; left_out = ordered.left_out, known = ordered.known) == alone
 
 # The check of each candidate that the apply evaluates with a text of the
 # edit, at the end of the trial: write to `report` a line `early <index> <id>`
@@ -491,8 +494,9 @@ function rc_order_check!(report::IO, evaluation::RcEvaluation, candidates::Vecto
                         other === mod && first > place && push!(left_out, name)
                     end
                 end
-                whole, later = rc_ordered_prints(places, candidate, mod, place, left_out, problems)
-                push!(checked, RcOrdered(candidate, id, mod, place, left_out, whole, later))
+                known = candidate.statement ? rc_module_names(mod) : nothing
+                whole, later = rc_ordered_prints(places, candidate, mod, place, left_out, known, problems)
+                push!(checked, RcOrdered(candidate, id, mod, place, left_out, known, whole, later))
             end
             for ordered in Iterators.reverse(checked)
                 later = ordered.later

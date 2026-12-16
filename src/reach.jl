@@ -31,12 +31,9 @@
 #     always reached, and what it gives is always touched.
 #   - The evaluation of a change in the trial can run code, and that code can
 #     write a value that another candidate reads: the initializer of a constant
-#     that fills a table. The trial looks at each change that it evaluates
-#     (`rc_reach_missing`): the globals that its code can reach (the names that
-#     it reads, and the names of each item that gives one of them, on and on)
-#     and whose value can change in place, a global that is no constant or a
-#     constant whose value has a part that can change. When one of them is not
-#     touched, the trial ends, and it runs again with each candidate.
+#     that fills a table. The trial compares the values that can change in place
+#     (`values.jl`). When a change wrote one whose name is not touched, the
+#     trial ends, and it runs again with each candidate (`rc_reach_missing`).
 #   - A method of a function of another package for no tracked type has
 #     callers that no name shows. When such a method is changed or names a
 #     touched name, each candidate is reached, as with no rule. The same holds
@@ -50,6 +47,10 @@
 #     the text does not show. The trial looks at what each evaluation of a
 #     change defined: a name that is not touched ends the trial in the same
 #     way.
+#
+# The record of the image (`record.jl`) tells more than the names do, so the rule
+# serves only the candidates with no record. An edit of a program whose
+# candidates all have one has no reach.
 #
 # What the rule does not see: a value that code of another package holds and
 # gives back with no name of the tracked sources. A candidate with no tracked
@@ -78,9 +79,6 @@ const RC_REACH_DEFINED = Ref{Union{Nothing, Vector{Method}}}(nothing)
 #   touched     - the touched names
 #   candidates  - the index of the item of each reached candidate
 #   namers      - the indices of the items that name each name
-#   givers      - the indices of the items that give each name
-#   names       - the names of the text of each item
-#   runs        - the load names of each item whose evaluation runs code
 #   tracked     - the root modules of the tracked packages
 struct RcReach
     whole::Bool
@@ -88,14 +86,10 @@ struct RcReach
     touched::Set{Symbol}
     candidates::Set{Int}
     namers::Dict{Symbol, Vector{Int}}
-    givers::Dict{Symbol, Vector{Int}}
-    names::Vector{Set{Symbol}}
-    runs::Dict{Int, Set{Symbol}}
     tracked::Base.IdSet{Module}
 end
 rc_reach_whole(why::String) =
-    RcReach(true, why, Set{Symbol}(), Set{Int}(), Dict{Symbol, Vector{Int}}(), Dict{Symbol, Vector{Int}}(),
-            Set{Symbol}[], Dict{Int, Set{Symbol}}(), Base.IdSet{Module}())
+    RcReach(true, why, Set{Symbol}(), Set{Int}(), Dict{Symbol, Vector{Int}}(), Base.IdSet{Module}())
 
 # The root modules of the tracked packages: the first module of the path of
 # each item, and the module that an item with no path defines (the main file of
@@ -234,18 +228,6 @@ function rc_reach_text_gives!(out::Vector{Symbol}, item::RcItem, mod::Union{Modu
     return length(out) > count
 end
 
-# Whether the value of the binding of the item can change in place: a global
-# that is no constant, or a constant whose value has a part that can change.
-function rc_reach_writable(item::RcItem, mod::Union{Module, Nothing})
-    name = item.name
-    (mod === nothing || name === nothing) && return true
-    Base.invokelatest(isdefined, mod, name) || return true
-    Base.invokelatest(isconst, mod, name) || return true
-    value = Base.invokelatest(getglobal, mod, name)
-    (value isa Type || value isa Module) && return false
-    return !Base.ismutationfree(typeof(value))
-end
-
 # The names that the item gives, and whether a name bounds its callers.
 # `names` are the names of its text, `mod` is its module.
 function rc_reach_gives(item::RcItem, names::Set{Symbol}, mod::Union{Module, Nothing}, tracked::Base.IdSet{Module},
@@ -359,15 +341,11 @@ function rc_reach_names(evaluation::RcEvaluation, candidates::Vector{RcCandidate
     gives = Vector{Vector{Symbol}}(undef, count)
     bounded = trues(count)
     namers = Dict{Symbol, Vector{Int}}()
-    givers = Dict{Symbol, Vector{Int}}()
     for (index, item) in enumerate(items)
         names[index] = SourceDiff.all_names(item.entry.expr)
         gives[index], bounded[index] = rc_reach_gives(item, names[index], module_of(item), tracked, type_names)
         for name in names[index]
             push!(get!(() -> Int[], namers, name), index)
-        end
-        for name in gives[index]
-            push!(get!(() -> Int[], givers, name), index)
         end
     end
     index_of = IdDict{RcItem, Int}(item => index for (index, item) in enumerate(items))
@@ -467,56 +445,21 @@ function rc_reach_names(evaluation::RcEvaluation, candidates::Vector{RcCandidate
         end
     end
     reached = Set{Int}(candidate.index for candidate in candidates if candidate.index in loaded)
-    # The items whose evaluation runs code: a definition of a generated method
-    # runs none.
-    runs = Dict{Int, Set{Symbol}}()
-    for (index, read) in load
-        candidate = get(candidate_of, index, nothing)
-        candidate !== nothing && items[index].kind !== :other && !candidate.expands && candidate.initializer === nothing &&
-            !candidate.statement && continue
-        runs[index] = read
-    end
-    return RcReach(false, string(always, " with each edit"), touched, reached, namers, givers, names, runs, tracked)
-end
-
-# The first global that the code of the item `index` can reach when it runs,
-# whose value can change in place, and that is not touched; or `nothing`.
-function rc_reach_writes(reach::RcReach, evaluation::RcEvaluation, index::Int)
-    read = get(reach.runs, index, nothing)
-    read === nothing && return nothing
-    items = evaluation.items
-    seen = Set{Symbol}()
-    stack = collect(Symbol, read)
-    while !isempty(stack)
-        name = pop!(stack)
-        name in seen && continue
-        push!(seen, name)
-        for giver in get(reach.givers, name, ())
-            item = items[giver]
-            if item.kind in RC_BINDING_KINDS && item.name === name && !(name in reach.touched) && giver != index &&
-               rc_reach_writable(item, Base.invokelatest(rc_module_or_nothing, rc_module_path(evaluation.roots, item)))
-                return name
-            end
-            for other in reach.names[giver]
-                other in seen || push!(stack, other)
-            end
-        end
-    end
-    return nothing
+    return RcReach(false, string(always, " with each edit"), touched, reached, namers, tracked)
 end
 
 # The name that the evaluation of a change gave and that the rule did not
-# touch, or `nothing`: a global that the code of the change can write
-# (`rc_reach_writes`; `index` is the index of its item in the ledger, or 0), a
-# method that the evaluation defined (`defined`), or a constant of the module
+# touch, or `nothing`: a global whose value the evaluation changed (`changed`),
+# a method that the evaluation defined (`defined`), or a constant of the module
 # of the change that has another value than in `world`. A name that no item
 # names has no reader. A name with `#` is made by Julia for a closure or the
 # body of a keyword method.
-function rc_reach_missing(reach::RcReach, evaluation::RcEvaluation, change::RcChange, index::Int, defined::Vector{Method},
-                          world::UInt)
+function rc_reach_missing(reach::RcReach, evaluation::RcEvaluation, change::RcChange, changed::Vector{Core.Binding},
+                          defined::Vector{Method}, world::UInt)
     missed(name::Symbol) = !(name in reach.touched) && haskey(reach.namers, name) && !('#' in String(name))
-    written = rc_reach_writes(reach, evaluation, index)
-    written === nothing || return written
+    for binding in changed
+        missed(binding.globalref.name) && return binding.globalref.name
+    end
     for method in defined
         given = Symbol[]
         rc_reach_method_gives!(given, method, reach.tracked) || return method.name

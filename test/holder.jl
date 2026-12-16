@@ -40,6 +40,8 @@ const LOOP = "HolderApp/src/loop.jl"
 const MORE = "HolderLow/src/more.jl"
 const CALLERS = "HolderApp/src/callers.jl"
 const PLACES = "HolderLow/src/places.jl"
+const TABLES = "HolderLow/src/tables.jl"
+const APP = "HolderApp/src/HolderApp.jl"
 
 # One edit: its name, whether the apply carries it out, the texts that it replaces as
 # `(file, old, new)`, and the files that it adds. No two edits replace the same text, so each set of
@@ -82,7 +84,13 @@ const EDITS = [
     Edit("a macro call that uses a later method", (PLACES, "@label \"label\"", "@label 1"); is_taken = false),
     Edit("a constant that reads a later constant", (PLACES, "length(\"read\")", "read_late()"); is_taken = false),
     Edit("a constant that uses a later method and has the same value", (PLACES, "length(place_kind(\"count\"))", "min(length(place_kind(1)), 3)")),
-    Edit("a constant that uses no later thing", (CALLERS, "const SCALED = scale(4)", "const SCALED = scale(5)"))]
+    Edit("a constant that uses no later thing", (CALLERS, "const SCALED = scale(4)", "const SCALED = scale(5)")),
+    Edit("a new type and a new constant", (TABLES, "const TABLE_SIZE = length(TABLE)\n",
+                                           "const TABLE_SIZE = length(TABLE)\nstruct Mark\n    size::Int\nend\nconst MARK = Mark(sum_table())\n")),
+    Edit("a constant that writes another value into a table", (TABLES, "register!(\"first\", 1)", "register!(\"first\", 10)"); is_taken = false),
+    Edit("a constant that writes the same value into a table", (TABLES, "register!(\"second\", 2)", "register!(\"second\", 1 + 1)")),
+    Edit("the value of a global that a constant reads", (TABLES, "table_level::Int = 4", "table_level::Int = 5"); is_taken = false),
+    Edit("a new function in the module of a loop", (APP, "include(\"loop.jl\")", "before_loop(x::Int) = x\ninclude(\"loop.jl\")"))]
 
 # The sources of the two packages with the edits `on`, the numbers of `EDITS`: each file and its text.
 function render_sources(base::Dict{String, String}, on::Vector{Int})
@@ -148,7 +156,7 @@ function start_tree(work::String, number::Int)
     cp(joinpath(@__DIR__, "packages", "HolderTree"), folder)
     run(`chmod -R u+w $folder`)
     base = Dict{String, String}()
-    for file in (LOW, SHAPES, LOOP, CALLERS, PLACES)
+    for file in (LOW, SHAPES, LOOP, CALLERS, PLACES, TABLES, APP)
         base[file] = read(joinpath(folder, file), String)
     end
     socket = joinpath(work, "root.socket")
