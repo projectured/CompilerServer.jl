@@ -16,10 +16,10 @@ AI tool, because the contribution rules of Julia ask for it.
 | --- | --- | --- | --- | --- |
 | 1 | An edit compiles only the code that depends on it | Julia | [#65716](https://github.com/JuliaLang/julia/issues/65716) | posted |
 | 2 | Worktrees share package caches | Julia | [#65717](https://github.com/JuliaLang/julia/issues/65717) | posted |
-| 3 | An edit does not rebuild its whole package and each package above it | Julia | [#65735](https://github.com/JuliaLang/julia/issues/65735) | posted |
+| 3 | An edit does not rebuild its whole package and each package above it | Julia | [#65735](https://github.com/JuliaLang/julia/issues/65735) | closed by vtjnash on 2026-12-16; upstream works on its own caches, see the notes |
 | 4 | A small edit in a low-level package of a large program does not stop the sharing of memory | Julia | issue to post | to write again; needs a measure on a large public program |
 | 5 | A clean process starts from a loaded and compiled state (`fork`, in a limited form) | Julia | discussion or issue to post | first draft exists |
-| 6 | The compiled code of a session survives the end of the session | Julia | issue to post | a text of November exists, not sent |
+| 6 | The compiled code of a session survives the end of the session | Julia | issue to post | a text of November exists, not sent; [#65489](https://github.com/JuliaLang/julia/pull/65489) and [#65672](https://github.com/JuliaLang/julia/pull/65672) cover a part, so ask only for the rest |
 | 7 | Worktrees share the object cache of the JIT | Julia | issue to post | needs a test first |
 | 8 | A changed macro or constant reaches the code that used it | Revise | issue to post | needs a test first; Revise #20 is closed |
 | 9 | The code of replaced methods is freed | Julia | [#14495](https://github.com/JuliaLang/julia/issues/14495) | open since 2015, not ours |
@@ -59,6 +59,11 @@ is an estimate, not a measure.
 
 - **Item 3:** [#64480](https://github.com/JuliaLang/julia/pull/64480) (draft) reuses machine code
   when Julia builds a package image. It covers the LLVM part only.
+- **Item 3, the answer of upstream:** vtjnash closed the issue on 2026-12-16 with this text: "We're
+  working on adding some AOT caches, so that each small edit can use Revise to quickly test, but also
+  recompile quickly too. But otherwise this is by-design that code recompiles to get it up-to-date
+  without stale cache effects." The text names no pull request. Ask what these caches save (only the
+  work of LLVM, or also inference) before another text on this need.
 - **Item 3, our direction:** keep the old cache files and write a small file on top, with the changed
   methods and the code that depends on them. The issue only asks if this is possible. The holder tree
   does it with its file of changes, which loads in 4.4 ms for a small edit and in 35 ms for a large
@@ -167,6 +172,15 @@ is an estimate, not a measure.
   user names. This is the other half: a way to run the tests that the record selects. The first issue
   must ask only for the list of the reached tests. The maintainers can prefer a package for the choice
   of the tests, but the record of the calls needs Julia.
+- **Item 6, related work:** [#65489](https://github.com/JuliaLang/julia/pull/65489) and its opt-in form
+  [#65672](https://github.com/JuliaLang/julia/pull/65672) (both drafts of IanButterworth) save the code
+  of packages and of Base that a script compiled, and load it in the next run of the script. This is
+  read from the source on 2026-12-16, not measured.
+  - Not covered: an edited package (the saved code belongs to the old build), the code of the script
+    itself, interactive sessions, and tests that `Pkg.test` starts, because it uses `--eval`.
+  - The key is the path of the script and the load path. IanButterworth thinks about a key by the
+    combination of the packages. Agents need that key, because each new small script has a new path.
+  - vtjnash wrote that it is fine as a package, but that the code looks "quite hacky" for Base.
 - **Items 4 and 5 are separate.** Item 4 is the problem. Item 5 is a mode of operation that solves
   it, and that also gives a run with no state of earlier runs and a start in milliseconds.
 - **Item 5, the limited form:** the maintainers refused general support for `fork`
