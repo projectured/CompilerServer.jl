@@ -19,6 +19,7 @@
 @noinline count_names() = length(names(HolderLow))
 @noinline find_high(x::Int) = HolderLow.Span(x).high
 @noinline count_constructors() = length(methods(HolderLow.Span))
+@noinline list_places() = string(HolderLow.PLACE_KIND, ' ', HolderLow.PLACE_COUNT, ' ', HolderLow.PLACE_READ, ' ', HolderLow.find_label())
 
 # The compiler removes the call when `settle_again` always ends. With a recursion that does not end, the call
 # gives an error.
@@ -45,5 +46,5 @@ list_results() = String[string("scale_most ", scale_most(3)), string("limit_more
                         string("describe ", describe(1)), string("has_hidden ", has_hidden()), string("find_line ", find_line()),
                         string("count_names ", count_names()), string("find_high ", find_high(1)),
                         string("count_constructors ", count_constructors()),
-                        string("find_settled ", find_settled(0)),
+                        string("find_settled ", find_settled(0)), string("list_places ", list_places()),
                         string("values ", SCALED, ' ', KINDS, ' ', sort!(collect(WEIGHTS)), ' ', LIMITED[])]

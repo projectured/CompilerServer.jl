@@ -760,11 +760,16 @@ end
 # package, in the order of the list. When the ledger holds the changed files
 # alone, no expression changed (see `rc_has_change`), the queue stays empty,
 # and the next number is the index of the file in the list.
+#
+# A place in the load order is the numbers of the file with the line of the
+# item after them, and a smaller place (`isless` of two vectors) loads first.
+const RcPlace = Vector{Int}
+
 struct RcLoadOrder
-    keys::Vector{Tuple{Vararg{Int}}}
+    keys::Vector{RcPlace}
 end
 
-rc_order(order::RcLoadOrder, item::RcItem) = (order.keys[item.file]..., item.entry.lines.start)
+rc_order(order::RcLoadOrder, item::RcItem) = push!(copy(order.keys[item.file]), item.entry.lines.start)
 
 # The package of a tracked file: the first name of its module, or for a root
 # file, which `tracked_sources` finds at `src/<package>.jl`, its name.
@@ -779,7 +784,7 @@ function rc_load_order(files::Vector{String}, roots::Vector{Vector{Symbol}}, ite
     end
     unloaded = length(Base.loaded_modules_order) + 1
     rank(j) = get(ranks, rc_package_name(files[j], roots[j]), unloaded)
-    every_file || return RcLoadOrder(Tuple{Vararg{Int}}[(rank(j), j) for j in eachindex(files)])
+    every_file || return RcLoadOrder(RcPlace[[rank(j), j] for j in eachindex(files)])
     index_of = Dict{String, Int}(file => j for (j, file) in enumerate(files))
     parents = Dict{Int, Tuple{Int, Int}}()
     for item in items
@@ -791,7 +796,7 @@ function rc_load_order(files::Vector{String}, roots::Vector{Vector{Symbol}}, ite
         j = included === nothing ? nothing : get(index_of, included, nothing)
         j === nothing || (parents[j] = (item.file, item.entry.lines.start))
     end
-    keys = Tuple{Vararg{Int}}[]
+    keys = RcPlace[]
     for j in eachindex(files)
         lines = Int[]
         k = j
@@ -800,10 +805,10 @@ function rc_load_order(files::Vector{String}, roots::Vector{Vector{Symbol}}, ite
             pushfirst!(lines, line)
         end
         if isempty(roots[k])
-            push!(keys, (rank(j), lines...))
+            push!(keys, pushfirst!(lines, rank(j)))
         else
             println("rc: order: no include of ", basename(files[j]))
-            push!(keys, (rank(j), typemax(Int), j))
+            push!(keys, [rank(j), typemax(Int), j])
         end
     end
     return RcLoadOrder(keys)
@@ -838,7 +843,7 @@ function rc_order_moves(pairs::Vector{Tuple{RcItem, RcItem}}, old_order::RcLoadO
     n = length(pairs)
     n < 2 && return found
     sorted = sort(pairs; by = pair -> rc_order(new_order, pair[1]))
-    old_keys = Tuple{Vararg{Int}}[rc_order(old_order, pair[2]) for pair in sorted]
+    old_keys = RcPlace[rc_order(old_order, pair[2]) for pair in sorted]
     # The rank of each item in the order of before. Two items of the edited
     # sources with one item of before have its rank.
     by_old = sortperm(old_keys)
@@ -2862,7 +2867,7 @@ function rc_warm()
     rc_has_change(old_items[1:1], old_items[1:1], Dict(1 => 1), Tuple{String, String}[]) &&
         error("rc_warm: two equal ledgers show a change")
     rc_has_order_change(old_items, old_items, Dict(1 => 1)) && error("rc_warm: a ledger shows an order change against itself")
-    warm_order = RcLoadOrder(Tuple{Vararg{Int}}[(1,)])
+    warm_order = RcLoadOrder(RcPlace[[1]])
     first_item, second_item = old_items[1], old_items[2]
     isempty(rc_order_moves([(first_item, first_item), (second_item, second_item)], warm_order, warm_order)) ||
         error("rc_warm: items in their order of before moved")

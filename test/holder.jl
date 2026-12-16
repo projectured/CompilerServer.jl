@@ -39,6 +39,7 @@ const SHAPES = "HolderLow/src/shapes.jl"
 const LOOP = "HolderApp/src/loop.jl"
 const MORE = "HolderLow/src/more.jl"
 const CALLERS = "HolderApp/src/callers.jl"
+const PLACES = "HolderLow/src/places.jl"
 
 # One edit: its name, whether the apply carries it out, the texts that it replaces as
 # `(file, old, new)`, and the files that it adds. No two edits replace the same text, so each set of
@@ -76,7 +77,12 @@ const EDITS = [
          (CALLERS, "@noinline loop_more(x::Int)", "@generated hide_most(x::Int) = :(x + \$(hide_more(1)))\n@noinline loop_more(x::Int)")),
     Edit("a constructor of a type that moves", (SHAPES, "# An edit of one constructor", "# The limits of a range.\n#\n# An edit of one constructor"),
          (SHAPES, "low + 1", "low + 2")),
-    Edit("a deleted constructor", (SHAPES, "    Span(low::Int, high::Int) = new(low, high)\n", ""))]
+    Edit("a deleted constructor", (SHAPES, "    Span(low::Int, high::Int) = new(low, high)\n", "")),
+    Edit("a constant that uses a later method", (PLACES, "place_kind(\"kind\")", "place_kind(1)"); is_taken = false),
+    Edit("a macro call that uses a later method", (PLACES, "@label \"label\"", "@label 1"); is_taken = false),
+    Edit("a constant that reads a later constant", (PLACES, "length(\"read\")", "read_late()"); is_taken = false),
+    Edit("a constant that uses a later method and has the same value", (PLACES, "length(place_kind(\"count\"))", "min(length(place_kind(1)), 3)")),
+    Edit("a constant that uses no later thing", (CALLERS, "const SCALED = scale(4)", "const SCALED = scale(5)"))]
 
 # The sources of the two packages with the edits `on`, the numbers of `EDITS`: each file and its text.
 function render_sources(base::Dict{String, String}, on::Vector{Int})
@@ -135,13 +141,14 @@ function ask(tree::TestTree, name::String, words::String...)
 end
 
 # Start the tree `number` in the folder `work`. Two roots of three record the results of their top-level
-# expressions, and one of these two compares each expression that the record spares (`RC_RECORD_CHECK`).
+# expressions, and one of these two compares each expression that the record spares and takes the long way
+# of the check of the load order too (`RC_RECORD_CHECK`).
 function start_tree(work::String, number::Int)
     folder = joinpath(work, "app")
     cp(joinpath(@__DIR__, "packages", "HolderTree"), folder)
     run(`chmod -R u+w $folder`)
     base = Dict{String, String}()
-    for file in (LOW, SHAPES, LOOP, CALLERS)
+    for file in (LOW, SHAPES, LOOP, CALLERS, PLACES)
         base[file] = read(joinpath(folder, file), String)
     end
     socket = joinpath(work, "root.socket")

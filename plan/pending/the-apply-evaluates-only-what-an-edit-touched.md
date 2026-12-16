@@ -1,6 +1,7 @@
 # The apply evaluates only what an edit touched
 
-> **Status (2026-12-16): written, not approved.** The owner asked for it: "write the plan for the faster
+> **Status (2026-12-16): approved, step A1 in work.** The owner answered "Yes" to the question for the steps A1 to
+> A7 on local branches, with no merge and no push. The owner asked for the plan: "write the plan for the faster
 > apply. But also note that projectured and omnet are moving towards only having definitions at the top
 > level. See the other agents' work".
 

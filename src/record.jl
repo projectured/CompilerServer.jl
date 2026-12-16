@@ -76,7 +76,8 @@
 # the program; the line of a method that a form reads by reflection.
 #
 # `RC_RECORD_CHECK` is the check of the rule: the trial evaluates each spared
-# candidate too, and it reports each one that differs. The gates run with it.
+# candidate too, and it reports each one that differs. The check of the load
+# order (`order.jl`) then also takes its long way. The gates run with it.
 
 # The record of the image of this process, or `nothing` for none: the trial
 # then spares no candidate.

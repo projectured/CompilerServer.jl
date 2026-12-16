@@ -594,7 +594,9 @@ function rc_expansion_calls!(found::Vector{Any}, @nospecialize(e))
     elseif e.head === :(=)
         e.args[1] isa Symbol && rc_runs_call(e.args[2]) && push!(found, e.args[2])
     elseif e.head === :call
-        push!(found, e)
+        # The value of the call that stores a docstring is always the name that
+        # the docstring is for.
+        e.args[1] === Base.Docs.doc! || push!(found, e)
     end
     return found
 end
@@ -1304,185 +1306,7 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
     return nothing
 end
 
-# ── the text of the edit at its place in the load order ─────────────────────
-
-# The candidates that a change of the queue evaluates with a text of the edit
-# or at a new place of the load order, with the id of the change: an item that
-# the edit changes, a new one, or one that moved (H4). A
-# generated method has no result at its evaluation, because its generator runs
-# at a call.
-function rc_edited_candidates(evaluation::RcEvaluation, candidates::Vector{RcCandidate})
-    ids = IdDict{RcItem, String}()
-    for change in evaluation.queue.changes
-        change.item === nothing && continue
-        rc_is_evaluated_again(evaluation, change) || (ids[change.item] = change.id)
-    end
-    return Tuple{RcCandidate, String}[(candidate, ids[candidate.item]) for candidate in candidates
-                                      if haskey(ids, candidate.item) &&
-                                         (candidate.expands || candidate.initializer !== nothing || candidate.statement)]
-end
-
-# The kinds of the items whose name the check of the load order takes out.
-const RC_HIDDEN_KINDS = (:const, :global, :type)
-
-# The first place in the load order of each name that an item of a kind of
-# `RC_HIDDEN_KINDS` gives its module, by the path of the module and the name.
-rc_first_places(evaluation::RcEvaluation) = rc_first_places(evaluation.items, evaluation.roots, evaluation.queue.order)
-function rc_first_places(items::Vector{RcItem}, roots::Vector{Vector{Symbol}}, order::RcLoadOrder)
-    first = Dict{Tuple{Vector{Symbol}, Symbol}, Tuple{Vararg{Int}}}()
-    for item in items
-        item.kind in RC_HIDDEN_KINDS && item.name !== nothing || continue
-        key = (rc_module_path(roots, item), item.name::Symbol)
-        place = rc_order(order, item)
-        haskey(first, key) && first[key] <= place || (first[key] = place)
-    end
-    return first
-end
-
-# Take out of the program each method that an item after `place` in the load
-# order defined, and each name that such an item gives its module when no item
-# at or before `place` gives it (`first_places`). A name leaves as the name of
-# an expression that left does: the module is then as one that never bound
-# the name. Each method and each name leaves by itself.
-# `hidden` and `hidden_names` hold what is out; a method that the table holds
-# no more stays as it is.
-function rc_hide_after!(evaluation::RcEvaluation, place, hidden::Base.IdSet{Method},
-                        first_places::Dict{Tuple{Vector{Symbol}, Symbol}, Tuple{Vararg{Int}}},
-                        hidden_names::Set{Tuple{Vector{Symbol}, Symbol}})
-    order = evaluation.queue.order
-    leaving = Dict{Vector{Symbol}, Vector{Any}}()
-    disabled = Any[]
-    for item in evaluation.items
-        rc_order(order, item) > place || continue
-        for method in item.methods
-            method in hidden && continue
-            push!(hidden, method)
-            push!(disabled, method)
-        end
-        item.kind in RC_HIDDEN_KINDS && item.name !== nothing || continue
-        key = (rc_module_path(evaluation.roots, item), item.name::Symbol)
-        key in hidden_names && continue
-        first_places[key] > place || continue
-        push!(hidden_names, key)
-        push!(get!(() -> Any[], leaving, key[1]), key[2])
-    end
-    # Stock Julia has no batch: each method leaves by its own deletion, which
-    # leaves a disabled one as it is. This runs only in the process of a check,
-    # which writes nothing.
-    for method in disabled
-        try
-            Base.delete_method(method)
-        catch
-        end
-    end
-    for (path, names) in leaving
-        mod = Base.invokelatest(rc_module_or_nothing, path)
-        mod === nothing && continue
-        own = Any[name for name in names if Base.invokelatest(Base.binding_kind, mod, name) in RC_OWN_KINDS]
-        # Stock Julia has no batch of names: each one leaves by
-        # `Base.delete_binding`, which invalidates the code that names it.
-        for name in own
-            Base.delete_binding(mod, name)
-        end
-    end
-    return nothing
-end
-
-# Whether the code `x` names one of the bindings `names` of the module `mod`.
-rc_names_any(@nospecialize(x), mod::Module, names::Set{Symbol}) =
-    x isa GlobalRef ? x.mod === mod && x.name in names :
-    x isa Expr ? any(argument -> rc_names_any(argument, mod, names), x.args) :
-    x isa Union{Core.ReturnNode, Core.GotoIfNot, Core.PiNode} ?
-        any(i -> isdefined(x, i) && rc_names_any(getfield(x, i), mod, names), 1:nfields(x)) : false
-
-# Invalidate the code of the methods of `mod` that names one of the bindings
-# `bindings` of it, as the invalidation of each binding does it
-# (`invalidate_method_for_globalref!` of the compiler), in one pass over the
-# methods of the module whose code names a binding of it: each code instance
-# of a method whose source names one of them, and each code instance with an
-# edge to one of them.
-function rc_invalidate_named!(mod::Module, bindings::Vector{Any}, world::UInt)
-    isempty(bindings) && return 0
-    names = Set{Symbol}(binding.globalref.name for binding in bindings)
-    set = Base.IdSet{Any}(bindings)
-    invalidated = 0
-    for i in 1:ccall(:jl_module_scanned_methods_length, Csize_t, (Any,), mod)
-        method = ccall(:jl_module_scanned_methods_getindex, Any, (Any, Csize_t), mod, i)::Method
-        all = false
-        if isdefined(method, :source) && method.source isa Union{Core.CodeInfo, String}
-            all = any(statement -> rc_names_any(statement, mod, names), Base._uncompressed_ir(method).code)
-        end
-        for mi in Base.specializations(method)
-            mi isa Core.MethodInstance && isdefined(mi, :cache) || continue
-            ci = mi.cache
-            while true
-                if ci.max_world > world &&
-                   (all || isdefined(ci, :edges) && any(i -> isassigned(ci.edges, i) && ci.edges[i] in set, eachindex(ci.edges)))
-                    ccall(:jl_invalidate_code_instance, Cvoid, (Any, UInt), ci, world)
-                    invalidated += 1
-                end
-                isdefined(ci, :next) || break
-                ci = ci.next
-            end
-        end
-    end
-    return invalidated
-end
-
-# The check of each candidate that the apply evaluates with a text of the
-# edit, at the end of the trial: write to `report` a line `early <index> <id>`
-# for each one whose result in a program that holds no method and no name of
-# the items after it is not its result in the whole program, and a line
-# `ordered <count> <differ> <methods> <seconds> <names>` at the end, or a line
-# `unordered <text>` for a check that fails. The candidates go from the last
-# one to the first one, so each method leaves the program one time. A result
-# that differs between two evaluations of the same program is no result of the
-# load order. The check ends the trial: the copy holds a part of the program
-# after it.
-function rc_order_check!(report::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate},
-                         problems::Vector{String})
-    edited = rc_edited_candidates(evaluation, candidates)
-    isempty(edited) && return nothing
-    order = evaluation.queue.order
-    try
-        module_of(candidate) = Base.invokelatest(rc_module_or_nothing, rc_module_path(evaluation.roots, candidate.item))
-        # The names that the items after a candidate give its module: the check
-        # takes them out, and a whole build has none of them at the place of the
-        # candidate, so the print of a statement leaves them out in both
-        # programs.
-        first_places = rc_first_places(evaluation)
-        later_names(candidate) = (path = rc_module_path(evaluation.roots, candidate.item);
-                                  place = rc_order(order, candidate.item);
-                                  Set{Symbol}(key[2] for (key, first) in first_places if key[1] == path && first > place))
-        whole = Dict{Int, Tuple{UInt, UInt}}()
-        left_out = Dict{Int, Set{Symbol}}()
-        for (candidate, _) in edited
-            mod = module_of(candidate)
-            mod === nothing && continue
-            left_out[candidate.index] = candidate.statement ? later_names(candidate) : Set{Symbol}()
-            whole[candidate.index] = rc_candidate_prints(candidate, mod, nothing, problems;
-                                                         left_out = left_out[candidate.index])
-        end
-        hidden = Base.IdSet{Method}()
-        hidden_names = Set{Tuple{Vector{Symbol}, Symbol}}()
-        differ = 0
-        seconds = @elapsed for (candidate, id) in Iterators.reverse(edited)
-            haskey(whole, candidate.index) || continue
-            mod = module_of(candidate)
-            rc_hide_after!(evaluation, rc_order(order, candidate.item), hidden, first_places, hidden_names)
-            alone = rc_candidate_prints(candidate, mod, nothing, problems; left_out = left_out[candidate.index])
-            alone == whole[candidate.index] && continue
-            rc_candidate_prints(candidate, mod, nothing, problems; left_out = left_out[candidate.index]) == alone || continue
-            differ += 1
-            println(report, "early ", candidate.index, " ", id)
-        end
-        println(report, "ordered ", length(edited), " ", differ, " ", length(hidden), " ", round(seconds; digits = 2), " ",
-                length(hidden_names))
-    catch e
-        println(report, "unordered ", first(split(sprint(showerror, e), '\n')))
-    end
-    return nothing
-end
+# ── the expressions of before the edit ───────────────────────────────────────
 
 # Whether the change evaluates an item with the text of before at its place of
 # before: a dependent, a candidate whose result differs, a moved expression.
@@ -2051,9 +1875,13 @@ function rc_replay!(evaluation::RcEvaluation, log::String)
                                               "place in the load order"))
         elseif parts[1] == "ordered"
             numbers = split(line, ' ')
-            println("rc: replay: ", numbers[2], " expressions of the edit were evaluated again with no method and no ",
-                    "name of what comes after them (", numbers[4], " methods, ", numbers[6], " names), ", numbers[3],
-                    " differ; ", numbers[5], " s")
+            println("rc: replay: ", numbers[2], " expressions of the edit have their place checked, ", numbers[3],
+                    " of them use something that comes after it (", numbers[5], " methods and ", numbers[6],
+                    " names left the program), ", numbers[4], " differ; ", numbers[7], " s")
+        elseif parts[1] == "misordered"
+            item = evaluation.items[parse(Int, parts[2])]
+            println("rc: replay: ORDER MISS: ", rc_where(item), " ", rc_what(item),
+                    " has another answer when each later method and name leaves the program")
         elseif parts[1] == "unordered"
             push!(evaluation.refusals, string("the check of the load order of the expressions of the edit failed: ",
                                               SubString(line, 11), "; see ", log))

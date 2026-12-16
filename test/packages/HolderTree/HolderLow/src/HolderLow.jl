@@ -11,6 +11,7 @@ const LIMIT = 5
 global level::Int = 3
 
 include("shapes.jl")
+include("places.jl")
 
 @noinline scale(x::Int) = x * 2
 
