@@ -1,8 +1,10 @@
 # The apply evaluates only what an edit touched
 
 > **Status (2026-12-16): approved; steps A1, A2 and A4 are done. The code of A3, A5 and A6 is done.
-> Two bars do not hold: the memory of a holder after ten commits (see A3), and the apply of B2 and W2, because of
-> one function of projectured (see A5). So the work stops before A7, as section 5 says.** The owner answered "Yes" to the question for the steps A1 to
+> Two bars did not hold: the memory of a holder after ten commits (see A3), and the apply of B2 and W2, because of
+> one function of projectured (see A5). So the work stopped before A7, as section 5 says. The owner answered
+> "yes, make both changes and continue with A7" to the question for the two changes and for the move of the memory
+> limit to step T2 of the plan of the tree. Both changes are made. A7 is in work.** The owner answered "Yes" to the question for the steps A1 to
 > A7 on local branches, with no merge and no push. The owner asked for the plan: "write the plan for the faster
 > apply. But also note that projectured and omnet are moving towards only having definitions at the top
 > level. See the other agents' work".
@@ -300,10 +302,13 @@ causes, from a probe in the load:
 The garbage has one cause. A file of changes gives a name of the holder a new meaning, for example the type of a
 closure. Then Julia unpacks the source of each method of the module, for each such name, and no collection runs
 between the names. **A small collection after each name would remove it:** in a copy, the holder has 186 MB in place
-of 329 MB after nine commits, and this part of the load takes 150 ms in place of 315 ms. The plan does not name
-this change.
+of 329 MB after nine commits, and this part of the load takes 150 ms in place of 315 ms.
 
-The limit of P2 of the plan of the tree replaces a holder that is too large. T2 of that plan measures it.
+**Made on the word of the owner (2026-12-16, `b510779`):** the install collects its garbage after a name, when there
+is more than 16 MB of it.
+
+**The limit of the memory moves to T2 of the plan of the tree,** also on the word of the owner. P2 of that plan
+replaces a holder that is too large, and T2 measures it.
 
 - **The check mode found a fault in the record, and it is repaired.** A file of changes can hold the code of a
   function while no image holds the instance of its call. The record then named only the instance, and nothing
@@ -356,7 +361,8 @@ inference, for each of the 17 types. Of the 9.0 s of compile in all 1,972 evalua
 
 **The change that the last column measures,** in `source/platform/style/Theme.jl` of projectured: read the table
 with `get`, compute the value, and store it with `table[T] = value`. It also shortens the record of the root,
-from 21 s to 12.1 s. This plan does not name the change, so section 5 makes it a question for the owner.
+from 21 s to 12.1 s. **Made on the word of the owner** on the local branch `theme-defaults` of projectured-julia
+(2026-12-16, `8e31a9b85`).
 
 - **The holder keeps the parses.** A child read all files again, for 1.3 s. Now this takes 0.11 s. The parses cost the
   root holder 100 to 190 MB one time, and all holders and forks share them. The memory that a holder has alone

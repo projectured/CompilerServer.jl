@@ -408,7 +408,9 @@ runs again in step A7 of the plan of the apply, when the owner approves that pla
 
 1. The holder takes file after file, and P2 replaces it at its limit.
 2. The small edit of the study runs after 1, 10, 50 and 100 states of the replay. Record its time,
-   and the memory that the holder has alone.
+   and the memory that the holder has alone. The limit of this memory belongs to this step, and no
+   longer to the plan of the apply (the word of the owner, 2026-12-16). A first measure: a holder has
+   40 MB alone at its start, and about 190 MB after ten commits of projectured.
 
 **The bar:** the small edit takes at most 20 % more time after 100 states than after 1. A
 replaced holder has the same program as the one before it, by the comparison of T1.
