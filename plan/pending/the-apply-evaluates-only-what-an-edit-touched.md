@@ -1,8 +1,8 @@
 # The apply evaluates only what an edit touched
 
-> **Status (2026-12-16): approved; steps A1, A2 and A4 are done. The code of A3, A5 and A6 is done. The bar of A5 does
-> not hold for B2 and W2, because of one function of projectured (see A5). The measure of A3 and the tests of A6
-> are in work.** The owner answered "Yes" to the question for the steps A1 to
+> **Status (2026-12-16): approved; steps A1, A2 and A4 are done. The code of A3, A5 and A6 is done.
+> Two bars do not hold: the memory of a holder after ten commits (see A3), and the apply of B2 and W2, because of
+> one function of projectured (see A5). So the work stops before A7, as section 5 says.** The owner answered "Yes" to the question for the steps A1 to
 > A7 on local branches, with no merge and no push. The owner asked for the plan: "write the plan for the faster
 > apply. But also note that projectured and omnet are moving towards only having definitions at the top
 > level. See the other agents' work".
@@ -259,6 +259,9 @@ place of 20.6 s. Before step A4, it still touched the shared entry of F3.
 - **The print of a loop (D9).** The old code refused the edit "a name near a loop", and the new code takes it. So the
   cause that I read in the code was the right one.
 - The small test has five new edits for this step.
+- **Found, and not repaired:** an edit of only the docstring of a macro counts as an edit of the macro. The commit
+  `c4bd737bc` changes 4 lines of such a docstring. The child evaluated each call of the macro again and compiled
+  19 methods, in 15 s. The result is correct.
 
 ### A3 The record comes back
 
@@ -269,8 +272,38 @@ place of 20.6 s. Before step A4, it still touched the shared entry of F3.
 **The bar:** W1 after 10 commits takes at most 20 % longer than W1 as the first edit. The holder has at most
 20 MB more alone.
 
-**The code is done (2026-12-16, `b8cd42b`). The measure of the bar runs.** In the small test, the record after a load
-evaluates 4 to 6 expressions, in about 0.25 s.
+**The code is done (2026-12-16, `b8cd42b`). The bar of the time holds. The bar of the memory does NOT hold.** In the
+small test, the record after a load evaluates 4 to 6 expressions, in about 0.25 s.
+
+**The measure** (2026-12-16, 5 cores): one holder takes ten commits of projectured from 5 to 8 December, one after
+the other. The small edit of the study runs before them, after five and after ten. Then a new root starts from the
+same sources.
+
+| The small edit, the whole work of the compiler child | first run | second run |
+| --- | --- | --- |
+| as the first edit of the holder | 7.65 s | 7.73 s |
+| after 5 commits | 7.45 s | 7.56 s |
+| after 10 commits | 7.88 s | 7.92 s |
+| in a new root with the same sources | 15.15 s | 8.35 s |
+
+The apply is 2.8 to 2.9 s of it each time. The ten commits took 9 to 17 s each.
+
+**The memory that the holder has alone** goes from 40 MB to 344 MB. A holder of the new root has 41 MB. The three
+causes, from a probe in the load:
+
+| Cause | size | does it grow with each commit? |
+| --- | --- | --- |
+| The new records and results (this step) | 21 MB for the ten commits | 1 to 6 MB each |
+| The loads: the new code, the parses of the changed files, and the pages that the first load writes | about 130 MB | 3 to 9 MB each, and 27 MB for a commit with 71 new methods |
+| Garbage of one load | 145 MB | no: later loads use the same pages again |
+
+The garbage has one cause. A file of changes gives a name of the holder a new meaning, for example the type of a
+closure. Then Julia unpacks the source of each method of the module, for each such name, and no collection runs
+between the names. **A small collection after each name would remove it:** in a copy, the holder has 186 MB in place
+of 329 MB after nine commits, and this part of the load takes 150 ms in place of 315 ms. The plan does not name
+this change.
+
+The limit of P2 of the plan of the tree replaces a holder that is too large. T2 of that plan measures it.
 
 - **The check mode found a fault in the record, and it is repaired.** A file of changes can hold the code of a
   function while no image holds the instance of its call. The record then named only the instance, and nothing
@@ -329,6 +362,8 @@ from 21 s to 12.1 s. This plan does not name the change, so section 5 makes it a
   root holder 100 to 190 MB one time, and all holders and forks share them. The memory that a holder has alone
   after an edit is 48 MB for B1 and 30 MB for W1. Before this step it was 53 MB and 26 MB.
 - **The comparison of the edit with the record** takes 0.06 to 0.11 s, so this item needed no work.
+- **The check of A5 passes** (`3cc67a6`): 923 tests of the small test with all pairs and 100 random chains, 510 tests of
+  the suite with each Julia, and 0 differences in the four edits.
 - **The docstring of a module (D12)** is in the file of changes. The small test has two new edits for it, and it
   compares each docstring and its line after each edit. This comparison found an older fault: a documented
   function that moved kept the old line of its docstring in the holder. It is repaired.
@@ -339,8 +374,9 @@ D10, on a branch of projectured-julia. First count the expressions of the test f
 the 15 are only those that the apply evaluates again. The land needs the word of the owner, and it must not
 meet the work of the branch `top-level-state`.
 
-**The code is done on the branch `test-files-declare` of projectured-julia (2026-12-16, `70c463267`). Its test suites
-did not run yet.** The guard counts 140 forms in 123 test files, not 15:
+**Done on the branch `test-files-declare` of projectured-julia (2026-12-16, `70c463267`, `15e69a6a6`). It is not on
+`main`.** The suites of the kernel and the platform gave 245,230 pass in 396 parts, with one part that failed: the
+test of the guard expected that the guard does not read `test/`. It is corrected, and it passes. The guard counts 140 forms in 123 test files, not 15:
 
 | The forms | count | what the branch does |
 | --- | --- | --- |
