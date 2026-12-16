@@ -500,6 +500,52 @@ limit after about 100 states.
 takes less time, less memory at its peak and less processor time than the normal run, after each
 of the three changes.
 
+#### T3: both suites after each change (2026-12-16)
+
+Both suites have 398 parts, 92 of the kernel and 306 of the platform. Their lists have 70,043 different calls. The normal
+run is the runner of today with warm package files of the commit. Both ways ran on 8 cores, on the same evening. The
+time and the processor time go from the edit to the last result, and the memory is the largest sum of Pss of all
+processes of the way:
+
+| Change | | Time | Processor time | Peak memory |
+| --- | --- | --- | --- | --- |
+| none | normal | 1,243 s | 3,334 s | 12,058 MB |
+| | tree | **75 s** | **238 s** | **6,690 MB** |
+| small | normal | 768 s | 2,748 s | 14,570 MB |
+| | tree | **80 s** | **258 s** | **7,306 MB** |
+| medium | normal | 766 s | 2,725 s | 15,023 MB |
+| | tree | **92 s** | **280 s** | **7,721 MB** |
+| large | normal | 763 s | 2,587 s | 14,889 MB |
+| | tree | **313 s** | **1,263 s** | **14,220 MB** |
+
+After the large change, the child works for 221 s: it compiles 3,715 calls and 915 more functions that kept code calls.
+
+**The preparation of the tree** runs one time for each root. It takes 824 s and 2,140 s of processor time, with a peak of
+6,722 MB for the whole tree. It needs 26 children, and the largest has 6.1 GB. A fork then compiles about one call of a part
+in place of 176.
+
+**Two changes of the child were necessary.** The first run of T3 lost the memory after the large change, with 15,621 MB:
+
+- **A limit for the calls of one child** (`94026fd`). A child compiles at most 2,500 calls and says how many are left.
+  The holder loads its file, and the next child takes the next calls.
+- **The inference works in groups of 400 functions** (`c01b549`). After 3,717 functions a child had 13.2 GB, of which
+  only 1.2 GB were in use. The rest was free memory that the C library kept. Now the child gives it back after each
+  group.
+
+**A new test and a changed test** (point 5): the first run compiled 17 and 25 calls. The second run compiled 0, and took
+0.07 s and 0.9 s.
+
+**The results of the parts.** 398 parts ran four times each way. These differ, and the kept code is the cause of none:
+
+| Part | What differs | The cause |
+| --- | --- | --- |
+| `test_supervised_runs` | 3 or 10 checks fail, in both ways | The system has no free watch for a file: VS Code has 65,289 of the 65,536. So Revise fails |
+| `test_build_editor` | 37 pass and 1 broken in the tree, 38 pass in the normal run | The test skips a check when the process has the platform. One root has both test packages |
+| `test_task_work_item` | 1 check fails in some runs, in both ways | A stop that comes directly after the start of a task gets lost. A fault of projectured |
+| `test_kernel_frame_guards` | 1 check of a time fails in some runs | With warm code it fails in 19 of 56 normal runs, and in 5 of 48 runs in the tree |
+| `test_feed_frame_guards` | 1 check of a time failed one time, with the ratio 3.12 and the limit 3 | 0 of 48 in the tree and 0 of 56 in normal processes. Another job of mine ran beside it |
+| `test_file_change_store` | 1 check failed one time | 0 of 144 in the tree and 0 of 160 in normal processes |
+
 ### T4 The daily command
 
 1. `tool/run-tests.jl --tree`, with the limits of time and memory of each part, the records and the
@@ -524,6 +570,46 @@ of the three changes.
 
 **The bar:** each test of the table passes, and no request gives a result for other files than
 those of its worktree.
+
+#### T4: the design (2026-12-16)
+
+**CompilerServer.jl manages the holders, and it knows no test.** `src/tree.jl` has one process for a machine. It
+starts the root, gives each worktree a holder, and keeps the files of changes in a folder. The program that starts it
+says where the sources of a commit are, how a process enters a sandbox, and how a root starts (`TreeHost`).
+
+| In CompilerServer.jl | In projectured-julia |
+| --- | --- |
+| `src/tree.jl`: the holders, the bases, the store, the work with no client | `tool/test-tree.jl`: starts the tree, with the commits and the sandbox |
+| `src/holder.jl`: a fork takes the control group, the processors, the environment and the input of its client | `test/kernel/runner/TestTreeClient.jl`: the option `--tree` of the runner |
+
+**One request of a worktree:**
+
+1. The client connects to the tree and says: the folder of the worktree, and the commit where it left `main`.
+2. The tree gives the holder of this worktree the edits. The client waits for this.
+3. The client runs each part in a fork of this holder, with the limits, the records and the summary of today. The
+   holder does not change while the client is connected.
+4. The client says where the lists of the calls are that the forks compiled, and disconnects.
+5. When there is no client, the tree compiles these calls. The next request then has their code.
+
+**What each decision stands on:**
+
+- **The fork runs the worker of today.** `run_test_worker` reads its commands from the standard input. The fork gets a
+  file as its input, so projectured needs no new function, and each commit of `main` works in the tree.
+- **The work of a client counts for the client.** Its compiler children and its forks go into its control group and on its
+  processors. So the limit of its job holds, its end ends them, and the job of the tree needs no processors of its own.
+  The work with no client has the lowest priority.
+- **A commit that no worktree uses goes.** Its files go to the commit below it, so the count of the processes is at most
+  the count of the commits in use, and one more.
+- **A new base takes only the edits while a client waits.** The calls that the lists got in the meantime compile later.
+- **P6 is simpler than the plan said.** `--only` runs each part that it names. The plan wanted to leave out a part
+  that the edit does not reach. The holder knows this only for compiled code, and not for a file that a part
+  reads, such as the sources that a layering guard reads. `--changed` selects the parts as today.
+- **The peak of a part stays empty in the record.** The peak of a fork counts the memory of its holder, and
+  `--memory-from` would give each worker of today too much.
+
+**The test** of the tree on the small packages is `test/tree.jl`: 69 checks. It shows each row of the table above: the
+first request, a new worktree, a new commit, an older commit, a worktree that leaves, a tree that starts again, other
+inputs, short memory, a holder that ends, a child that fails, a source that does not parse, and calls of a client.
 
 ### T5 The final measure
 

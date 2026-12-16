@@ -101,22 +101,34 @@ function stop_test_tree(work::TreeWork, tree::Task)
     wait(tree)
 end
 
+# The file of a client: what its forks take (`CompilerServer.take_client!`).
+function write_client(work::TreeWork; input::String = "", variable::String = "")
+    file = tempname(work.work)
+    group = readchomp(`sed -n s,^0::,,p /proc/self/cgroup`)
+    cpus = match(r"Cpus_allowed_list:\s+(\S+)", read("/proc/self/status", String))[1]
+    write(file, string("group\t/sys/fs/cgroup", group, "\ncpus\t", first(split(cpus, r"[-,]")), "\nheap\t", 2^30, "\n",
+                       isempty(input) ? "" : "input\t$input\n", "env\tHOLDER_TEST_VARIABLE\t", escape_string(variable), "\n"))
+    return file
+end
+
 # Open the worktree `folder` as a client does, run `work_in` with the words of the answer, and leave.
 function open_in_tree(work_in, work::TreeWork, folder::String, base::String)
     connection = connect(joinpath(find_store(work), "tree.socket"))
     try
-        println(connection, "open\t", folder, '\t', base)
+        println(connection, "open\t", folder, '\t', base, '\t', write_client(work))
         return work_in(read_words(readline(connection)), connection)
     finally
         close(connection)
     end
 end
 
-# Run the function `name` in a fork of the holder that the words `opened` name. With `calls`, write the calls that the fork compiled.
-function run_in_tree(work::TreeWork, opened::Dict{String, String}, name::String, arguments::String...; calls::String = "")
+# Run the function `name` in a fork of the holder that the words `opened` name. With `calls`, write the calls that the fork
+# compiled. `client` is the file of the client.
+function run_in_tree(work::TreeWork, opened::Dict{String, String}, name::String, arguments::String...; calls::String = "",
+                     client::String = write_client(work))
     log = tempname(work.work)
     connection = connect(opened["socket"])
-    println(connection, join([isempty(calls) ? ["run"] : ["trace", calls]; log; opened["sandbox"]; name; arguments...], '\t'))
+    println(connection, join([isempty(calls) ? ["run"] : ["trace", calls]; log; string(opened["sandbox"], ':', client); name; arguments...], '\t'))
     readline(connection)
     answer = read_words(readline(connection))
     get(answer, "exit", "") == "0" || error("the fork failed: ", answer, "\n", read(log, String))
@@ -251,6 +263,24 @@ end
 
 ask_line(socket::String, words::String...) = (connection = connect(socket); println(connection, join(words, '\t')); readline(connection))
 
+# A fork takes the standard input, the environment, the control group and the processors of its client.
+function test_places_of_clients(work::TreeWork)
+    tree = start_test_tree(work)
+    make_base(work, "1", Int[])
+    open_in_tree(work, make_worktree(work, "first", [1]), "1") do opened, _
+        input, output = tempname(work.work), tempname(work.work)
+        write(input, "a line\nand another one\n")
+        run_in_tree(work, opened, "HolderApp.report_place", output; client = write_client(work; input, variable = "two words\nand a line"))
+        place = Dict(split(line, " = "; limit = 2) for line in readlines(output))
+        @test place["input"] == repr("a line\nand another one\n")
+        @test place["variable"] == repr("two words\nand a line")
+        @test place["group"] == readchomp(`sed -n s,^0::,,p /proc/self/cgroup`)
+        @test tryparse(Int, place["cpus"]) !== nothing
+    end
+    stop_test_tree(work, tree)
+    return nothing
+end
+
 # A small limit for the memory of one holder and of all holders.
 function test_limits_of_memory(work::TreeWork)
     tree = start_test_tree(work; holder_kb = 1, memory_kb = 1)
@@ -296,7 +326,7 @@ function test_calls_of_clients(work::TreeWork)
 end
 
 function test_tree(work::String)
-    for (name, test) in (("life", test_life_of_worktrees), ("memory", test_limits_of_memory), ("calls", test_calls_of_clients))
+    for (name, test) in (("places", test_places_of_clients), ("life", test_life_of_worktrees), ("memory", test_limits_of_memory), ("calls", test_calls_of_clients))
         get(ENV, "HOLDER_TEST_TREE", name) == name || continue
         tree_work = make_tree_work(mkpath(joinpath(work, name)))
         test(tree_work)

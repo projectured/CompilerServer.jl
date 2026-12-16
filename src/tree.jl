@@ -9,11 +9,13 @@
 # The protocol: each request is one line of words that tabs separate, at the Unix socket `tree.socket` of the
 # store. Each answer is a line of `key=value` words.
 #
-#     open FOLDER BASE    give the worktree FOLDER, which started from BASE, a holder with the program of its files. The
+#     open FOLDER BASE CLIENT
+#                         give the worktree FOLDER, which started from BASE, a holder with the program of its files. The
 #                         answer `status=ok` gives its `socket`, and the process number `sandbox` of its sandbox for the
 #                         requests to it. The answer `status=refused` says why the tree can not do it. The holder
 #                         is for this client until it closes the connection: no load changes its program, and a second
-#                         client of the same worktree waits
+#                         client of the same worktree waits. CLIENT is the file of `take_client!` for the compiler
+#                         children that the client waits for, or nothing
 #     calls CALLS         (on the same connection) the folder CALLS has lists of calls that the forks of this client
 #                         compiled: the holder compiles them after the client left
 #     state               one line for each holder, and then a line for the tree
@@ -27,6 +29,7 @@
 #     rN/                 the folder of one root: its log, its copy of the sources, and the sockets
 #     rN/hN.toml          a holder: its parent and the files of changes that it loaded
 #     rN/files/N/         a file of changes
+#     idle.client         what a compiler child takes when no client waits for it (`take_client!`)
 #
 # The work that no client waits for runs when there is no client: the code of the recorded calls for the newest base,
 # the calls that the forks of a client compiled, a new holder in the place of one that has too much memory alone,
@@ -85,6 +88,7 @@ mutable struct TreeHolder
     is_prepared::Bool
     is_running::Bool
     sandbox::Union{Tuple{Base.Process, Int}, Nothing}
+    client::String                               # the file of the client that waits for this holder, or ""
     alone_kb::Int
     leases::Int                                  # the clients that use this holder or one below it
     used::Float64
@@ -197,7 +201,7 @@ function read_holders!(root::TreeRoot)
     holders = Dict{String, TreeHolder}()
     for (name, state) in states
         holders[name] = TreeHolder(name, state["key"], state["folder"], nothing, state["parent_files"], String[state["files"]...],
-                                   Set{String}(state["lists"]), state["is_prepared"], false, nothing, 0, 0, 0.0)
+                                   Set{String}(state["lists"]), state["is_prepared"], false, nothing, "", 0, 0, 0.0)
     end
     for (name, holder) in holders
         isempty(states[name]["parent"]) || (holder.parent = holders[states[name]["parent"]])
@@ -222,7 +226,7 @@ fits_parent(holder::TreeHolder) = isempty(holder.files) || holder.parent_files =
 # A holder below `parent` that does not run yet.
 function make_holder!(root::TreeRoot, key::String, folder::String, parent::Union{TreeHolder, Nothing})
     root.count += 1
-    return TreeHolder(string('h', root.count), key, folder, parent, count_files(parent), String[], Set{String}(), true, false, nothing, 0, 0, time())
+    return TreeHolder(string('h', root.count), key, folder, parent, count_files(parent), String[], Set{String}(), true, false, nothing, "", 0, 0, time())
 end
 
 # Make `holder` run: a fork of its parent that loads its files.
@@ -289,7 +293,9 @@ function take_file!(tree::Tree, root::TreeRoot, holder::TreeHolder, names::Strin
     number = root.count += 1
     out = joinpath(mkpath(joinpath(root.folder, "files")), string(number))
     started = time()
-    answer = ask_holder(find_holder_socket(root, holder), "compile", out, open_sandbox!(tree, holder), names...; seconds = tree.limits.child_seconds)
+    client = isempty(holder.client) ? joinpath(tree.store, "idle.client") : holder.client
+    place = string(open_sandbox!(tree, holder), ':', client)
+    answer = ask_holder(find_holder_socket(root, holder), "compile", out, place, names...; seconds = tree.limits.child_seconds)
     status = get(answer, "compile", get(answer, "status", ""))
     if status != "written"
         status == "failed" || rm(out; recursive = true, force = true)
@@ -326,7 +332,7 @@ read_lists!(tree::Tree, root::TreeRoot, holder::TreeHolder) =
 function renew_holder!(tree::Tree, root::TreeRoot, holder::TreeHolder)
     new = make_holder!(root, holder.key, holder.folder, holder.parent)
     union!(new.lists, holder.lists)
-    new.leases = holder.leases
+    new.leases, new.client = holder.leases, holder.client
     try
         start_holder!(root, new)
         read_lists!(tree, root, new)
@@ -405,8 +411,9 @@ function retire_root!(tree::Tree, root::TreeRoot)
 end
 
 # The root and its running holder of the base `base`. A base that the root does not have starts from the newest one before
-# it. When no file carries the difference, a base that is newer than the root gets a new root.
-function find_base!(tree::Tree, base::String)
+# it. When no file carries the difference, a base that is newer than the root gets a new root. `client` is the file of the
+# client that waits.
+function find_base!(tree::Tree, base::String, client::String)
     root = tree.root
     if root === nothing || !process_running(root.process)
         tree.root = nothing
@@ -420,7 +427,7 @@ function find_base!(tree::Tree, base::String)
     end
     if index === nothing
         holder = try
-            add_base!(tree, root, base)
+            add_base!(tree, root, base, client)
         catch failure
             failure isa TreeRefusal && tree.host.is_newer(base, root.base) || rethrow()
             say_in_tree(tree, "the base ", base, " needs a new root: ", failure.reason)
@@ -437,18 +444,21 @@ function find_base!(tree::Tree, base::String)
 end
 
 # Give `root` a holder of the base `base`, below the newest base that is older.
-function add_base!(tree::Tree, root::TreeRoot, base::String)
+function add_base!(tree::Tree, root::TreeRoot, base::String, client::String)
     folder = tree.host.open_base(base)
     tree.host.read_inputs(folder) == root.inputs || throw(TreeRefusal("the base has other inputs than the root"))
     place = something(findlast(other -> tree.host.is_newer(base, other.key), root.bases), 0)
     parent = root.bases[max(place, 1)]
     holder = make_holder!(root, base, folder, parent)
+    holder.client = client
     try
         start_holder!(root, holder)
         take_sources!(tree, root, holder)
     catch
         stop_holder!(root, holder)
         rethrow()
+    finally
+        holder.client = ""
     end
     insert!(root.bases, place + 1, holder)
     union!(holder.lists, root.lists)
@@ -462,9 +472,9 @@ end
 
 # The root and the holder of the worktree `folder` with the program of its files. The caller has the lock of the worktree,
 # and one lease of the holder and of its parent.
-function open_worktree!(tree::Tree, folder::String, base::String)
+function open_worktree!(tree::Tree, folder::String, base::String, client::String)
     root, holder = lock(tree.lock) do
-        root, parent = find_base!(tree, base)
+        root, parent = find_base!(tree, base, client)
         tree.host.read_inputs(folder) == root.inputs || throw(TreeRefusal("the worktree has other inputs than the root"))
         holder = get(root.worktrees, folder, nothing)
         if holder !== nothing && holder.parent !== parent
@@ -473,6 +483,7 @@ function open_worktree!(tree::Tree, folder::String, base::String)
         end
         holder === nothing && (holder = root.worktrees[folder] = make_holder!(root, folder, folder, parent))
         holder.leases += 1
+        holder.client = client
         parent.leases += 1
         (root, holder)
     end
@@ -497,6 +508,7 @@ end
 # End the lease of a client.
 function close_worktree!(root::TreeRoot, holder::TreeHolder)
     holder.leases -= 1
+    holder.client = ""
     holder.used = time()
     holder.parent.leases -= 1
     return nothing
@@ -548,10 +560,10 @@ end
 
 show_words(words::Pair...) = join((string(key, '=', replace(string(value), r"\s+" => " ")) for (key, value) in words), '\t')
 
-function serve_worktree!(tree::Tree, connection, folder::String, base::String)
+function serve_worktree!(tree::Tree, connection, folder::String, base::String, client::String)
     started = time()
     root, holder = try
-        open_worktree!(tree, folder, base)
+        open_worktree!(tree, folder, base, client)
     catch failure
         say_in_tree(tree, "the tree refuses ", folder, ": ", sprint(showerror, failure))
         println(connection, show_words("status" => "refused", "reason" => sprint(showerror, failure)))
@@ -600,11 +612,11 @@ end
 function serve_client!(tree::Tree, connection, server)
     try
         words = String.(split(readline(connection), '\t'))
-        if words[1] == "open" && length(words) == 3
+        if words[1] == "open" && length(words) in (3, 4)
             tree.clients += 1
             try
                 worktree_lock = get!(ReentrantLock, tree.worktree_locks, words[2])
-                lock(() -> serve_worktree!(tree, connection, words[2], words[3]), worktree_lock)
+                lock(() -> serve_worktree!(tree, connection, words[2], words[3], [words; ""][4]), worktree_lock)
             finally
                 tree.clients -= 1
             end
@@ -739,6 +751,7 @@ root of another version takes no file of the store.
 function serve_tree(host::TreeHost, store::String; version::String = "", limits::TreeLimits = TreeLimits(2^20, 16 * 2^20, 2500, 900))
     path = joinpath(mkpath(store), "tree.socket")
     rm(path; force = true)
+    write(joinpath(store, "idle.client"), "nice\t19\n")
     server = Sockets.listen(path)
     tree = Tree(host, store, version, limits, nothing, ReentrantLock(), Dict{String, ReentrantLock}(), 0, false)
     say_in_tree(tree, "the tree waits at ", path)

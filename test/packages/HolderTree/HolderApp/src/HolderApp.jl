@@ -40,6 +40,20 @@ function copy_source(file::String)
     return 0
 end
 
+"""
+    report_place(file)
+
+Write the standard input of this process, one variable of its environment, its control group and its processors
+into `file`.
+"""
+function report_place(file::String)
+    status = read("/proc/self/status", String)
+    write(file, string("input = ", repr(read(stdin, String)), "\nvariable = ", repr(get(ENV, "HOLDER_TEST_VARIABLE", "")),
+                       "\ngroup = ", chopprefix(readchomp("/proc/self/cgroup"), "0::"),
+                       "\ncpus = ", match(r"Cpus_allowed_list:\s+(\S+)", status)[1], "\n"))
+    return 0
+end
+
 precompile(report, (String,))
 precompile(copy_source, (String,))
 # The compiler runs these functions when it compiles `report`, so the package file has no machine code of them

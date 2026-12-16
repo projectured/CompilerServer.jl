@@ -16,7 +16,7 @@
 # holder. Each answer is a line of `key=value` words.
 #
 #     holder SOCKET NAME              fork a holder that waits at SOCKET
-#     compile OUT SANDBOX [CALLS...]  fork a compiler child for the sources of now: it writes the file of
+#     compile OUT PLACE [CALLS...]    fork a compiler child for the sources of now: it writes the file of
 #                                     changes, and what `compiler_child.jl` lists, into the folder OUT. When the
 #                                     answer has `calls_left` above 0, a child after the load compiles more of them.
 #                                     CALLS are names of lists, each list when there is none, or `@ended` for
@@ -28,19 +28,21 @@
 #                                     them. When such a fork runs, the answer is that of this one
 #     calls FOLDER [NAMES...]         read the lists of calls of FOLDER, one for each file `NAME.jl`, or only
 #                                     those with the given names
-#     run LOG SANDBOX FUNCTION [ARGUMENTS...]
+#     run LOG PLACE FUNCTION [ARGUMENTS...]
 #                                     fork a process that calls the function `Package.name` with the
 #                                     arguments, as strings, with its output in the file LOG
-#     trace CALLS LOG SANDBOX FUNCTION [ARGUMENTS...]
+#     trace CALLS LOG PLACE FUNCTION [ARGUMENTS...]
 #                                     the same, and write each call that the fork compiles into the file
 #                                     CALLS, as a list of `calls` holds it
 #     memory                          the memory of this holder, and the identity of its program
 #     stop                            end this holder
 #
-# SANDBOX is the process number of a process in the sandbox of a worktree, or 0. A fork enters the
-# namespaces of that process before it reads a file, so it sees the files of that worktree. `run`, `trace`,
-# `compile` and `record` answer two lines: the process number of the fork at its start, and at its
-# end its exit code, its time, its processor time and its peak.
+# PLACE says where a fork works: `SANDBOX` or `SANDBOX:CLIENT`. SANDBOX is the process number of a process in the
+# sandbox of a worktree, or 0. A fork enters the namespaces of that process before it reads a file, so it sees
+# the files of that worktree. CLIENT is a file with what the fork takes from its client (`take_client!`), such as its
+# environment and its control group: then the work of the fork counts for the client. `run`, `trace`, `compile`
+# and `record` answer two lines: the process number of the fork at its start, and at its end its exit code, its
+# time, its processor time and its peak.
 #
 # An edit can give a top-level expression that it does not change another result: a constant whose
 # value comes from a function that the edit changes. So the apply evaluates each expression that the
@@ -173,6 +175,51 @@ function enter_sandbox!(pid::Integer, folder::String)
     end
     answer = ccall(:chdir, Cint, (Cstring,), folder)
     return answer == 0 ? "" : string("the fork can not enter the folder ", folder, ": ", Libc.strerror())
+end
+
+# The process number of the sandbox and the file of the client of the word PLACE of a request.
+function read_place(word::String)
+    number, client = [split(word, ':'; limit = 2); ""][1:2]
+    return parse(Int, number), String(client)
+end
+
+# Give this fork what the file `client` says, one thing on each line, as words that tabs separate:
+#
+#     group FOLDER       the control group of the client: its limit of memory holds, and its end ends the fork
+#     cpus LIST          the processors, in the form `0-3,8`
+#     nice NUMBER        the priority
+#     heap BYTES         the memory that the collector of Julia aims at
+#     env NAME VALUE     a variable of the environment, with the value as `escape_string` gives it
+#     input FILE         the standard input
+#
+# The threads that the fork starts later have the same processors and the same priority.
+function take_client!(client::String)
+    for line in eachline(client)
+        kind, value = split(line, '\t'; limit = 2)
+        if kind == "group"
+            write(joinpath(value, "cgroup.procs"), string(getpid()))
+        elseif kind == "cpus"
+            mask = zeros(UInt8, 128)
+            for range in split(value, ',')
+                bounds = parse.(Int, split(range, '-'))
+                foreach(cpu -> mask[cpu ÷ 8 + 1] |= 0x01 << (cpu % 8), first(bounds):last(bounds))
+            end
+            ccall(:sched_setaffinity, Cint, (Cint, Csize_t, Ptr{UInt8}), 0, length(mask), mask) == 0 ||
+                error("the fork can not take the processors ", value, ": ", Libc.strerror())
+        elseif kind == "nice"
+            ccall(:setpriority, Cint, (Cint, Cuint, Cint), 0, 0, parse(Int, value))
+        elseif kind == "heap"
+            ccall(:jl_gc_set_max_memory, Cvoid, (UInt64,), parse(UInt64, value))
+        elseif kind == "env"
+            name, text = split(value, '\t'; limit = 2)
+            ENV[name] = unescape_string(text)
+        elseif kind == "input"
+            redirect_stdin(open(String(value)))
+        else
+            error("the file ", client, " of a client has the line ", line)
+        end
+    end
+    return nothing
 end
 
 # The mode "no buffer" of a stream of Julia, as the stream of the standard error has it.
@@ -520,12 +567,13 @@ end
 
 # The work of the fork of `run` and of `trace`. It does not return. The exit code is the answer of the function when
 # that is an integer, and 1 when the function fails. `no_sandbox` is the answer of `enter_sandbox!`. The calls that the
-# fork compiles go into the file `calls`, or nowhere when it is "".
-function run_call_child(log::String, calls::String, no_sandbox::String, name::String, arguments::Vector{String})
+# fork compiles go into the file `calls`, or nowhere when it is "", and `client` is the file of the client, or "".
+function run_call_child(log::String, calls::String, no_sandbox::String, client::String, name::String, arguments::Vector{String})
     code = Cint(1)
     try
         redirect_to_file!(log)
         isempty(no_sandbox) || error(no_sandbox)
+        isempty(client) || take_client!(client)
         isempty(calls) || trace_calls!(calls)
         GC.enable(true)
         add_threads!(HOLDER_CALL_THREADS...)
@@ -676,15 +724,15 @@ function handle_request(holder::Holder, words::Vector{String}, listener::Cint, c
         calls = kind == "trace" ? popat!(words, 2) : ""
         out = kind == "compile" ? words[2] : ""
         isempty(out) || mkpath(out)
-        sandbox = parse(Int, words[3])
+        sandbox, client = read_place(words[3])
         flush(stdout)
         started = time_ns()
         pid = ccall(:fork, Cint, ())
         if pid == 0
             no_sandbox = enter_sandbox!(sandbox, holder.folder)
             start_fork!(listener, connection)
-            kind == "compile" ? run_compiler_child(holder, out, no_sandbox, words[4:end]) :
-                                run_call_child(words[2], calls, no_sandbox, words[4], words[5:end])
+            kind == "compile" ? run_compiler_child(holder, out, no_sandbox, client, words[4:end]) :
+                                run_call_child(words[2], calls, no_sandbox, client, words[4], words[5:end])
         end
         pid > 0 || return "status=failed\treason=no fork"
         holder.running[pid] = RunningFork(connection, started, kind, out)
@@ -745,8 +793,8 @@ function warm_holder!()
     for signature in (Tuple{typeof(handle_request), Holder, Vector{String}, Cint, Cint}, Tuple{typeof(serve_requests), Holder, Cint},
                       Tuple{typeof(reap_forks!), Holder}, Tuple{typeof(load_changes!), Holder, String},
                       Tuple{typeof(rc_keep_parses!), Vector{Tuple{String, String}}},
-                      Tuple{typeof(run_call_child), String, String, String, String, Vector{String}},
-                      Tuple{typeof(run_compiler_child), Holder, String, String, Vector{String}},
+                      Tuple{typeof(run_call_child), String, String, String, String, String, Vector{String}},
+                      Tuple{typeof(run_compiler_child), Holder, String, String, String, Vector{String}}, Tuple{typeof(take_client!), String},
                       Tuple{typeof(finish_child), String}, Tuple{typeof(refresh_calls!), Holder, Vector{Any}},
                       Tuple{typeof(run_record_child), Holder, String}, Tuple{typeof(take_results!), String},
                       Tuple{typeof(rc_forget_results!), Nothing}, Tuple{typeof(rc_forget_results!), Set{UInt}},

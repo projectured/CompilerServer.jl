@@ -359,12 +359,14 @@ function write_changes!(holder::Holder, out::String, names::Vector{String}, fact
     return ChildAnswer(:written, "")
 end
 
-# The work of the fork of `compile`. It does not return. `no_sandbox` is the answer of `enter_sandbox!`.
-function run_compiler_child(holder::Holder, out::String, no_sandbox::String, names::Vector{String})
+# The work of the fork of `compile`. It does not return. `no_sandbox` is the answer of `enter_sandbox!`, and `client` the
+# file of the client, or "".
+function run_compiler_child(holder::Holder, out::String, no_sandbox::String, client::String, names::Vector{String})
     facts = Dict{String, Int}()
     answer = try
         redirect_to_file!(joinpath(out, "child.log"))
         isempty(no_sandbox) || error(no_sandbox)
+        isempty(client) || take_client!(client)
         GC.enable(true)
         write_changes!(holder, out, names, facts)
     catch failure
