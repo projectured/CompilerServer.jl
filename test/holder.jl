@@ -17,8 +17,8 @@
 # - HOLDER_TEST_SEED: the start value of the random order;
 # - HOLDER_TEST_TREES: the count of the trees that work at the same time;
 # - HOLDER_TEST_ONLY: the steps of one chain, as "4,7,-4", for a run that looks for a fault: the last
-#   step takes the edit 4 out; or "worktrees" for the test of two worktrees, or "calls" for the test of the
-#   calls that a fork compiled;
+#   step takes the edit 4 out; or "worktrees" for the test of two worktrees, "calls" for the test of the
+#   calls that a fork compiled, or "tree" for the test of `tree.jl`, and then HOLDER_TEST_TREE names one part of it;
 # - HOLDER_TEST_WORK: the folder of the test, which then stays.
 #
 # The test needs a Julia whose process can fork (`CompilerServer.find_fork_functions!`). Run it
@@ -557,6 +557,7 @@ function test_tree_of_holders(work::String)
     trees = read_count("HOLDER_TEST_TREES", 4, Sys.CPU_THREADS)
     numbers = collect(eachindex(EDITS))
     get(ENV, "HOLDER_TEST_ONLY", "") == "worktrees" && return test_worktrees(work)
+    get(ENV, "HOLDER_TEST_ONLY", "") == "tree" && return test_tree(work)
     get(ENV, "HOLDER_TEST_ONLY", "") == "calls" && return foreach(limit -> test_traced_calls(joinpath(work, string(limit)), limit), (0, 5))
     if haskey(ENV, "HOLDER_TEST_ONLY")
         chain = parse.(Int, split(ENV["HOLDER_TEST_ONLY"], ','))
@@ -587,6 +588,9 @@ function test_tree_of_holders(work::String)
         test_traced_calls(joinpath(work, "traced"), 0)
         test_traced_calls(joinpath(work, "traced-limit"), 5)
     end
+    @testset "the tree that gives each worktree a holder" begin
+        can_make_sandbox() ? test_tree(joinpath(work, "tree")) : @info("no sandbox can start here: the test of the tree does not run")
+    end
     taken = [number for number in numbers if EDITS[number].is_taken]
     random = Xoshiro(read_count("HOLDER_TEST_SEED", 1, 1))
     @testset "pairs of edits" begin
@@ -605,6 +609,11 @@ function test_tree_of_holders(work::String)
     end
     return nothing
 end
+
+# Whether a process can make a sandbox here.
+can_make_sandbox() = Sys.which("bwrap") !== nothing && success(pipeline(`bwrap --dev-bind / / --unshare-net true`; stderr = devnull))
+
+include("tree.jl")
 
 if CompilerServer.find_fork_functions!() && CompilerServer.has_read_traces()
     @testset "the tree of holders" begin

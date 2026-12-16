@@ -18,7 +18,9 @@
 #     holder SOCKET NAME              fork a holder that waits at SOCKET
 #     compile OUT SANDBOX [CALLS...]  fork a compiler child for the sources of now: it writes the file of
 #                                     changes, and what `compiler_child.jl` lists, into the folder OUT. When the
-#                                     answer has `calls_left` above 0, a child after the load compiles more of them
+#                                     answer has `calls_left` above 0, a child after the load compiles more of them.
+#                                     CALLS are names of lists, each list when there is none, or `@ended` for
+#                                     the calls that had code before the edit
 #     load OUT                        load the file of changes of the folder OUT
 #     record OUT                      fork a process that evaluates each top-level expression of the
 #                                     sources of this holder that has no record, and writes the results
@@ -32,7 +34,7 @@
 #     trace CALLS LOG SANDBOX FUNCTION [ARGUMENTS...]
 #                                     the same, and write each call that the fork compiles into the file
 #                                     CALLS, as a list of `calls` holds it
-#     memory                          the memory of this holder
+#     memory                          the memory of this holder, and the identity of its program
 #     stop                            end this holder
 #
 # SANDBOX is the process number of a process in the sandbox of a worktree, or 0. A fork enters the
@@ -698,7 +700,7 @@ function handle_request(holder::Holder, words::Vector{String}, listener::Cint, c
         return string("status=ok\tlists=", counts.lists, "\tcalls=", counts.calls, "\tunresolved=", counts.unresolved,
                       "\tcompiled=", counts.compiled, "\t", show_facts(facts))
     elseif kind == "memory"
-        return string("status=ok\tpid=", getpid(), "\t", show_facts(add_memory!(Dict{String, Int}(), "")))
+        return string("status=ok\tpid=", getpid(), "\tprogram=", CHANGES_IMAGE[], "\t", show_facts(add_memory!(Dict{String, Int}(), "")))
     elseif kind == "stop"
         return "status=ok"
     end

@@ -135,11 +135,24 @@ function find_lacking_calls(lists::Vector{Vector{RecordedCall}})
     return found
 end
 
-# Take the calls after the first `limit` ones out of `found`, and answer them: a next child compiles them. With the limit 0,
-# `found` keeps each call.
+# The name of a request for the calls that had code before the edit, and for no other call: a holder whose base is not
+# prepared yet answers an edit with one short child.
+const CHILD_ENDED_CALLS = "@ended"
+
+# Put the calls of `found` that had code before the edit, so no entry in `before`, in front of the other ones, and answer
+# how many there are. With a limit, they get their code first.
+function order_ended_calls!(found::LackingCalls, before::LackingCalls)
+    is_ended = Bool[get(before.of_signature, signature, nothing) === nothing for signature in found.signatures]
+    order = [findall(is_ended); findall(!, is_ended)]
+    permute!(found.signatures, order)
+    permute!(found.instances, order)
+    return count(is_ended)
+end
+
+# Take the calls after the first `limit` ones out of `found`, and answer them: a next child compiles them.
 function take_left_calls!(found::LackingCalls, limit::Int)
     left = LackingCalls(found.of_signature, Any[], Core.MethodInstance[])
-    (limit == 0 || length(found.signatures) <= limit) && return left
+    length(found.signatures) <= limit && return left
     append!(left.signatures, @view found.signatures[(limit + 1):end])
     append!(left.instances, @view found.instances[(limit + 1):end])
     resize!(found.signatures, limit)
@@ -259,7 +272,7 @@ struct ChildAnswer
 end
 
 # The work of the child until its exit. `names` are the lists of calls to prepare, each list when
-# there is none.
+# there is none, or `CHILD_ENDED_CALLS`.
 function write_changes!(holder::Holder, out::String, names::Vector{String}, facts::Dict{String, Int})
     add_memory!(facts, "start_")
     changes_release_start_handles!()
@@ -272,7 +285,8 @@ function write_changes!(holder::Holder, out::String, names::Vector{String}, fact
     files, roots, copies = chain_snapshot(now, snapshot)
     write_new_texts(out, rc_unparsed(files, copies))
     session.look = changes_look(changes_program_modules(files, roots))
-    isempty(names) && (names = sort!(collect(keys(holder.calls))))
+    is_ended_only = names == [CHILD_ENDED_CALLS]
+    (isempty(names) || is_ended_only) && (names = sort!(collect(keys(holder.calls))))
     lists = Vector{RecordedCall}[holder.calls[name] for name in names]
     keeps = has_read_traces()
     gone = keeps ? find_gone() : Base.IdSet{Any}()
@@ -296,17 +310,20 @@ function write_changes!(holder::Holder, out::String, names::Vector{String}, fact
     write(joinpath(out, CHILD_REACHED), show_reached(names, lists, lacking_before, lacking))
     facts["find_ms"] = round(Int, (time_ns() - started) / 1e6)
     keep = nothing
+    limit = holder.options.call_limit == 0 ? typemax(Int) : holder.options.call_limit
     if keeps
         started = time_ns()
         keep = compute_keep(world, find_changed(gone, world), get_set_globals(session.set), Any[]; redefined = session.redefined)
         keep!(keep)
         lacking = find_lacking_calls(lists)
         # Kept code calls the members, so this file holds each of them and the limit is for the calls only.
-        left = take_left_calls!(lacking, holder.options.call_limit)
+        ended = order_ended_calls!(lacking, lacking_before)
+        left = take_left_calls!(lacking, min(limit, is_ended_only ? ended : limit))
         facts["keep_members_marked"] = add_members_to_compile!(lacking, keep)
         facts["keep_ms"] = round(Int, (time_ns() - started) / 1e6)
     else
-        left = take_left_calls!(lacking, holder.options.call_limit)
+        ended = order_ended_calls!(lacking, lacking_before)
+        left = take_left_calls!(lacking, min(limit, is_ended_only ? ended : limit))
     end
     started = time_ns()
     selection = Base.invokelatest(changes_select, mods, before, session.look)
@@ -352,7 +369,7 @@ function run_compiler_child(holder::Holder, out::String, no_sandbox::String, nam
         write_changes!(holder, out, names, facts)
     catch failure
         println("the compiler child failed: ", sprint(showerror, failure, catch_backtrace()))
-        ChildAnswer(:failed, show_failure(failure))
+        ChildAnswer(failure isa SourceDiff.UnparsedSource ? :refused : :failed, show_failure(failure))
     end
     write(joinpath(out, CHILD_FACTS), show_facts(facts) * "\n")
     write(joinpath(out, CHILD_STATUS), string(answer.status, '\t', replace(answer.reason, r"\s+" => " "), '\n'))
