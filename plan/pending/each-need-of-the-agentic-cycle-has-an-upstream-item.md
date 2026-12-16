@@ -19,16 +19,16 @@ AI tool, because the contribution rules of Julia ask for it.
 | 3 | An edit does not rebuild its whole package and each package above it | Julia | [#65735](https://github.com/JuliaLang/julia/issues/65735) | closed by vtjnash on 2026-12-16; upstream works on its own caches, see the notes |
 | 4 | A small edit in a low-level package of a large program does not stop the sharing of memory | Julia | issue to post | to write again; needs a measure on a large public program |
 | 5 | A clean process starts from a loaded and compiled state (`fork`, in a limited form) | Julia | discussion or issue to post | first draft exists |
-| 6 | The compiled code of a session survives the end of the session | Julia | issue to post | a text of November exists, not sent; [#65489](https://github.com/JuliaLang/julia/pull/65489) and [#65672](https://github.com/JuliaLang/julia/pull/65672) cover a part, so ask only for the rest |
-| 7 | Worktrees share the object cache of the JIT | Julia | issue to post | needs a test first |
+| 6 | The compiled code of a session survives the end of the session | Julia | issue to post | the draft is at the end of this file, not posted; [#65489](https://github.com/JuliaLang/julia/pull/65489) and [#65672](https://github.com/JuliaLang/julia/pull/65672) cover a part |
+| 7 | Worktrees share the object cache of the JIT, and an edit does not empty a part of it | Julia | issue to post | to write; the part on the line numbers is measured, the part on the path needs a test |
 | 8 | A changed macro or constant reaches the code that used it | Revise | issue to post | needs a test first; Revise #20 is closed |
 | 9 | The code of replaced methods is freed | Julia | [#14495](https://github.com/JuliaLang/julia/issues/14495) | open since 2015, not ours |
 | 10 | Exceptions stay fast in a long session | Julia | [#65482](https://github.com/JuliaLang/julia/issues/65482) | open; [#62395](https://github.com/JuliaLang/julia/pull/62395) closes it |
 | 11 | Two builds of the same sources give the same image | Julia | [#63149](https://github.com/JuliaLang/julia/issues/63149), [#63150](https://github.com/JuliaLang/julia/pull/63150) | rebased, with a fourth commit; pushed 2026-12-15, the CI is green |
 | 12 | A full collection does not write to the whole heap (`GC.freeze`) | Julia | comment on [#56646](https://github.com/JuliaLang/julia/issues/56646) | that issue is closed; needed only with item 5 |
 | 13 | The peak of the memory is low when Julia compiles a package or writes a system image | Julia | [#65762](https://github.com/JuliaLang/julia/issues/65762) | posted 2026-12-16 |
-| 14 | The GC heap stays small after much compilation | Julia | issue to post | the draft is at the end of this file, not posted |
-| 15 | An edit tells which tests it can reach, and only those run | Julia, the standard library Test | issue to post | the draft is at the end of this file, not posted |
+| 14 | The GC heap stays small after much compilation | Julia | [#65763](https://github.com/JuliaLang/julia/issues/65763) | posted 2026-12-16 |
+| 15 | An edit tells which tests it can reach, and only those run | Julia, the standard library Test | [#65764](https://github.com/JuliaLang/julia/issues/65764) | posted 2026-12-16 |
 
 ## The end state
 
@@ -125,8 +125,8 @@ is an estimate, not a measure.
   time goes from 3.9 to 4.6 s. It is not a good workaround for real tests: for the DataFrames example
   the heap goes to 128 MB, but the time goes from 8 to 16 s. Hints of 100M, 150M and 200M give the
   same result.
-- **Item 14, the measure with a package (2026-12-16):** the draft now uses the test file `data.jl` of
-  DataFrames in place of the artificial code. On the nightly, the heap has 305 to 385 MB in seven
+- **Item 14, the measure with a package (2026-12-16):** [#65763](https://github.com/JuliaLang/julia/issues/65763) uses the test file `data.jl` of
+  DataFrames in place of artificial code. On the nightly, the heap has 305 to 385 MB in seven
   runs, and the free space is about half of the private memory of the process (538 to 630 MB).
   - The compiler is not special here. Any code that keeps a few objects between many short-lived ones
     gives the same result. With 80 million small objects of which 1 % stay alive (33 MB), the heap has
@@ -198,6 +198,17 @@ is an estimate, not a measure.
   - The key is the path of the script and the load path. IanButterworth thinks about a key by the
     combination of the packages. Agents need that key, because each new small script has a new path.
   - vtjnash wrote that it is fine as a package, but that the code looks "quite hacky" for Base.
+- **Item 6, the measure (2026-12-16):** the test file `data.jl` of DataFrames takes 25 s in a first
+  process, 8 s in the next one, and 1 to 2 s again in the same session (nightly). The object cache has
+  every function in the next process, so the rest is mostly inference. #65672 was not measured.
+  - The text of November asked for one mechanism: a package image that carries a new body for a method
+    of another image. It is not in the new draft, because it is a solution and not the problem. Our
+    file of changes needs it only if upstream does not save the code of a session itself.
+- **Item 7, the measure (2026-12-16):** the key of the object cache is a hash of the LLVM module, and
+  the module has the line numbers of the source. One line added to a function near the top of a file of
+  DataFrames gives 211 misses in 1,621 lookups on the nightly, and 214 in 1,448 on 1.14.0-beta2,
+  although none of this code changed. An edit that moves no line gives no miss. The module also has the
+  path of the source, so another worktree must miss too. This is not tested yet.
 - **Items 4 and 5 are separate.** Item 4 is the problem. Item 5 is a mode of operation that solves
   it, and that also gives a run with no state of earlier runs and a start in milliseconds.
 - **Item 5, the limited form:** the maintainers refused general support for `fork`
@@ -246,173 +257,56 @@ is an estimate, not a measure.
 
 ## Drafts that are ready to post
 
-### Item 14: the GC heap
-
-Not posted yet (2026-12-16). The script and each number were measured on the official builds.
-
-**Title:** After much compilation, most of the GC heap is free space that stays in the process
-
-````markdown
-In a session that compiled much code, for example because it ran some tests, live objects fill only 16 to 40% of the GC heap. A full collection frees the other objects, but the process keeps the memory, because most pages still hold a few live objects.
-
-This example runs one test file of DataFrames, which spends 98% of its time in compilation:
-
-```bash
-mkdir heap && cd heap
-julia --project=. -e 'using Pkg; Pkg.add(["DataFrames", "CategoricalArrays"])'
-cat > heap.jl <<'END'
-using DataFrames
-@time include(joinpath(pkgdir(DataFrames), "test", "data.jl"))
-
-GC.gc()
-println("live objects: ", Base.gc_live_bytes() / 2^20, " MB"); flush(stdout)
-GC.enable_logging()
-GC.gc()
-END
-julia --project=. heap.jl
-```
-
-The end of the output on 1.15.0-DEV.1290, with DataFrames 1.8.3:
-
-```
-  8.139718 seconds (81.69 M allocations: 4.779 GiB, 10.54% gc time, 97.98% compilation time: 2% of which was recompilation)
-live objects: 61.64594268798828 MB
-
-GC: pause 24.15ms. collected 2.367218MB. full recollect
-Heap stats: bytes_mapped 384.09 MB, bytes_resident 384.09 MB,
-heap_size 318.64 MB, heap_target 453.18 MB, Fragmentation 0.193
-```
-
-The size of the heap changes from run to run, but it is not a regression:
-
-| | live objects | `heap_size` in several runs | live part |
-| --- | --- | --- | --- |
-| 1.12.7 | 61 MB | 272 to 287 MB | 21 to 22% |
-| 1.14.0-beta2 | 61 MB | 290 to 354 MB | 17 to 21% |
-| 1.15.0-DEV.1290 | 62 MB | 305 to 385 MB | 16 to 20% |
-
-Empty pages that the GC keeps on purpose (#64040) are only 36 MB of this.
-
-The free space grows with the amount of compiled code. This is the nightly again, with more test files of DataFrames in the same session:
-
-| | live objects | `heap_size` | free space | private memory of the process |
-| --- | --- | --- | --- | --- |
-| package loaded | 17 MB | 31 MB | 14 MB | 132 MB |
-| after 3 test files | 71 MB | 380 MB | 309 MB | 639 MB |
-| after 14 test files | 498 MB | 1,241 MB | 743 MB | 2,077 MB |
-| after all 29 test files | 669 MB | 1,735 MB | 1,066 MB | 2,918 MB |
-
-Later allocations can use the free space, so this is not a leak. But it is a cost for each process. With agentic development, several coding agents work on one machine, and each keeps a warm session that waits most of the time. The free space in the GC heap is a third to a half of the private memory of such a session. Five sessions that each ran the whole suite of DataFrames would hold about 5 GB of memory that nothing uses.
-
-`--heap-size-hint=100M` makes the heap smaller, 128 MB, but then the test file takes 16 s in place of 8 s.
-
-Could the GC heap stay denser in this case, for example if objects that the compiler needs only for a short time had their own pages? Or is this a limit of a GC that does not move objects (#56819)?
-
-Disclosure: I used a generative AI tool (Claude) for the measurements and this text.
-````
-
-### Item 15: the tests that an edit can reach
+### Item 6: the code that a process compiled
 
 Not posted yet (2026-12-16).
 
-**Title:** Test: tell which testsets an edit can reach
+**Title:** Each new process infers again the code that an earlier process already compiled
 
 ````markdown
-After a small edit, Julia does not tell which tests can change their result. A developer runs the whole test suite, which is often slow, or guesses from the names of the files. With agentic development this is a large part of each cycle: a coding agent makes many small edits, and after each one it waits for the whole suite or runs too few tests.
+When a Julia process ends, the object cache of the JIT (#61527) keeps the machine code that it compiled. But the next process runs type inference again for all of this code, also when nothing changed.
 
-Most edits reach only a few tests. The suite of DataFrames 1.8.3 has 577 testsets and takes 11 minutes. I recorded which lines of the package each testset runs (the script is at the end), and then ran only the testsets that reach one function:
+With agentic development this cost comes back all the time. A coding agent starts a new process for each small script and for many test runs. Its warm sessions also end, for example after a crash or after an edit that Revise can not apply.
 
-| edited function | testsets that reach it | time of only these, in a new session |
-| --- | --- | --- |
-| `flatten` | 4 | 8 s |
-| `unstack` | 19 | 17 s |
-| `dropmissing` | 8 | 40 s |
-| `innerjoin` | 31 | 3 min |
-| all | 577 | 11 min |
-
-I also looked at the last 100 commits that changed a function of the package. For the lines of each commit that are still in the release, I counted the testsets that reach the changed functions. The median commit reaches 22 testsets, 4% of them. Only 8 commits reach more than half.
-
-Line coverage can give this record today, but it only sees lines that ran. It misses an edit that adds a method or changes a constant. Julia already tracks these edits for the code that it compiled:
-
-```julia
-const limit = 10
-weight(x) = 1
-check(x) = weight(x) < limit
-
-# is the compiled code of check(::Int) still valid?
-valid() = only(Base.specializations(only(methods(check)))).cache.max_world == typemax(UInt)
-
-check(1);  println(valid())      # true
-other(x) = 2
-println(valid())                 # true
-weight(x::Int) = 2
-println(valid())                 # false: the new method takes over the call
-check(1);  println(valid())      # true: compiled again
-const limit = 20
-println(valid())                 # false: the constant changed
-```
-
-The missing part is which compiled code each testset called. I found no option that records it. `--trace-dispatch` writes a call only the first time in a process, so a second testset that makes the same call leaves no trace.
-
-With this record, an edit reaches a testset if it makes code invalid that the testset called. Could `Test` keep the record, and list the testsets that the edits in a session can reach?
-
-`Test` does not need to skip tests by itself. A test can also depend on a file, on the clock or on the state that another test left, so the developer, the agent or the test runner must decide. #33672 and #59437 fit well here, because they run only selected testsets.
-
-<details>
-<summary>The script that counts the testsets for each function</summary>
+This example runs one test file of DataFrames in two processes:
 
 ```bash
-mkdir reach && cd reach
-julia --project=. -e 'using Pkg; Pkg.add(["DataFrames", "CategoricalArrays", "Combinatorics", "Compat", "DataAPI", "DataStructures", "DataValues", "Dates", "InlineStrings", "IteratorInterfaceExtensions", "Logging", "Markdown", "OffsetArrays", "PooledArrays", "Random", "ShiftedArrays", "SortingAlgorithms", "SparseArrays", "StableRNGs", "Statistics", "TableTraits", "Tables", "Test", "Unicode", "Unitful"])'
-src=$(julia --project=. -e 'using DataFrames; print(joinpath(pkgdir(DataFrames), "src"))')
-julia --project=. --code-coverage=@$src reach.jl    # 10 minutes
+mkdir again && cd again
+export JULIA_OBJCACHE_PATH=$PWD/objcache    # starts empty
+julia --project=. -e 'using Pkg; Pkg.add(["DataFrames", "CategoricalArrays"])'
+cat > tests.jl <<'END'
+using DataFrames
+for n in 1:parse(Int, ARGS[1])
+    @time include(joinpath(pkgdir(DataFrames), "test", "data.jl"))
+end
+END
+julia --project=. tests.jl 1    # the first process
+julia --project=. tests.jl 3    # the next process, three times the same file
 ```
 
-```julia
-# reach.jl
-using DataFrames, Dates, InlineStrings, Random, Test    # as the runtests.jl of DataFrames
+The times of the test file:
 
-const reached = Set{String}[]    # for each testset, the lines of DataFrames that it ran
+| | 1.14.0-beta2 | 1.15.0-DEV.1290 |
+| --- | --- | --- |
+| first process, the object cache is empty | 30 s | 25 s |
+| next process | 9 s | 8 s |
+| the same file again in that process | 2.4 s, then 1.1 s | 2.2 s, then 1.1 s |
 
-function covered_lines()
-    file = tempname() * ".info"
-    ccall(:jl_write_coverage_data, Cvoid, (Cstring,), file)
-    lines = Set{String}()
-    path = ""
-    for line in eachline(file)
-        startswith(line, "SF:") && (path = line[4:end])
-        data = match(r"^DA:(\d+),[1-9]", line)
-        data === nothing || push!(lines, "$path:$(data[1])")
-    end
-    return lines
-end
+In the next process, the object cache has the machine code of every function: 1,620 hits and no miss on the nightly. A profile of the main thread shows where the 8 s go:
 
-# `include` calls this for each expression of a test file
-function record(expr)
-    if Meta.isexpr(expr, :module)
-        return Expr(:module, expr.args[1:2]..., Expr(:block, map(record, expr.args[3].args)...))
-    elseif Meta.isexpr(expr, :macrocall) && expr.args[1] === Symbol("@testset")
-        return quote
-            ccall(:jl_clear_coverage_data, Cvoid, ())
-            $expr
-            push!(Main.reached, Main.covered_lines())
-        end
-    end
-    return expr
-end
+| | part of the time |
+| --- | --- |
+| type inference and the Julia optimizer | 70% |
+| garbage collection | 10% |
+| link the machine code | 10% |
+| make the LLVM IR, which is the key of the cache | 8% |
+| run the tests | 2% |
 
-tests = joinpath(pkgdir(DataFrames), "test")
-for name in eachmatch(r"\"(\w+\.jl)\"", read(joinpath(tests, "runtests.jl"), String))
-    include(record, joinpath(tests, name[1]))
-end
+Most of this code does not belong to the test file. 1,366 of the 1,594 compiled signatures name only types and functions of Base and of packages.
 
-for edited in (flatten, unstack, dropmissing, innerjoin)
-    lines = Set(join(functionloc(method), ":") for method in methods(edited))
-    println(edited, ": ", count(!isdisjoint(lines), reached), " of ", length(reached), " testsets")
-end
-```
+#65672 helps one part of this: it keeps the package code for a script that runs again. It does not cover the functions of the script itself or a session, and it starts again when a package changes. For an agent, new scripts, sessions and packages that change are the normal case.
 
-</details>
+In #65735 the answer was that AOT caches are in work. Will they also keep the results of inference, for the code that a normal process compiled? If not, could the object cache keep the inferred code next to the machine code, and check it on load, as Julia does for the code in a package image?
 
 Disclosure: I used a generative AI tool (Claude) for the measurements and this text.
 ````
