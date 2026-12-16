@@ -970,7 +970,9 @@ end
 
 # Touch each entry that the program of now shows as changed since the world of
 # the sparing: code that Julia marked invalid, a binding with another
-# partition, a module with another count of names.
+# partition, a module with another count of names. A query reads methods and no
+# code, so the end of code touches the shared entry of the inference and not the
+# entry of the query.
 function rc_touch_changed!(sparing::RcSparing)
     started = time()
     world = sparing.world
@@ -983,10 +985,8 @@ function rc_touch_changed!(sparing::RcSparing)
             rc_meaning_ended(object::Core.Binding, world) && (sparing.touched[id] = true)
         elseif letter == 'E'
             rc_names_print(object::Module) == sparing.names[id] || (sparing.touched[id] = true)
-        elseif letter in RC_QUERY_LETTERS
-            rc_function_code_ended(sparing.types[id], world) || continue
-            sparing.touched[id] = true
-            rc_touch_shared!(sparing)
+        elseif letter in RC_QUERY_LETTERS && sparing.shared != 0 && !sparing.touched[sparing.shared]
+            rc_function_code_ended(sparing.types[id], world) && rc_touch_shared!(sparing)
         end
     end
     sparing.seconds += time() - started
