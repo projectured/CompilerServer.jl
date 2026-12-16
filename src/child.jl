@@ -61,7 +61,8 @@ const RC_LEDGER_CACHE = Ref{Any}(nothing)
 # The entries of the last parse of each tracked file, by path, with the text
 # they come from: a file whose text is the same at a later ledger of this
 # process takes its entries without a parse. A store tracks the path
-# packages of its Manifest, a thousand files, and an edit changes one.
+# packages of its Manifest, a thousand files, and an edit changes one. A holder
+# of a tree keeps the entries of its sources, so each fork of it has them.
 const RC_PARSED = Dict{String, Tuple{String, Vector{SourceDiff.Entry}}}()
 
 mutable struct RcItem
@@ -318,17 +319,29 @@ function rc_ledger(files::Vector{String}, texts::Vector{String})
     return items
 end
 
-# The items of the file `path` at `index` of its list, read from `text_path`.
-function rc_file_items(index::Int, path::String, text_path::String)
-    text = read(text_path, String)
+# The entries of the tracked file `path` with the text `text`: those of `RC_PARSED` when its text is
+# this one, else those of a parse, which `RC_PARSED` keeps.
+function rc_parsed_entries(path::String, text::String)
     parsed = get(RC_PARSED, path, nothing)
     if parsed === nothing || parsed[1] != text
         parsed = (text, SourceDiff.file_entries(text, path))
         RC_PARSED[path] = parsed
     end
-    return RcItem[RcItem(index, path, entry, SourceDiff.entry_kind(entry.expr),
-                         SourceDiff.defined_name(entry.expr), Method[]) for entry in parsed[2]]
+    return parsed[2]
 end
+
+# Keep the parses of the files `files` with the texts of `copies`, and of no other file.
+function rc_keep_parses!(files::Vector{String}, copies::Vector{String})
+    foreach((file, copy) -> rc_parsed_entries(file, read(copy, String)), files, copies)
+    tracked = Set(files)
+    filter!(entry -> entry.first in tracked, RC_PARSED)
+    return nothing
+end
+
+# The items of the file `path` at `index` of its list, read from `text_path`.
+rc_file_items(index::Int, path::String, text_path::String) =
+    RcItem[RcItem(index, path, entry, SourceDiff.entry_kind(entry.expr), SourceDiff.defined_name(entry.expr), Method[])
+           for entry in rc_parsed_entries(path, read(text_path, String))]
 
 # The old items of the files at `indices` of `old_files`: from the ledger of
 # the last apply when it has the file, else parsed from the stored copy, with
@@ -956,12 +969,14 @@ end
 # module `target`, which stays the same object. The expression is the one of
 # `Base.Docs.moduledoc` for a module that exists, so the binding and the metadata
 # are the ones that the definition of the module gives; it names the module, and
-# a module binds its own name. The old entry goes first, so `doc!` replaces no
-# docstring, and a header without a docstring removes it.
+# a module binds its own name. The old docstring goes first, so `doc!` replaces
+# none, and a header without a docstring removes it. The session of a file of
+# changes records the one that goes; the new one is in no image, so the file
+# takes it as each other docstring (`changes_docs!`).
 function rc_set_module_doc!(target::Module, header)
     split = rc_split_module_doc(header)
-    docs = Base.Docs.meta(target; autoinit = false)
-    docs === nothing || delete!(docs, Base.Docs.Binding(target, nameof(target)))
+    binding = Base.Docs.Binding(target, nameof(target))
+    rc_remove_doc!(target, binding, Union{}) && changes_record_doc_removal!(target, binding, Union{})
     split.doc === nothing && return nothing
     docex = Base.Docs.docm(split.source, parentmodule(target), split.doc, split.bare, false)
     docex isa Expr && docex.head === :escape && (docex = docex.args[1])
@@ -999,23 +1014,39 @@ function rc_docs_at(mod::Module, path::String, lines::UnitRange{Int})
     return found
 end
 
-# Take the docstring of `binding` with the signature `sig` out of the store of
-# `mod`. A store finds a signature with `===`, which also compares the names of
-# its type variables. When the store has no such key, an equal signature
-# counts: a variable with no name (`Vector{<:Real}`) gets a name with a counter
-# (`#s5`), so the same text can give another name in another process, and an
-# edit can give a variable another name or write the signature in another way.
-function rc_remove_doc!(mod::Module, binding, @nospecialize(sig))
+# The docstring of `binding` with the signature `sig` in the store of `mod`, as the store, the
+# docstrings of the binding and the key of the signature there, or `nothing`. A
+# store finds a signature with `===`, which also compares the names of its
+# type variables. When the store has no such key, an equal signature counts: a
+# variable with no name (`Vector{<:Real}`) gets a name with a counter (`#s5`),
+# so the same text can give another name in another process, and an edit can
+# give a variable another name or write the signature in another way.
+function rc_find_doc(mod::Module, binding, @nospecialize(sig))
     store = Base.Docs.meta(mod; autoinit = false)
-    store === nothing && return false
+    store === nothing && return nothing
     multidoc = get(store, binding, nothing)
-    multidoc isa Base.Docs.MultiDoc || return false
-    key = sig
-    if !haskey(multidoc.docs, key)
-        index = findfirst(other -> other == sig, multidoc.order)
-        index === nothing && return false
-        key = multidoc.order[index]
-    end
+    multidoc isa Base.Docs.MultiDoc || return nothing
+    haskey(multidoc.docs, sig) && return (store, multidoc, sig)
+    index = findfirst(other -> other == sig, multidoc.order)
+    return index === nothing ? nothing : (store, multidoc, multidoc.order[index])
+end
+
+# Give the docstring of `binding` with the signature `sig` in the store of `mod` its new place.
+function rc_move_doc!(mod::Module, binding, @nospecialize(sig), line::Int, path::String)
+    found = rc_find_doc(mod, binding, sig)
+    found === nothing && return false
+    data = found[2].docs[found[3]].data
+    data[:linenumber] = line
+    data[:path] = path
+    return true
+end
+
+# Take the docstring of `binding` with the signature `sig` out of the store of
+# `mod`.
+function rc_remove_doc!(mod::Module, binding, @nospecialize(sig))
+    found = rc_find_doc(mod, binding, sig)
+    found === nothing && return false
+    store, multidoc, key = found
     delete!(multidoc.docs, key)
     filter!(other -> other !== key, multidoc.order)
     isempty(multidoc.docs) && delete!(store, binding)
@@ -2220,8 +2251,12 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
             # with it. A file that two modules include has its methods in two
             # items: a method moves once.
             shift = item.entry.lines.start - old.entry.lines.start
-            (shift != 0 || old_files[i] != new_files[j]) &&
-                push!(doc_moves, (vcat(new_roots[j], item.entry.module_path), old_files[i], old.entry.lines, shift, new_files[j]))
+            if shift != 0 || old_files[i] != new_files[j]
+                path = vcat(new_roots[j], item.entry.module_path)
+                # The docstring of a module is in the store of that module.
+                item.kind === :module && push!(path, item.name)
+                push!(doc_moves, (path, old_files[i], old.entry.lines, shift, new_files[j]))
+            end
             if shift != 0
                 for method in old.methods
                     push!(place_moves, (method, :toplevel_line, Int32(item.entry.lines.start)))
@@ -2438,17 +2473,16 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
         mod = rc_module_or_nothing(path)
         mod === nothing || rc_remove_docs_at!(mod, old_files[old.file], old.entry.lines)
     end
-    moved_docs = Tuple{Any, Int, String}[]
+    moved_docs = Tuple{Module, Any, Any, Int, String}[]
     for (path, old_path, lines, shift, new_path) in doc_moves
         mod = rc_module_or_nothing(path)
         mod === nothing && continue
-        for (_, _, docstring) in rc_docs_at(mod, old_path, lines)
-            push!(moved_docs, (docstring, Int(docstring.data[:linenumber]) + shift, new_path))
+        for (binding, sig, docstring) in rc_docs_at(mod, old_path, lines)
+            push!(moved_docs, (mod, binding, sig, Int(docstring.data[:linenumber]) + shift, new_path))
         end
     end
-    for (docstring, line, path) in moved_docs
-        docstring.data[:linenumber] = line
-        docstring.data[:path] = path
+    for (mod, binding, sig, line, path) in moved_docs
+        rc_move_doc!(mod, binding, sig, line, path) && changes_record_doc_move!(mod, binding, sig, line, path)
     end
     for (method, field, place) in place_moves
         rc_move_place!(method, field, place)

@@ -397,7 +397,7 @@ end
 function settle_places!(tracked::Vector{Pair{String, String}})
     entries = Dict{String, Vector{SourceDiff.Entry}}()
     for (file, _) in tracked
-        haskey(entries, file) || (entries[file] = sort!(SourceDiff.file_entries(read(file, String), file); by = entry -> first(entry.lines)))
+        haskey(entries, file) || (entries[file] = sort(rc_parsed_entries(file, read(file, String)); by = entry -> first(entry.lines)))
     end
     count = corrected = lost = 0
     for (file, methods) in rc_methods_by_definer(keys(entries))
@@ -455,6 +455,8 @@ function load_changes!(holder::Holder, out::String)
     register_changes_module!(mod)
     facts["calls_refreshed"] = refresh_calls!(holder, Base.invokelatest(getglobal, mod, :SET)::Vector{Any})
     holder.snapshot = joinpath(out, "snapshot")
+    files, _, copies = _reactive_read_sources(holder.snapshot)
+    facts["parse_us"] = round(Int, 1e6 * @elapsed rc_keep_parses!(files, copies))
     CHANGES_IMAGE[] = read(joinpath(out, CHILD_NEXT_ID), String)
     rc_forget_results!(read_ended_results(out))
     facts["results"] = RC_STORED[] === nothing ? 0 : length(RC_STORED[])
@@ -694,6 +696,7 @@ end
 function warm_holder!()
     for signature in (Tuple{typeof(handle_request), Holder, Vector{String}, Cint, Cint}, Tuple{typeof(serve_requests), Holder, Cint},
                       Tuple{typeof(reap_forks!), Holder}, Tuple{typeof(load_changes!), Holder, String},
+                      Tuple{typeof(rc_keep_parses!), Vector{String}, Vector{String}},
                       Tuple{typeof(run_call_child), String, String, String, Vector{String}},
                       Tuple{typeof(run_compiler_child), Holder, String, String, Vector{String}},
                       Tuple{typeof(finish_child), String}, Tuple{typeof(refresh_calls!), Holder, Vector{Any}},

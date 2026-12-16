@@ -90,7 +90,9 @@ const EDITS = [
     Edit("a constant that writes another value into a table", (TABLES, "register!(\"first\", 1)", "register!(\"first\", 10)"); is_taken = false),
     Edit("a constant that writes the same value into a table", (TABLES, "register!(\"second\", 2)", "register!(\"second\", 1 + 1)")),
     Edit("the value of a global that a constant reads", (TABLES, "table_level::Int = 4", "table_level::Int = 5"); is_taken = false),
-    Edit("a new function in the module of a loop", (APP, "include(\"loop.jl\")", "before_loop(x::Int) = x\ninclude(\"loop.jl\")"))]
+    Edit("a new function in the module of a loop", (APP, "include(\"loop.jl\")", "before_loop(x::Int) = x\ninclude(\"loop.jl\")")),
+    Edit("the docstring of a module", (LOW, "The low package of the test of the holder.", "The low package of the test of the holder.\nIt has a constant.")),
+    Edit("the first docstring of a module", (APP, "module HolderApp\n", "\"The program of the test of the holder.\"\nmodule HolderApp\n"))]
 
 # The sources of the two packages with the edits `on`, the numbers of `EDITS`: each file and its text.
 function render_sources(base::Dict{String, String}, on::Vector{Int})

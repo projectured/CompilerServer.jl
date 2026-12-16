@@ -7,13 +7,23 @@ using HolderLow: LIMIT as NAMED
 include("loop.jl")
 include("callers.jl")
 
+# The docstrings of the two packages: the name, the signature, the line and the text of each one.
+function list_docstrings()
+    found = String[]
+    for mod in (HolderLow, HolderApp), (binding, documented) in Base.Docs.meta(mod), signature in documented.order
+        docstring = documented.docs[signature]
+        push!(found, string("docstring ", binding, " ", signature, " line ", docstring.data[:linenumber], " ", repr(join(docstring.text))))
+    end
+    return sort!(found)
+end
+
 """
     report(file)
 
-Write what each caller of this package gives into `file`, one line for each.
+Write what each caller of this package gives into `file`, one line for each, and then the docstrings.
 """
 function report(file::String)
-    write(file, join(list_results(), '\n') * "\n")
+    write(file, join([list_results(); list_docstrings()], '\n') * "\n")
     return 0
 end
 

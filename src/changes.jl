@@ -63,9 +63,10 @@ const CHANGES_IMAGE = Ref{String}("")
 # The ids of the change catalog of an apply that a file of changes carries:
 # methods (A), types (B), constants (C1), `export`, `using` and `import` (C3),
 # an include (C4: the apply evaluates no include, the items of the file are
-# changes of their own), macros (D1), moved lines (H1) and a file with a new
-# name (H3). Each other change needs the write of the whole image.
-changes_carries(id::AbstractString) = startswith(id, "A") || startswith(id, "B") || id in ("C1", "C3", "C4", "D1", "H1", "H3")
+# changes of their own), macros (D1), moved lines (H1), the docstring of a
+# module (H2) and a file with a new name (H3). Each other change needs the write
+# of the whole image.
+changes_carries(id::AbstractString) = startswith(id, "A") || startswith(id, "B") || id in ("C1", "C3", "C4", "D1", "H1", "H2", "H3")
 
 # What a look at the modules of the program gives, for a compare with a later
 # look: the modules that each module uses (the modules of its `using` lines
@@ -88,9 +89,9 @@ struct ChangesLook
 end
 
 # The session of a process that writes a file of changes: its module, the moves
-# of methods of an image, the removals of names and the names of the `using`
-# and `import` lines that its apply did, which a look at the program does not
-# find, and the look at the modules of the program at the start of the session
+# of methods of an image, the removals of names, the docstrings that left and
+# those with a new place, and the names of the `using` and `import` lines that
+# its apply did, which a look at the program does not find, and the look at the modules of the program at the start of the session
 # (`changes_look`), or `nothing` for a session that did not look. `set` holds
 # the globals that the apply set (`list_set_globals`), for the load in a
 # holder (`install_with_keep!`). `redefined` holds the methods that the apply
@@ -103,6 +104,7 @@ mutable struct ChangesSession
     moves::Vector{Any}
     removals::Vector{Any}
     doc_removals::Vector{Any}
+    doc_moves::Vector{Any}
     imports::Vector{Any}
     look::Union{ChangesLook, Nothing}
     set::Vector{Any}
@@ -210,6 +212,7 @@ function changes_begin!(out::String)
             const MOVES = Any[]
             const DOCS = Any[]
             const DOC_REMOVALS = Any[]
+            const DOC_MOVES = Any[]
             const COUNTERS = Any[]
             const SET = Any[]
             const RECURSIONS = Any[]
@@ -218,7 +221,7 @@ function changes_begin!(out::String)
         changes_set_option!(:outputji, C_NULL)
         changes_set_option!(:incremental, 0)
     end
-    session = ChangesSession(mod, Any[], Any[], Any[], Any[], nothing, Any[], Any[], Method[], UInt(0))
+    session = ChangesSession(mod, Any[], Any[], Any[], Any[], Any[], nothing, Any[], Any[], Method[], UInt(0))
     CHANGES_SESSION[] = session
     return session
 end
@@ -257,6 +260,13 @@ end
 function changes_record_doc_removal!(mod::Module, binding, @nospecialize(sig))
     session = CHANGES_SESSION[]
     session === nothing || push!(session.doc_removals, (mod, binding, sig))
+    return nothing
+end
+
+# The apply gave a docstring another place: its line and its file (`rc_move_doc!`).
+function changes_record_doc_move!(mod::Module, binding, @nospecialize(sig), line::Int, path::String)
+    session = CHANGES_SESSION[]
+    session === nothing || push!(session.doc_moves, (mod, binding, sig, line, path))
     return nothing
 end
 
@@ -766,7 +776,7 @@ function changes_write!(out::String, selection; always::Bool = false)
     session = CHANGES_SESSION[]::ChangesSession
     !always && isempty(selection.methods) && isempty(selection.deleted) && isempty(selection.usings) && isempty(selection.names) &&
         isempty(selection.shown) && isempty(selection.code) && isempty(selection.docs) && isempty(session.moves) &&
-        isempty(session.removals) && isempty(session.doc_removals) && return false
+        isempty(session.removals) && isempty(session.doc_removals) && isempty(session.doc_moves) && return false
     mod = session.mod
     append!(empty!(Base.invokelatest(getglobal, mod, :METHODS)::Vector{Any}), selection.methods)
     append!(empty!(Base.invokelatest(getglobal, mod, :DELETED)::Vector{Any}), selection.deleted)
@@ -778,6 +788,7 @@ function changes_write!(out::String, selection; always::Bool = false)
     append!(empty!(Base.invokelatest(getglobal, mod, :MOVES)::Vector{Any}), session.moves)
     append!(empty!(Base.invokelatest(getglobal, mod, :DOCS)::Vector{Any}), selection.docs)
     append!(empty!(Base.invokelatest(getglobal, mod, :DOC_REMOVALS)::Vector{Any}), session.doc_removals)
+    append!(empty!(Base.invokelatest(getglobal, mod, :DOC_MOVES)::Vector{Any}), session.doc_moves)
     append!(empty!(Base.invokelatest(getglobal, mod, :COUNTERS)::Vector{Any}), selection.counters)
     append!(empty!(Base.invokelatest(getglobal, mod, :SET)::Vector{Any}), session.set)
     append!(empty!(Base.invokelatest(getglobal, mod, :RECURSIONS)::Vector{Any}), session.recursions)
@@ -1107,7 +1118,7 @@ function changes_apply!(out::String, old_files::Vector{String}, old_roots::Vecto
     ids = isfile(listing) ? String[String(first(split(line, '\t'))) for line in eachline(listing) if !isempty(line)] : String[]
     session = CHANGES_SESSION[]::ChangesSession
     # An apply that only moves lines lists no change.
-    isempty(ids) && isempty(session.moves) && isempty(session.removals) && isempty(session.doc_removals) &&
+    isempty(ids) && isempty(session.moves) && isempty(session.removals) && isempty(session.doc_removals) && isempty(session.doc_moves) &&
         return (status = :nothing, changes = 0, reason = "")
     # A change that a file does not carry by its kind, with its id of the
     # catalog and its place. The file carries such a change of a checked kind
@@ -1198,7 +1209,7 @@ function changes_build(app::String, base::String, out::String)
             deleted = length(selection.deleted), usings = length(selection.usings), names = length(selection.names),
             shown = length(selection.shown), settled = length(selection.settled), code = length(selection.code),
             moves = length(session.moves), removals = length(session.removals), docs = length(selection.docs),
-            doc_removals = length(session.doc_removals), hidden = length(selection.hidden))
+            doc_removals = length(session.doc_removals), doc_moves = length(session.doc_moves), hidden = length(selection.hidden))
 end
 
 """
@@ -1227,7 +1238,7 @@ function changes_main(args::Vector{String})
     if r.status === :written
         print(io, " changes ", r.changes, " compiled ", r.compiled, " methods ", r.methods, " deleted ", r.deleted, " usings ",
               r.usings, " names ", r.names, " shown ", r.shown, " settled ", r.settled, " code ", r.code, " moves ", r.moves,
-              " removals ", r.removals, " docs ", r.docs, " doc_removals ", r.doc_removals, " hidden ", r.hidden)
+              " removals ", r.removals, " docs ", r.docs, " doc_removals ", r.doc_removals, " doc_moves ", r.doc_moves, " hidden ", r.hidden)
     end
     isempty(r.reason) || print(io, " reason: ", r.reason)
     println(io)
@@ -1460,6 +1471,9 @@ function changes_install!(mod::Module)
     for entry in Base.invokelatest(getglobal, mod, :DOC_REMOVALS)::Vector{Any}
         rc_remove_doc!(entry[1]::Module, entry[2], entry[3])
     end
+    for entry in Base.invokelatest(getglobal, mod, :DOC_MOVES)::Vector{Any}
+        rc_move_doc!(entry[1]::Module, entry[2], entry[3], entry[4]::Int, entry[5]::String)
+    end
     for entry in Base.invokelatest(getglobal, mod, :DOCS)::Vector{Any}
         changes_install_doc!(entry[1]::Module, entry[2], entry[3], entry[4])
     end
@@ -1638,6 +1652,7 @@ function changes_warm()
     precompile(changes_install_doc!, (Module, Any, Any, Any))
     precompile(rc_docs_at, (Module, String, UnitRange{Int}))
     precompile(rc_remove_doc!, (Module, Any, Any))
+    precompile(rc_move_doc!, (Module, Any, Any, Int, String))
     precompile(rc_remove_docs_at!, (Module, String, UnitRange{Int}))
     precompile(changes_method_state, (Method,))
     precompile(rc_reach, (RcEvaluation, Vector{RcCandidate}))
