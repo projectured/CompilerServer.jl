@@ -1346,6 +1346,7 @@ const PACKAGES = joinpath(@__DIR__, "packages")
                     :(map(x -> x + 1, (1, 2))),              # 7 a function of the form itself
                     :(record_probe_old(1)),                  # 8 a method that the image does not hold
                     :([abs(x) for x in (1, 2)]),             # 9 type inference gives the element type
+                    :(Base.infer_return_type(abs, (Int,))),  # 10 runs type inference itself, so no question of it is known
                 ]
                 evaluate_form(recorder, index) = CS.rc_recorded_uses(() -> Core.eval(Main, forms[index]), recorder, index)
                 # The record of the forms, the sparing of a trial from it, and
@@ -1405,7 +1406,7 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             env = copy(ENV)
             env["JULIA_LOAD_PATH"] = join([dirname(dirname(pathof(CompilerServer))), "@stdlib"], ':')
             answer = String(last(split(readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no --threads=1 $script`, env)), '\n')))
-            @test answer in ("no record", "open 8:noplace | 1,2,3,4,5,6,7,9 | 1,2,3,4,7 | 1,2,7 | static true | 2,7 | shared 1")
+            @test answer in ("no record", "open 8:noplace | 1,2,3,4,5,6,7,9,10 | 1,2,3,4,7,9 | 1,2,7,9 | static true | 2,7,9 | shared 1")
             CS.rc_has_use_record() && @test answer != "no record"
         end
     end
