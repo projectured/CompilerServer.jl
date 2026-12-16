@@ -21,7 +21,7 @@ AI tool, because the contribution rules of Julia ask for it.
 | 5 | A clean process starts from a loaded and compiled state (`fork`, in a limited form) | Julia | issue to post | the draft is at the end of this file, not posted; post it after item 4 |
 | 6 | The compiled code of a session survives the end of the session | Julia | issue to post | the draft is at the end of this file, not posted; [#65489](https://github.com/JuliaLang/julia/pull/65489) and [#65672](https://github.com/JuliaLang/julia/pull/65672) cover a part |
 | 7 | Worktrees share the object cache of the JIT, and an edit does not empty a part of it | Julia | issue to post | the draft is at the end of this file, not posted |
-| 8 | A changed macro reaches the code that used it | Revise | [Revise #1173](https://github.com/timholy/Revise.jl/issues/1173) | posted 2026-12-16; computed constants are refused ([#1163](https://github.com/timholy/Revise.jl/pull/1163), [#1168](https://github.com/timholy/Revise.jl/pull/1168)) |
+| 8 | A changed macro reaches the code that used it | Revise | [Revise #1173](https://github.com/timholy/Revise.jl/issues/1173), [#1174](https://github.com/timholy/Revise.jl/issues/1174) | both posted 2026-12-16; computed constants are refused ([#1163](https://github.com/timholy/Revise.jl/pull/1163), [#1168](https://github.com/timholy/Revise.jl/pull/1168)) |
 | 9 | The code of replaced methods is freed | Julia | [#14495](https://github.com/JuliaLang/julia/issues/14495) | open since 2015, not ours |
 | 10 | Exceptions stay fast in a long session | Julia | [#65482](https://github.com/JuliaLang/julia/issues/65482) | open; [#62395](https://github.com/JuliaLang/julia/pull/62395) closes it |
 | 11 | Two builds of the same sources give the same image | Julia | [#63149](https://github.com/JuliaLang/julia/issues/63149), [#63150](https://github.com/JuliaLang/julia/pull/63150) | rebased, with a fourth commit; pushed 2026-12-15, the CI is green |
@@ -50,7 +50,13 @@ is an estimate, not a measure.
 **Gaps in the list for this end state:**
 
 - Revise must apply the difference between two folders, because a holder has the code of the main
-  branch and the edit is in another worktree.
+  branch and the edit is in another worktree. This needs no upstream item, because Revise 3.18.0 does
+  it: when `Pkg.develop` gives a loaded package another folder, Revise evaluates only the methods that
+  differ. The test was good with a new file, a removed method, a changed struct and two packages at
+  once (1.14.0-beta2 and the nightly). In a session of CairoMakie, the switch of GeometryBasics to
+  another worktree took 1.0 s in Revise. Revise learns of the switch from a watch of the manifest.
+  A child of `fork` does not have the watch of its parent, so it must make the switch in another way.
+  That case is not tested.
 - The code of tests needs a low optimization level. This needs no upstream item: one line in the test
   module, `Base.Experimental.@optlevel 0`, is enough when the JIT compiles the tests. A test function
   with 400 checks then takes 2.5 to 2.9 s in place of 5.7 s for its first call (1.14.0-beta2 and the
@@ -270,7 +276,8 @@ is an estimate, not a measure.
     | a function that a generated function calls | keep the old code |
 
   - Revise gives no message in the last three cases. `revise(MyModule)` corrects all of them, but it
-    costs about as much as a restart for DataFrames, and there it stops with an error.
+    costs about as much as a restart for DataFrames, and there it stops with an error
+    ([Revise #1174](https://github.com/timholy/Revise.jl/issues/1174): an `include` inside an `if` block).
   - The maintainer wrote on 2026-12-05 that he does not want to track how data depends on code. So the
     draft asks only for the macros.
 - **Items 4 and 5 are separate.** Item 4 is the problem. Item 5 is a mode of operation that solves
