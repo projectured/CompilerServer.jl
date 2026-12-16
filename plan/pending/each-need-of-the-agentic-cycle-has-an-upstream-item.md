@@ -20,7 +20,7 @@ AI tool, because the contribution rules of Julia ask for it.
 | 4 | A small edit in a low-level package of a large program does not stop the sharing of memory | Julia | issue to post | to write again; needs a measure on a large public program |
 | 5 | A clean process starts from a loaded and compiled state (`fork`, in a limited form) | Julia | discussion or issue to post | first draft exists |
 | 6 | The compiled code of a session survives the end of the session | Julia | issue to post | the draft is at the end of this file, not posted; [#65489](https://github.com/JuliaLang/julia/pull/65489) and [#65672](https://github.com/JuliaLang/julia/pull/65672) cover a part |
-| 7 | Worktrees share the object cache of the JIT, and an edit does not empty a part of it | Julia | issue to post | to write; the part on the line numbers is measured, the part on the path needs a test |
+| 7 | Worktrees share the object cache of the JIT, and an edit does not empty a part of it | Julia | issue to post | the draft is at the end of this file, not posted |
 | 8 | A changed macro or constant reaches the code that used it | Revise | issue to post | needs a test first; Revise #20 is closed |
 | 9 | The code of replaced methods is freed | Julia | [#14495](https://github.com/JuliaLang/julia/issues/14495) | open since 2015, not ours |
 | 10 | Exceptions stay fast in a long session | Julia | [#65482](https://github.com/JuliaLang/julia/issues/65482) | open; [#62395](https://github.com/JuliaLang/julia/pull/62395) closes it |
@@ -205,10 +205,12 @@ is an estimate, not a measure.
     of another image. It is not in the new draft, because it is a solution and not the problem. Our
     file of changes needs it only if upstream does not save the code of a session itself.
 - **Item 7, the measure (2026-12-16):** the key of the object cache is a hash of the LLVM module, and
-  the module has the line numbers of the source. One line added to a function near the top of a file of
-  DataFrames gives 211 misses in 1,621 lookups on the nightly, and 214 in 1,448 on 1.14.0-beta2,
-  although none of this code changed. An edit that moves no line gives no miss. The module also has the
-  path of the source, so another worktree must miss too. This is not tested yet.
+  the module has the path and the line numbers of the source. With the test file `data.jl` of DataFrames
+  on the nightly, a process with a full cache takes 8 s. A comment line at the top of one source file
+  gives 228 misses in 1,620 lookups and 13 s. An identical copy in another folder gives 519 misses and
+  20 s. Without the cache it takes 26 s. An edit that moves no line gives no miss in other functions.
+  - [#64480](https://github.com/JuliaLang/julia/pull/64480) uses the cache for package images. It
+    removes the path of the depot from the debug information, but not the line numbers.
 - **Items 4 and 5 are separate.** Item 4 is the problem. Item 5 is a mode of operation that solves
   it, and that also gives a run with no state of earlier runs and a start in milliseconds.
 - **Item 5, the limited form:** the maintainers refused general support for `fork`
@@ -307,6 +309,66 @@ Most of this code does not belong to the test file. 1,366 of the 1,594 compiled 
 #65672 helps one part of this: it keeps the package code for a script that runs again. It does not cover the functions of the script itself or a session, and it starts again when a package changes. For an agent, new scripts, sessions and packages that change are the normal case.
 
 In #65735 the answer was that AOT caches are in work. Will they also keep the results of inference, for the code that a normal process compiled? If not, could the object cache keep the inferred code next to the machine code, and check it on load, as Julia does for the code in a package image?
+
+Disclosure: I used a generative AI tool (Claude) for the measurements and this text.
+````
+
+### Item 7: the key of the object cache
+
+Not posted yet (2026-12-16).
+
+**Title:** The object cache of the JIT misses unchanged code when a line moves or the checkout is in another folder
+
+````markdown
+The key of the object cache of the JIT (#61527) is a hash of the LLVM module, and the module contains the path and the line numbers of the source. So code that did not change misses the cache when a line is added above it, or when the same file is in another folder.
+
+```bash
+mkdir lines && cd lines
+export JULIA_OBJCACHE_PATH=$PWD/objcache    # starts empty
+export JULIA_OBJCACHE_LOG=$PWD/log          # prints the hits and misses at the end
+cat > shapes.jl <<'END'
+struct Circle; r::Float64; end
+struct Square; a::Float64; end
+area(c::Circle) = 3.14 * c.r^2
+area(s::Square) = s.a^2
+total(shapes) = sum(area, shapes)
+largest(shapes) = sort(shapes; by = area)[end]
+describe(shape) = string(typeof(shape), " of area ", area(shape))
+shapes = [Circle(1), Square(2), Circle(3)]
+println(total(shapes), ", ", describe(largest(shapes)))
+END
+run() { echo "$1:" $(julia "$2" 2>&1 | grep -E "cache (hit|miss)"); }
+run "first process" shapes.jl
+run "nothing changed" shapes.jl
+{ echo "# a comment"; cat shapes.jl; } > new.jl && mv new.jl shapes.jl
+run "a comment line on top" shapes.jl
+mkdir copy && cp shapes.jl copy/
+run "a copy in another folder" copy/shapes.jl
+```
+
+On 1.15.0-DEV.1290 (1.14.0-beta2 gives the same 5 misses):
+
+```
+first process: cache hit: 0 cache miss: 13
+nothing changed: cache hit: 13 cache miss: 0
+a comment line on top: cache hit: 8 cache miss: 5
+a copy in another folder: cache hit: 8 cache miss: 5
+```
+
+With a real package, I ran the test file `data.jl` of DataFrames 1.8.3 in a new process each time, with a checkout of DataFrames as a development package. The times are for the test file only, without the precompilation of the package:
+
+| nightly | time | cache misses |
+| --- | --- | --- |
+| nothing changed | 8 s | 0 of 1,620 |
+| a comment line at the top of one source file | 13 s | 228 |
+| an identical copy of the checkout in another folder | 20 s | 519 |
+| no object cache | 26 s | |
+
+With agentic development, this is the normal case. Almost every edit of a coding agent adds or removes a line, and each agent works in a git worktree of its own. So the cache helps least where new processes start most often.
+
+#64480 wants to use the same cache for package images. It already names the files of a package without the path of the depot, but its text says that the code in a changed file still misses, because the line numbers move.
+
+Could the key leave out the path and the line numbers? For example, the debug information could use lines that are relative to the start of the method, and Julia could add the first line and the path when it loads the object file.
 
 Disclosure: I used a generative AI tool (Claude) for the measurements and this text.
 ````
