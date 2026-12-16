@@ -39,8 +39,8 @@
 #      has one function for each call with keywords (`Core.kwcall`), and the
 #      third type of its signature is the function of the call.
 #   L  a type `T`: a query read the constructors of `T` with keywords
-#   U  the evaluation used what type inference of this process found (one
-#      entry for all forms)
+#   U  the evaluation used what type inference of this process found, and no
+#      other entry bounds it (one entry for all forms)
 #
 # Code that the results process compiled lists what it calls and reads with no
 # dispatch (the edges of its code instance), and no other process has that
@@ -52,18 +52,23 @@
 # that Julia marked the code invalid.
 #
 # Type inference at run time gives code a type that a result can hold: the
-# element type of a comprehension. It also runs when the results process
-# compiles a function, which it does for code that the interpreter can not
-# run: such code lists what it calls with no dispatch, and no other process
-# has that list. Inference reads the methods of each function that the
-# inferred code can call, so its queries are `F` and `C` entries. It also
-# takes what an earlier inference of the process found, and the record of the
-# form of now does not hold the queries of that earlier one. So a form that
-# used inference, or code that the process compiled, depends on each query of
-# the whole results process: its `U` entry is touched when an `F` or a `C`
-# entry of any record is, and when a change defines a function that had no
-# method. The record is on from the start of the results process to its end
-# for that reason, also between the forms.
+# element type of a comprehension. Julia asks such a question with
+# `Compiler.return_type`, for the tuple type of a call, and the record tells
+# that tuple type (`rc_inference_question`). Inference keeps the code that it
+# inferred for the answer, so the entries of the question are those of that
+# code (`rc_question_entries!`).
+#
+# Code can run inference in another way: reflection such as `code_typed`. What
+# the record holds then does not bound the answer. Inference takes what an
+# earlier inference of the process found, and its queries of now do not show
+# that. So the form has the entry `U`, which each such form shares: it depends
+# on each query of the whole results process. The entry is touched when an `F`
+# or a `C` entry of any record is, and when a change defines a function that had
+# no method. The record is on from the start of the results process to its end
+# for that reason, also between the forms. A form has the entry too when a
+# question or code that the process compiled has an edge with no entry. The
+# record finds the other ways of inference in the edges of the code that ran
+# (`rc_runs_inference`) and in the names that code read.
 #
 # A form is *open* when its record does not bound its evaluation; the trial
 # then evaluates it as with no record:
@@ -107,6 +112,9 @@ const RC_NO_NAME = Symbol("")
 # An entry of a record: its letter, a place, and the name of an `N` entry.
 const RcUseEntry = Tuple{Char, Int, Symbol}
 
+# The entry of the inference of the process.
+const RC_SHARED_ENTRY = ('U', 0, RC_NO_NAME)::RcUseEntry
+
 # The letters of the entries of a query of the methods of a function.
 const RC_QUERY_LETTERS = ('F', 'C', 'P', 'K', 'L')
 
@@ -126,6 +134,8 @@ const RC_QUERY_LETTERS = ('F', 'C', 'P', 'K', 'L')
 #                  before the record started
 #   walked       - the entries of the edges of each code instance that the
 #                  process made, or why they have no entries
+#   inferring    - whether the code of each method instance runs inference
+#                  with no question (`rc_runs_inference`)
 mutable struct RcRecorder
     holder::Vector{Any}
     interpreter::Ptr{Cvoid}
@@ -137,10 +147,11 @@ mutable struct RcRecorder
     running::Bool
     before::Base.IdSet{Any}
     walked::IdDict{Any, Any}
+    inferring::IdDict{Any, Bool}
 end
 RcRecorder() = RcRecorder(Any[Memory{Any}(undef, 32)], unsafe_load(cglobal(:jl_fptr_interpret_call_addr, Ptr{Cvoid})), UInt(0),
                           Dict{RcUseEntry, Int}(), RcUseEntry[], Dict{Int, Vector{Int}}(), Dict{Int, Tuple{Symbol, String}}(),
-                          false, Base.IdSet{Any}(), IdDict{Any, Any}())
+                          false, Base.IdSet{Any}(), IdDict{Any, Any}(), IdDict{Any, Bool}())
 
 # The index of the record of what runs between the evaluations of the
 # candidates: no form has it. Its queries are entries as those of a form.
@@ -218,19 +229,42 @@ function rc_take_uses!(recorder::RcRecorder, index::Int)
     world = Base.get_world_counter()
     uses = get!(() -> Int[], recorder.uses, index)
     entries = RcUseEntry[]
+    # Whether inference ran, and whether a question or the compile of a function
+    # says why.
+    inferred, asked = false, false
     for slot in 1:2:length(table)
         isassigned(table, slot) && isassigned(table, slot + 1) || continue
+        used = table[slot]
         empty!(entries)
-        why = rc_use_entries!(entries, table[slot], world, recorder)
-        why === nothing ||
-            haskey(recorder.open, index) || (recorder.open[index] = (why, rc_use_text(table[slot], recorder.interpreter)))
-        for entry in entries
-            id = get!(recorder.ids, entry) do
-                push!(recorder.entries, entry)
-                length(recorder.entries)
+        if used isa Core.MethodInstance && used.def isa Method && rc_is_of_compiler(used.def.module)
+            inferred |= rc_is_inference(used)
+            if used.def.name === :_return_type
+                asked = true
+                question = rc_inference_question(used)
+                (question === nothing || !rc_question_entries!(entries, question, world, recorder)) && push!(entries, RC_SHARED_ENTRY)
+            elseif used.def.name === :typeinf_ext_toplevel
+                # The code that it compiled has its own entries, when it runs.
+                asked = true
             end
-            push!(uses, id)
+        else
+            why = rc_use_entries!(entries, used, world, recorder)
+            why === nothing ||
+                haskey(recorder.open, index) || (recorder.open[index] = (why, rc_use_text(used, recorder.interpreter)))
         end
+        rc_add_uses!(recorder, uses, entries)
+    end
+    inferred && !asked && rc_add_uses!(recorder, uses, RcUseEntry[RC_SHARED_ENTRY])
+    return nothing
+end
+
+# Add the numbers of `entries` to `uses`.
+function rc_add_uses!(recorder::RcRecorder, uses::Vector{Int}, entries::Vector{RcUseEntry})
+    for entry in entries
+        id = get!(recorder.ids, entry) do
+            push!(recorder.entries, entry)
+            length(recorder.entries)
+        end
+        push!(uses, id)
     end
     return nothing
 end
@@ -289,6 +323,108 @@ function rc_is_of_compiler(mod::Module)
     end
 end
 
+# Whether a method of the compiler that code outside it calls takes part in
+# inference: the call gives it an interpreter, or it makes one, or it starts the
+# inference of an instance. `Compiler.return_type` asks a question
+# (`rc_inference_question`).
+function rc_is_inference(mi::Core.MethodInstance)
+    name = (mi.def::Method).name
+    name === :return_type && return false
+    startswith(String(name), "typeinf") && return true
+    for parameter in Base.unwrap_unionall(mi.specTypes).parameters
+        named = rc_named_type(parameter)
+        type = named === nothing ? parameter : named
+        type isa Type && type !== Union{} && type <: Base.Compiler.AbstractInterpreter && return true
+    end
+    return false
+end
+
+# Whether the code of the method instance, or code that it calls with no
+# dispatch, calls the compiler in another way than with a question. A call with
+# dispatch has an entry of its own. The answer of each instance of the walk stays in
+# `recorder`.
+function rc_runs_inference(recorder::RcRecorder, start::Core.MethodInstance)
+    known = get(recorder.inferring, start, nothing)
+    known === nothing || return known
+    seen = Base.IdSet{Any}()
+    push!(seen, start)
+    queue = Any[start]
+    answer = false
+    while !isempty(queue) && !answer
+        mi = pop!(queue)::Core.MethodInstance
+        code = rc_image_code(mi)
+        code === nothing && (code = rc_code_inferred_here(mi))
+        code === nothing && continue
+        for (_, item) in Base.Compiler.ForwardToBackedgeIterator(code.edges)
+            item isa Core.MethodInstance && item.def isa Method || continue
+            if rc_is_of_compiler(item.def.module)
+                rc_is_inference(item) || continue
+                answer = true
+                break
+            end
+            item in seen && continue
+            push!(seen, item)
+            known = get(recorder.inferring, item, nothing)
+            known === nothing ? push!(queue, item) : known && (answer = true; break)
+        end
+    end
+    recorder.inferring[start] = answer
+    answer || foreach(mi -> recorder.inferring[mi] = false, seen)
+    return answer
+end
+
+# Whether code outside the compiler read a name that gives it the inference: the
+# module of the compiler, an interpreter, or a function that starts the inference
+# of an instance.
+function rc_names_inference(binding::Core.Binding, world::UInt)
+    rc_is_of_compiler(binding.globalref.mod) && return false
+    partition = Base.lookup_binding_partition(world, binding)
+    Base.is_defined_const_binding(Base.binding_kind(partition)) && isdefined(partition, :restriction) || return false
+    value = Base.partition_restriction(partition)
+    value isa Module && return value === Base.Compiler
+    value isa Type && return value !== Union{} && value <: Base.Compiler.AbstractInterpreter
+    return value isa Function && startswith(String(nameof(value)), "typeinf") && rc_is_of_compiler(parentmodule(value))
+end
+
+# The tuple type of the question that a method instance of
+# `Compiler._return_type` answers: the function of a call and the types of its
+# arguments. `nothing` when the instance does not tell it.
+function rc_inference_question(used::Core.MethodInstance)
+    parameters = Base.unwrap_unionall(used.specTypes).parameters
+    length(parameters) == 3 || return nothing
+    question = rc_named_type(parameters[3])
+    return question isa DataType && question.name === Tuple.name ? question : nothing
+end
+
+# Add to `entries` those of a question: the query of the methods of the call, and
+# for each method that can take it, the method and the code that inference kept.
+# Answer whether these entries bound the answer.
+function rc_question_entries!(entries::Vector{RcUseEntry}, @nospecialize(question), world::UInt, recorder::RcRecorder)
+    matches = Base._methods_by_ftype(question, -1, world)
+    matches isa Vector || return false
+    rc_query_entry!(entries, question, world, recorder.started) === nothing || return false
+    for match in matches
+        rc_instance_entries!(entries, Base.specialize_method(match::Core.MethodMatch), world, recorder) || return false
+    end
+    return true
+end
+
+# Add to `entries` the entry of the method instance and, when that entry does
+# not tell that its code ended, those of the edges of its code. Answer false
+# when the instance has no code, or when an edge has no entry.
+function rc_instance_entries!(entries::Vector{RcUseEntry}, mi::Core.MethodInstance, world::UInt, recorder::RcRecorder)
+    place, own = rc_image_place(mi.def::Method), rc_image_place(mi)
+    place == 0 || push!(entries, own != 0 ? ('I', own, RC_NO_NAME) : ('M', place, RC_NO_NAME))
+    code = rc_image_code(mi)
+    own != 0 && code !== nothing && return true
+    code === nothing && (code = rc_code_inferred_here(mi))
+    code === nothing && return false
+    walked = rc_code_entries(recorder, code, world)
+    walked isa Symbol && return false
+    append!(entries, walked)
+    return true
+end
+
 # The functions of Julia that read a docstring. A definition with a docstring
 # writes it into a table of its module, and no record holds that table.
 const RC_DOC_READERS = (:meta, :_doc, :doc, :hasdoc, :undocumented_names, :apropos, :lookup_doc, :summarize)
@@ -306,6 +442,15 @@ end
 # Whether `x` is the type that dispatch gives a call of a type, `TypeEgal{T}`
 # (a Julia with that type).
 rc_is_type_egal(@nospecialize(x)) = isdefined(Core, :TypeEgal) && x isa getfield(Core, :TypeEgal)
+
+# The type `T` of the type `self` of a type: `Type{T}`, which has a kind of its
+# own on a newer Julia (`APART_TYPE_EQ`), or `TypeEgal{T}` from dispatch.
+# `nothing` for another type.
+function rc_named_type(@nospecialize(self))
+    called = Base.unwrap_unionall(self)
+    return rc_is_type_egal(called) || called isa APART_TYPE_EQ ? getfield(called, :T) :
+           called isa DataType && called.name === Type.body.name && !isempty(called.parameters) ? called.parameters[1] : nothing
+end
 
 # The type of the function of a signature, or `nothing` for a signature with
 # none.
@@ -352,12 +497,7 @@ function rc_query_entry!(entries::Vector{RcUseEntry}, @nospecialize(query), worl
             keywords = true
         end
     end
-    # The type of a call of the type `T` itself is `Type{T}`, which has a kind of
-    # its own on a newer Julia (`APART_TYPE_EQ`), or `TypeEgal{T}` from
-    # dispatch.
-    called = Base.unwrap_unionall(self)
-    of = rc_is_type_egal(called) || called isa APART_TYPE_EQ ? getfield(called, :T) :
-         called isa DataType && called.name === Type.body.name ? called.parameters[1] : nothing
+    of = rc_named_type(self)
     if of isa Type && !Base.has_free_typevars(of)
         place = rc_image_place(of)
         if place != 0
@@ -456,21 +596,18 @@ end
 
 # Add to `entries` the entries of an object that the runtime recorded in
 # `world`, in the evaluation of `recorder` (which started in the world
-# `recorder.started`). Answer why the object opens the form, or `nothing`.
+# `recorder.started`). Answer why the object opens the form, or `nothing`. The
+# caller handles a method of the compiler (`rc_take_uses!`).
 function rc_use_entries!(entries::Vector{RcUseEntry}, @nospecialize(used), world::UInt, recorder::RcRecorder)
     started = recorder.started
-    shared = ('U', 0, RC_NO_NAME)
     if used isa Core.MethodInstance
         method = used.def
         method isa Method || return :thunk
         self = rc_function_type(method.sig)
         # A builtin has no method that an edit can change.
         self isa Type && !Base.has_free_typevars(self) && self <: Core.Builtin && return nothing
-        if rc_is_of_compiler(method.module)
-            push!(entries, shared)
-            return nothing
-        end
         rc_reads_docs(method) && return :docs
+        rc_runs_inference(recorder, used) && push!(entries, RC_SHARED_ENTRY)
         # Code that this process compiled lists what it calls with no
         # dispatch, and no other process has that list: the record holds an
         # entry for each edge of it. Code of the image for an instance of the
@@ -484,7 +621,7 @@ function rc_use_entries!(entries::Vector{RcUseEntry}, @nospecialize(used), world
             walked = rc_code_entries(recorder, made, world)
             if walked isa Symbol
                 (made === code || made in recorder.before) && return :compiled
-                push!(entries, shared)
+                push!(entries, RC_SHARED_ENTRY)
             else
                 append!(entries, walked)
             end
@@ -497,6 +634,7 @@ function rc_use_entries!(entries::Vector{RcUseEntry}, @nospecialize(used), world
         push!(entries, own != 0 ? ('I', own, RC_NO_NAME) : ('M', place, RC_NO_NAME))
         return nothing
     elseif used isa Core.Binding
+        rc_names_inference(used, world) && push!(entries, RC_SHARED_ENTRY)
         return rc_binding_entry!(entries, used)
     elseif used isa Module
         place = rc_image_place(used)
