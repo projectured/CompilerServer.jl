@@ -108,8 +108,8 @@
   runs again with the next plan. It brings the tree of holders from the study into the package, so that
   `tool/run-tests.jl` of projectured-julia uses it in the edit loop and before a land, for the
   suites of the kernel and the platform. Its map is `documentation/design/edit-to-result.md`.
-- `the-apply-evaluates-only-what-an-edit-touched.md`: written on 2026-12-16 on the ask of the owner,
-  not approved. The first work after an edit evaluates 1,921 expressions again, and takes 10 to 165 s.
+- `the-apply-evaluates-only-what-an-edit-touched.md`: written on 2026-12-16 on the ask of the owner, and
+  approved by the owner on the same day. Step A1 is done. The first work after an edit evaluates 1,921 expressions again, and takes 10 to 165 s.
   With the rule "the top level of the sources only declares", a record of what each expression used is
   enough, so an edit evaluates only the expressions that it touched.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its

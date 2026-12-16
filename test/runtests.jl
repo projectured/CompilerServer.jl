@@ -1805,8 +1805,16 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         for T in (Int8, Int16, Int32, Int64, UInt8, UInt16, UInt32, UInt64)
             Core.eval(splits, :(split(::Type{Vector{$T}}) = $(sizeof(T))))
         end
-        # The classes, with one module of the image as the program.
-        map = CS.pages_owner_map(Base.IdSet{Module}(Module[Base.Order]))
+        # The classes, with one module of the image as the program. The runtime
+        # copies the table of its global roots to a new place when the table is
+        # full, so the map is that of a walk in which the table stayed.
+        owner_map() = CS.pages_owner_map(Base.IdSet{Module}(Module[Base.Order]))
+        roots = CS.pages_global_roots()
+        map = owner_map()
+        while CS.pages_global_roots() !== roots
+            roots = CS.pages_global_roots()
+            map = owner_map()
+        end
         @test isempty(map.problems)
         class(x, word) = CS.pages_class(map, UInt(Int(CS.pages_address(x)) + 8 * word))
         word_of(T, field) = Int(fieldoffset(T, findfirst(==(field), fieldnames(T)))) ÷ 8
@@ -1881,7 +1889,6 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         # The table of the global roots of the runtime: the walk reaches its
         # list and its key set, and their data in the image is accepted. A
         # Julia that does not export the two variables gives no table.
-        roots = CS.pages_global_roots()
         exported = Base.Libc.Libdl.dlsym(unsafe_load(cglobal(:jl_libjulia_internal_handle, Ptr{Cvoid})), :jl_global_roots_list;
                                          throw_error = false) !== nothing
         @test (roots !== nothing) == exported

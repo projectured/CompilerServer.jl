@@ -1,6 +1,6 @@
 # The apply evaluates only what an edit touched
 
-> **Status (2026-12-16): approved, step A1 in work.** The owner answered "Yes" to the question for the steps A1 to
+> **Status (2026-12-16): approved; step A1 is done, step A2 is in work.** The owner answered "Yes" to the question for the steps A1 to
 > A7 on local branches, with no merge and no push. The owner asked for the plan: "write the plan for the faster
 > apply. But also note that projectured and omnet are moving towards only having definitions at the top
 > level. See the other agents' work".
@@ -206,6 +206,29 @@ and names each one that differs (`RC_RECORD_CHECK`).
    expression that uses nothing later. The old check runs beside the new one in the test, with the same answer.
 
 **The bar:** the check takes at most 1 s for W2 and for `c1debf831`. Today it takes 134 s and 118 s.
+
+**Done (2026-12-16, `50fd7b6`; the code is `src/order.jl`). The bar holds:** the check takes 0.02 s for W2 and
+0.04 s for `c1debf831`. The whole apply of W2 takes 43.8 s in place of 165.2 s.
+
+- **The check of the step.** The small test of the holder passes: each edit, all pairs, and 100 random chains
+  (898 tests), with 0 differences. The four edits of the study give 0 differences. The suite passes with both
+  Julias. One test of the suite failed one time with the new Julia, and the cause was the test: it read a
+  table of the runtime after the walk that it checks, and the runtime can move that table between the two.
+- **How it works.** The evaluation of a changed expression runs with the record of uses. A walk goes from these
+  uses through the code that ran, and finds each method and each name that comes later in the load order.
+  When there is one, the check hides only these things and evaluates again, until no new one comes. The
+  old way stays for an evaluation that throws, and for a Julia with no record.
+- **The small test has five new edits:** a constant that uses a later function, a macro call that uses a later
+  function, a constant that reads a later constant, and two that must pass. The old way runs beside the new
+  one in this test, and both give the same answer.
+- **Found, and not repaired:**
+  - The record does not hold a call that finds no method when the code catches that error. So a constant that
+    asks "does this call work?" in a `try` gets no new look at its place.
+  - As the old way, the new one does not see a constant that only holds a function whose one definition comes
+    later, such as `const H = later_function`.
+- **A gain for the other steps.** The evaluation of a docstring listed all names of its module, and it is left
+  out now, because its value is always the name. B1 now touches 1 entry of the record and keeps the results of
+  each of its 1,921 expressions. B2 still touches the shared entry of F3.
 
 ### A2 A declaration touches only what it declares
 
