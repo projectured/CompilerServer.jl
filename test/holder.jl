@@ -17,7 +17,8 @@
 # - HOLDER_TEST_SEED: the start value of the random order;
 # - HOLDER_TEST_TREES: the count of the trees that work at the same time;
 # - HOLDER_TEST_ONLY: the steps of one chain, as "4,7,-4", for a run that looks for a fault: the last
-#   step takes the edit 4 out; or "worktrees" for the test of two worktrees;
+#   step takes the edit 4 out; or "worktrees" for the test of two worktrees, or "calls" for the test of the
+#   calls that a fork compiled;
 # - HOLDER_TEST_WORK: the folder of the test, which then stays.
 #
 # The test needs a Julia whose process can fork (`CompilerServer.find_fork_functions!`). Run it
@@ -150,7 +151,7 @@ function ask(tree::TestTree, name::String, words::String...)
     line = ""
     try
         println(connection, join(words, '\t'))
-        for _ in 1:(first(words) in ("run", "compile", "record") ? 2 : 1)
+        for _ in 1:(first(words) in ("run", "trace", "compile", "record") ? 2 : 1)
             line = readline(connection)
         end
     finally
@@ -465,6 +466,39 @@ function test_worktrees(work::String)
     return nothing
 end
 
+# The calls of one list, as the holder `holder` compiles them in a fork that runs the report.
+function trace_report(tree::TestTree, holder::String, name::String)
+    calls, report = joinpath(tree.work, "calls", name * ".jl"), joinpath(tree.work, make_name(tree, "traced") * ".report")
+    answer = ask(tree, holder, "trace", calls, report * ".log", "0", "HolderApp.report", report)
+    @test get(answer, "exit", "") == "0"
+    return readlines(calls), readlines(report)
+end
+
+# A fork writes the calls that it compiled into a list. A file of changes with no edit then gives the holder the code of
+# that list, and a second run compiles none of it.
+function test_traced_calls(work::String)
+    tree = start_tree(mkpath(work), 2)
+    try
+        holder = start_holder(tree, "root")
+        first_calls, report = trace_report(tree, holder, "traced")
+        @test !isempty(first_calls)
+        answer = ask(tree, holder, "calls", joinpath(tree.work, "calls"), "traced")
+        @test get(answer, "lists", "") == "1"
+        @test get(answer, "calls", "") == string(length(unique(replace.(first_calls, " # recompile" => ""))))
+        out = joinpath(tree.work, "traced-changes")
+        @test get(ask(tree, holder, "compile", out, "0", "traced"), "compile", "") == "written"
+        @test get(ask(tree, holder, "load", out), "status", "") == "ok"
+        again, report_again = trace_report(tree, holder, "traced-again")
+        @test isempty(intersect(again, first_calls))
+        @test report_again == report
+        stop_holder(tree, holder)
+    finally
+        ask(tree, "root", "stop")
+        wait(tree.root)
+    end
+    return nothing
+end
+
 read_count(name::String, default::Int, all::Int) = (text = get(ENV, name, string(default)); text == "all" ? all : parse(Int, text))
 
 # Print the count of the edits of each status, and test that no edit has a fault.
@@ -504,6 +538,7 @@ function test_tree_of_holders(work::String)
     trees = read_count("HOLDER_TEST_TREES", 4, Sys.CPU_THREADS)
     numbers = collect(eachindex(EDITS))
     get(ENV, "HOLDER_TEST_ONLY", "") == "worktrees" && return test_worktrees(work)
+    get(ENV, "HOLDER_TEST_ONLY", "") == "calls" && return test_traced_calls(work)
     if haskey(ENV, "HOLDER_TEST_ONLY")
         chain = parse.(Int, split(ENV["HOLDER_TEST_ONLY"], ','))
         results = run_in_trees(Any[tree -> run_chain(tree, chain)], 1, work)
@@ -528,6 +563,9 @@ function test_tree_of_holders(work::String)
     end
     @testset "two worktrees" begin
         test_worktrees(joinpath(work, "worktrees"))
+    end
+    @testset "the calls that a fork compiled" begin
+        test_traced_calls(joinpath(work, "traced"))
     end
     taken = [number for number in numbers if EDITS[number].is_taken]
     random = Xoshiro(read_count("HOLDER_TEST_SEED", 1, 1))

@@ -23,15 +23,19 @@
 #                                     sources of this holder that has no record, and writes the results
 #                                     and what each one used into the folder OUT; the holder then takes
 #                                     them. When such a fork runs, the answer is that of this one
-#     calls FOLDER                    read the lists of calls of FOLDER, one for each file `NAME.jl`
+#     calls FOLDER [NAMES...]         read the lists of calls of FOLDER, one for each file `NAME.jl`, or only
+#                                     those with the given names
 #     run LOG SANDBOX FUNCTION [ARGUMENTS...]
 #                                     fork a process that calls the function `Package.name` with the
 #                                     arguments, as strings, with its output in the file LOG
+#     trace CALLS LOG SANDBOX FUNCTION [ARGUMENTS...]
+#                                     the same, and write each call that the fork compiles into the file
+#                                     CALLS, as a list of `calls` holds it
 #     memory                          the memory of this holder
 #     stop                            end this holder
 #
 # SANDBOX is the process number of a process in the sandbox of a worktree, or 0. A fork enters the
-# namespaces of that process before it reads a file, so it sees the files of that worktree. `run`,
+# namespaces of that process before it reads a file, so it sees the files of that worktree. `run`, `trace`,
 # `compile` and `record` answer two lines: the process number of the fork at its start, and at its
 # end its exit code, its time, its processor time and its peak.
 #
@@ -80,7 +84,8 @@ end
 
 # The state of a holder. `folder` is the folder of the sources, at which each worktree stands in
 # its sandbox, and `packages` the folders of the tracked packages: each loaded package inside
-# `folder`. `snapshot` is the folder with the copies of the sources of the program of this holder,
+# `folder`. `calls` holds each list of calls by its name, and `call_of_text` the one entry of each call that
+# the lists share. `snapshot` is the folder with the copies of the sources of the program of this holder,
 # and `projects` the prints of the project files (`chain_projects`). With `is_recording`, the holder
 # makes the missing records after each load.
 mutable struct Holder
@@ -90,6 +95,7 @@ mutable struct Holder
     snapshot::String
     const projects::Dict{String, String}
     const calls::Dict{String, Vector{RecordedCall}}
+    const call_of_text::Dict{String, RecordedCall}
     const options::ChildOptions
     const is_recording::Bool
     const running::Dict{Cint, RunningFork}
@@ -321,27 +327,54 @@ function resolve_call(staging::Module, text::String)
     end
 end
 
+# The text of the call on a line of a list, or `nothing`. `--trace-compile` writes a comment after a call that it
+# compiled again.
+function find_call_text(line::String)
+    at = findfirst("precompile(", line)
+    at === nothing && return nothing
+    return String(chopsuffix(rstrip(SubString(line, first(at))), " # recompile"))
+end
+
 # Read the lists of calls of `folder` into the holder: each file `NAME.jl` holds lines
-# `precompile(Tuple{...})`, as `--trace-compile` writes them, and replaces the list `NAME`.
-function read_calls!(holder::Holder, folder::String)
+# `precompile(Tuple{...})`, as `--trace-compile` writes them, and replaces the list `NAME`. With `names`, read only
+# those lists. Answer the counts of the lists, of their calls, of those that do not resolve, and of those that
+# this holder compiled (`compile_calls_of_images!`).
+function read_calls!(holder::Holder, folder::String, names::Vector{String} = String[])
     staging = Module(:HolderCalls)
+    isempty(names) && (names = String[first(splitext(file)) for file in sort!(readdir(folder)) if endswith(file, ".jl")])
     lists = total = failed = 0
-    for file in sort!(readdir(folder))
-        endswith(file, ".jl") || continue
+    for name in names
         calls = RecordedCall[]
-        for line in eachline(joinpath(folder, file))
-            at = findfirst("precompile(", line)
-            at === nothing && continue
-            text = line[first(at):end]
-            signature = resolve_call(staging, text)
-            signature === nothing && (failed += 1)
-            push!(calls, RecordedCall(text, signature))
+        seen = Set{String}()
+        for line in eachline(joinpath(folder, name * ".jl"))
+            text = find_call_text(line)
+            (text === nothing || text in seen) && continue
+            push!(seen, text)
+            call = get!(() -> RecordedCall(text, resolve_call(staging, text)), holder.call_of_text, text)
+            call.signature === nothing && (failed += 1)
+            push!(calls, call)
         end
-        holder.calls[first(splitext(file))] = calls
+        holder.calls[name] = calls
         lists += 1
         total += length(calls)
     end
-    return (lists = lists, calls = total, unresolved = failed)
+    return (lists = lists, calls = total, unresolved = failed, compiled = compile_calls_of_images!(holder, names))
+end
+
+# Compile each call of the lists `names` whose code is in an image that has no machine code for it, and answer how
+# many there are. A package file can hold only the result of the inference, and no file of changes can give
+# machine code to the object of another image. So this holder compiles these calls itself, and its forks share the code.
+function compile_calls_of_images!(holder::Holder, names)
+    world = Base.get_world_counter()
+    count = 0
+    for name in names, call in holder.calls[name]
+        mi = find_lacking_instance(call.signature, world)
+        mi === nothing && continue
+        ci = find_valid_code(mi)
+        (ci === nothing || iszero(ccall(:jl_object_in_image, Cint, (Any,), ci))) && continue
+        precompile(call.signature) && (count += 1)
+    end
+    return count
 end
 
 # Resolve again each call whose text names a global of `set`, the globals that a change set
@@ -354,7 +387,7 @@ function refresh_calls!(holder::Holder, set::Vector{Any})
     end
     staging = Module(:HolderCalls)
     count = 0
-    for calls in values(holder.calls), call in calls
+    for call in values(holder.call_of_text)
         named = false
         for word in eachsplit(call.text, ('.', '{', '}', '(', ')', ',', ' ', '"'); keepempty = false)
             word in names && (named = true; break)
@@ -475,13 +508,22 @@ function find_function(text::String)
     return foldl((mod, name) -> Base.invokelatest(getglobal, mod, name), names[2:end]; init = found[1])
 end
 
-# The work of the fork of `run`. It does not return. The exit code is the answer of the function when
-# that is an integer, and 1 when the function fails. `no_sandbox` is the answer of `enter_sandbox!`.
-function run_call_child(log::String, no_sandbox::String, name::String, arguments::Vector{String})
+# Make this process write each call that it compiles from now on into `file`, as `--trace-compile` does.
+function trace_calls!(file::String)
+    write(file, "")
+    changes_set_option!(:trace_compile, file)
+    return nothing
+end
+
+# The work of the fork of `run` and of `trace`. It does not return. The exit code is the answer of the function when
+# that is an integer, and 1 when the function fails. `no_sandbox` is the answer of `enter_sandbox!`. The calls that the
+# fork compiles go into the file `calls`, or nowhere when it is "".
+function run_call_child(log::String, calls::String, no_sandbox::String, name::String, arguments::Vector{String})
     code = Cint(1)
     try
         redirect_to_file!(log)
         isempty(no_sandbox) || error(no_sandbox)
+        isempty(calls) || trace_calls!(calls)
         GC.enable(true)
         add_threads!(HOLDER_CALL_THREADS...)
         answer = Base.invokelatest(find_function(name), arguments...)
@@ -627,8 +669,9 @@ function handle_request(holder::Holder, words::Vector{String}, listener::Cint, c
         end
         write_line(connection, string("status=started\tpid=", pid))
         return ""
-    elseif kind == "compile" || kind == "run"
-        out = kind == "run" ? "" : words[2]
+    elseif kind == "compile" || kind == "run" || kind == "trace"
+        calls = kind == "trace" ? popat!(words, 2) : ""
+        out = kind == "compile" ? words[2] : ""
         isempty(out) || mkpath(out)
         sandbox = parse(Int, words[3])
         flush(stdout)
@@ -638,7 +681,7 @@ function handle_request(holder::Holder, words::Vector{String}, listener::Cint, c
             no_sandbox = enter_sandbox!(sandbox, holder.folder)
             start_fork!(listener, connection)
             kind == "compile" ? run_compiler_child(holder, out, no_sandbox, words[4:end]) :
-                                run_call_child(words[2], no_sandbox, words[4], words[5:end])
+                                run_call_child(words[2], calls, no_sandbox, words[4], words[5:end])
         end
         pid > 0 || return "status=failed\treason=no fork"
         holder.running[pid] = RunningFork(connection, started, kind, out)
@@ -648,8 +691,11 @@ function handle_request(holder::Holder, words::Vector{String}, listener::Cint, c
         stop_free_record!(holder)
         return string("status=ok\t", show_facts(load_changes!(holder, words[2])))
     elseif kind == "calls"
-        counts = read_calls!(holder, words[2])
-        return string("status=ok\tlists=", counts.lists, "\tcalls=", counts.calls, "\tunresolved=", counts.unresolved)
+        GC.enable(true)
+        counts = read_calls!(holder, words[2], words[3:end])
+        facts = add_memory!(freeze!(Dict{String, Int}()), "after_")
+        return string("status=ok\tlists=", counts.lists, "\tcalls=", counts.calls, "\tunresolved=", counts.unresolved,
+                      "\tcompiled=", counts.compiled, "\t", show_facts(facts))
     elseif kind == "memory"
         return string("status=ok\tpid=", getpid(), "\t", show_facts(add_memory!(Dict{String, Int}(), "")))
     elseif kind == "stop"
@@ -696,7 +742,7 @@ function warm_holder!()
     for signature in (Tuple{typeof(handle_request), Holder, Vector{String}, Cint, Cint}, Tuple{typeof(serve_requests), Holder, Cint},
                       Tuple{typeof(reap_forks!), Holder}, Tuple{typeof(load_changes!), Holder, String},
                       Tuple{typeof(rc_keep_parses!), Vector{Tuple{String, String}}},
-                      Tuple{typeof(run_call_child), String, String, String, Vector{String}},
+                      Tuple{typeof(run_call_child), String, String, String, String, Vector{String}},
                       Tuple{typeof(run_compiler_child), Holder, String, String, Vector{String}},
                       Tuple{typeof(finish_child), String}, Tuple{typeof(refresh_calls!), Holder, Vector{Any}},
                       Tuple{typeof(run_record_child), Holder, String}, Tuple{typeof(take_results!), String},
@@ -737,15 +783,16 @@ function serve_root(socket::String, folder::String, store::String; name::String 
     snapshot = joinpath(store, "snapshot")
     chain_snapshot(tracked, snapshot)
     CHANGES_IMAGE[] = compute_root_identity()
-    holder = Holder(name, folder, packages, snapshot, chain_projects(tracked), Dict{String, Vector{RecordedCall}}(), options,
-                    is_recording, Dict{Cint, RunningFork}())
+    holder = Holder(name, folder, packages, snapshot, chain_projects(tracked), Dict{String, Vector{RecordedCall}}(),
+                    Dict{String, RecordedCall}(), options, is_recording, Dict{Cint, RunningFork}())
     HOLDER[] = holder
     println(name, ": ", length(packages), " tracked packages with ", length(tracked), " files in ", folder)
     places = settle_places!(tracked)
     println(name, ": ", places.methods, " methods with a place, ", places.corrected, " corrected, ", places.lost, " in no expression")
     if calls !== nothing
         counts = read_calls!(holder, calls)
-        println(name, ": ", counts.calls, " calls in ", counts.lists, " lists, ", counts.unresolved, " do not resolve")
+        println(name, ": ", counts.calls, " calls in ", counts.lists, " lists, ", counts.unresolved, " do not resolve, ", counts.compiled,
+                " compiled here")
     end
     rc_warm()
     changes_warm()
