@@ -21,7 +21,7 @@ AI tool, because the contribution rules of Julia ask for it.
 | 5 | A clean process starts from a loaded and compiled state (`fork`, in a limited form) | Julia | discussion or issue to post | first draft exists |
 | 6 | The compiled code of a session survives the end of the session | Julia | issue to post | the draft is at the end of this file, not posted; [#65489](https://github.com/JuliaLang/julia/pull/65489) and [#65672](https://github.com/JuliaLang/julia/pull/65672) cover a part |
 | 7 | Worktrees share the object cache of the JIT, and an edit does not empty a part of it | Julia | issue to post | the draft is at the end of this file, not posted |
-| 8 | A changed macro reaches the code that used it | Revise | issue to post | the draft is at the end of this file, not posted; computed constants are refused ([#1163](https://github.com/timholy/Revise.jl/pull/1163), [#1168](https://github.com/timholy/Revise.jl/pull/1168)) |
+| 8 | A changed macro reaches the code that used it | Revise | [Revise #1173](https://github.com/timholy/Revise.jl/issues/1173) | posted 2026-12-16; computed constants are refused ([#1163](https://github.com/timholy/Revise.jl/pull/1163), [#1168](https://github.com/timholy/Revise.jl/pull/1168)) |
 | 9 | The code of replaced methods is freed | Julia | [#14495](https://github.com/JuliaLang/julia/issues/14495) | open since 2015, not ours |
 | 10 | Exceptions stay fast in a long session | Julia | [#65482](https://github.com/JuliaLang/julia/issues/65482) | open; [#62395](https://github.com/JuliaLang/julia/pull/62395) closes it |
 | 11 | Two builds of the same sources give the same image | Julia | [#63149](https://github.com/JuliaLang/julia/issues/63149), [#63150](https://github.com/JuliaLang/julia/pull/63150) | rebased, with a fourth commit; pushed 2026-12-15, the CI is green |
@@ -413,78 +413,3 @@ Could the key leave out the path and the line numbers? For example, the debug in
 
 Disclosure: I used a generative AI tool (Claude) for the measurements and this text.
 ````
-
-### Item 8: a changed macro in a warm session
-
-Not posted yet (2026-12-16). It goes to timholy/Revise.jl.
-
-**Title:** A changed macro does not reach the functions that use it, and Revise does not say so
-
-`````markdown
-After an edit of a macro, the functions that call it keep the old expansion. `revise()` gives no message about it:
-
-```bash
-mkdir stale && cd stale
-julia --project=. -e 'using Pkg; Pkg.add("Revise")'
-cat > shapes.jl <<'END'
-module Shapes
-macro scaled(x) :(2 * $(esc(x))) end
-area(a) = @scaled(a)
-end
-END
-cat > run.jl <<'END'
-using Revise
-includet("shapes.jl")
-println("before the edit: ", Shapes.area(1))
-sleep(1); write("shapes.jl", replace(read("shapes.jl", String), "2 * " => "3 * ")); sleep(1)
-revise()
-println("after the edit:  ", Shapes.area(1))
-println("a new call:      ", @eval Shapes.@scaled(1))
-END
-julia --project=. run.jl
-```
-
-With Revise 3.18.0 on Julia 1.12.7, 1.14.0-beta2 and 1.15.0-DEV.1290:
-
-```
-before the edit: 2
-after the edit:  2
-a new call:      3
-```
-
-I know that this is a documented limitation, and that #20 was closed in 2018. I ask again because coding agents now work in warm sessions. An agent edits a macro, runs the tests in the session, and gets the result of the old code without a sign of it. Nothing tells it to call `revise(MyModule)`.
-
-The documented way, `revise(MyModule)`, also costs about as much as a restart for a larger package. I changed `@spawn_for_chunks` of DataFrames 1.8.3 in a session that already ran the test file `data.jl`. Two functions call this macro. On the nightly:
-
-| | evaluation or precompilation | `data.jl` after it |
-| --- | --- | --- |
-| evaluate every definition of DataFrames again | 0.9 s | 14.6 s |
-| evaluate only the two functions that call the macro | 0.1 s | 2.3 s |
-| restart Julia | 9.1 s | 8.8 s |
-
-For the first row I had to skip one expression. `revise(DataFrames)` itself stops with a `SystemError`, because `DataFrames.jl` has an `include` inside of `@static if`, and the file is then searched in the current folder.
-
-For the second row I used this experiment on the internals of Revise:
-
-```julia
-calls(ex, name) = ex isa Expr && (ex.head === :macrocall && ex.args[1] === name || any(a -> calls(a, name), ex.args))
-
-function reeval_users(mod, name)    # reeval_users(DataFrames, Symbol("@spawn_for_chunks"))
-    pkgdata = Revise.pkgdatas[Base.PkgId(mod)]
-    for (file, info) in zip(Revise.srcfiles(pkgdata), pkgdata.fileinfos)
-        Revise.maybe_parse_from_cache!(pkgdata, file, info)
-        for (m, definitions) in info.mod_exs_infos, def in collect(keys(definitions))
-            calls(def.ex, name) && Core.eval(m, def.ex)
-        end
-    end
-end
-```
-
-Such a search needs no record while packages load. It can read the source only after a macro changed, and only for the package of the macro and the packages that depend on it. The reason to close #20 was the cost to parse each package early, and this does not do that.
-
-This is not about data such as `const DOUBLE = 2 * SCALE`. I read the answer on that in #1163 and #1168. A macro call is visible in the source of the function, so this is how code depends on code.
-
-Would you accept a pull request that evaluates the definitions with a direct call of a changed macro again? A function that the macro calls during the expansion is harder to follow. If the first part is too much, a warning such as "`@scaled` changed, the functions that use it keep the old expansion" would already help.
-
-Disclosure: I used a generative AI tool (Claude) for the measurements and this text.
-`````
