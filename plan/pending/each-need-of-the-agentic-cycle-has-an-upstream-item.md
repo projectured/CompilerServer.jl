@@ -313,6 +313,15 @@ The peak of the largest process, and the size of the image file:
 | DataFrames | 7.1 GB for 267 MB | 6.5 GB for 282 MB |
 | CairoMakie | 12.5 GB for 735 MB | 13.6 GB for 817 MB |
 
+PackageCompiler is not the cause. Julia alone has almost the same peak when it only writes its own image again:
+
+```bash
+image=$(julia -e 'print(unsafe_string(Base.JLOptions().image_file))')
+JULIA_IMAGE_THREADS=8 /usr/bin/time -f "peak %M kB" julia --startup-file=no -C native --sysimage="$image" --output-o=sys.o -e 'nothing'
+```
+
+This needs 5.7 GB on 1.14.0-beta2 and 4.3 GB on 1.15.0-DEV.1290.
+
 I stopped the process at the start of each step, for the image with DataFrames on the nightly:
 
 | | memory of the process | live Julia objects |
