@@ -305,7 +305,9 @@ between the names. **A small collection after each name would remove it:** in a 
 of 329 MB after nine commits, and this part of the load takes 150 ms in place of 315 ms.
 
 **Made on the word of the owner (2026-12-16, `b510779`):** the install collects its garbage after a name, when there
-is more than 16 MB of it.
+is more than 16 MB of it. **The whole check of this commit passes:** 923 tests of the small holders (all pairs of
+edits, and 100 chains with a new seed), 510 tests of the suite with each Julia, 155 holder tests in the suite, and
+the four edits of the study in the check mode, with 0 results that differ.
 
 **The limit of the memory moves to T2 of the plan of the tree,** also on the word of the owner. P2 of that plan
 replaces a holder that is too large, and T2 measures it.
@@ -419,8 +421,10 @@ The bars of A5 hold too, with the change of `get_theme_defaults` in the sources.
 beside its 10 parts, as in real work. Each of the 100 runs of a part passed, and each state has the same 396 checks.
 The conditions of the last column differ: in the study, three worktrees got their edits at one time.
 
-Then T2 of the plan of the tree continues, this plan goes to `plan/done/`, and the design documents that
-describe the apply get the new text.
+Then T2 of the plan of the tree continues, and this plan goes to `plan/done/`.
+
+**The design document has the new text (2026-12-16, `d968ed3`):** `documentation/design/architecture.md`, "The trial
+spares a form by the record of what it used".
 
 ## 5. The stop
 
