@@ -198,6 +198,10 @@ is an estimate, not a measure.
   - The key is the path of the script and the load path. IanButterworth thinks about a key by the
     combination of the packages. Agents need that key, because each new small script has a new path.
   - vtjnash wrote that it is fine as a package, but that the code looks "quite hacky" for Base.
+- **Item 6, one lookup for each function is too slow:** a prototype in
+  [#64480](https://github.com/JuliaLang/julia/pull/64480) kept each result of inference in the object
+  cache. A rebuild went from 9 to 38 s, because a lookup took about 1 ms and the inference of one code
+  instance about 30 µs. So the results must load as a whole, as our file of changes does.
 - **Item 6, the measure (2026-12-16):** the test file `data.jl` of DataFrames takes 25 s in a first
   process, 8 s in the next one, and 1 to 2 s again in the same session (nightly). The object cache has
   every function in the next process, so the rest is mostly inference. #65672 was not measured.
@@ -306,9 +310,20 @@ In the next process, the object cache has the machine code of every function: 1,
 
 Most of this code does not belong to the test file. 1,366 of the 1,594 compiled signatures name only types and functions of Base and of packages.
 
+The cost grows with the code that a process uses. This is the whole test suite of DataFrames in one process, on the nightly:
+
+| | whole suite | part of it that is compilation |
+| --- | --- | --- |
+| first process, the object cache is empty | 824 s | 576 s |
+| next process | 444 s | 188 s |
+
+So with one test file and with the whole suite, the next process still pays about a third of the compilation of the first one. For the whole suite this is 3 minutes in each new process, with nothing changed.
+
 #65672 helps one part of this: it keeps the package code for a script that runs again. It does not cover the functions of the script itself or a session, and it starts again when a package changes. For an agent, new scripts, sessions and packages that change are the normal case.
 
-In #65735 the answer was that AOT caches are in work. Will they also keep the results of inference, for the code that a normal process compiled? If not, could the object cache keep the inferred code next to the machine code, and check it on load, as Julia does for the code in a package image?
+#64480 describes a test that kept the results of inference in the object cache, with one lookup for each function. It made a rebuild about four times slower, and the conclusion there is that a hit has to restore everything at once, as the load of an image does.
+
+In #65735 the answer was that AOT caches are in work. Will they also keep the code that a normal process compiled, with the results of inference? If not, could a process write this code to an image when it ends, and could the next process load it and use the part that is still valid?
 
 Disclosure: I used a generative AI tool (Claude) for the measurements and this text.
 ````
