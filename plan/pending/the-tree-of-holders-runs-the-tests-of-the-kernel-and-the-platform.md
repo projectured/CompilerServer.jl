@@ -1,9 +1,10 @@
 # The tree of holders runs the tests of the kernel and the platform
 
-> **Status (2026-12-15): approved by the owner ("yes, implement the plan"). T1 is in work. It stopped two
-> times by section 5. The faults of the first stop are repaired by the plan of the complete record. The
-> owner approved the rule of the second stop, and gave a second rule for a new recursion ("yes, write the
-> rule and continue with T1"). See "T1: the two rules".**
+> **Status (2026-12-16): approved by the owner on 2026-12-15 ("yes, implement the plan"). T1 stopped three times
+> by section 5. The faults of the first stop are repaired by the plan of the complete record. The owner
+> approved the rule of the second stop, and gave a second rule for a new recursion ("yes, write the
+> rule and continue with T1"). The third stop is the end of the replay: the bar of 80 % is lost, mostly because
+> of loops that `main` of projectured no longer has. See "T1: points 5 and 6, the replay".**
 
 The map is [edit-to-result.md](../../documentation/design/edit-to-result.md). It says which process
 does each step from a saved edit to a test result, and what is missing. This plan builds what is
@@ -342,16 +343,66 @@ test runs two worktrees at the same time, each with other edits and in a holder 
 child and each call read the files of its own worktree at the path of the tree, with no network, and each
 program is that of a new process.
 
-#### T1: point 5, what the first states of the replay show (2026-12-16)
+#### T1: points 5 and 6, the replay (2026-12-16)
 
-The replay of the 100 commits runs. Two findings came before its end:
+**The bar is lost.** The replay ended at state 38 of 100, with 17 states taken and 21 refused. The bar allows
+20. It ran on commit `df1ae68` in 1 h 47 min, with 8 cores.
 
-- **The replay measures old sources.** 97 of the 100 commits are from before `8982cf753`, the commit that took
-  the last loops out of `source/` and `package/`. The first four refused states each name such a loop, or a
-  loop with `@eval` in a test file.
-- **The apply takes most of the time of an edit,** 10 to 165 s. The owner asked for a plan:
-  [the apply evaluates only what an edit touched](the-apply-evaluates-only-what-an-edit-touched.md). It is
-  written and not approved. It comes before T2, and it repeats the replay with the new apply.
+**Why the states were refused:**
+
+| Reason | States | On `main` of projectured now |
+| --- | --- | --- |
+| only loops at the top level: loops that pass names between modules, loops with `@eval`, and a loop that exports all names of a module | 16 | gone from `source/` and `package/`; two loops of these states stay in test files (`TaskVerbsTest.jl`, `BuildEditorTest.jl`) |
+| the docstring of a module, and loops | 2 | stays: 9 of the 100 commits change the docstring of a module |
+| a new module in a test file that exists, and loops | 1 | stays: 1 of the 100 commits |
+| a text before `using Test` at the top of a test file, and a loop | 1 | stays |
+| the program of before the edit has a method that a later expression overwrites | 1 | correct: the commit repairs exactly this fault |
+
+97 of the 100 commits are from before `8982cf753`, the commit that took the last loops out. With no loops,
+5 of the 38 states stay refused, which is 13 %. This is a count from the reasons, not a run.
+
+**What worked:**
+
+- Each of the 190 runs of a sample part passed: the 10 parts ran 19 times, before and after the small edit.
+- The list of the records that name no valid code is empty at the comparison.
+
+**The time** of the compiler child for the 17 taken states is 32 s in the median, with a maximum of 165 s. The
+apply is 26 s of it in the median, with a maximum of 150 s. For the small edit on 9 of these holders, the
+load ended 31 s after the edit, and the last of the 10 parts 41 s after it. The plan
+[the apply evaluates only what an edit touched](the-apply-evaluates-only-what-an-edit-touched.md) is for this
+time. It is written and not approved. It comes before T2, and it repeats the replay with the new apply.
+
+**The comparison with a fresh load** ran one time, at commit `0fe860225`, the 10th taken state. Each program has
+45,887 lines of the digest. 32 of them differ in addition to the 9 names that also differ between two fresh loads:
+
+1. **A fault of the holder: a kept method had its old line.** An edit changed one constructor of the type
+   `TaskStreamLines` and moved the type from line 473 to line 608. The compiler child kept the 14 other
+   methods of that expression and gave them the new line. The file of changes did not carry it, so the holder had
+   the old line. A later edit finds the methods of an expression by this line, so it would not find them.
+   **Repaired:** the list of the moves in the file holds the places of each kept method (`rc_take_places!`).
+2. **No fault: the digest compared a line that it must strip.** The expansion of `@test` can hold the text of its
+   call in a vector. Two test functions moved by 23 lines, and only that text differed. The digest now
+   strips the lines in a vector too.
+
+**The test of the repair** has two new edits: a constructor of a type that moves, and a deleted constructor.
+With no repair, the first one gives the old line, and the child refuses the second one. The digest now also holds
+the line of the text of each method. It leaves out the constructors inside a `struct`: a default one has no text,
+and the apply gives it the line of the first field in place of that of the `struct`.
+
+The new edits showed one more thing: code in the list with no reason (`keep_unexplained`), also 6 times in the
+replay. The code was compiled again, so the result was correct. The cause: the apply defines a method again
+with the same code, Julia ends the code of its callers, and then the apply puts the old method back. This cause
+now has a count of its own, `keep_redefined`.
+
+**A known limit:** a test function that an edit only moves keeps its old line in the text of a failed `@test`. The
+code is not compiled again for this. Pass and fail are correct.
+
+**The tests with the repair pass** (`holder-test`, 18 min, 8 cores): 403 checks with the pairs of two edits and 40
+random chains, 850 checks with 100 other chains, and the suite of CompilerServer with both Julias. In the two wide
+runs, the tree took 1,182 of 1,213 steps, and no program differs from that of a new process.
+
+**The stop.** A bar does not hold, and the comparison showed a fault of the holder. So T1 stops here. The replay
+runs again in step A7 of the plan of the apply, when the owner approves that plan.
 
 ### T2 Many edits in one worktree
 

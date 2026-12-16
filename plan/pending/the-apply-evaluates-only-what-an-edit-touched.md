@@ -55,6 +55,10 @@ the machine (`rules-2`, 2026-12-15). The last two rows come from the replay of T
 | W1, on a holder that took a commit with a new struct | 24.7 s | 11.3 s | 10.7 s | |
 | the commit `c1debf831`: a new struct and two new functions in a test file | 151.6 s | 12.0 s | 17.6 s | 117.5 s |
 
+**The real commits are worse than the edits of the study.** For the 17 commits of projectured that the replay
+took, the apply takes 26 s in the median, with a minimum of 6 s and a maximum of 150 s. The whole compiler
+child takes 32 s in the median. So the apply is about 80 % of it.
+
 The evaluation of the edit itself takes 0.1 to 0.3 s. 2 to 3 s of each apply is other work: 1.3 to 1.4 s of it
 reads the list of all expressions from 1,187 files again.
 
@@ -115,9 +119,10 @@ better. **A declaration changes one known thing with one name.** So the rule of 
 edit, with no end. The long-term design says the same: "no form changes an object that a form before it made"
 (section 13 of `an-agent-gets-a-cheap-cycle-and-a-user-gets-a-fast-application.md` in projectured-julia).
 
-**The replay of T1 measures the old sources.** 97 of its 100 commits are from before step 4 reached `main`.
-Four of its first seven states were refused. Each of the four names a loop that passes names between modules,
-or a loop with `@eval`. Two of them also have another reason: a new module, and the text at the top of a file.
+**The replay of T1 measured the old sources.** 97 of its 100 commits are from before step 4 reached `main`. It
+ended at state 38, with 21 states refused. 16 of the 21 were refused only because of loops at the top level. The
+other 5 have another reason: the docstring of a module (2), a new module in a test file, the text at the top of
+a test file, and a method that a later expression overwrites.
 
 ## 3. The design
 
@@ -160,14 +165,16 @@ holder of now. An edit works on these, and not on the whole program:
   it started the whole comparison a second time. A Julia that makes no record still needs it.
 - **D9. A loop gets a print of only its own definitions.** Today its print holds all names of the module
   around it. So an edit that adds a function to a test module makes the loop look different, and the edit is
-  refused. Two of the first seven states of the replay show this. I found the cause by a read of the code, and
-  A2 tests it.
+  refused. States 5 and 6 of the replay show this. I found the cause by a read of the code, and A2 tests it.
 - **D10. The test files follow the rule of the sources.** The guard also reads the files that a test package
   includes, and the 15 expressions change: a `const` before 12 globals, and 3 loops written out. This is work
   in projectured-julia, on a branch of its own. The steps before it do not wait for it.
 - **D11. The bar of T1 counts the sources of now.** The replay of T1 runs again with the new apply. A state that
   was refused only because of an expression that the rule removed counts apart, with its reason. The bar of
   80 % is for the other states. This changes a bar that the owner approved.
+- **D12. A file of changes carries the docstring of a module.** Today the edit is refused. 9 of the 100 commits of
+  the replay change such a docstring, because it lists the files of the module. The file already carries each
+  other docstring.
 
 **Not chosen:**
 
@@ -229,7 +236,8 @@ and names each one that differs (`RC_RECORD_CHECK`).
 ### A5 The rest of the apply
 
 The holder keeps the list of all expressions in memory, so the child reads only the changed files again. The
-comparison of the edit with the record looks only at the functions that the edit changed.
+comparison of the edit with the record looks only at the functions that the edit changed. The file of changes
+carries the docstring of a module (D12), with an edit of the small test for it.
 
 **The bar:** the apply takes at most 4 s for B1 and W1, 6 s for B2, and 8 s for W2, on 8 cores.
 
@@ -271,7 +279,8 @@ The work stops and I report, with no repair that this plan does not name, when:
 ## 7. Not in this plan
 
 - The packages of omnet. They follow the same rule with the same guard, and the tree takes them in a later plan.
-- A file that takes a new module, or the changed text at the top of a file. These refusals belong to T1.
+- A new module in a file that exists (1 of the 100 commits), and a changed text at the top of a test file. These
+  edits stay refused, and a whole build takes them.
 - The build of an image with `src/`. It uses the same apply, so it gets faster too, but this plan does not
   measure it.
 - A merge into `main` or a push. Each needs the word of the owner.
