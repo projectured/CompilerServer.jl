@@ -170,8 +170,7 @@ method that Base deleted).
 
 A build needs none of these changes. The tree of holders ([edit-to-result.md](edit-to-result.md))
 needs all of them. They are a chain of branches on top of `compiler-server-1.14`: 11 commits, 30
-files, 1,984 lines added and 76 removed. Each branch stands on the branch of the row above it. The
-last two are local.
+files, 1,984 lines added and 76 removed. Each branch stands on the branch of the row above it.
 
 | # | branch | head | lines | change | what happens without it |
 |---|---|---|---|---|---|
