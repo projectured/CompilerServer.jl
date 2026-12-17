@@ -461,8 +461,9 @@ end
 
 # The root and its running holder of the base `base`. A base that the root does not have starts from the newest one before
 # it. When no file carries the difference, a base that is newer than the root gets a new root. A child can also fail for a
-# reason that is not the edit, such as the end of its client, so the base gets a new root only after a second failure.
-# `client` is the file of the client that waits.
+# reason that is not the edit, such as a lack of memory, so the base gets a new root only after a second failure. `client` is
+# the file of the client that waits. When that file is gone, the client ended and its child with it, so the failure does not
+# count.
 function find_base!(tree::Tree, base::String, client::String)
     root = tree.root
     if root === nothing || !process_running(root.process)
@@ -480,8 +481,8 @@ function find_base!(tree::Tree, base::String, client::String)
             add_base!(tree, root, base, client)
         catch failure
             tree.host.is_newer(base, root.base) || rethrow()
-            if !(failure isa TreeRefusal || base in root.failed_bases)
-                push!(root.failed_bases, base)
+            if !(failure isa TreeRefusal || isfile(client) && base in root.failed_bases)
+                isfile(client) && push!(root.failed_bases, base)
                 rethrow()
             end
             say_in_tree(tree, "the base ", base, " needs a new root: ", sprint(showerror, failure))

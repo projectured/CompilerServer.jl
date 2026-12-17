@@ -276,7 +276,9 @@ function test_life_of_worktrees(work::TreeWork)
     @testset "a base whose child fails two times gets a new root" begin
         make_base(work, "5", [2, 6, 3, 10, 4]; inputs = "2")
         last_worktree = make_worktree(work, "last", [2, 6, 3, 10, 4, 1]; inputs = "2")
-        fail() = open_in_tree((opened, _) -> opened["status"], work, last_worktree, "5"; client = write_client(work; group = "/no-such-group"))
+        fail(client = write_client(work; group = "/no-such-group")) = open_in_tree((opened, _) -> opened["status"], work, last_worktree, "5"; client)
+        # The file of a client that ended is gone, and its failure does not count.
+        @test [fail(tempname(work.work)) for _ in 1:2] == ["refused", "refused"]
         @test fail() == "refused"
         @test last(read_state(work))["base"] == "4"
         @test fail() == "refused"
