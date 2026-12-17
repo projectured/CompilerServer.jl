@@ -1,6 +1,7 @@
 # Each need of the agentic cycle has an upstream item
 
-> **Status (2026-12-15):** in work. The owner asked for an issue or a pull request for each change
+> **Status (2026-12-17):** each need has an item, and each text is posted. The answers of the
+> maintainers are open, and this list follows them. The owner asked for an issue or a pull request for each change
 > that an efficient development cycle of coding agents needs. The owner posts each text.
 
 **Goal:** each need has an item in Julia or in Revise, so this package gets smaller. It can become
@@ -17,8 +18,8 @@ AI tool, because the contribution rules of Julia ask for it.
 | 1 | An edit compiles only the code that depends on it | Julia | [#65716](https://github.com/JuliaLang/julia/issues/65716) | posted |
 | 2 | Worktrees share package caches | Julia | [#65717](https://github.com/JuliaLang/julia/issues/65717) | posted |
 | 3 | An edit does not rebuild its whole package and each package above it | Julia | [#65735](https://github.com/JuliaLang/julia/issues/65735) | closed by vtjnash on 2026-12-16; upstream works on its own caches, see the notes |
-| 4 | Sessions of a large program share their memory, also when the code differs a little | Julia | issue to post | the draft is at the end of this file, not posted |
-| 5 | A clean process starts from a loaded and compiled state (`fork`, in a limited form) | Julia | issue to post | the draft is at the end of this file, not posted; post it after item 4 |
+| 4 | Sessions of a large program share their memory, also when the code differs a little | Julia | [#65792](https://github.com/JuliaLang/julia/issues/65792) | posted 2026-12-17 |
+| 5 | A clean process starts from a loaded and compiled state (`fork`, in a limited form) | Julia | [#65793](https://github.com/JuliaLang/julia/issues/65793) | posted 2026-12-17 |
 | 6 | The compiled code of a session survives the end of the session | Julia | [#65791](https://github.com/JuliaLang/julia/issues/65791) | posted 2026-12-17; [#65489](https://github.com/JuliaLang/julia/pull/65489) and [#65672](https://github.com/JuliaLang/julia/pull/65672) cover a part |
 | 7 | Worktrees share the object cache of the JIT, and an edit does not empty a part of it | Julia | [#65790](https://github.com/JuliaLang/julia/issues/65790) | posted 2026-12-17 |
 | 8 | A changed macro reaches the code that used it | Revise | [Revise #1173](https://github.com/timholy/Revise.jl/issues/1173), [#1174](https://github.com/timholy/Revise.jl/issues/1174) | both posted 2026-12-16; computed constants are refused ([#1163](https://github.com/timholy/Revise.jl/pull/1163), [#1168](https://github.com/timholy/Revise.jl/pull/1168)) |
@@ -293,7 +294,6 @@ is an estimate, not a measure.
   - Linux only at first.
   - The risk: the limited form can break when Julia changes, so it needs a small promise and a test
     in Julia, not only a patch.
-  - Post it after the issue of item 4, because that issue gives the reason.
 - **Item 5:** `jl_reinit_forked_child` of our branch was made for a JIT that writes through
   `/proc/self/mem`. On the nightly, the JIT code is in a shared memory file. There, a child and its
   parent overwrite the code of each other.
@@ -325,125 +325,3 @@ is an estimate, not a measure.
 ## What has no place upstream
 
 - The server that holds the processes and starts the runs.
-
-## Drafts that are ready to post
-
-### Item 4: the memory of many sessions
-
-Not posted yet (2026-12-16).
-
-**Title:** Each further session of a large program needs about 500 MB of its own, even when it loads the same files
-
-````markdown
-Two sessions that load the same large program share only a small part of their memory. This sets a limit to the number of coding agents that can work on one machine, because each agent has at least one session of its own.
-
-This script starts one session of CairoMakie, then four at the same time, and adds up their proportional set size (Pss), which counts a shared page only once:
-
-```bash
-mkdir sessions && cd sessions
-julia --project=. -e 'using Pkg; Pkg.add("CairoMakie")'
-cat > session.jl <<'END'
-using CairoMakie
-save("plot-$(getpid()).png", scatter(1:10, rand(10)))
-GC.gc()
-sleep(20)    # until all sessions are ready
-println(match(r"Pss:\s+(\d+)", read("/proc/self/smaps_rollup", String))[1])
-sleep(5)     # until all sessions printed their number
-END
-for n in 1 4; do
-    for i in $(seq $n); do julia --project=. session.jl & done |
-        awk -v n=$n '{ s += $1 } END { print n, "sessions:", int(s / 1024), "MB" }'
-done
-```
-
-With CairoMakie 0.15.17 on Linux:
-
-| | 1.14.0-beta2 | 1.15.0-DEV.1290 |
-| --- | --- | --- |
-| one session | 727 MB | 802 MB |
-| four sessions, the same files | 2,230 MB | 2,351 MB |
-| four sessions, each with another one-line edit in GeometryBasics | 2,379 MB | 2,475 MB |
-
-So a further session costs about 500 MB, and it makes little difference if the sessions run the same code or slightly different code. On the nightly, the 500 MB are:
-
-| | |
-| --- | --- |
-| anonymous memory of the process | 219 MB |
-| pages of the package images that the loader wrote to | 212 MB |
-| pages of the system image that the process wrote to | 64 MB |
-
-#64840 made most of the system image shareable. A fixed address for the package images alone would not do the same for them. I compared their pages in memory with the files: 210 of the 212 MB are pages that have a pointer into the same image, but almost all of them also have a pointer to the system image, or to a type, a method instance, a symbol or a function that gets its address when the process runs. With fixed addresses for all images, only 12 MB of the 212 MB would stay shared.
-
-A system image with CairoMakie inside shares more, but it takes minutes and much memory to build (#65762), and each edit makes it stale.
-
-Is there a plan to let sessions share the state after the load? The most direct way on Linux is that one process loads the program, and the sessions start as its children with `fork`. As a test of the limit, I forked an idle session three times: the four processes together have 860 MB, against 2,351 MB. This is not usable now, because Julia does not support `fork`, and a child crashes when it makes a plot. In #63152 the question was for a good reason to support it, and this would be mine. A limited form would be enough: the parent has one thread and only loads code. But another way to share the loaded state would solve the problem as well.
-
-Disclosure: I used a generative AI tool (Claude) for the measurements and this text.
-````
-
-### Item 5: a limited form of fork
-
-Not posted yet (2026-12-16). Post it after item 4, and then add the number of that issue to the first paragraph.
-
-**Title:** Feature request: a limited `fork`, to start clean sessions from a process that already loaded the program
-
-`````markdown
-A coding agent makes a small edit, runs something in a clean process, and does this many times in an hour, often in several worktrees at once. Each run loads the same large program again. After an edit in a low-level package, it first precompiles that package and every package above it (#65735). With `fork`, one process could load the program once, and each run could start as its child: with all the compiled code, and with shared memory for everything that the run does not change.
-
-General support for `fork` was declined in #8295, and in #63152 the question was for a good reason to support it. This is my reason, and I only ask for a limited form.
-
-I tried it with CairoMakie and a prototype. There are four processes, and each one saves a plot. In the last two rows, three of them have a one-line edit of `widths`, `maximum` or `minimum` of a `Rect` in GeometryBasics:
-
-| | four sessions, 1.14.0-beta2 | one session and three children, prototype on 1.14 |
-| --- | --- | --- |
-| same code: until the plot is saved | 2 s | 0.05 s |
-| same code: memory of all four (sum of Pss) | 2,241 MB | 1,216 MB |
-| edited code: until the plot is saved | about 70 s | 1.6 to 2.5 s |
-| edited code: memory of all four (sum of Pss) | 2,360 MB | 1,756 MB |
-
-A child applies its edit with `eval`, as Revise does. One long session with Revise is as fast, but there the runs share their state and have to wait for each other.
-
-Without changes in Julia, a child can run code that is already compiled, but it is not safe to compile in it. In this script, the parent and its child each compile 300 functions and check the results:
-
-```julia
-work(n) = all(k -> Base.invokelatest(eval(:(x -> x + $(1000n + k))), 1) == 1 + 1000n + k, 1:300)
-
-function main()
-    work(1)
-    pid = ccall(:fork, Cint, ())
-    ok = try work(pid == 0 ? 2 : 3) catch; false end
-    pid == 0 && ccall(:_exit, Cvoid, (Cint,), ok ? 0 : 1)
-    status = Ref{Cint}()
-    ccall(:waitpid, Cint, (Cint, Ptr{Cint}, Cint), pid, status, 0)
-    println("parent: ", ok ? "correct" : "wrong", ", child: ", status[] == 0 ? "correct" : "wrong")
-end
-main()
-```
-
-I ran it 40 times with `JULIA_OBJCACHE=0 julia -t1,0 --gcthreads=1 fork.jl` on Linux x86_64:
-
-| | 1.14.0-beta2 | 1.15.0-DEV.1290 |
-| --- | --- | --- |
-| both correct | 0 | 22 |
-| child wrong | 39 | 10 |
-| parent wrong | 0 | 8 |
-| both wrong | 1 | 0 |
-
-On 1.14.0-beta2, the child still writes its machine code through the `/proc/self/mem` file of its parent. On the nightly, both processes write their machine code into the same shared memory file. The child also shares the files of the event loop with its parent, it has the same random numbers as its siblings, and it has no way to start threads.
-
-The limited form that I have in mind:
-
-- It works on Linux only, and the documentation says so.
-- The parent has one Julia thread and one GC thread. It only loads packages, compiles code and forks. Otherwise the call gives an error.
-- The child first gets its own event loop, signal handling, JIT memory and random seeds. Then it can start its threads, and from there it is a normal session.
-
-The prototype does this for 1.14 in [212 lines](https://github.com/levy/julia/commit/c5bf1d88c4e351b7066e0e5e4fdfd0479ce9fd8c). In a stress test, 1,000 of 1,000 children ran tasks on four threads without an error. There are three open points:
-
-- It does not cover the shared memory file that the JIT uses on master. That needs another solution.
-- The parent still has a few threads that do not run Julia code, for example for signals and OpenBLAS. A lock that one of them holds at the moment of the `fork` stays locked in the child.
-- A full collection in a child writes to pages that it shares with the parent. With a function like `gc.freeze()` of CPython (see my comment in #56646), the 1,216 MB become 924 MB, and the 1,756 MB become 1,480 MB.
-
-Would such a limited form be acceptable, with a test for it in CI? Or is there a better way to start a clean session from a program that is already loaded?
-
-Disclosure: I used a generative AI tool (Claude) for the prototype, the measurements and this text.
-`````
