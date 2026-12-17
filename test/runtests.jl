@@ -1775,6 +1775,23 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             """)
         @test readchomp(setenv(`$julia $counter_loader $out`, env)) == "1"
         @test readchomp(setenv(`$julia $counter_loader $(joinpath(dir, "body"))`, env)) == "0"
+        # The closures of a function that a file carries keep their names: the
+        # next method of that function gives its closures other names, and the
+        # code of the method of the file stays valid.
+        closure_loader = joinpath(dir, "load_closure.jl")
+        write(closure_loader, """
+            using CompilerServer, ChangesApp
+            CompilerServer.changes_load(ARGS[1])
+            closures() = Dict(name => getglobal(ChangesApp, name) for name in names(ChangesApp; all = true)
+                              if startswith(String(name), "#f##"))
+            before = Base.invokelatest(closures)
+            first_result = Base.invokelatest(ChangesApp.f, 1)
+            Core.eval(ChangesApp, :(f(x::String) = sum(y -> y * length(x), (10, 1))))
+            after = Base.invokelatest(closures)
+            print(length(before), " ", length(after), " ", all(name -> after[name] === before[name], keys(before)), " ",
+                  first_result, " ", Base.invokelatest(ChangesApp.f, 1), " ", Base.invokelatest(ChangesApp.f, "ab"))
+            """)
+        @test readchomp(setenv(`$julia $closure_loader $(joinpath(dir, "closure"))`, env)) == "1 2 true 12 12 22"
         # A file names the first image that it belongs to (here: none). The
         # program refuses a file of another image before it restores it.
         out = joinpath(dir, "body")

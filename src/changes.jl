@@ -1369,15 +1369,32 @@ const CHANGES_GARBAGE_LIMIT = 16 * 1024 * 1024
 # keeps the pages of its garbage. A holder pays for them with memory of its own.
 changes_collect_garbage!() = (Base.gc_num().allocd > CHANGES_GARBAGE_LIMIT && GC.gc(false); nothing)
 
+# Take the number of the generated name `name` in the module `mod`. Julia gives
+# the type of a closure in the function `f` the name `#f##N` or `#g#f##N`, where
+# `N` is the smallest number with no binding `f##N` in the module, and it makes
+# that binding, which gets no value. A file of changes carries the type and not
+# that binding. With no such binding, the next definition of `f` gives its
+# closures the names of those of the file. Each name then gets a new meaning, and
+# a method of the file that makes such a closure makes the new one.
+function changes_reserve_name!(mod::Module, name::Symbol)
+    text = String(name)
+    startswith(text, '#') || return nothing
+    for taken in eachmatch(r"[^#]+##[0-9]+", text)
+        convert(Core.Binding, GlobalRef(mod, Symbol(taken.match)))
+    end
+    return nothing
+end
+
 """
     changes_install!(mod::Module)
 
 Do again, in the program that restored the module `mod` of a file of changes,
 what the data of the module lists: move the counter of the generated names of
 each module forward, delete the methods, give each module its new used
-modules, give each name its new meaning, remove the names, show each name as
-its module shows it now, move the methods, take the docstrings that left out
-of the stores of their modules, and put the new docstrings in.
+modules, give each name its new meaning, take the numbers of the names of the
+closures (`changes_reserve_name!`), remove the names, show each name as its
+module shows it now, move the methods, take the docstrings that left out of the
+stores of their modules, and put the new docstrings in.
 
 A name gets its meaning with the stock replace of a binding, which makes the
 code that read the old meaning invalid. The code of the file was compiled with
@@ -1439,6 +1456,7 @@ function changes_install!(mod::Module)
             end
             now = Base.isexported(m, name) ? :export : Base.ispublic(m, name) ? :public : :none
             now === visibility || Base.set_binding_visibility!(m, name, visibility)
+            changes_reserve_name!(m, name)
             changes_collect_garbage!()
         end
         for entry in removals
