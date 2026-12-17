@@ -632,6 +632,47 @@ says where the sources of a commit are, how a process enters a sandbox, and how 
 first request, a new worktree, a new commit, an older commit, a worktree that leaves, a tree that starts again, other
 inputs, short memory, a holder that ends, a child that fails, a source that does not parse, and calls of a client.
 
+#### T4: the runs on projectured (2026-12-17)
+
+**A part of the suite, from a machine with no tree to the result: 73 s.** The tree started, the root loaded its packages
+(52 s, with the package files on the disk), and the part ran. With no package files it was 148 s.
+
+**Two worktrees, 20 requests each, at the same time** (point 3). Before each request, the worktree got an edit of its own: a
+function of the kernel and a test part with a mark that no other state has. The part checked the mark in the program and in the
+file on the disk. **40 of 40 requests were right.** A request took 26.3 s in the median (14.2 to 35.4 s), with 3 cores at a
+machine load of 36.
+
+**A run before a land: both suites, 398 parts, in 85 s** with 8 cores and a peak of 4.8 GB, at `56c67257a`. Three parts did not
+pass. Two have a cause that is not the tree: `test_supervised_runs` (no watches of files are left on this machine; the normal run
+has the same 10 failures) and `test_task_list_pane` (the race of T3). The third one was a fault of the tree, below.
+
+**What these runs changed:**
+
+- **A fork gives up its capabilities in the sandbox** (`c4d2366`). `test_filesystem_document` makes a folder that its mode
+  closes, and the fork could read it: a process that enters a user namespace gets all capabilities there. T3 did not see this,
+  because its root ran inside a sandbox of `bwrap`. The test of the holder has a check now.
+- **A client does not wait for work that no client waits for** (`282cecb`). At first, a request waited for the compiler child of
+  the base, up to 3 minutes. Now the lock of the tree is free during such a compile, and its file is loaded after the client left.
+- **The inference runs in the world of the compiler** (`cd46152`). In the newest world, each child compiled a part of the compiler
+  itself again. The inference of a small edit takes 0.2 s in place of 3.4 s, and the whole child 4.8 to 5.2 s in place of 8.3 s.
+- **The job of the tree has 8 GB, and 14 GB only during a child that no client waits for** (`40c2b53`). The tree asks `bounded-run`
+  for the room before such a child, and gives it back after it. With no room, the work waits.
+- **When the job of the tree can not start, the client says why** and goes to the workers. This happened one time for real.
+- **A part that the kernel ended for the memory of the job runs one more time,** after the others, as in the normal run. Ten parts
+  that compiled at the same time in a job of 5 GB showed it.
+- **A client waits for a tree that another client starts at the same moment.** In the first run of T5, three clients started
+  the tree together, and two of them went to the workers.
+
+**What is slow:** the first compile of 70,000 calls for a new root. It took 32 minutes beside the work of other sessions and some
+requests. A part that comes in this time compiles what it calls: `test_link` took 137 s.
+
+**What is slower than today: the first whole run on a machine that has no lists of calls.** The tree learns the calls from the runs.
+With no lists, each fork compiles all that its part calls, and no fork shares that code: 389 parts took 55 minutes with 8 workers
+(3 h 56 min of processor time), and 14 of them ran a second time for the memory. The normal run takes 13 to 16 minutes, because
+the parts of one worker share its code. Then the tree compiled the calls in 11.6 minutes. This happens one time for a machine.
+
+**The tree starts again from its files in 49 s** (the root of T5, with 26 files of the base and 68,000 calls).
+
 ### T5 The final measure
 
 1. Today and the tree, on the same machine and the same day, with `main` of that day: three
