@@ -1,11 +1,11 @@
 # The tree of holders runs the tests of the kernel and the platform
 
-> **Status (2026-12-16): approved by the owner on 2026-12-15 ("yes, implement the plan"). T1 stopped three times
+> **Status (2026-12-17): done. Approved by the owner on 2026-12-15 ("yes, implement the plan"). T1 stopped three times
 > by section 5. The faults of the first stop are repaired by the plan of the complete record. The owner
 > approved the rule of the second stop, and gave a second rule for a new recursion ("yes, write the
 > rule and continue with T1"). The third stop was the first replay, which lost the bar of 80 %, mostly because
 > of loops that `main` of projectured no longer has. The replay with the new apply holds the bar, so T1 is done.
-> T2 and T3 are done. T4 is in work.**
+> T2 to T5 are done: the bar of T5 holds in each measure.**
 
 The map is [edit-to-result.md](../../documentation/design/edit-to-result.md). It says which process
 does each step from a saved edit to a test result, and what is missing. This plan builds what is
@@ -685,6 +685,81 @@ rest and at its peak, and the processor time. **The bar** is that of section 1.
 
 Then the tour, the map and the study name the product, this plan goes to `plan/done/`, and the
 scripts of the probe that the product replaced leave the study.
+
+#### T5: the rules of the measure (2026-12-17)
+
+- **The base is `48e85a7aa`, and the ten edits are the states 67 to 76 of the replay.** A file of changes carries each of them.
+  `main` of the day has other code, so the newest commits have a count of their own, below.
+- **After each edit, each of the three worktrees runs 10 to 21 parts at the same time:** the ten parts of the sample of the study, and
+  each part of the test files that the edit changed. 60 s later comes the next edit.
+- **Today** is one `--stay` session for each worktree. Each session and each client has 4 cores; in the first run of the tree a client
+  had 6. With more, three worktrees do not fit beside the work of other sessions. The sessions stop before the land runs, because they
+  hold the cores that a land run needs. So the memory of today has no session in it during the land runs, and the memory of the tree has
+  all its holders.
+- **The sessions poll the files** (`JULIA_REVISE_POLL=1`), and the 12 s after each edit in which Revise sees it do not count. VS Code
+  holds 65,307 of the 65,536 file watches of the machine. With no watch, a session runs the old code and still says that it applied
+  the changes. The first run of today had this fault and does not count.
+- **Both ways start with the package files on the disk.** The tree also has the recorded calls of one whole run, compiled in the base.
+
+#### T5: the results (2026-12-17)
+
+**The bar holds: the tree is better in each measure, in both runs.**
+
+| Measure | Today, run 1 | Today, run 2 | Tree, run 1 | Tree, run 2 |
+| --- | --- | --- | --- | --- |
+| edit to last result, median of 30 | 116 s | 111 s | 23 s | 23 s |
+| the longest | 277 s | 168 s | 54 s | 53 s |
+| land run, three worktrees | 805, 1,054, 988 s | 656, 665, 640 s | 143, 130, 126 s | 101, 98, 93 s |
+| Pss at rest, at the base | 7,521 MB | 10,008 MB | 3,054 MB | 3,480 MB |
+| Pss at rest, after ten edits | 14,491 MB | 14,320 MB | 4,633 MB | 4,387 MB |
+| peak of Pss in the ten edits | 17,599 MB | 16,074 MB | 9,981 MB | 8,298 MB |
+| peak of Pss in the land runs | 14,514 MB | 14,970 MB | 10,008 MB | 10,653 MB |
+| processor time of the ten edits | 4,632 s | 4,068 s | 1,724 s | 1,516 s |
+| processor time of a land run, median | 2,251 s | 2,339 s | 316 s | 251 s |
+
+- Revise applied 3 of the 10 edits. For the 7 others, the session loaded its packages again. For the 3, the median is 48 s today and
+  26 s in the tree.
+- In one edit (`dd2a10d2f`), two sessions of the second run took 41 and 43 s, and the tree took 45 to 49 s in its first run and 25 s in
+  its second one.
+- Each of the 60 requests gave the same counts in both ways. In the land runs, 386 to 389 of 390 parts did. The others:
+
+| Part | What differs | Cause |
+| --- | --- | --- |
+| `test_build_editor`, each run | one check is skipped | the root has both test packages |
+| `test_supervised_runs`, 5 of 6 runs | 3 checks fail today, 4 in the tree (3 in one run) | no file watches on this machine |
+| `test_task_execution` one time, `test_task_group_verbs` two times, of 6 runs | a stop directly after the start of a program is lost, and the test waits 30 s | a race of the stop of a task in projectured. Code that is compiled already makes it more frequent |
+| `test_kernel_frame_guards` one time of 6 | the ratio of two frame times is 42 and 52, and the bound is 3 | the check compares the shortest frame of a burst of 10,000 operations with that of a burst of 100. In this run, no frame of the large burst was short |
+
+#### T5: the newest commits of `main` (2026-12-17)
+
+The ten edits are easy ones, so I also asked for the newest commits of `main`, each one as a new base, with no recorded calls: the 21
+commits of 10 to 17 December that change a source or a test. The time is that of the apply, the keep and the load. **This count found three faults, and all are repaired:**
+
+- **A commit that stopped the trial with an error gave the status `failed`, and only a refused base gets a new root** (`78237f99f`). Each
+  worktree of such a commit would go on without the tree. A stopped trial is a refusal now, and a base whose child failed two times for
+  another reason gets a new root too (`14c77e7`).
+- **Each evaluated `using` looked up each name of each expression of its module again** (`8888e95`). All test files of the platform are in
+  one module, so one `using` took 2 s, and a changed `export` evaluates 18 of them. `c7f45848f` (10 files) took 51 s as the first edit of a
+  root, and 17 s after the repair. The newest commit (97 files) did not end in 900 s before the repair.
+- **A load of a file lost the numbers of the closure names** (`8263b57`). Julia names the type of a closure in the function `f` with the
+  smallest number `N` that has no binding `f##N` in the module, and it makes that binding. A file carries the type and not the binding. So
+  the next definition of `f` gave its closures the names of those of the file. This gave a **wrong result** in the new test: `f(1)` gave 10
+  and not 12 after a new method of `f`. The apply of an edit sees the new meaning of such a name and evaluates the other definition again,
+  so the apply was correct, but it looked through all methods one time for each name: 113 times for `test_task_views`, 33 s. After other
+  files, `c7f45848f` took 103 to 111 s, and it takes 18 s now.
+
+The last count, with all three repairs:
+
+| | Commits | Time |
+| --- | --- | --- |
+| A file of changes carries it | 18 of 21 | median 36 s; 10 s or less for 7; 22 to 75 s for 7; 102, 162, 182 and 262 s for 4 |
+| A new root | 3 of 21 (`d52268c98`, `78237f99f`, `fd5271c8c`) | 66, 222 and 141 s |
+| No answer | none | |
+
+Other sessions used the machine during this count (a load of 17 to 41 on 32 cores), and the same commit took up to 1.6 times as long as in a
+quieter hour. So these times are upper values and no measure of the repairs. Three of the four slowest commits are wide: `2c01c3d70` has 198
+Julia files, `b7de62806` 97 and `a4194d15b` 93. In one apply of `2c01c3d70`, the trial took 60 of 118 s, and 25 s of it was one step:
+the compare of the 494 values that can change in place, 218 times. I did not change this step. It is the first candidate of a next plan.
 
 ## 5. The stop
 

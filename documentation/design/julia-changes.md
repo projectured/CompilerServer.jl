@@ -28,6 +28,7 @@ The groups:
 3. **Not needed now**.
 4. **Not written yet**: changes that are planned or proposed, with their group.
 5. **Tools**: aids for the work on the other groups; not for upstream.
+6. **The tree of holders**: a build does not need them, and the tree does.
 
 The lines of a change are the added lines of its commits. A later commit replaces
 some lines of an earlier one, so the sum (2,508) is above the net count. All
@@ -164,6 +165,29 @@ rebuilds. For a build of the code of the store to make no part, the writer
 compiles 17 of the 32,198 functions of the executable itself: their part can
 serve no build (a literal object with no key, a type of a module with no path, a
 method that Base deleted).
+
+## 6. The tree of holders
+
+A build needs none of these changes. The tree of holders ([edit-to-result.md](edit-to-result.md))
+needs all of them. They are a chain of branches on top of `compiler-server-1.14`: 11 commits, 30
+files, 1,984 lines added and 76 removed. Each branch stands on the branch of the row above it. The
+last two are local.
+
+| # | branch | head | lines | change | what happens without it |
+|---|---|---|---|---|---|
+| 24 | `gc-freeze` | `81d2aa02fb` | 142 | A full collection marks each live object of the process as old for ever (`jl_gc_freeze`), and no later collection writes it. | The first full collection of each fork copies the heap of its holder. |
+| 25 | `fork-threads` | `c5bf1d88c4` | 212 | A child of `fork` gets its own files for the event loop and for the code of the JIT, its own signal thread, and threads (`jl_reinit_forked_child`, `jl_start_more_threads`). | A fork can not wait, start a program, or use threads. |
+| 26 | `read-trace` | `7affc5401f` | 344 | A code instance records each callee from which it took more than the summary. An image keeps the inferred code of each instance that a request names. | The compiler child must compile each caller of a changed function again. |
+| 27 | `current-code` | `579d3af441` | 194 | A call of the current world never runs the body of a replaced method. | Kept code can run an old body. |
+| 28 | `atomic-copies` | `54856e2c7e` | 201 | The record names each callee that LLVM can copy through an atomic operation. | Kept code can hold a copy of an old body. |
+| 29 | `generated-bodies` | `161b4589bd` | 215 | The record holds what each run of a generator gave. | Kept code can hold the result of an old generator. |
+| 30 | `image-levels` | `42d934bcb5` | 218 | Each function of an image gets its own level of optimization. | The code of the tests compiles at the level of the program, and an edit takes about 4 s more. |
+| 31 | `definition-places` | `a69a2d6078` | 163 | A method knows the file and the line of the top-level expression that defined it. | A holder that loaded package files can not delete the methods of an expression that left a file. |
+| 32 | `complete-record` | `20982d1bc3` | 352 | The record names each global that the inference read, and a caller in a recursion names the code whose facts it used. | Kept code can stand on an old value of a global, or on an old fact of a recursion. |
+
+Rows 26 to 30 and row 32 have tests in the Julia tree (`test/precompile.jl`, `test/worlds.jl`,
+`Compiler/test/inference.jl`, `Compiler/test/invalidation.jl`). Rows 24, 25 and 31 have none there:
+the tests of the holder in this repository run them.
 
 ## Open points for upstream
 
