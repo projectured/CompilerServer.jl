@@ -103,9 +103,8 @@ function stop_test_tree(work::TreeWork, tree::Task)
 end
 
 # The file of a client: what its forks take (`CompilerServer.take_client!`).
-function write_client(work::TreeWork; input::String = "", variable::String = "")
+function write_client(work::TreeWork; input::String = "", variable::String = "", group::String = String(readchomp(`sed -n s,^0::,,p /proc/self/cgroup`)))
     file = tempname(work.work)
-    group = readchomp(`sed -n s,^0::,,p /proc/self/cgroup`)
     cpus = match(r"Cpus_allowed_list:\s+(\S+)", read("/proc/self/status", String))[1]
     write(file, string("group\t/sys/fs/cgroup", group, "\ncpus\t", first(split(cpus, r"[-,]")), "\nheap\t", 2^30, "\n",
                        isempty(input) ? "" : "input\t$input\n", "env\tHOLDER_TEST_VARIABLE\t", escape_string(variable), "\n"))
@@ -113,10 +112,10 @@ function write_client(work::TreeWork; input::String = "", variable::String = "")
 end
 
 # Open the worktree `folder` as a client does, run `work_in` with the words of the answer, and leave.
-function open_in_tree(work_in, work::TreeWork, folder::String, base::String)
+function open_in_tree(work_in, work::TreeWork, folder::String, base::String; client::String = write_client(work))
     connection = connect(joinpath(find_store(work), "tree.socket"))
     try
-        println(connection, "open\t", folder, '\t', base, '\t', write_client(work))
+        println(connection, "open\t", folder, '\t', base, '\t', client)
         return work_in(read_words(readline(connection)), connection)
     finally
         close(connection)
@@ -230,6 +229,16 @@ function test_life_of_worktrees(work::TreeWork)
         write_folder(work, broken, [2, 6, 14])
         test_worktree(work, broken, "2")
     end
+    @testset "an edit that stops its trial" begin
+        early = make_worktree(work, "early", [2, 6])
+        # In a new process, no function `report` is there yet.
+        write(joinpath(early, LOOP), string(work.texts[LOOP], "\nconst IS_EARLY = isdefined(@__MODULE__, :report) ? error(\"too late\") : true\n"))
+        open_in_tree(work, early, "2") do opened, _
+            @test opened["status"] == "refused"
+            @test occursin("its trial stopped: too late", opened["reason"])
+        end
+        rm(early; recursive = true)
+    end
     @testset "a holder ends with no request" begin
         pid = open_in_tree((opened, _) -> read_words(ask_line(opened["socket"], "memory"))["pid"], work, first_worktree, "2")
         run(`kill -9 $pid`)
@@ -258,6 +267,21 @@ function test_life_of_worktrees(work::TreeWork)
         @test last(read_state(work))["base"] == "3"
         @test open_in_tree((opened, _) -> opened["status"], work, first_worktree, "2") == "refused"
         test_later(_ -> count(startswith('r'), filter(name -> isdir(joinpath(find_store(work), name)), readdir(find_store(work)))) == 1, work)
+    end
+    @testset "a base that no file carries gets a new root" begin
+        make_base(work, "4", [2, 6, 3, 10]; inputs = "2")
+        test_worktree(work, make_worktree(work, "later", [2, 6, 3, 10, 1]; inputs = "2"), "4")
+        @test last(read_state(work))["base"] == "4"
+    end
+    @testset "a base whose child fails two times gets a new root" begin
+        make_base(work, "5", [2, 6, 3, 10, 4]; inputs = "2")
+        last_worktree = make_worktree(work, "last", [2, 6, 3, 10, 4, 1]; inputs = "2")
+        fail() = open_in_tree((opened, _) -> opened["status"], work, last_worktree, "5"; client = write_client(work; group = "/no-such-group"))
+        @test fail() == "refused"
+        @test last(read_state(work))["base"] == "4"
+        @test fail() == "refused"
+        @test last(read_state(work))["base"] == "5"
+        test_worktree(work, last_worktree, "5")
     end
     stop_test_tree(work, tree)
     return nothing

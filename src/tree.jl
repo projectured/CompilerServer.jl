@@ -109,6 +109,7 @@ mutable struct TreeRoot
     const bases::Vector{TreeHolder}              # the newest one last
     const worktrees::Dict{String, TreeHolder}
     const lists::Set{String}
+    const failed_bases::Set{String}              # the bases whose child failed one time
     new_calls::Int
     count::Int                                   # the number in the name of the newest holder or file
 end
@@ -422,7 +423,7 @@ function start_root!(tree::Tree, base::String)
         foreach(file -> occursin(r"^h\d+\.toml$", file) && rm(joinpath(folder, file)), readdir(folder))
         rm(joinpath(folder, "files"); recursive = true, force = true)
     end
-    root = TreeRoot(base, tree.host.read_inputs(tree.host.open_base(base)), folder, process, TreeHolder[], Dict{String, TreeHolder}(), Set{String}(), 0, 0)
+    root = TreeRoot(base, tree.host.read_inputs(tree.host.open_base(base)), folder, process, TreeHolder[], Dict{String, TreeHolder}(), Set{String}(), Set{String}(), 0, 0)
     read_holders!(root)
     if isempty(root.bases)
         holder = make_holder!(root, base, tree.host.open_base(base), nothing)
@@ -457,8 +458,9 @@ function retire_root!(tree::Tree, root::TreeRoot)
 end
 
 # The root and its running holder of the base `base`. A base that the root does not have starts from the newest one before
-# it. When no file carries the difference, a base that is newer than the root gets a new root. `client` is the file of the
-# client that waits.
+# it. When no file carries the difference, a base that is newer than the root gets a new root. A child can also fail for a
+# reason that is not the edit, such as the end of its client, so the base gets a new root only after a second failure.
+# `client` is the file of the client that waits.
 function find_base!(tree::Tree, base::String, client::String)
     root = tree.root
     if root === nothing || !process_running(root.process)
@@ -475,8 +477,12 @@ function find_base!(tree::Tree, base::String, client::String)
         holder = try
             add_base!(tree, root, base, client)
         catch failure
-            failure isa TreeRefusal && tree.host.is_newer(base, root.base) || rethrow()
-            say_in_tree(tree, "the base ", base, " needs a new root: ", failure.reason)
+            tree.host.is_newer(base, root.base) || rethrow()
+            if !(failure isa TreeRefusal || base in root.failed_bases)
+                push!(root.failed_bases, base)
+                rethrow()
+            end
+            say_in_tree(tree, "the base ", base, " needs a new root: ", sprint(showerror, failure))
             retired = root
             root = start_root!(tree, base)
             errormonitor(@async retire_root!(tree, retired))

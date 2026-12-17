@@ -1383,6 +1383,13 @@ struct RcRefusal <: Exception
     path::String
 end
 
+# The trial of an edit stopped with an error, so the program does not take the edit. The heap is untouched.
+struct RcTrialStop <: Exception
+    reason::String
+end
+
+Base.showerror(io::IO, stop::RcTrialStop) = print(io, stop.reason)
+
 function rc_stop(refusals, refusal_out)
     for reason in refusals
         println("rc: refuse ", reason)
@@ -2525,7 +2532,7 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
         # D4: the trial evaluated the edit in a copy and stopped. The process
         # evaluated nothing of the edit, so it is as before the request.
         stopped === nothing ||
-            error("rc: the edit is not applied, because its trial stopped: ", stopped, "; see ", replay_log)
+            throw(RcTrialStop(string("rc: the edit is not applied, because its trial stopped: ", stopped, "; see ", replay_log)))
     end
     # The apply. The removals first, then the queue in the load order, with the
     # dependents that each evaluation reveals. From here the process holds a

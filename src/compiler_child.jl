@@ -372,7 +372,7 @@ function run_compiler_child(holder::Holder, out::String, no_sandbox::String, cli
         write_changes!(holder, out, names, facts)
     catch failure
         println("the compiler child failed: ", sprint(showerror, failure, catch_backtrace()))
-        ChildAnswer(failure isa SourceDiff.UnparsedSource ? :refused : :failed, show_failure(failure))
+        ChildAnswer(failure isa Union{SourceDiff.UnparsedSource, RcTrialStop} ? :refused : :failed, show_failure(failure))
     end
     write(joinpath(out, CHILD_FACTS), show_facts(facts) * "\n")
     write(joinpath(out, CHILD_STATUS), string(answer.status, '\t', replace(answer.reason, r"\s+" => " "), '\n'))
