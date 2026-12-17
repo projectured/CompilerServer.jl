@@ -436,6 +436,7 @@ function run_in_worktree(tree::TestTree, holder::String, worktree::Worktree, on:
     get(answer, "exit", "") == "0" || return [string("the fork failed: ", show_words(answer), "\n", read(copied * ".log", String))]
     read(copied) == read(joinpath(worktree.folder, LOW)) || push!(faults, "a fork did not read the source of its worktree")
     read(copied * ".devices", String) == "lo" || push!(faults, "a fork in a sandbox with no network has a device")
+    read(copied * ".closed", String) == "closed" || push!(faults, "a fork in a sandbox reads a folder that its mode closes")
     program, stale = read_holder(tree, holder, sandbox)
     isempty(stale) || push!(faults, string("a record names no valid code: ", first(stale)))
     lock(tree.writes) do

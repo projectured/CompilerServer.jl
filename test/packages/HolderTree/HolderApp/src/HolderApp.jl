@@ -31,12 +31,22 @@ end
     copy_source(file)
 
 Copy the source of `HolderLow` that this process reads to `file`, and write the names of the network devices
-of this process into `file` with `.devices`.
+of this process into `file` with `.devices`. The file with `.closed` says whether this process can read a folder
+that its mode closes.
 """
 function copy_source(file::String)
     write(file, read(joinpath(pkgdir(HolderLow), "src", "HolderLow.jl")))
     devices = [strip(first(split(line, ':'))) for line in readlines("/proc/self/net/dev")[3:end]]
     write(file * ".devices", join(devices, ' '))
+    closed = mkdir(file * ".folder"; mode = 0o000)
+    can_read = try
+        readdir(closed)
+        true
+    catch failure
+        failure isa Base.IOError || rethrow()
+        false
+    end
+    write(file * ".closed", can_read ? "read" : "closed")
     return 0
 end
 

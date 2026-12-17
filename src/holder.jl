@@ -56,6 +56,9 @@
 const HOLDER_CLONE_NEWUSER = Cint(0x10000000)
 const HOLDER_CLONE_NEWNS = Cint(0x00020000)
 const HOLDER_CLONE_NEWNET = Cint(0x40000000)
+const HOLDER_PR_CAPBSET_DROP = Cint(24)
+const HOLDER_PR_SET_NO_NEW_PRIVS = Cint(38)
+const HOLDER_CAPABILITY_VERSION = 0x20080522     # _LINUX_CAPABILITY_VERSION_3
 const HOLDER_O_WRONLY = Cint(1)
 const HOLDER_O_CREAT = Cint(0o100)
 const HOLDER_O_TRUNC = Cint(0o1000)
@@ -173,8 +176,22 @@ function enter_sandbox!(pid::Integer, folder::String)
         ccall(:close, Cint, (Cint,), fd)
         answer == 0 || return string("the fork can not enter the ", name, " namespace of the process ", pid, ": ", reason)
     end
+    reason = drop_capabilities!()
+    isempty(reason) || return reason
     answer = ccall(:chdir, Cint, (Cstring,), folder)
     return answer == 0 ? "" : string("the fork can not enter the folder ", folder, ": ", Libc.strerror())
+end
+
+# Give up each capability, as a program in the sandbox has none. A process that enters a user namespace gets all of
+# them there, and could then read a folder that its mode closes. Answers why the fork still has them, or "".
+function drop_capabilities!()
+    for capability in 0:63
+        (@ccall prctl(HOLDER_PR_CAPBSET_DROP::Cint; capability::Culong)::Cint) == 0 || break
+    end
+    header, none = UInt32[HOLDER_CAPABILITY_VERSION, 0], zeros(UInt32, 6)
+    ccall(:capset, Cint, (Ptr{UInt32}, Ptr{UInt32}), header, none) == 0 || return string("the fork keeps its capabilities: ", Libc.strerror())
+    @ccall prctl(HOLDER_PR_SET_NO_NEW_PRIVS::Cint; 1::Culong, 0::Culong, 0::Culong, 0::Culong)::Cint
+    return ""
 end
 
 # The process number of the sandbox and the file of the client of the word PLACE of a request.
