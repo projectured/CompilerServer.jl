@@ -33,7 +33,8 @@
 #
 # The work that no client waits for runs when there is no client: the code of the recorded calls for the newest base,
 # the calls that the forks of a client compiled, a new holder in the place of one that has too much memory alone,
-# and the end of what nobody uses.
+# and the end of what nobody uses. A client that comes does not wait for it: such a compile works beside the client, and its
+# file is loaded when the client left.
 
 using Sockets: Sockets
 
@@ -88,7 +89,7 @@ mutable struct TreeHolder
     is_prepared::Bool
     is_running::Bool
     sandbox::Union{Tuple{Base.Process, Int}, Nothing}
-    client::String                               # the file of the client that waits for this holder, or ""
+    client::Union{String, Nothing}               # the file of the client that waits for this holder ("" for no file), or nothing
     alone_kb::Int
     leases::Int                                  # the clients that use this holder or one below it
     used::Float64
@@ -117,6 +118,7 @@ mutable struct Tree
     const lock::ReentrantLock                    # for `root` and the tables of the holders
     const worktree_locks::Dict{String, ReentrantLock}
     clients::Int                                 # the clients that have a holder or wait for one
+    additions::Int                               # how many times clients added calls
     is_stopping::Bool
 end
 
@@ -201,7 +203,7 @@ function read_holders!(root::TreeRoot)
     holders = Dict{String, TreeHolder}()
     for (name, state) in states
         holders[name] = TreeHolder(name, state["key"], state["folder"], nothing, state["parent_files"], String[state["files"]...],
-                                   Set{String}(state["lists"]), state["is_prepared"], false, nothing, "", 0, 0, 0.0)
+                                   Set{String}(state["lists"]), state["is_prepared"], false, nothing, nothing, 0, 0, 0.0)
     end
     for (name, holder) in holders
         isempty(states[name]["parent"]) || (holder.parent = holders[states[name]["parent"]])
@@ -226,7 +228,7 @@ fits_parent(holder::TreeHolder) = isempty(holder.files) || holder.parent_files =
 # A holder below `parent` that does not run yet.
 function make_holder!(root::TreeRoot, key::String, folder::String, parent::Union{TreeHolder, Nothing})
     root.count += 1
-    return TreeHolder(string('h', root.count), key, folder, parent, count_files(parent), String[], Set{String}(), true, false, nothing, "", 0, 0, time())
+    return TreeHolder(string('h', root.count), key, folder, parent, count_files(parent), String[], Set{String}(), true, false, nothing, nothing, 0, 0, time())
 end
 
 # Make `holder` run: a fork of its parent that loads its files.
@@ -286,16 +288,40 @@ function delete_holder!(root::TreeRoot, holder::TreeHolder)
     return nothing
 end
 
+# Ask `holder` for a file of changes in the folder `out`. When no client waits for the file, the caller has the lock of the tree, and
+# it is free during the compile: a client does not wait for this work. The caller goes on when there is no client.
+# The answer is then `nothing` when the file does not fit the holder any more: the holder took another file, or it ended.
+function compile_file(tree::Tree, root::TreeRoot, holder::TreeHolder, out::String, names::String...)
+    place = string(open_sandbox!(tree, holder), ':', something(holder.client, joinpath(tree.store, "idle.client")))
+    ask() = ask_holder(find_holder_socket(root, holder), "compile", out, place, names...; seconds = tree.limits.child_seconds)
+    holder.client === nothing || return ask()
+    count = length(holder.files)
+    unlock(tree.lock)
+    answer = try
+        ask()
+    finally
+        lock(tree.lock)
+    end
+    while tree.clients > 0 && !tree.is_stopping
+        unlock(tree.lock)
+        sleep(0.2)
+        lock(tree.lock)
+    end
+    return holder.is_running && length(holder.files) == count ? answer : nothing
+end
+
 # Give `holder` one file of changes: the difference between its program and its sources of now, and the code of the calls that
-# have none, or only of those that `names` gives. Answer how many calls have no code then, or -1 when there was nothing to
-# do. An edit that a file does not carry throws a `TreeRefusal`.
+# have none, or only of those that `names` gives. Answer how many calls have no code then, -1 when there was nothing to
+# do, or `nothing` when the file did not fit the holder any more. An edit that a file does not carry throws a `TreeRefusal`.
 function take_file!(tree::Tree, root::TreeRoot, holder::TreeHolder, names::String...)
     number = root.count += 1
     out = joinpath(mkpath(joinpath(root.folder, "files")), string(number))
     started = time()
-    client = isempty(holder.client) ? joinpath(tree.store, "idle.client") : holder.client
-    place = string(open_sandbox!(tree, holder), ':', client)
-    answer = ask_holder(find_holder_socket(root, holder), "compile", out, place, names...; seconds = tree.limits.child_seconds)
+    answer = compile_file(tree, root, holder, out, names...)
+    if answer === nothing
+        rm(out; recursive = true, force = true)
+        return nothing
+    end
     status = get(answer, "compile", get(answer, "status", ""))
     if status != "written"
         status == "failed" || rm(out; recursive = true, force = true)
@@ -315,7 +341,7 @@ end
 # edit ended, with one file or more. Else the forks compile what one file leaves out.
 function take_sources!(tree::Tree, root::TreeRoot, holder::TreeHolder)
     if holder.parent !== nothing && holder.parent.is_prepared
-        while take_file!(tree, root, holder) > 0
+        while something(take_file!(tree, root, holder), 1) > 0
         end
     else
         take_file!(tree, root, holder, CHILD_ENDED_CALLS)
@@ -332,17 +358,25 @@ read_lists!(tree::Tree, root::TreeRoot, holder::TreeHolder) =
 function renew_holder!(tree::Tree, root::TreeRoot, holder::TreeHolder)
     new = make_holder!(root, holder.key, holder.folder, holder.parent)
     union!(new.lists, holder.lists)
-    new.leases, new.client = holder.leases, holder.client
+    new.client = holder.client
     try
         start_holder!(root, new)
         read_lists!(tree, root, new)
         take_sources!(tree, root, new)
     catch
-        stop_holder!(root, new)
+        delete_holder!(root, new)
         lock(() -> delete_holder!(root, holder), tree.lock)
         rethrow()
     end
     lock(tree.lock) do
+        # A client can give the worktree another base during the compile.
+        if get(root.worktrees, holder.key, nothing) !== holder
+            delete_holder!(root, new)
+            return nothing
+        end
+        new.leases = holder.leases
+        union!(new.lists, holder.lists)
+        new.is_prepared = holder.is_prepared
         delete_holder!(root, holder)
         root.worktrees[new.key] = new
         write_holder(root, new)
@@ -458,7 +492,7 @@ function add_base!(tree::Tree, root::TreeRoot, base::String, client::String)
         stop_holder!(root, holder)
         rethrow()
     finally
-        holder.client = ""
+        holder.client = nothing
     end
     insert!(root.bases, place + 1, holder)
     union!(holder.lists, root.lists)
@@ -508,7 +542,7 @@ end
 # End the lease of a client.
 function close_worktree!(root::TreeRoot, holder::TreeHolder)
     holder.leases -= 1
-    holder.client = ""
+    holder.client = nothing
     holder.used = time()
     holder.parent.leases -= 1
     return nothing
@@ -533,6 +567,7 @@ end
 # Add the calls of each list of the folder `folder` to the lists of the store. The holder compiles them when there is no
 # client. When there are too many calls that the newest base does not know, the base takes them first.
 function add_calls!(tree::Tree, root::TreeRoot, holder::TreeHolder, folder::String)
+    tree.additions += 1
     for file in readdir(folder)
         endswith(file, ".jl") || continue
         texts = unique!(String[text for text in (find_call_text(line) for line in eachline(joinpath(folder, file))) if text !== nothing])
@@ -648,11 +683,17 @@ function find_renewal_reason(tree::Tree, holder::TreeHolder)
     return ""
 end
 
-# Give `holder` the code of each call of the lists `names`, or of each list, until a client comes.
+# Give `holder` the code of each call of the lists `names`, or of each list, until a client comes or the holder ends. A client
+# can add calls during the compile: then the next step of the work looks again.
 function prepare_holder!(tree::Tree, root::TreeRoot, holder::TreeHolder, names::String...)
-    while !holder.is_prepared && tree.clients == 0 && !tree.is_stopping
-        holder.is_prepared = take_file!(tree, root, holder, names...) <= 0
+    additions = tree.additions
+    read_lists!(tree, root, holder)
+    left = 1
+    while left !== nothing && left > 0 && tree.clients == 0 && !tree.is_stopping
+        left = take_file!(tree, root, holder, names...)
     end
+    left === nothing && return nothing
+    holder.is_prepared = left <= 0 && tree.additions == additions
     write_holder(root, holder)
     return nothing
 end
@@ -670,13 +711,11 @@ function work_with_no_client!(tree::Tree, root::TreeRoot)
     base = last(root.bases)
     if !base.is_running || !base.is_prepared
         start_holder!(root, base)
-        read_lists!(tree, root, base)
-        base.is_prepared || prepare_holder!(tree, root, base)
+        base.is_prepared ? read_lists!(tree, root, base) : prepare_holder!(tree, root, base)
         return true
     end
     for holder in values(root.worktrees)
         (holder.is_running && !holder.is_prepared && holder.parent.is_prepared) || continue
-        read_lists!(tree, root, holder)
         prepare_holder!(tree, root, holder, sort!(collect(holder.lists))...)
         return true
     end
@@ -753,7 +792,7 @@ function serve_tree(host::TreeHost, store::String; version::String = "", limits:
     rm(path; force = true)
     write(joinpath(store, "idle.client"), "nice\t19\n")
     server = Sockets.listen(path)
-    tree = Tree(host, store, version, limits, nothing, ReentrantLock(), Dict{String, ReentrantLock}(), 0, false)
+    tree = Tree(host, store, version, limits, nothing, ReentrantLock(), Dict{String, ReentrantLock}(), 0, 0, false)
     say_in_tree(tree, "the tree waits at ", path)
     work = errormonitor(@async serve_work!(tree))
     while isopen(server)

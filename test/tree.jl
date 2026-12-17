@@ -165,8 +165,9 @@ function test_later(is_done, work::TreeWork)
     return @test false
 end
 
-count_changes(work::TreeWork) = sum(root -> (folder = joinpath(root, "files"); isdir(folder) ? length(readdir(folder)) : 0),
-                                    filter(isdir, readdir(find_store(work); join = true)))
+# The folders of the files of changes in the store.
+list_changes(work::TreeWork) = String[file for root in filter(isdir, readdir(find_store(work); join = true)) if isdir(joinpath(root, "files"))
+                                      for file in readdir(joinpath(root, "files"); join = true)]
 
 # The life of two worktrees and two bases.
 function test_life_of_worktrees(work::TreeWork)
@@ -207,7 +208,7 @@ function test_life_of_worktrees(work::TreeWork)
         rm(second_worktree; recursive = true)
         test_later(holders -> sort!(collect(keys(holders))) == ["2", "first"] && holders["2"]["parent"] == "root", work)
         @test test_worktree(work, first_worktree, "2")["files"] == "1"
-        test_later(_ -> count_changes(work) == sum(holder -> parse(Int, holder["files"]), values(first(read_state(work)))), work)
+        test_later(_ -> length(list_changes(work)) == sum(holder -> parse(Int, holder["files"]), values(first(read_state(work)))), work)
     end
     @testset "a refused edit goes to another worktree as a word" begin
         loop = make_worktree(work, "loop", [2, 6, 10])
@@ -237,9 +238,9 @@ function test_life_of_worktrees(work::TreeWork)
     stop_test_tree(work, tree)
     @testset "the tree starts again" begin
         tree = start_test_tree(work)
-        files = count_changes(work)
+        files = length(list_changes(work))
         test_worktree(work, first_worktree, "2")
-        @test count_changes(work) == files
+        @test length(list_changes(work)) == files
         @test last(read_state(work))["root"] != root
     end
     @testset "a base with other inputs gets a new root" begin
@@ -325,8 +326,53 @@ function test_calls_of_clients(work::TreeWork)
     return nothing
 end
 
+# A client does not wait for a compile that no client waits for. The compiler child of this test waits for a line of a
+# pipe, so it works until the test lets it go on.
+function test_clients_during_the_work(work::TreeWork)
+    tree = start_test_tree(work)
+    make_base(work, "1", Int[])
+    worktree, other = make_worktree(work, "first", [1]), make_worktree(work, "second", [4])
+    test_worktree(work, worktree, "1")
+    test_later(holders -> holders["1"]["is_prepared"] == "true", work)
+    idle, pipe = joinpath(find_store(work), "idle.client"), joinpath(work.work, "pipe")
+    text = read(idle, String)
+    run(`mkfifo $pipe`)
+    # Let a fork of the function `name` compile calls, so that the tree starts a child for them, and run `client` while this
+    # child waits. Answer whether the holder took the file of the child.
+    function run_during_work(client, name::String, arguments::String...)
+        files = list_changes(work)
+        write(idle, string(text, "input\t", pipe, "\n"))
+        open_in_tree(work, worktree, "1") do opened, connection
+            calls = mktempdir(work.work)
+            run_in_tree(work, opened, name, tempname(work.work), arguments...; calls = joinpath(calls, "$name.jl"))
+            println(connection, "calls\t", calls)
+            @test readline(connection) == "status=ok"
+        end
+        test_later(_ -> length(list_changes(work)) > length(files), work)
+        file = only(setdiff(list_changes(work), files))
+        write(idle, text)
+        client()
+        @test first(read_state(work))["first"]["is_prepared"] == "false" && !isfile(joinpath(file, "status.tsv"))
+        open(close, pipe, "w")
+        test_later(holders -> holders["first"]["is_prepared"] == "true", work)
+        return isdir(file)
+    end
+    @testset "a client of another worktree: the holder takes the file when the client left" begin
+        @test run_during_work(() -> test_worktree(work, other, "1"), "HolderApp.report")
+    end
+    @testset "a client of the same worktree: its file comes first, so the tree makes the other one again" begin
+        @test !run_during_work("CompilerServer.write_digest", HOLDER_PACKAGES...) do
+            write_folder(work, worktree, [1, 5])
+            test_worktree(work, worktree, "1")
+        end
+    end
+    stop_test_tree(work, tree)
+    return nothing
+end
+
 function test_tree(work::String)
-    for (name, test) in (("places", test_places_of_clients), ("life", test_life_of_worktrees), ("memory", test_limits_of_memory), ("calls", test_calls_of_clients))
+    for (name, test) in (("places", test_places_of_clients), ("life", test_life_of_worktrees), ("memory", test_limits_of_memory),
+                         ("calls", test_calls_of_clients), ("work", test_clients_during_the_work))
         get(ENV, "HOLDER_TEST_TREE", name) == name || continue
         tree_work = make_tree_work(mkpath(joinpath(work, name)))
         test(tree_work)
