@@ -31,10 +31,10 @@
 #     rN/files/N/         a file of changes
 #     idle.client         what a compiler child takes when no client waits for it (`take_client!`)
 #
-# The work that no client waits for runs when there is no client: the code of the recorded calls for the newest base,
-# the calls that the forks of a client compiled, a new holder in the place of one that has too much memory alone,
-# and the end of what nobody uses. A client that comes does not wait for it: such a compile works beside the client, and its
-# file is loaded when the client left.
+# The newest base takes the code of the recorded calls beside the clients, because each client compiles alone what the base
+# does not have. The other work that no client waits for runs when there is no client: the calls that the forks of a client
+# compiled, a new holder in the place of one that has too much memory alone, and the end of what nobody uses. A client that
+# comes does not wait for this work: a compile works beside the client, and a holder loads its file when its own client left.
 
 using Sockets: Sockets
 
@@ -229,6 +229,8 @@ list_below(root::TreeRoot, holder::TreeHolder) = filter(below -> below.parent ==
 count_files(parent::Union{TreeHolder, Nothing}) = parent === nothing ? 0 : length(parent.files)
 # Whether a fork of the parent of `holder` can load the files of `holder`.
 fits_parent(holder::TreeHolder) = isempty(holder.files) || holder.parent_files == count_files(holder.parent)
+# Whether the parent of `holder` took a file after the fork: a new fork then has code that `holder` does not have.
+is_behind_parent(holder::TreeHolder) = holder.is_running && holder.parent_files != count_files(holder.parent)
 
 # A holder below `parent` that does not run yet.
 function make_holder!(root::TreeRoot, key::String, folder::String, parent::Union{TreeHolder, Nothing})
@@ -294,7 +296,7 @@ function delete_holder!(root::TreeRoot, holder::TreeHolder)
 end
 
 # Ask `holder` for a file of changes in the folder `out`. When no client waits for the file, the caller has the lock of the tree, and
-# it is free during the compile: a client does not wait for this work. The caller goes on when there is no client.
+# it is free during the compile: a client does not wait for this work. The caller goes on when `holder` has no client of its own.
 # The answer is then `nothing` when the file does not fit the holder any more: the holder took another file, or it ended.
 function compile_file(tree::Tree, root::TreeRoot, holder::TreeHolder, out::String, names::String...)
     place = string(open_sandbox!(tree, holder), ':', something(holder.client, joinpath(tree.store, "idle.client")))
@@ -315,7 +317,7 @@ function compile_file(tree::Tree, root::TreeRoot, holder::TreeHolder, out::Strin
     finally
         lock(tree.lock)
     end
-    while tree.clients > 0 && !tree.is_stopping
+    while holder.client !== nothing && !tree.is_stopping
         unlock(tree.lock)
         sleep(0.2)
         lock(tree.lock)
@@ -350,10 +352,10 @@ function take_file!(tree::Tree, root::TreeRoot, holder::TreeHolder, names::Strin
     return parse(Int, answer["calls_left"])
 end
 
-# Give `holder` the program of its sources. Below a prepared parent, it also gets the code of each call that the
+# Give `holder` the program of its sources. A fork of a prepared parent also gets the code of each call that the
 # edit ended, with one file or more. Else the forks compile what one file leaves out.
 function take_sources!(tree::Tree, root::TreeRoot, holder::TreeHolder)
-    if holder.parent !== nothing && holder.parent.is_prepared
+    if holder.parent !== nothing && holder.parent.is_prepared && !is_behind_parent(holder)
         while something(take_file!(tree, root, holder), 1) > 0
         end
     else
@@ -540,19 +542,25 @@ function open_worktree!(tree::Tree, folder::String, base::String, client::String
         (root, holder)
     end
     try
-        start_holder!(root, holder)
-        take_sources!(tree, root, holder)
-    catch failure
-        try
-            # A new holder has no fault of the old one, and one file can carry the difference to the base when no file
-            # carries the difference to the last edit.
-            isempty(holder.files) && failure isa TreeRefusal && rethrow()
-            say_in_tree(tree, holder.name, " gets a new holder: ", sprint(showerror, failure))
-            holder = renew_holder!(tree, root, holder)
-        catch
-            close_worktree!(root, holder)
-            rethrow()
+        reason = is_behind_parent(holder) ? BEHIND_PARENT : ""
+        if isempty(reason)
+            try
+                start_holder!(root, holder)
+                take_sources!(tree, root, holder)
+            catch failure
+                # A new holder has no fault of the old one, and one file can carry the difference to the base when no file
+                # carries the difference to the last edit.
+                isempty(holder.files) && failure isa TreeRefusal && rethrow()
+                reason = sprint(showerror, failure)
+            end
         end
+        if !isempty(reason)
+            say_in_tree(tree, holder.name, " gets a new holder: ", reason)
+            holder = renew_holder!(tree, root, holder)
+        end
+    catch
+        close_worktree!(root, holder)
+        rethrow()
     end
     return root, holder
 end
@@ -693,21 +701,27 @@ end
 
 # ── the work with no client ─────────────────────────────────────────────────
 
+const BEHIND_PARENT = "its base got code after the fork"
+
 # Why a new holder must take the place of the holder `holder` of a worktree, or "".
 function find_renewal_reason(tree::Tree, holder::TreeHolder)
     (holder.is_running && holder.parent.is_prepared && !isempty(holder.files)) || return ""
-    holder.parent_files == count_files(holder.parent) || return "its base got code after the fork"
+    is_behind_parent(holder) && return BEHIND_PARENT
     holder.alone_kb > tree.limits.holder_kb && length(holder.files) > 1 && return "it has $(holder.alone_kb) kB alone"
     return ""
 end
 
-# Give `holder` the code of each call of the lists `names`, or of each list, until a client comes or the holder ends. A client
+# Whether the work for `holder` goes on. The newest base takes its calls beside the clients. The other work ends when a client comes.
+is_work_wanted(tree::Tree, root::TreeRoot, holder::TreeHolder) =
+    !tree.is_stopping && tree.root === root && (tree.clients == 0 || holder === last(root.bases))
+
+# Give `holder` the code of each call of the lists `names`, or of each list, as long as this work is wanted. A client
 # can add calls during the compile: then the next step of the work looks again.
 function prepare_holder!(tree::Tree, root::TreeRoot, holder::TreeHolder, names::String...)
     additions = tree.additions
     read_lists!(tree, root, holder)
     left = 1
-    while left !== nothing && left > 0 && tree.clients == 0 && !tree.is_stopping
+    while left !== nothing && left > 0 && is_work_wanted(tree, root, holder)
         left = take_file!(tree, root, holder, names...)
     end
     left === nothing && return nothing
@@ -717,7 +731,14 @@ function prepare_holder!(tree::Tree, root::TreeRoot, holder::TreeHolder, names::
 end
 
 # Do one step of the work that no client waits for, and answer whether there was one.
-function work_with_no_client!(tree::Tree, root::TreeRoot)
+function do_waiting_work!(tree::Tree, root::TreeRoot)
+    base = last(root.bases)
+    if !base.is_running || !base.is_prepared
+        start_holder!(root, base)
+        base.is_prepared ? read_lists!(tree, root, base) : prepare_holder!(tree, root, base)
+        return true
+    end
+    tree.clients == 0 || return false
     for holder in collect(values(root.worktrees))
         if !isdir(holder.folder)
             say_in_tree(tree, "the worktree ", holder.folder, " left")
@@ -725,12 +746,6 @@ function work_with_no_client!(tree::Tree, root::TreeRoot)
             remove_free_files(root)
             return true
         end
-    end
-    base = last(root.bases)
-    if !base.is_running || !base.is_prepared
-        start_holder!(root, base)
-        base.is_prepared ? read_lists!(tree, root, base) : prepare_holder!(tree, root, base)
-        return true
     end
     for holder in values(root.worktrees)
         (holder.is_running && !holder.is_prepared && holder.parent.is_prepared) || continue
@@ -781,15 +796,15 @@ function remove_free_files(root::TreeRoot)
     return nothing
 end
 
-# Run the steps of `work_with_no_client!` until the tree stops.
+# Run the steps of `do_waiting_work!` until the tree stops.
 function serve_work!(tree::Tree)
     while !tree.is_stopping
         worked = false
-        if tree.clients == 0 && tree.root !== nothing && process_running(tree.root.process)
+        if tree.root !== nothing && process_running(tree.root.process)
             try
-                worked = lock(() -> work_with_no_client!(tree, tree.root), tree.lock)
+                worked = lock(() -> do_waiting_work!(tree, tree.root), tree.lock)
             catch failure
-                tree.is_stopping || say_in_tree(tree, "the work with no client failed: ", sprint(showerror, failure, catch_backtrace()))
+                tree.is_stopping || say_in_tree(tree, "the work that no client waits for failed: ", sprint(showerror, failure, catch_backtrace()))
                 sleep(10)
             end
         end

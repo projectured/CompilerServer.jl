@@ -332,21 +332,33 @@ end
 function test_calls_of_clients(work::TreeWork)
     tree = start_test_tree(work; new_calls = 2)
     make_base(work, "1", Int[])
-    worktree = make_worktree(work, "first", [1])
-    # The calls that a fork compiles for the report, and the holder that the fork came from.
-    trace_report_in_tree(name::String) = open_in_tree(work, worktree, "1") do opened, connection
-        calls = mkpath(joinpath(work.work, name))
-        run_in_tree(work, opened, "HolderApp.report", tempname(work.work); calls = joinpath(calls, "report.jl"))
+    worktree, other = make_worktree(work, "first", [1]), make_worktree(work, "second", [4])
+    # The calls that a fork compiles for the function `name`, and the holder that the fork came from.
+    trace_in_tree(list::String, name::String, arguments::String...) = open_in_tree(work, worktree, "1") do opened, connection
+        calls = mkpath(joinpath(work.work, list))
+        run_in_tree(work, opened, name, tempname(work.work), arguments...; calls = joinpath(calls, "$name.jl"))
         println(connection, "calls\t", calls)
         @test readline(connection) == "status=ok"
-        Set(readlines(joinpath(calls, "report.jl"))), opened["holder"]
+        Set(readlines(joinpath(calls, "$name.jl"))), opened["holder"]
     end
-    first_calls, first_holder = trace_report_in_tree("calls-1")
+    first_calls, first_holder = trace_in_tree("calls-1", "HolderApp.report")
     @test length(first_calls) > 2
     # These calls are more than `new_calls`, so the base takes them, and the worktree gets a new holder below it.
     test_later(holders -> holders["1"]["is_prepared"] == "true" && parse(Int, holders["1"]["files"]) > 1 && holders["first"]["holder"] != first_holder &&
                           holders["first"]["is_prepared"] == "true", work)
-    @test isempty(intersect(first_calls, first(trace_report_in_tree("calls-2"))))
+    @test isempty(intersect(first_calls, first(trace_in_tree("calls-2", "HolderApp.report"))))
+    @testset "the base takes calls beside a client, and the next request of a worktree gets a new holder" begin
+        open_in_tree(work, other, "1") do _, _
+            count = parse(Int, first(read_state(work))["1"]["files"])
+            digest_calls, holder = trace_in_tree("calls-3", "CompilerServer.write_digest", HOLDER_PACKAGES...)
+            @test length(digest_calls) > 2
+            test_later(holders -> holders["1"]["is_prepared"] == "true" && parse(Int, holders["1"]["files"]) > count, work)
+            @test first(read_state(work))["first"]["holder"] == holder
+            next_calls, next_holder = trace_in_tree("calls-4", "CompilerServer.write_digest", HOLDER_PACKAGES...)
+            @test next_holder != holder
+            @test isempty(intersect(digest_calls, next_calls))
+        end
+    end
     stop_test_tree(work, tree)
     return nothing
 end

@@ -60,7 +60,7 @@ the root is a fork. It starts in some milliseconds, and it shares each page that
 3. The client runs each test part in a fork of the holder. The holder does not change while the
    client is connected, so the parts see one program.
 4. The client gives the tree the lists of the calls that the forks compiled, and disconnects.
-5. When no client is there, the tree compiles these calls. The next request has their code.
+5. After the client left, the tree compiles these calls. The next request has their code.
 
 The compiler child and the forks of a client belong to the client: they are in its control group,
 on its processors, and in the sandbox of its worktree. So the memory limit of the client holds
@@ -103,7 +103,7 @@ the code that the edit ended. The rest is work for the time with no client.
 
 | Event | What happens |
 | --- | --- |
-| the first request of a machine | the root starts. The base gets the code of the recorded calls when no client is there. A part that runs before that compiles what it calls. |
+| the first request of a machine | the root starts. The base gets the code of the recorded calls, beside the clients. A part that runs before that compiles what it calls. At its next request, a worktree gets a new fork of the base with the code of that moment. |
 | a new worktree | its holder is a fork of the holder of its base. When no holder has that commit, the nearest older one gets the difference first. |
 | the main branch moves | nothing. The next request of a worktree that starts from the new commit makes its holder. Only the newest base gets the code of new calls. |
 | many edits in one worktree | the holder loads each file on top of the last one. When it has more memory alone than a limit, a new holder takes its place, with one file of all edits. This runs when no client is there. |
@@ -116,7 +116,8 @@ the code that the edit ended. The rest is work for the time with no client.
 
 **The work with no client gives way.** It has the lowest priority, and it asks the program that
 started the tree for memory (`take_memory` of `TreeHost`). A client that comes does not wait for
-it: the compile goes on beside the client, and its file is loaded after the client left.
+it: the compile goes on beside the client, and a holder loads its file after its own client left.
+The base has no client of its own, so it goes on with the recorded calls while the worktrees work.
 
 **The tree knows no test and no repository.** The program that starts it says where the sources of
 a commit are, how a process enters the sandbox of a worktree, how a root starts, and which commit
