@@ -544,10 +544,9 @@ take about 7 s.
 - **A test part that reads more than its code.** The rule of the reached parts holds only for
   a part whose result follows from the code that it calls. A part that reads a data file or
   the clock needs a declaration.
-- **The whole suites.** The tables are for samples of 10 test parts. No run of a whole suite
-  in the tree exists.
-- **The package.** The tree of holders and the stop are scripts of the study. `src/` has the
-  parts A and B only.
+- **Other suites.** The tables of this document are for samples of 10 test parts, with the scripts
+  of the study. The tree of `src/` runs two whole suites, and
+  [edit-to-result.md](edit-to-result.md) has its measures.
 - **Other systems.** The fork, the freeze and the client need Linux.
 
 The details of each probe, with its scripts and its records, are in

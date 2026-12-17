@@ -61,7 +61,8 @@ const RC_LEDGER_CACHE = Ref{Any}(nothing)
 # The entries of the last parse of each tracked file, by path, with the text
 # they come from: a file whose text is the same at a later ledger of this
 # process takes its entries without a parse. A store tracks the path
-# packages of its Manifest, a thousand files, and an edit changes one.
+# packages of its Manifest, a thousand files, and an edit changes one. A holder
+# of a tree keeps the entries of its sources, so each fork of it has them.
 const RC_PARSED = Dict{String, Tuple{String, Vector{SourceDiff.Entry}}}()
 
 mutable struct RcItem
@@ -244,15 +245,27 @@ function rc_method_filter(m::Method, world::UInt)
     isequal(a.code, b.code) && a.slotflags == b.slotflags && a.ssaflags == b.ssaflags &&
         isequal(a.ssavaluetypes, b.ssavaluetypes) && a.propagate_inbounds == b.propagate_inbounds &&
         a.has_fcall == b.has_fcall && a.inlining == b.inlining || return false
-    setfield!(old, :file, m.file)
-    setfield!(old, :line, m.line)
-    RC_DEFINER[old] = (rc_toplevel_file(m), rc_toplevel_line(m))
-    isdefined(m, :debuginfo) && !(isdefined(old, :debuginfo) && rc_same_debuginfo(old.debuginfo, m.debuginfo)) &&
-        setfield!(old, :debuginfo, m.debuginfo)
+    rc_take_places!(old, (m.file, m.line, rc_toplevel_file(m), rc_toplevel_line(m), isdefined(m, :debuginfo) ? m.debuginfo : nothing))
     push!(RC_KEPT, old)
+    changes_record_redefined!(old)
     return true
 end
 
+
+# Give the method `method` the places `places`: the file and the line of its text, the file and the
+# line of its definer, and its line table, or `nothing` for a method that has none. A place that the
+# method has already is not stored, and a method with all of them has no move for the file of changes.
+function rc_take_places!(method::Method, places::Tuple)
+    file, line, definer_file, definer_line, lines = places
+    has_lines = lines === nothing || (isdefined(method, :debuginfo) && rc_same_debuginfo(method.debuginfo, lines))
+    has_lines && (method.file, method.line) == (file, line) && rc_definer(method) == (definer_file, definer_line) && return nothing
+    changes_record_move!(method, :places, places)
+    method.file === file || setfield!(method, :file, file)
+    method.line == line || setfield!(method, :line, line)
+    rc_set_definer!(method, definer_file, definer_line)
+    has_lines || setfield!(method, :debuginfo, lines)
+    return nothing
+end
 
 # The methods kept since the last call.
 function rc_take_kept!()
@@ -306,17 +319,41 @@ function rc_ledger(files::Vector{String}, texts::Vector{String})
     return items
 end
 
-# The items of the file `path` at `index` of its list, read from `text_path`.
-function rc_file_items(index::Int, path::String, text_path::String)
-    text = read(text_path, String)
+# The entries of the tracked file `path` with the text `text`: those of `RC_PARSED` when its text is
+# this one, else those of a parse, which `RC_PARSED` keeps.
+function rc_parsed_entries(path::String, text::String)
     parsed = get(RC_PARSED, path, nothing)
     if parsed === nothing || parsed[1] != text
         parsed = (text, SourceDiff.file_entries(text, path))
         RC_PARSED[path] = parsed
     end
-    return RcItem[RcItem(index, path, entry, SourceDiff.entry_kind(entry.expr),
-                         SourceDiff.defined_name(entry.expr), Method[]) for entry in parsed[2]]
+    return parsed[2]
 end
+
+# The files whose text in `copies` is not that of `RC_PARSED`, each with its copy, and the files of
+# `RC_PARSED` that `files` does not have, each with no copy.
+function rc_unparsed(files::Vector{String}, copies::Vector{String})
+    found = Tuple{String, String}[]
+    for (file, copy) in zip(files, copies)
+        parsed = get(RC_PARSED, file, nothing)
+        (parsed === nothing || parsed[1] != read(copy, String)) && push!(found, (file, copy))
+    end
+    tracked = Set(files)
+    return append!(found, ((file, "") for file in keys(RC_PARSED) if !(file in tracked)))
+end
+
+# Make the parses of the files of `changed`, an answer of `rc_unparsed`, those of their copies.
+function rc_keep_parses!(changed::Vector{Tuple{String, String}})
+    for (file, copy) in changed
+        isempty(copy) ? delete!(RC_PARSED, file) : rc_parsed_entries(file, read(copy, String))
+    end
+    return nothing
+end
+
+# The items of the file `path` at `index` of its list, read from `text_path`.
+rc_file_items(index::Int, path::String, text_path::String) =
+    RcItem[RcItem(index, path, entry, SourceDiff.entry_kind(entry.expr), SourceDiff.defined_name(entry.expr), Method[])
+           for entry in rc_parsed_entries(path, read(text_path, String))]
 
 # The old items of the files at `indices` of `old_files`: from the ledger of
 # the last apply when it has the file, else parsed from the stored copy, with
@@ -381,6 +418,15 @@ function rc_each_live_method(f)
     end
 end
 
+# Call f on every method that dispatch finds for its own signature. A method
+# that a definition with the same signature replaced has an open entry in the
+# method table too, and no call finds it. A process from an image has such
+# methods only after its own apply, and a holder of a tree from each edit
+# before this one.
+function rc_each_current_method(f)
+    rc_each_live_method(method -> changes_method_state(method) === :current && f(method))
+end
+
 # A method has two places. Its *definer* is the top-level expression whose
 # evaluation defined it (`toplevel_file`, `toplevel_line`): the item that owns
 # the method, which deletes or replaces it. Its *text* is where its code is
@@ -388,22 +434,22 @@ end
 # item that holds it. The two differ for a method that the expansion of a
 # macro defines: its text is in the macro, and its definer is the user.
 
-# The live methods of the method table that a top-level expression of one of
-# the files `paths` defined, by file.
+# The methods that dispatch finds and that a top-level expression of one of the
+# files `paths` defined, by file.
 function rc_methods_by_definer(paths)
     byfile = Dict{String, Vector{Method}}(path => Method[] for path in paths)
-    rc_each_live_method() do method
+    rc_each_current_method() do method
         found = get(byfile, String(rc_toplevel_file(method)), nothing)
         found === nothing || push!(found, method)
     end
     return byfile
 end
 
-# The live methods of the method table whose text is in one of the files
-# `paths`, by file.
+# The methods that dispatch finds and whose text is in one of the files `paths`,
+# by file.
 function rc_methods_by_text(paths)
     byfile = Dict{String, Vector{Method}}(path => Method[] for path in paths)
-    rc_each_live_method() do method
+    rc_each_current_method() do method
         found = get(byfile, String(method.file), nothing)
         found === nothing || push!(found, method)
     end
@@ -484,7 +530,7 @@ function rc_mentions(@nospecialize(t), typename::Core.TypeName)
     return false
 end
 
-# The methods of the method table whose signature mentions the type, split by
+# The methods that dispatch finds and whose signature mentions the type, split by
 # whether a top-level expression of a tracked file defined them. A method that
 # the expansion of a macro of another package defines for a tracked expression
 # is inside: the apply evaluates that expression again.
@@ -492,7 +538,7 @@ function rc_methods_on_type(@nospecialize(type), tracked::Set{String})
     typename = Base.unwrap_unionall(type).name
     inside = Method[]
     outside = Method[]
-    rc_each_live_method() do method
+    rc_each_current_method() do method
         if rc_mentions(method.sig, typename)
             push!(String(rc_toplevel_file(method)) in tracked ? inside : outside, method)
         end
@@ -585,13 +631,21 @@ function rc_resolved(mod::Module, name::Symbol)
     return Base.binding_module(mod, name)
 end
 
-# What each name is for `mod` (`rc_resolved`).
-function rc_resolution(mod::Module, names)
+# What each name is for `mod` (`rc_resolved`). `known` holds the names that were looked up already, and gets the others:
+# the expressions of a module share most of their names.
+function rc_resolution(mod::Module, names, known::Dict{Symbol, Any} = Dict{Symbol, Any}())
     resolution = Dict{Symbol, Any}()
     for name in names
-        resolution[name] = rc_resolved(mod, name)
+        resolution[name] = get!(() -> rc_resolved(mod, name), known, name)
     end
     return resolution
+end
+
+# Look up the names of `known` again, and answer whether one of them is something else for `mod` now.
+function rc_update_resolution!(known::Dict{Symbol, Any}, mod::Module)
+    moved = Pair{Symbol, Any}[name => now for (name, now) in (name => rc_resolved(mod, name) for name in keys(known)) if now !== known[name]]
+    foreach(((name, now),) -> known[name] = now, moved)
+    return !isempty(moved)
 end
 
 rc_content_hash(path) = string(hash(read(path, String)); base = 16)
@@ -739,11 +793,16 @@ end
 # package, in the order of the list. When the ledger holds the changed files
 # alone, no expression changed (see `rc_has_change`), the queue stays empty,
 # and the next number is the index of the file in the list.
+#
+# A place in the load order is the numbers of the file with the line of the
+# item after them, and a smaller place (`isless` of two vectors) loads first.
+const RcPlace = Vector{Int}
+
 struct RcLoadOrder
-    keys::Vector{Tuple{Vararg{Int}}}
+    keys::Vector{RcPlace}
 end
 
-rc_order(order::RcLoadOrder, item::RcItem) = (order.keys[item.file]..., item.entry.lines.start)
+rc_order(order::RcLoadOrder, item::RcItem) = push!(copy(order.keys[item.file]), item.entry.lines.start)
 
 # The package of a tracked file: the first name of its module, or for a root
 # file, which `tracked_sources` finds at `src/<package>.jl`, its name.
@@ -758,7 +817,7 @@ function rc_load_order(files::Vector{String}, roots::Vector{Vector{Symbol}}, ite
     end
     unloaded = length(Base.loaded_modules_order) + 1
     rank(j) = get(ranks, rc_package_name(files[j], roots[j]), unloaded)
-    every_file || return RcLoadOrder(Tuple{Vararg{Int}}[(rank(j), j) for j in eachindex(files)])
+    every_file || return RcLoadOrder(RcPlace[[rank(j), j] for j in eachindex(files)])
     index_of = Dict{String, Int}(file => j for (j, file) in enumerate(files))
     parents = Dict{Int, Tuple{Int, Int}}()
     for item in items
@@ -770,7 +829,7 @@ function rc_load_order(files::Vector{String}, roots::Vector{Vector{Symbol}}, ite
         j = included === nothing ? nothing : get(index_of, included, nothing)
         j === nothing || (parents[j] = (item.file, item.entry.lines.start))
     end
-    keys = Tuple{Vararg{Int}}[]
+    keys = RcPlace[]
     for j in eachindex(files)
         lines = Int[]
         k = j
@@ -779,10 +838,10 @@ function rc_load_order(files::Vector{String}, roots::Vector{Vector{Symbol}}, ite
             pushfirst!(lines, line)
         end
         if isempty(roots[k])
-            push!(keys, (rank(j), lines...))
+            push!(keys, pushfirst!(lines, rank(j)))
         else
             println("rc: order: no include of ", basename(files[j]))
-            push!(keys, (rank(j), typemax(Int), j))
+            push!(keys, [rank(j), typemax(Int), j])
         end
     end
     return RcLoadOrder(keys)
@@ -817,7 +876,7 @@ function rc_order_moves(pairs::Vector{Tuple{RcItem, RcItem}}, old_order::RcLoadO
     n = length(pairs)
     n < 2 && return found
     sorted = sort(pairs; by = pair -> rc_order(new_order, pair[1]))
-    old_keys = Tuple{Vararg{Int}}[rc_order(old_order, pair[2]) for pair in sorted]
+    old_keys = RcPlace[rc_order(old_order, pair[2]) for pair in sorted]
     # The rank of each item in the order of before. Two items of the edited
     # sources with one item of before have its rank.
     by_old = sortperm(old_keys)
@@ -930,12 +989,14 @@ end
 # module `target`, which stays the same object. The expression is the one of
 # `Base.Docs.moduledoc` for a module that exists, so the binding and the metadata
 # are the ones that the definition of the module gives; it names the module, and
-# a module binds its own name. The old entry goes first, so `doc!` replaces no
-# docstring, and a header without a docstring removes it.
+# a module binds its own name. The old docstring goes first, so `doc!` replaces
+# none, and a header without a docstring removes it. The session of a file of
+# changes records the one that goes; the new one is in no image, so the file
+# takes it as each other docstring (`changes_docs!`).
 function rc_set_module_doc!(target::Module, header)
     split = rc_split_module_doc(header)
-    docs = Base.Docs.meta(target; autoinit = false)
-    docs === nothing || delete!(docs, Base.Docs.Binding(target, nameof(target)))
+    binding = Base.Docs.Binding(target, nameof(target))
+    rc_remove_doc!(target, binding, Union{}) && changes_record_doc_removal!(target, binding, Union{})
     split.doc === nothing && return nothing
     docex = Base.Docs.docm(split.source, parentmodule(target), split.doc, split.bare, false)
     docex isa Expr && docex.head === :escape && (docex = docex.args[1])
@@ -973,23 +1034,39 @@ function rc_docs_at(mod::Module, path::String, lines::UnitRange{Int})
     return found
 end
 
-# Take the docstring of `binding` with the signature `sig` out of the store of
-# `mod`. A store finds a signature with `===`, which also compares the names of
-# its type variables. When the store has no such key, an equal signature
-# counts: a variable with no name (`Vector{<:Real}`) gets a name with a counter
-# (`#s5`), so the same text can give another name in another process, and an
-# edit can give a variable another name or write the signature in another way.
-function rc_remove_doc!(mod::Module, binding, @nospecialize(sig))
+# The docstring of `binding` with the signature `sig` in the store of `mod`, as the store, the
+# docstrings of the binding and the key of the signature there, or `nothing`. A
+# store finds a signature with `===`, which also compares the names of its
+# type variables. When the store has no such key, an equal signature counts: a
+# variable with no name (`Vector{<:Real}`) gets a name with a counter (`#s5`),
+# so the same text can give another name in another process, and an edit can
+# give a variable another name or write the signature in another way.
+function rc_find_doc(mod::Module, binding, @nospecialize(sig))
     store = Base.Docs.meta(mod; autoinit = false)
-    store === nothing && return false
+    store === nothing && return nothing
     multidoc = get(store, binding, nothing)
-    multidoc isa Base.Docs.MultiDoc || return false
-    key = sig
-    if !haskey(multidoc.docs, key)
-        index = findfirst(other -> other == sig, multidoc.order)
-        index === nothing && return false
-        key = multidoc.order[index]
-    end
+    multidoc isa Base.Docs.MultiDoc || return nothing
+    haskey(multidoc.docs, sig) && return (store, multidoc, sig)
+    index = findfirst(other -> other == sig, multidoc.order)
+    return index === nothing ? nothing : (store, multidoc, multidoc.order[index])
+end
+
+# Give the docstring of `binding` with the signature `sig` in the store of `mod` its new place.
+function rc_move_doc!(mod::Module, binding, @nospecialize(sig), line::Int, path::String)
+    found = rc_find_doc(mod, binding, sig)
+    found === nothing && return false
+    data = found[2].docs[found[3]].data
+    data[:linenumber] = line
+    data[:path] = path
+    return true
+end
+
+# Take the docstring of `binding` with the signature `sig` out of the store of
+# `mod`.
+function rc_remove_doc!(mod::Module, binding, @nospecialize(sig))
+    found = rc_find_doc(mod, binding, sig)
+    found === nothing && return false
+    store, multidoc, key = found
     delete!(multidoc.docs, key)
     filter!(other -> other !== key, multidoc.order)
     isempty(multidoc.docs) && delete!(store, binding)
@@ -1314,6 +1391,13 @@ struct RcRefusal <: Exception
     path::String
 end
 
+# The trial of an edit stopped with an error, so the program does not take the edit. The heap is untouched.
+struct RcTrialStop <: Exception
+    reason::String
+end
+
+Base.showerror(io::IO, stop::RcTrialStop) = print(io, stop.reason)
+
 function rc_stop(refusals, refusal_out)
     for reason in refusals
         println("rc: refuse ", reason)
@@ -1608,7 +1692,8 @@ end
 
 # The state of the evaluation of the changes of one apply: the new ledger, the
 # queue and the removals, the refusals that the evaluation finds, how the
-# names of the modules with a changed `using` resolve, the method instances of
+# names of the modules with a changed `using` resolve, for each expression and
+# for each module, the method instances of
 # the old methods of the evaluated changes, the count of the methods that the
 # filter kept, the statements whose effect the apply takes back, the moved
 # expressions that hold a macro call, the names that the edit removes, and the
@@ -1616,8 +1701,10 @@ end
 # again and no evaluation decided yet, the items by the names that their
 # evaluation resolves, made at the first evaluation that binds a constant
 # again, the items that run tracked code when they are loaded and that come
-# at another place of the load order (H4), the methods that left the table, and
-# whether the ledger holds each tracked file (the rule of the reach needs it).
+# at another place of the load order (H4), the methods that left the table,
+# whether the ledger holds each tracked file (the rule of the reach needs it),
+# and the old methods of the changes that no changed expression writes again:
+# the edited sources have them at no place.
 mutable struct RcEvaluation
     items::Vector{RcItem}
     roots::Vector{Vector{Symbol}}
@@ -1626,6 +1713,7 @@ mutable struct RcEvaluation
     removals::Vector{RcChange}
     refusals::Vector{String}
     resolutions::Dict{UInt, Dict{Symbol, Any}}
+    known_names::Dict{Vector{Symbol}, Dict{Symbol, Any}}
     replaced::Vector{Core.MethodInstance}
     kept::Int
     group::Union{RcStatementGroup, Nothing}
@@ -1636,13 +1724,14 @@ mutable struct RcEvaluation
     order_moved::Base.IdSet{RcItem}
     gone::Base.IdSet{Method}
     whole_ledger::Bool
+    unwritten::Vector{Method}
 end
-RcEvaluation(items, roots, tracked, queue, removals, refusals, group, moved, names) =
-    RcEvaluation(items, roots, tracked, queue, removals, refusals, Dict{UInt, Dict{Symbol, Any}}(),
+RcEvaluation(items, roots, tracked, queue, removals, refusals, group, moved, names, unwritten = Method[]) =
+    RcEvaluation(items, roots, tracked, queue, removals, refusals, Dict{UInt, Dict{Symbol, Any}}(), Dict{Vector{Symbol}, Dict{Symbol, Any}}(),
                  Core.MethodInstance[], 0, group, moved, names,
                  Set{Tuple{Vector{Symbol}, Symbol}}((removal.path, removal.name) for removal in names
                                                     if removal.how === :replaced),
-                 nothing, Base.IdSet{RcItem}(), Base.IdSet{Method}(), false)
+                 nothing, Base.IdSet{RcItem}(), Base.IdSet{Method}(), false, unwritten)
 
 # Whether the item is a statement that defines nothing: it holds no macro call
 # and no `eval`, so what it does is an effect on a value that exists. A
@@ -1714,8 +1803,42 @@ rc_evaluate_item(mod::Module, item::RcItem) = rc_evaluate_at(mod, item, get(RC_E
 rc_evaluate_at(mod::Module, item::RcItem, e) =
     rc_marked_eval(mod, Symbol(item.path), item.entry.lines.start, e)
 
-# Delete the methods of the removals, and take out the names that the edit
-# removes. The modules come last: the names inside a module go while its path
+# What tells the signature of a method in the text of a definition: the
+# function, the text of the type of each argument, whether it has a default and
+# whether the method has keywords, and the type parameters. An argument with
+# another name gives the same answer. `nothing` for an expression that shows no
+# signature.
+function rc_signature(e)
+    e = SourceDiff.definition(SourceDiff.without_docstrings(e))
+    e isa Expr && e.head in (:function, :macro, :(=)) || return nothing
+    signature = e.args[1]
+    parameters = Any[]
+    while signature isa Expr && (signature.head === :where || signature.head === :(::) && length(signature.args) == 2)
+        signature.head === :where && append!(parameters, signature.args[2:end])
+        signature = signature.args[1]
+    end
+    signature isa Expr && signature.head === :call || return nothing
+    return Any[signature.args[1], Any[rc_argument_type(argument) for argument in signature.args[2:end]], parameters]
+end
+rc_argument_type(argument) = :Any
+function rc_argument_type(argument::Expr)
+    argument.head === :(::) && return argument.args[end]
+    argument.head === :macrocall && return rc_argument_type(argument.args[end])
+    argument.head in (:kw, :...) && return Expr(argument.head, rc_argument_type(argument.args[1]))
+    argument.head === :parameters && return Expr(:parameters)
+    return :Any
+end
+
+# Whether the changed definition `new` can define the methods of the old one
+# `old` again: the two texts show one signature, or a text shows none.
+function rc_writes_again(new::RcItem, old::RcItem)
+    of_new, of_old = rc_signature(new.entry.expr), rc_signature(old.entry.expr)
+    return of_new === nothing || of_old === nothing || of_new == of_old
+end
+
+# Delete the methods of the removals and the old methods that no changed
+# expression writes again, and take out the names that the edit removes. The
+# modules come last: the names inside a module go while its path
 # still leads to it. How the names resolve is recorded first, and each
 # expression that resolves a name in another way afterwards joins the queue,
 # in every module: a method that an unchanged expression gave an imported
@@ -1727,6 +1850,11 @@ function rc_delete_removals!(evaluation::RcEvaluation)
     for change in evaluation.removals, method in change.old_methods
         rc_delete_method(method)
         change.deleted += 1
+    end
+    for method in evaluation.unwritten
+        method in evaluation.gone && continue
+        push!(evaluation.gone, method)
+        rc_delete_method(method)
     end
     is_module(removal) = removal.how === :bound &&
                          rc_module_or_nothing(vcat(removal.path, removal.name)) !== nothing
@@ -1797,16 +1925,19 @@ function rc_record_resolutions!(evaluation::RcEvaluation)
         isempty(names) && continue
         mod = get!(() -> rc_module_or_nothing(path), modules, path)
         mod === nothing && continue
-        evaluation.resolutions[objectid(item)] = Base.invokelatest(rc_resolution, mod, names)
+        evaluation.resolutions[objectid(item)] = Base.invokelatest(rc_resolution, mod, names,
+                                                                      get!(Dict{Symbol, Any}, evaluation.known_names, path))
     end
     return nothing
 end
 
 # C3: each expression whose names resolve in another way than at the last
 # record joins the queue: the expressions of the module at `module_path` other
-# than `except`, or those of every module when `module_path` is nothing.
+# than `except`, or those of every module when `module_path` is nothing. A
+# module whose names are all as they were has no such expression.
 function rc_enqueue_resolved_differently!(evaluation::RcEvaluation, module_path, except)
     modules = Dict{Vector{Symbol}, Union{Module, Nothing}}()
+    is_moved = Dict{Vector{Symbol}, Bool}()
     for dependent in evaluation.items
         dependent === except && continue
         before = get(evaluation.resolutions, objectid(dependent), nothing)
@@ -1815,10 +1946,11 @@ function rc_enqueue_resolved_differently!(evaluation::RcEvaluation, module_path,
         module_path === nothing || path == module_path || continue
         mod = get!(() -> Base.invokelatest(rc_module_or_nothing, path), modules, path)
         mod === nothing && continue
-        after = Base.invokelatest(rc_resolution, mod, keys(before))
-        moved = sort!(Symbol[name for (name, what) in after if before[name] !== what])
+        now = evaluation.known_names[path]
+        get!(() -> Base.invokelatest(rc_update_resolution!, now, mod), is_moved, path) || continue
+        moved = sort!(Symbol[name for (name, what) in before if now[name] !== what])
         isempty(moved) && continue
-        evaluation.resolutions[objectid(dependent)] = after
+        foreach(name -> before[name] = now[name], moved)
         rc_enqueue!(evaluation.queue, RcChange("C3", dependent, string("resolves ", join(moved, ", "), " differently")))
     end
     return nothing
@@ -2003,16 +2135,18 @@ function rc_evaluate_next!(evaluation::RcEvaluation)
     for method in change.old_methods, mi in Base.specializations(method)
         mi isa Core.MethodInstance && push!(evaluation.replaced, mi)
     end
-    # An old method that this evaluation replaced leaves now, and not at the
-    # end of the apply. Julia keeps a replaced method in the table until its
-    # deletion, and a lookup of its function is valid only from the world of
-    # that deletion on. A generator runs in the first world of its generated
-    # method: when a later change defines that method, the code of a generator
-    # that calls the function must be valid in that world, or the program
-    # compiles the generator again when it runs.
+    # An old method that this evaluation replaced leaves now, and so does one
+    # that no later change names: an expression of after this one must not call
+    # it. Julia keeps a replaced method in the table until its deletion, and a
+    # lookup of its function is valid only from the world of that deletion on.
+    # A generator runs in the first world of its generated method: when a later
+    # change defines that method, the code of a generator that calls the
+    # function must be valid in that world, or the program compiles the
+    # generator again when it runs.
+    later = view(queue.changes, queue.cursor + 1:length(queue.changes))
     for method in change.old_methods
         method in evaluation.gone && continue
-        rc_is_replaced(method) || continue
+        rc_is_replaced(method) || !any(other -> method in other.old_methods, later) || continue
         push!(evaluation.gone, method)
         rc_delete_method(method)
     end
@@ -2166,6 +2300,9 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
     # edit leaves as it is, with its item of before.
     shifted = Base.IdSet{Method}()
     order_pairs = Tuple{RcItem, RcItem}[]
+    # The changed definitions with the old one that each writes again.
+    rewritten_pairs = Tuple{RcItem, RcItem}[]
+    unwritten = Method[]
     for (i, j) in vcat(match.pairs, match.renamed)
         olds = RcItem[item for item in old_items if item.file == i]
         news = RcItem[item for item in new_items if item.file == j]
@@ -2194,8 +2331,12 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
             # with it. A file that two modules include has its methods in two
             # items: a method moves once.
             shift = item.entry.lines.start - old.entry.lines.start
-            (shift != 0 || old_files[i] != new_files[j]) &&
-                push!(doc_moves, (vcat(new_roots[j], item.entry.module_path), old_files[i], old.entry.lines, shift, new_files[j]))
+            if shift != 0 || old_files[i] != new_files[j]
+                path = vcat(new_roots[j], item.entry.module_path)
+                # The docstring of a module is in the store of that module.
+                item.kind === :module && push!(path, item.name)
+                push!(doc_moves, (path, old_files[i], old.entry.lines, shift, new_files[j]))
+            end
             if shift != 0
                 for method in old.methods
                     push!(place_moves, (method, :toplevel_line, Int32(item.entry.lines.start)))
@@ -2234,6 +2375,13 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
                 # when the counterpart gives none: a method that the edit writes
                 # with the module of its function (`Base.iterate(x) = ...`).
                 push!(removed_named, (item, vcat(new_roots[j], item.entry.module_path)))
+                item.name === nothing && continue
+                is_method = rc_kind_class(item.kind) === :method
+                writers = RcItem[c for c in changed if counterpart(c, item) && (!is_method || rc_writes_again(c, item))]
+                # A method with another signature now is in no place of the
+                # edited sources: it leaves before the first evaluation.
+                is_method && isempty(writers) && append!(unwritten, item.methods)
+                length(writers) == 1 && push!(rewritten_pairs, (only(writers), item))
                 continue
             end
             item.kind === :include && continue
@@ -2254,7 +2402,8 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
     # H4: an expression that the edit leaves as it is and that comes at another
     # place of the load order, before or after another one: a moved
     # expression, the expressions of a file whose `include` line moved, and
-    # the expressions that those passed. A whole build evaluates it at its
+    # the expressions that those passed. A definition that the edit changed can
+    # pass an expression too. A whole build evaluates it at its
     # new place, so it sees other definitions than before. An item that runs
     # tracked code when it is loaded (a candidate of the replay) is evaluated
     # again, and the check of the load order (`rc_order_check!`) refuses it
@@ -2266,11 +2415,12 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
     # signature, a field, an initializer or a statement is refused: a whole
     # build fails at that item, and the process holds the name.
     order_moved = Base.IdSet{RcItem}()
-    if all_files && length(order_pairs) > 1
-        moves = rc_order_moves(order_pairs, rc_load_order(old_files, old_roots, old_items, true), queue.order)
+    placed_pairs = vcat(order_pairs, rewritten_pairs)
+    if all_files && length(placed_pairs) > 1
+        moves = rc_order_moves(placed_pairs, rc_load_order(old_files, old_roots, old_items, true), queue.order)
         if !isempty(moves)
             candidates = Base.IdSet{RcItem}(candidate.item for candidate in rc_candidates(new_items, queue.order))
-            old_of = IdDict{RcItem, RcItem}(order_pairs)
+            old_of = IdDict{RcItem, RcItem}(placed_pairs)
             is_state(item) = rc_is_plain_statement(item) || item.kind in RC_BINDING_KINDS
             evaluated = 0
             regrouped = Base.IdSet{RcItem}()
@@ -2377,7 +2527,7 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
         end
     end
     isempty(refusals) || rc_stop(refusals, refusal_out)
-    evaluation = RcEvaluation(new_items, new_roots, tracked, queue, removals, refusals, group, moved, names)
+    evaluation = RcEvaluation(new_items, new_roots, tracked, queue, removals, refusals, group, moved, names, unwritten)
     evaluation.order_moved = order_moved
     evaluation.whole_ledger = all_files
     # The replay: the expressions whose text stays and whose result changes.
@@ -2396,7 +2546,7 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
         # D4: the trial evaluated the edit in a copy and stopped. The process
         # evaluated nothing of the edit, so it is as before the request.
         stopped === nothing ||
-            error("rc: the edit is not applied, because its trial stopped: ", stopped, "; see ", replay_log)
+            throw(RcTrialStop(string("rc: the edit is not applied, because its trial stopped: ", stopped, "; see ", replay_log)))
     end
     # The apply. The removals first, then the queue in the load order, with the
     # dependents that each evaluation reveals. From here the process holds a
@@ -2412,17 +2562,16 @@ function rc_apply_tracked(old_files::Vector{String}, old_roots::Vector{Vector{Sy
         mod = rc_module_or_nothing(path)
         mod === nothing || rc_remove_docs_at!(mod, old_files[old.file], old.entry.lines)
     end
-    moved_docs = Tuple{Any, Int, String}[]
+    moved_docs = Tuple{Module, Any, Any, Int, String}[]
     for (path, old_path, lines, shift, new_path) in doc_moves
         mod = rc_module_or_nothing(path)
         mod === nothing && continue
-        for (_, _, docstring) in rc_docs_at(mod, old_path, lines)
-            push!(moved_docs, (docstring, Int(docstring.data[:linenumber]) + shift, new_path))
+        for (binding, sig, docstring) in rc_docs_at(mod, old_path, lines)
+            push!(moved_docs, (mod, binding, sig, Int(docstring.data[:linenumber]) + shift, new_path))
         end
     end
-    for (docstring, line, path) in moved_docs
-        docstring.data[:linenumber] = line
-        docstring.data[:path] = path
+    for (mod, binding, sig, line, path) in moved_docs
+        rc_move_doc!(mod, binding, sig, line, path) && changes_record_doc_move!(mod, binding, sig, line, path)
     end
     for (method, field, place) in place_moves
         rc_move_place!(method, field, place)
@@ -2841,7 +2990,7 @@ function rc_warm()
     rc_has_change(old_items[1:1], old_items[1:1], Dict(1 => 1), Tuple{String, String}[]) &&
         error("rc_warm: two equal ledgers show a change")
     rc_has_order_change(old_items, old_items, Dict(1 => 1)) && error("rc_warm: a ledger shows an order change against itself")
-    warm_order = RcLoadOrder(Tuple{Vararg{Int}}[(1,)])
+    warm_order = RcLoadOrder(RcPlace[[1]])
     first_item, second_item = old_items[1], old_items[2]
     isempty(rc_order_moves([(first_item, first_item), (second_item, second_item)], warm_order, warm_order)) ||
         error("rc_warm: items in their order of before moved")

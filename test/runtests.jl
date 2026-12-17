@@ -1346,6 +1346,7 @@ const PACKAGES = joinpath(@__DIR__, "packages")
                     :(map(x -> x + 1, (1, 2))),              # 7 a function of the form itself
                     :(record_probe_old(1)),                  # 8 a method that the image does not hold
                     :([abs(x) for x in (1, 2)]),             # 9 type inference gives the element type
+                    :(Base.infer_return_type(abs, (Int,))),  # 10 runs type inference itself, so no question of it is known
                 ]
                 evaluate_form(recorder, index) = CS.rc_recorded_uses(() -> Core.eval(Main, forms[index]), recorder, index)
                 # The record of the forms, the sparing of a trial from it, and
@@ -1405,7 +1406,7 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             env = copy(ENV)
             env["JULIA_LOAD_PATH"] = join([dirname(dirname(pathof(CompilerServer))), "@stdlib"], ':')
             answer = String(last(split(readchomp(setenv(`$(Base.julia_cmd()) --startup-file=no --threads=1 $script`, env)), '\n')))
-            @test answer in ("no record", "open 8:noplace | 1,2,3,4,5,6,7,9 | 1,2,3,4,7 | 1,2,7 | static true | 2,7 | shared 1")
+            @test answer in ("no record", "open 8:noplace | 1,2,3,4,5,6,7,9,10 | 1,2,3,4,7,9 | 1,2,7,9 | static true | 2,7,9 | shared 1")
             CS.rc_has_use_record() && @test answer != "no record"
         end
     end
@@ -1586,9 +1587,9 @@ const PACKAGES = joinpath(@__DIR__, "packages")
                                   "e ShownApp.Hub second_name leaves, no statement shows it; " *
                                   "e ShownApp.Hub third_name leaves, no statement shows it"
                 # The replay at the end of the trial settles the shown names.
-                # Each of the two loops shows fewer names than before the
-                # edit, so the apply evaluates it again.
-                @test lines[4] == "1 2"
+                # Each of the two loops shows only names that the program
+                # shows already, so the apply evaluates none of them.
+                @test lines[4] == "1 0"
                 # The program after the apply, in `Inner`, `Extra`, `Hub` and
                 # the root module: as a load of the edited sources gives it.
                 @test lines[5] == "export none export export | none none none none | none none none none | export none export export"
@@ -1774,6 +1775,23 @@ const PACKAGES = joinpath(@__DIR__, "packages")
             """)
         @test readchomp(setenv(`$julia $counter_loader $out`, env)) == "1"
         @test readchomp(setenv(`$julia $counter_loader $(joinpath(dir, "body"))`, env)) == "0"
+        # The closures of a function that a file carries keep their names: the
+        # next method of that function gives its closures other names, and the
+        # code of the method of the file stays valid.
+        closure_loader = joinpath(dir, "load_closure.jl")
+        write(closure_loader, """
+            using CompilerServer, ChangesApp
+            CompilerServer.changes_load(ARGS[1])
+            closures() = Dict(name => getglobal(ChangesApp, name) for name in names(ChangesApp; all = true)
+                              if startswith(String(name), "#f##"))
+            before = Base.invokelatest(closures)
+            first_result = Base.invokelatest(ChangesApp.f, 1)
+            Core.eval(ChangesApp, :(f(x::String) = sum(y -> y * length(x), (10, 1))))
+            after = Base.invokelatest(closures)
+            print(length(before), " ", length(after), " ", all(name -> after[name] === before[name], keys(before)), " ",
+                  first_result, " ", Base.invokelatest(ChangesApp.f, 1), " ", Base.invokelatest(ChangesApp.f, "ab"))
+            """)
+        @test readchomp(setenv(`$julia $closure_loader $(joinpath(dir, "closure"))`, env)) == "1 2 true 12 12 22"
         # A file names the first image that it belongs to (here: none). The
         # program refuses a file of another image before it restores it.
         out = joinpath(dir, "body")
@@ -1805,8 +1823,16 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         for T in (Int8, Int16, Int32, Int64, UInt8, UInt16, UInt32, UInt64)
             Core.eval(splits, :(split(::Type{Vector{$T}}) = $(sizeof(T))))
         end
-        # The classes, with one module of the image as the program.
-        map = CS.pages_owner_map(Base.IdSet{Module}(Module[Base.Order]))
+        # The classes, with one module of the image as the program. The runtime
+        # copies the table of its global roots to a new place when the table is
+        # full, so the map is that of a walk in which the table stayed.
+        owner_map() = CS.pages_owner_map(Base.IdSet{Module}(Module[Base.Order]))
+        roots = CS.pages_global_roots()
+        map = owner_map()
+        while CS.pages_global_roots() !== roots
+            roots = CS.pages_global_roots()
+            map = owner_map()
+        end
         @test isempty(map.problems)
         class(x, word) = CS.pages_class(map, UInt(Int(CS.pages_address(x)) + 8 * word))
         word_of(T, field) = Int(fieldoffset(T, findfirst(==(field), fieldnames(T)))) ÷ 8
@@ -1881,7 +1907,6 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         # The table of the global roots of the runtime: the walk reaches its
         # list and its key set, and their data in the image is accepted. A
         # Julia that does not export the two variables gives no table.
-        roots = CS.pages_global_roots()
         exported = Base.Libc.Libdl.dlsym(unsafe_load(cglobal(:jl_libjulia_internal_handle, Ptr{Cvoid})), :jl_global_roots_list;
                                          throw_error = false) !== nothing
         @test (roots !== nothing) == exported
@@ -2373,3 +2398,5 @@ const PACKAGES = joinpath(@__DIR__, "packages")
         @test CS.apart_same(1.5, 1.5) && !CS.apart_same(1, 1.0) && CS.apart_same("a", "a") && CS.apart_same(big(3), big(3))
     end
 end
+
+include("holder.jl")

@@ -349,7 +349,7 @@ the load.
 ## The first probe: the count of the code that needs new code
 
 The probe changes only the script of the platform sample
-([holder_tree.jl](../holder-tree/holder_tree.jl), `count_ended!` and
+(`holder_tree.jl` of the [tree probe](../holder-tree/README.md), `count_ended!` and
 `count_cone!`). A compiler child counts after its apply. It reads only what
 Julia stores now, and it takes each summary as equal. The records are
 `named-1` and `cone-1` in

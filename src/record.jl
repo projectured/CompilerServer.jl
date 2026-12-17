@@ -23,39 +23,52 @@
 # An entry of a record names an object of the image by its place
 # (`rc_image_place`), which each process from the image shares:
 #   I  a method instance
-#   M  a method: the instance of the call is one that the results process made
+#   M  a method: the image does not hold the instance of the call
 #   B  a binding
 #   N  a binding that the results process made, by the place of its module and
 #      its name: code asked for a name that the module does not bind
 #   E  a module whose names code listed
-#   F  the type of a function whose methods a query read
+#   F  the type of a function whose methods a query read. For a type with
+#      parameters that the image does not hold, as the type of a closure, it is
+#      the type with no parameter.
 #   C  a type `T`: a query read the methods of `Type{T}`, its constructors
+#   P  a type `T` with parameters: a query read the constructors of a type
+#      `T{...}` that the image does not hold, or whose parameters the query
+#      does not tell, as `Dict{K, V}` in code that does not know `K` and `V`
 #   K  the type of a function: a query read its methods with keywords. Julia
 #      has one function for each call with keywords (`Core.kwcall`), and the
 #      third type of its signature is the function of the call.
 #   L  a type `T`: a query read the constructors of `T` with keywords
-#   U  the evaluation used what type inference of this process found (one
-#      entry for all forms)
+#   U  the evaluation used what type inference of this process found, and no
+#      other entry bounds it (one entry for all forms)
 #
 # Code that the results process compiled lists what it calls and reads with no
 # dispatch (the edges of its code instance), and no other process has that
 # list. The record of a form that ran such code holds an entry for each edge,
 # through each callee that the process inferred too (`rc_code_entries`): the
-# callee, the binding, and the query of a call with no one method.
+# callee, the binding, and the query of a call with no one method. The same
+# holds for code of a file of changes for an instance that the holder made: the
+# instance has no place that the processes share, so no entry of its own tells
+# that Julia marked the code invalid.
 #
 # Type inference at run time gives code a type that a result can hold: the
-# element type of a comprehension. It also runs when the results process
-# compiles a function, which it does for code that the interpreter can not
-# run: such code lists what it calls with no dispatch, and no other process
-# has that list. Inference reads the methods of each function that the
-# inferred code can call, so its queries are `F` and `C` entries. It also
-# takes what an earlier inference of the process found, and the record of the
-# form of now does not hold the queries of that earlier one. So a form that
-# used inference, or code that the process compiled, depends on each query of
-# the whole results process: its `U` entry is touched when an `F` or a `C`
-# entry of any record is, and when a change defines a function that had no
-# method. The record is on from the start of the results process to its end
-# for that reason, also between the forms.
+# element type of a comprehension. Julia asks such a question with
+# `Compiler.return_type`, for the tuple type of a call, and the record tells
+# that tuple type (`rc_inference_question`). Inference keeps the code that it
+# inferred for the answer, so the entries of the question are those of that
+# code (`rc_question_entries!`).
+#
+# Code can run inference in another way: reflection such as `code_typed`. What
+# the record holds then does not bound the answer. Inference takes what an
+# earlier inference of the process found, and its queries of now do not show
+# that. So the form has the entry `U`, which each such form shares: it depends
+# on each query of the whole results process. The entry is touched when an `F`
+# or a `C` entry of any record is, and when a change defines a function that had
+# no method. The record is on from the start of the results process to its end
+# for that reason, also between the forms. A form has the entry too when a
+# question or code that the process compiled has an edge with no entry. The
+# record finds the other ways of inference in the edges of the code that ran
+# (`rc_runs_inference`) and in the names that code read.
 #
 # A form is *open* when its record does not bound its evaluation; the trial
 # then evaluates it as with no record:
@@ -66,12 +79,17 @@
 #   noplace    it used a thing of the program that the image does not hold:
 #              a method, a module, or a type whose methods reflection read
 #
+# A change touches entries by what its evaluation did, and not by its text: the
+# methods that it defined or replaced, the names that have another meaning
+# after it, and the values that it changed in place (`values.jl`).
+#
 # The record does not see: a callback that C code calls through a pointer of
-# `@cfunction`; a value that the evaluation of a changed definition writes into
-# the program; the line of a method that a form reads by reflection.
+# `@cfunction`; a write of the evaluation of a changed definition into a value
+# of another package; the line of a method that a form reads by reflection.
 #
 # `RC_RECORD_CHECK` is the check of the rule: the trial evaluates each spared
-# candidate too, and it reports each one that differs. The gates run with it.
+# candidate too, and it reports each one that differs. The check of the load
+# order (`order.jl`) then also takes its long way. The gates run with it.
 
 # The record of the image of this process, or `nothing` for none: the trial
 # then spares no candidate.
@@ -94,6 +112,12 @@ const RC_NO_NAME = Symbol("")
 # An entry of a record: its letter, a place, and the name of an `N` entry.
 const RcUseEntry = Tuple{Char, Int, Symbol}
 
+# The entry of the inference of the process.
+const RC_SHARED_ENTRY = ('U', 0, RC_NO_NAME)::RcUseEntry
+
+# The letters of the entries of a query of the methods of a function.
+const RC_QUERY_LETTERS = ('F', 'C', 'P', 'K', 'L')
+
 # The records of the candidates of one results process.
 #   holder       - the holder of the runtime: its first element is the table
 #   interpreter  - the entry of the interpreter, which a code instance of an
@@ -110,6 +134,8 @@ const RcUseEntry = Tuple{Char, Int, Symbol}
 #                  before the record started
 #   walked       - the entries of the edges of each code instance that the
 #                  process made, or why they have no entries
+#   inferring    - whether the code of each method instance runs inference
+#                  with no question (`rc_runs_inference`)
 mutable struct RcRecorder
     holder::Vector{Any}
     interpreter::Ptr{Cvoid}
@@ -121,10 +147,11 @@ mutable struct RcRecorder
     running::Bool
     before::Base.IdSet{Any}
     walked::IdDict{Any, Any}
+    inferring::IdDict{Any, Bool}
 end
 RcRecorder() = RcRecorder(Any[Memory{Any}(undef, 32)], unsafe_load(cglobal(:jl_fptr_interpret_call_addr, Ptr{Cvoid})), UInt(0),
                           Dict{RcUseEntry, Int}(), RcUseEntry[], Dict{Int, Vector{Int}}(), Dict{Int, Tuple{Symbol, String}}(),
-                          false, Base.IdSet{Any}(), IdDict{Any, Any}())
+                          false, Base.IdSet{Any}(), IdDict{Any, Any}(), IdDict{Any, Bool}())
 
 # The index of the record of what runs between the evaluations of the
 # candidates: no form has it. Its queries are entries as those of a form.
@@ -202,19 +229,42 @@ function rc_take_uses!(recorder::RcRecorder, index::Int)
     world = Base.get_world_counter()
     uses = get!(() -> Int[], recorder.uses, index)
     entries = RcUseEntry[]
+    # Whether inference ran, and whether a question or the compile of a function
+    # says why.
+    inferred, asked = false, false
     for slot in 1:2:length(table)
         isassigned(table, slot) && isassigned(table, slot + 1) || continue
+        used = table[slot]
         empty!(entries)
-        why = rc_use_entries!(entries, table[slot], world, recorder)
-        why === nothing ||
-            haskey(recorder.open, index) || (recorder.open[index] = (why, rc_use_text(table[slot], recorder.interpreter)))
-        for entry in entries
-            id = get!(recorder.ids, entry) do
-                push!(recorder.entries, entry)
-                length(recorder.entries)
+        if used isa Core.MethodInstance && used.def isa Method && rc_is_of_compiler(used.def.module)
+            inferred |= rc_is_inference(used)
+            if used.def.name === :_return_type
+                asked = true
+                question = rc_inference_question(used)
+                (question === nothing || !rc_question_entries!(entries, question, world, recorder)) && push!(entries, RC_SHARED_ENTRY)
+            elseif used.def.name === :typeinf_ext_toplevel
+                # The code that it compiled has its own entries, when it runs.
+                asked = true
             end
-            push!(uses, id)
+        else
+            why = rc_use_entries!(entries, used, world, recorder)
+            why === nothing ||
+                haskey(recorder.open, index) || (recorder.open[index] = (why, rc_use_text(used, recorder.interpreter)))
         end
+        rc_add_uses!(recorder, uses, entries)
+    end
+    inferred && !asked && rc_add_uses!(recorder, uses, RcUseEntry[RC_SHARED_ENTRY])
+    return nothing
+end
+
+# Add the numbers of `entries` to `uses`.
+function rc_add_uses!(recorder::RcRecorder, uses::Vector{Int}, entries::Vector{RcUseEntry})
+    for entry in entries
+        id = get!(recorder.ids, entry) do
+            push!(recorder.entries, entry)
+            length(recorder.entries)
+        end
+        push!(uses, id)
     end
     return nothing
 end
@@ -246,16 +296,16 @@ function rc_code_made_here(mi::Core.MethodInstance, interpreter::Ptr{Cvoid})
     end
 end
 
-# Whether the image holds code of the method instance that is valid: a code
-# instance of the runtime, with machine code or with what inference found
-# only. Julia marks such code invalid in each process from the image after a
-# change of what it calls or reads with no dispatch.
-function rc_has_image_code(mi::Core.MethodInstance)
-    isdefined(mi, :cache) || return false
+# The valid code of the method instance that the image holds: a code instance
+# of the runtime, with machine code or with what inference found only; or
+# `nothing`. Julia marks such code invalid in each process from the image after
+# a change of what it calls or reads with no dispatch.
+function rc_image_code(mi::Core.MethodInstance)
+    isdefined(mi, :cache) || return nothing
     ci = mi.cache
     while true
-        ci.owner === nothing && ci.max_world == typemax(UInt) && rc_image_place(ci) != 0 && return true
-        isdefined(ci, :next) || return false
+        ci.owner === nothing && ci.max_world == typemax(UInt) && rc_image_place(ci) != 0 && return ci
+        isdefined(ci, :next) || return nothing
         ci = ci.next
     end
 end
@@ -271,6 +321,108 @@ function rc_is_of_compiler(mod::Module)
         parent === mod && return false
         mod = parent
     end
+end
+
+# Whether a method of the compiler that code outside it calls takes part in
+# inference: the call gives it an interpreter, or it makes one, or it starts the
+# inference of an instance. `Compiler.return_type` asks a question
+# (`rc_inference_question`).
+function rc_is_inference(mi::Core.MethodInstance)
+    name = (mi.def::Method).name
+    name === :return_type && return false
+    startswith(String(name), "typeinf") && return true
+    for parameter in Base.unwrap_unionall(mi.specTypes).parameters
+        named = rc_named_type(parameter)
+        type = named === nothing ? parameter : named
+        type isa Type && type !== Union{} && type <: Base.Compiler.AbstractInterpreter && return true
+    end
+    return false
+end
+
+# Whether the code of the method instance, or code that it calls with no
+# dispatch, calls the compiler in another way than with a question. A call with
+# dispatch has an entry of its own. The answer of each instance of the walk stays in
+# `recorder`.
+function rc_runs_inference(recorder::RcRecorder, start::Core.MethodInstance)
+    known = get(recorder.inferring, start, nothing)
+    known === nothing || return known
+    seen = Base.IdSet{Any}()
+    push!(seen, start)
+    queue = Any[start]
+    answer = false
+    while !isempty(queue) && !answer
+        mi = pop!(queue)::Core.MethodInstance
+        code = rc_image_code(mi)
+        code === nothing && (code = rc_code_inferred_here(mi))
+        code === nothing && continue
+        for (_, item) in Base.Compiler.ForwardToBackedgeIterator(code.edges)
+            item isa Core.MethodInstance && item.def isa Method || continue
+            if rc_is_of_compiler(item.def.module)
+                rc_is_inference(item) || continue
+                answer = true
+                break
+            end
+            item in seen && continue
+            push!(seen, item)
+            known = get(recorder.inferring, item, nothing)
+            known === nothing ? push!(queue, item) : known && (answer = true; break)
+        end
+    end
+    recorder.inferring[start] = answer
+    answer || foreach(mi -> recorder.inferring[mi] = false, seen)
+    return answer
+end
+
+# Whether code outside the compiler read a name that gives it the inference: the
+# module of the compiler, an interpreter, or a function that starts the inference
+# of an instance.
+function rc_names_inference(binding::Core.Binding, world::UInt)
+    rc_is_of_compiler(binding.globalref.mod) && return false
+    partition = Base.lookup_binding_partition(world, binding)
+    Base.is_defined_const_binding(Base.binding_kind(partition)) && isdefined(partition, :restriction) || return false
+    value = Base.partition_restriction(partition)
+    value isa Module && return value === Base.Compiler
+    value isa Type && return value !== Union{} && value <: Base.Compiler.AbstractInterpreter
+    return value isa Function && startswith(String(nameof(value)), "typeinf") && rc_is_of_compiler(parentmodule(value))
+end
+
+# The tuple type of the question that a method instance of
+# `Compiler._return_type` answers: the function of a call and the types of its
+# arguments. `nothing` when the instance does not tell it.
+function rc_inference_question(used::Core.MethodInstance)
+    parameters = Base.unwrap_unionall(used.specTypes).parameters
+    length(parameters) == 3 || return nothing
+    question = rc_named_type(parameters[3])
+    return question isa DataType && question.name === Tuple.name ? question : nothing
+end
+
+# Add to `entries` those of a question: the query of the methods of the call, and
+# for each method that can take it, the method and the code that inference kept.
+# Answer whether these entries bound the answer.
+function rc_question_entries!(entries::Vector{RcUseEntry}, @nospecialize(question), world::UInt, recorder::RcRecorder)
+    matches = Base._methods_by_ftype(question, -1, world)
+    matches isa Vector || return false
+    rc_query_entry!(entries, question, world, recorder.started) === nothing || return false
+    for match in matches
+        rc_instance_entries!(entries, Base.specialize_method(match::Core.MethodMatch), world, recorder) || return false
+    end
+    return true
+end
+
+# Add to `entries` the entry of the method instance and, when that entry does
+# not tell that its code ended, those of the edges of its code. Answer false
+# when the instance has no code, or when an edge has no entry.
+function rc_instance_entries!(entries::Vector{RcUseEntry}, mi::Core.MethodInstance, world::UInt, recorder::RcRecorder)
+    place, own = rc_image_place(mi.def::Method), rc_image_place(mi)
+    place == 0 || push!(entries, own != 0 ? ('I', own, RC_NO_NAME) : ('M', place, RC_NO_NAME))
+    code = rc_image_code(mi)
+    own != 0 && code !== nothing && return true
+    code === nothing && (code = rc_code_inferred_here(mi))
+    code === nothing && return false
+    walked = rc_code_entries(recorder, code, world)
+    walked isa Symbol && return false
+    append!(entries, walked)
+    return true
 end
 
 # The functions of Julia that read a docstring. A definition with a docstring
@@ -290,6 +442,15 @@ end
 # Whether `x` is the type that dispatch gives a call of a type, `TypeEgal{T}`
 # (a Julia with that type).
 rc_is_type_egal(@nospecialize(x)) = isdefined(Core, :TypeEgal) && x isa getfield(Core, :TypeEgal)
+
+# The type `T` of the type `self` of a type: `Type{T}`, which has a kind of its
+# own on a newer Julia (`APART_TYPE_EQ`), or `TypeEgal{T}` from dispatch.
+# `nothing` for another type.
+function rc_named_type(@nospecialize(self))
+    called = Base.unwrap_unionall(self)
+    return rc_is_type_egal(called) || called isa APART_TYPE_EQ ? getfield(called, :T) :
+           called isa DataType && called.name === Type.body.name && !isempty(called.parameters) ? called.parameters[1] : nothing
+end
 
 # The type of the function of a signature, or `nothing` for a signature with
 # none.
@@ -311,6 +472,12 @@ function rc_binding_entry!(entries::Vector{RcUseEntry}, binding::Core.Binding)
     return nothing
 end
 
+# The place of the type of the data type `type` with no parameter, or 0.
+function rc_wrapper_place(@nospecialize(type))
+    body = Base.unwrap_unionall(type)
+    return body isa DataType ? rc_image_place(body.name.wrapper) : 0
+end
+
 # Add to `entries` the entry of a query of the methods of a function: `query`
 # is the tuple type of the query, or the type of the function. A query of
 # `Core.kwcall` is a query of the function of the call with keywords, the third
@@ -330,26 +497,39 @@ function rc_query_entry!(entries::Vector{RcUseEntry}, @nospecialize(query), worl
             keywords = true
         end
     end
-    # The type of a call of the type `T` itself is `Type{T}`, or `TypeEgal{T}`
-    # from dispatch.
-    of = rc_is_type_egal(self) ? getfield(self, :T) :
-         self isa DataType && self.name === Type.body.name ? self.parameters[1] : nothing
+    of = rc_named_type(self)
     if of isa Type && !Base.has_free_typevars(of)
         place = rc_image_place(of)
         if place != 0
             push!(entries, (keywords ? 'L' : 'C', place, RC_NO_NAME))
             return nothing
         end
-        return rc_is_made_since(Type{of}, world, started) ? nothing : :noplace
+        rc_is_made_since(Type{of}, world, started) && return nothing
+        keywords && return :noplace
     end
-    # A type with a variable of the signature stands for each function.
+    # A type with parameters that the query does not tell, or that the image
+    # does not hold: the entry is that of the type with no parameter.
+    if of isa Type && !keywords
+        place = rc_wrapper_place(of)
+        place == 0 && return :noplace
+        push!(entries, ('P', place, RC_NO_NAME))
+        return nothing
+    end
+    # A type with a variable of the signature in its parameters stands for the
+    # type with no parameter, and a variable alone stands for each function.
+    self isa Type && Base.has_free_typevars(self) && Base.unwrap_unionall(self) isa DataType &&
+        (self = Base.unwrap_unionall(self).name.wrapper)
     (self isa Type && !rc_is_type_egal(self) && !Base.has_free_typevars(self)) || (self = Any)
     place = rc_image_place(self)
     if place != 0
         push!(entries, (keywords ? 'K' : 'F', place, RC_NO_NAME))
         return nothing
     end
-    return rc_is_made_since(self, world, started) ? nothing : :noplace
+    rc_is_made_since(self, world, started) && return nothing
+    place = rc_wrapper_place(self)
+    place == 0 && return :noplace
+    push!(entries, (keywords ? 'K' : 'F', place, RC_NO_NAME))
+    return nothing
 end
 
 # The code of the method instance that this process inferred and that is
@@ -369,8 +549,11 @@ end
 # through each callee whose code the process inferred too; or why an edge has
 # no entry. An edge is what Julia keeps a back edge for
 # (`ForwardToBackedgeIterator`): a callee, a binding, or the signature of a
-# call with no one method. A callee with valid code in the image ends the
-# walk: Julia marks that code invalid in each process from the image.
+# call with no one method. A callee that the image holds with valid code ends the
+# walk: its own entry is touched when Julia marks that code invalid. The image
+# can hold the code and not the method instance: the code of a file of changes
+# for an instance that the holder made. Such an instance has no entry of its
+# own, so the walk goes through its code too.
 function rc_code_entries(recorder::RcRecorder, root::Core.CodeInstance, world::UInt)
     known = get(recorder.walked, root, nothing)
     known === nothing || return known
@@ -396,8 +579,9 @@ function rc_code_entries(recorder::RcRecorder, root::Core.CodeInstance, world::U
                     place = rc_image_place(method)
                     own = rc_image_place(item)
                     place == 0 || push!(entries, own != 0 ? ('I', own, RC_NO_NAME) : ('M', place, RC_NO_NAME))
-                    if !rc_has_image_code(item)
-                        inner = rc_code_inferred_here(item)
+                    inner = rc_image_code(item)
+                    if own == 0 || inner === nothing
+                        inner === nothing && (inner = rc_code_inferred_here(item))
                         inner === nothing || inner in seen || (push!(seen, inner); push!(queue, inner))
                     end
                 end
@@ -412,33 +596,32 @@ end
 
 # Add to `entries` the entries of an object that the runtime recorded in
 # `world`, in the evaluation of `recorder` (which started in the world
-# `recorder.started`). Answer why the object opens the form, or `nothing`.
+# `recorder.started`). Answer why the object opens the form, or `nothing`. The
+# caller handles a method of the compiler (`rc_take_uses!`).
 function rc_use_entries!(entries::Vector{RcUseEntry}, @nospecialize(used), world::UInt, recorder::RcRecorder)
     started = recorder.started
-    shared = ('U', 0, RC_NO_NAME)
     if used isa Core.MethodInstance
         method = used.def
         method isa Method || return :thunk
         self = rc_function_type(method.sig)
         # A builtin has no method that an edit can change.
         self isa Type && !Base.has_free_typevars(self) && self <: Core.Builtin && return nothing
-        if rc_is_of_compiler(method.module)
-            push!(entries, shared)
-            return nothing
-        end
         rc_reads_docs(method) && return :docs
+        rc_runs_inference(recorder, used) && push!(entries, RC_SHARED_ENTRY)
         # Code that this process compiled lists what it calls with no
         # dispatch, and no other process has that list: the record holds an
-        # entry for each edge of it. Code of the image for the same instance
-        # has the same list, and Julia keeps it valid or not. When an edge has
-        # no entry, the queries of the inference of the code stand for it,
-        # which the record holds for code that is newer than its start.
-        made = rc_has_image_code(used) ? nothing : rc_code_made_here(used, recorder.interpreter)
+        # entry for each edge of it. Code of the image for an instance of the
+        # image has the same list, and Julia keeps it valid or not. When an
+        # edge has no entry, the queries of the inference of the code stand for
+        # it, which the record holds for code that is newer than its start.
+        own = rc_image_place(used)
+        code = rc_image_code(used)
+        made = own != 0 && code !== nothing ? nothing : code !== nothing ? code : rc_code_made_here(used, recorder.interpreter)
         if made !== nothing
             walked = rc_code_entries(recorder, made, world)
             if walked isa Symbol
-                made in recorder.before && return :compiled
-                push!(entries, shared)
+                (made === code || made in recorder.before) && return :compiled
+                push!(entries, RC_SHARED_ENTRY)
             else
                 append!(entries, walked)
             end
@@ -448,10 +631,10 @@ function rc_use_entries!(entries::Vector{RcUseEntry}, @nospecialize(used), world
         # function of a `->`, of a `do` block or of a comprehension of its
         # text.
         place == 0 && return method.primary_world > started ? nothing : :noplace
-        own = rc_image_place(used)
         push!(entries, own != 0 ? ('I', own, RC_NO_NAME) : ('M', place, RC_NO_NAME))
         return nothing
     elseif used isa Core.Binding
+        rc_names_inference(used, world) && push!(entries, RC_SHARED_ENTRY)
         return rc_binding_entry!(entries, used)
     elseif used isa Module
         place = rc_image_place(used)
@@ -563,6 +746,27 @@ function rc_read_record(lines)
     return RcRecord(entries, forms, open, settled ? shown : nothing)
 end
 
+# The records of `record` and those of `more`, which a process with the same
+# program made: the entries of `record` keep their numbers, and the arrays of
+# `record` grow. The shown names are those of `more`.
+function rc_join_records(record::RcRecord, more::RcRecord)
+    ids = Dict{RcUseEntry, Int32}(entry => Int32(id) for (id, entry) in enumerate(record.entries))
+    numbers = Int32[]
+    for entry in more.entries
+        push!(numbers, get!(ids, entry) do
+            push!(record.entries, entry)
+            Int32(length(record.entries))
+        end)
+    end
+    for (key, uses) in more.forms
+        record.forms[key] = sort!(Int32[numbers[id] for id in uses])
+        delete!(record.open, key)
+    end
+    merge!(record.open, more.open)
+    return RcRecord(record.entries, record.forms, record.open, more.shown)
+end
+rc_join_records(::Nothing, more::RcRecord) = more
+
 # The object of the image at a place (`rc_image_place`).
 function rc_image_object(place::Int)
     core = Int(UInt(ccall(:jl_value_ptr, Ptr{Cvoid}, (Any,), Core)))
@@ -579,14 +783,14 @@ end
 #                meets when a method of that signature can take a call of the
 #                entry
 #   functions  - the type of the function of `types`, or `nothing`
-#   names      - the count of the names of the module of an `E` entry before
-#                the changes
+#   names      - the print of the names of the module of an `E` entry before
+#                the changes (`rc_names_print`)
 #   touched    - the entries that a change touched
 #   shared     - the number of the `U` entry, or 0 for none
 #   forms      - the entries of each candidate with a record, by its index
 #   world      - the world of before the changes
-#   holds      - whether the rule holds: each evaluated change is of a kind
-#                whose effect the record bounds (`RC_SPARING_KINDS`)
+#   holds      - whether the rule holds: each evaluated change only declares
+#                (`rc_declares`)
 #   why        - why the rule ended
 #   spared     - the candidates that the rule spared
 #   seconds    - the time of the rule
@@ -630,20 +834,26 @@ function rc_meaning_ended(binding::Core.Binding, world::UInt)
     return isdefined(old, :restriction) && old.restriction !== now.restriction
 end
 
-# The sparing of a trial with the record of the image, in the program of
-# before the changes; `nothing` when the trial spares no candidate: no record,
-# or a reach of each candidate, whose reason no record bounds.
-function rc_trial_sparing(candidates::Vector{RcCandidate}, form_keys::Dict{Int, UInt}, whole::Bool)
-    record = RC_RECORD[]
-    record isa RcRecord && !whole || return nothing
+# The entries of each candidate that has a record, by its index. `form_keys`
+# holds the key of each form (`rc_form_keys`).
+function rc_recorded_forms(candidates::Vector{RcCandidate}, form_keys::Dict{Int, UInt})
     forms = Dict{Int, Vector{Int32}}()
+    record = RC_RECORD[]
+    record isa RcRecord || return forms
     for candidate in candidates
         key = get(form_keys, candidate.index, nothing)
         key === nothing && continue
         uses = get(record.forms, key, nothing)
         uses === nothing || (forms[candidate.index] = uses)
     end
-    return rc_sparing(record, forms)
+    return forms
+end
+
+# The sparing of a trial with the record of the image, in the program of
+# before the changes; `nothing` when no candidate has a record.
+function rc_trial_sparing(forms::Dict{Int, Vector{Int32}})
+    record = RC_RECORD[]
+    return record isa RcRecord && !isempty(forms) ? rc_sparing(record, forms) : nothing
 end
 
 # The sparing of the candidates of `forms`, the entries of each one by its
@@ -675,6 +885,8 @@ function rc_sparing(record::RcRecord, forms::Dict{Int, Vector{Int32}})
             types[id] = Tuple{object::Type, Vararg{Any}}
         elseif letter == 'C'
             types[id] = Tuple{Type{object::Type}, Vararg{Any}}
+        elseif letter == 'P'
+            types[id] = Tuple{Type{<:(object::Type)}, Vararg{Any}}
         elseif letter == 'K'
             types[id] = Tuple{typeof(Core.kwcall), Any, object::Type, Vararg{Any}}
         elseif letter == 'L'
@@ -700,7 +912,7 @@ function rc_touch_shared!(sparing::RcSparing)
 end
 
 # Whether the entry holds a query of the methods of a function.
-rc_is_query(sparing::RcSparing, id::Int) = sparing.record.entries[id][1] in ('F', 'C', 'K', 'L')
+rc_is_query(sparing::RcSparing, id::Int) = sparing.record.entries[id][1] in RC_QUERY_LETTERS
 
 # Touch each entry whose calls a method of `methods` can take: a method that a
 # change defined, replaced or removed.
@@ -758,7 +970,9 @@ end
 
 # Touch each entry that the program of now shows as changed since the world of
 # the sparing: code that Julia marked invalid, a binding with another
-# partition, a module with another count of names.
+# partition, a module with another count of names. A query reads methods and no
+# code, so the end of code touches the shared entry of the inference and not the
+# entry of the query.
 function rc_touch_changed!(sparing::RcSparing)
     started = time()
     world = sparing.world
@@ -771,10 +985,8 @@ function rc_touch_changed!(sparing::RcSparing)
             rc_meaning_ended(object::Core.Binding, world) && (sparing.touched[id] = true)
         elseif letter == 'E'
             rc_names_print(object::Module) == sparing.names[id] || (sparing.touched[id] = true)
-        elseif letter in ('F', 'C', 'K', 'L')
-            rc_function_code_ended(sparing.types[id], world) || continue
-            sparing.touched[id] = true
-            rc_touch_shared!(sparing)
+        elseif letter in RC_QUERY_LETTERS && sparing.shared != 0 && !sparing.touched[sparing.shared]
+            rc_function_code_ended(sparing.types[id], world) && rc_touch_shared!(sparing)
         end
     end
     sparing.seconds += time() - started
@@ -790,53 +1002,128 @@ function rc_spare_end!(sparing::RcSparing, why::String)
 end
 rc_spare_end!(::Nothing, why::String) = nothing
 
-# The kinds of the items whose evaluation changes only what a record holds: a
-# definition of a method or of a macro defines methods, and an `export`, a
-# `using` or an `import` line changes the meaning of names, how a module shows
-# its names, and which modules it uses.
-const RC_SPARING_KINDS = (:method, :macro, :export, :using)
+# ── what the evaluation of a change touches ─────────────────────────────────
+#
+# An expression at the top level declares, or it runs code. It declares when it
+# is a method, a macro, a type, a constant, a global, a module, a docstring, an
+# `export`, a `using` or an `import` line, or the `include` of a file, and when
+# it is a macro call that expands to such expressions only. A declaration
+# touches what it declares, and what its evaluation changed in place. After
+# the evaluation of an expression that runs code (a loop, a call) the rule
+# ends: the trial evaluates each candidate, as with no record.
 
-# The kinds of them that change the meaning of names. Type inference of the
-# results process reads the meaning of a name with no entry, so such a change
-# touches the entry that all forms with inference share.
+# The kinds of the items that declare by their text. An item of the kind
+# `:method` or `:macro` in a macro call (`@inline f(x) = x`) is one of them too.
+const RC_DECLARING_KINDS = (:method, :macro, :type, :const, :global, :module, :using, :export, :include)
+
+# The kinds that change the meaning of names other than the one of the item.
 const RC_NAME_KINDS = (:export, :using)
 
-# The ways in which a name leaves its module by a line of these kinds
-# (`RcNameRemoval`): the record holds each binding that an evaluation asked
-# for, so the end of the meaning of the name touches its entries.
-const RC_SPARING_REMOVALS = (:exported, :imported, :replaced)
+# Whether the form of an expansion declares.
+function rc_is_declaration(@nospecialize(form))
+    form isa Expr || return true
+    form.head in (:block, :toplevel, :escape) && return all(rc_is_declaration, form.args)
+    form.head === Symbol("hygienic-scope") && return rc_is_declaration(form.args[1])
+    # The mark of a docstring for a macro, and the call that stores one.
+    form.head === :meta && return true
+    form.head === :call && return form.args[1] === Base.Docs.doc!
+    # A condition that the macro decided.
+    form.head === :if && form.args[1] isa Bool &&
+        return form.args[1] ? rc_is_declaration(form.args[2]) : length(form.args) < 3 || rc_is_declaration(form.args[3])
+    return SourceDiff.entry_kind(form) in RC_DECLARING_KINDS
+end
 
-# The removals of the trial left the program: touch what their methods took,
-# or end the rule for a removal of another thing.
+# Whether the evaluation of the item in the module `mod` only declares. For a
+# macro call, the answer comes from its expansion.
+function rc_declares(item::RcItem, mod::Union{Module, Nothing})
+    item.kind in RC_DECLARING_KINDS || item.kind === :other || return false
+    item.kind in (:method, :macro) && return true
+    e = SourceDiff.without_docstrings(item.entry.expr)
+    # A docstring for a name that another expression defines leaves the name.
+    e isa Expr || return true
+    e.head === :macrocall || return item.kind !== :other
+    mod === nothing && return false
+    expansion = try
+        rc_with_fresh_log_ids(() -> Base.invokelatest(macroexpand, mod, e))
+    catch
+        return false
+    end
+    return rc_is_declaration(expansion)
+end
+
+# Whether a name of the module has another meaning, or a first one, since the
+# world `world`. The names that Julia generates do not count: the type of a
+# closure is new at each evaluation, and only the code of that evaluation names
+# it.
+function rc_has_new_meaning(mod::Module, world::UInt)
+    for name in Base.unsorted_names(mod; all = true)
+        startswith(String(name), '#') && continue
+        binding = ccall(:jl_get_module_binding_or_nothing, Any, (Any, Any), mod, name)
+        binding isa Core.Binding && isdefined(binding, :partitions) && binding.partitions.min_world > world && return true
+    end
+    return false
+end
+
+# The removals of the trial left the program: touch what their methods took
+# and each name that left. What an expression that runs code did stays in the
+# program, so its removal touches nothing, and the rule ends.
 rc_spare_removals!(::Nothing, evaluation::RcEvaluation) = nothing
 function rc_spare_removals!(sparing::RcSparing, evaluation::RcEvaluation)
-    for removal in evaluation.names
-        removal.how in RC_SPARING_REMOVALS ||
-            return rc_spare_end!(sparing, string("the edit removes the name ", removal.name, " of ", removal.where))
-    end
     isempty(evaluation.names) || rc_touch_shared!(sparing)
     for removal in evaluation.removals
-        all(item -> item.kind in RC_SPARING_KINDS, removal.old_items) ||
-            return rc_spare_end!(sparing, string("the edit removes ", removal.where))
+        for item in removal.old_items
+            e = SourceDiff.without_docstrings(item.entry.expr)
+            item.kind in RC_DECLARING_KINDS || item.kind === :other && (!(e isa Expr) || e.head === :macrocall) ||
+                return rc_spare_end!(sparing, string("the edit removes ", removal.where, ", which runs code"))
+        end
         rc_touch_methods!(sparing, removal.old_methods)
     end
+    rc_touch_methods!(sparing, evaluation.unwritten)
     rc_touch_changed!(sparing)
     return nothing
 end
 
-# The trial evaluated `change`, which defined `defined` in place of
-# `replaced`, the methods of the change of before its evaluation: touch what
-# those methods can take and what has another meaning now, or end the rule for
-# a change of a kind that the record does not bound.
-rc_spare_change!(::Nothing, change::RcChange, defined::Vector{Method}, replaced::Vector{Method}) = nothing
-function rc_spare_change!(sparing::RcSparing, change::RcChange, defined::Vector{Method}, replaced::Vector{Method})
+# Touch each entry that read the value of a binding of `changed`, a value that
+# the evaluation of a change wrote: the binding of its name, and code that reads
+# the binding. `modules` are the modules of the program.
+function rc_touch_values!(sparing::RcSparing, changed::Vector{Core.Binding}, modules::Vector{Module})
+    for binding in changed
+        bindings = rc_bindings_of(binding, modules)
+        read = Base.IdSet{Core.Binding}()
+        foreach(of -> push!(read, of), bindings)
+        for (id, object) in enumerate(sparing.objects)
+            object isa Core.Binding || continue
+            (object in read || object.globalref.name === binding.globalref.name && rc_means(object, binding)) &&
+                (sparing.touched[id] = true)
+        end
+        rc_end_readers!(bindings) ||
+            return rc_spare_end!(sparing, string("the value of ", binding.globalref.name,
+                                                 " changed in place, and this Julia does not tell who reads it"))
+    end
+    return nothing
+end
+
+# The trial evaluated `change` from the world `world` on. It defined `defined`
+# in place of `replaced`, the methods of the change of before its evaluation,
+# and it changed the values of the bindings `changed` of the modules `modules`:
+# touch what those methods can take, what has another meaning now, and what read
+# one of the values; or end the rule for a change that runs code.
+rc_spare_change!(::Nothing, evaluation::RcEvaluation, change::RcChange, defined::Vector{Method}, replaced::Vector{Method},
+                 changed::Vector{Core.Binding}, modules::Vector{Module}, world::UInt) = nothing
+function rc_spare_change!(sparing::RcSparing, evaluation::RcEvaluation, change::RcChange, defined::Vector{Method},
+                          replaced::Vector{Method}, changed::Vector{Core.Binding}, modules::Vector{Module}, world::UInt)
     sparing.holds || return nothing
     item = change.item
-    item !== nothing && item.kind in RC_SPARING_KINDS ||
-        return rc_spare_end!(sparing, string("the trial evaluated ", change.where, ", of a kind that the record does not bound"))
-    item.kind in RC_NAME_KINDS && rc_touch_shared!(sparing)
+    mod = item === nothing ? nothing : Base.invokelatest(rc_module_or_nothing, rc_module_path(evaluation.roots, item))
+    item !== nothing && rc_declares(item, mod) ||
+        return rc_spare_end!(sparing, string("the trial evaluated ", change.where, ", which runs code"))
+    # Type inference of the results process reads the meaning of a name with no
+    # entry, so such a change touches the entry that all forms with inference
+    # share.
+    (item.kind in RC_NAME_KINDS || mod !== nothing && rc_has_new_meaning(mod, world)) && rc_touch_shared!(sparing)
     rc_touch_methods!(sparing, defined)
     rc_touch_methods!(sparing, replaced)
+    rc_touch_values!(sparing, changed, modules)
     rc_touch_changed!(sparing)
     return nothing
 end
@@ -895,6 +1182,53 @@ function rc_sparing_report!(report::IO, sparing::RcSparing)
     for (id, forms) in first(sort!(collect(held); by = last, rev = true), 8)
         println(report, "touched ", forms, " ", rc_entry_text(sparing, id))
     end
+    return nothing
+end
+
+# Write to `report` which results of the image the edit ended, for a process that
+# applies a later edit on top of this one: a line `bounded`, and a line `ended
+# <key>` for each form of `changed`, the forms that the trial evaluated as a
+# change, and for each one whose record holds a touched entry. Each form of the
+# record counts, also one that the program does not hold now: a later edit can
+# bring its text back. With no line `bounded`, the edit ended each result: the
+# trial had no record, or its rule ended.
+rc_ended_report!(report::IO, ::Nothing, changed::Vector{UInt}) = nothing
+function rc_ended_report!(report::IO, sparing::RcSparing, changed::Vector{UInt})
+    sparing.holds || return nothing
+    rc_touch_changed!(sparing)
+    println(report, "bounded")
+    for key in changed
+        println(report, "ended ", string(key; base = 16))
+    end
+    for (key, uses) in sparing.record.forms
+        any(id -> sparing.touched[id], uses) && println(report, "ended ", string(key; base = 16))
+    end
+    return nothing
+end
+
+# Forget the results and the records of the image that an edit ended, of which
+# `ended` holds the keys, or `nothing` for each one. A form with no record that
+# bounds its evaluation has no result after an edit.
+function rc_forget_results!(ended::Union{Nothing, Set{UInt}})
+    record = RC_RECORD[]
+    if ended === nothing || !(record isa RcRecord) || RC_STORED[] === nothing
+        RC_STORED[] = RC_RECORD[] = nothing
+        return nothing
+    end
+    filter!(pair -> !(pair.first in ended), record.forms)
+    filter!(pair -> haskey(record.forms, pair.first), RC_STORED[]::Dict{UInt, Tuple{UInt, UInt}})
+    return nothing
+end
+
+# The keys of the forms with a record.
+rc_recorded_keys() = (record = RC_RECORD[]; record isa RcRecord ? Set{UInt}(keys(record.forms)) : Set{UInt}())
+
+# Take the results and the records of forms that had none, from a process with
+# the program of this one.
+function rc_add_results!(results::Dict{UInt, Tuple{UInt, UInt}}, record::Union{Nothing, RcRecord})
+    stored = RC_STORED[]
+    RC_STORED[] = stored === nothing ? results : merge!(stored, results)
+    record === nothing || (RC_RECORD[] = rc_join_records(RC_RECORD[]::Union{Nothing, RcRecord}, record))
     return nothing
 end
 

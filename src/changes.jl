@@ -63,9 +63,10 @@ const CHANGES_IMAGE = Ref{String}("")
 # The ids of the change catalog of an apply that a file of changes carries:
 # methods (A), types (B), constants (C1), `export`, `using` and `import` (C3),
 # an include (C4: the apply evaluates no include, the items of the file are
-# changes of their own), macros (D1), moved lines (H1) and a file with a new
-# name (H3). Each other change needs the write of the whole image.
-changes_carries(id::AbstractString) = startswith(id, "A") || startswith(id, "B") || id in ("C1", "C3", "C4", "D1", "H1", "H3")
+# changes of their own), macros (D1), moved lines (H1), the docstring of a
+# module (H2) and a file with a new name (H3). Each other change needs the write
+# of the whole image.
+changes_carries(id::AbstractString) = startswith(id, "A") || startswith(id, "B") || id in ("C1", "C3", "C4", "D1", "H1", "H2", "H3")
 
 # What a look at the modules of the program gives, for a compare with a later
 # look: the modules that each module uses (the modules of its `using` lines
@@ -74,8 +75,9 @@ changes_carries(id::AbstractString) = startswith(id, "A") || startswith(id, "B")
 # the modules that dispatch does not find. An image holds such a method when
 # the process that wrote it deleted or replaced the method. The look also holds
 # the counter of the generated names of each module (`pages_module_counter`),
-# the flags of its used modules (`pages_using_flags`), and the methods of each
-# other module that dispatch does not find (`outside`).
+# the flags of its used modules (`pages_using_flags`), the methods of each
+# other module that dispatch does not find (`outside`), and the methods whose
+# entry in the method table is closed (`closed`).
 struct ChangesLook
     used::IdDict{Module, Vector{Any}}
     shown::IdDict{Module, Dict{Symbol, Symbol}}
@@ -83,20 +85,32 @@ struct ChangesLook
     counters::IdDict{Module, UInt32}
     flags::IdDict{Module, Vector{UInt}}
     outside::Base.IdSet{Method}
+    closed::Base.IdSet{Method}
 end
 
 # The session of a process that writes a file of changes: its module, the moves
-# of methods of an image, the removals of names and the names of the `using`
-# and `import` lines that its apply did, which a look at the program does not
-# find, and the look at the modules of the program at the start of the session
-# (`changes_look`), or `nothing` for a session that did not look.
+# of methods of an image, the removals of names, the docstrings that left and
+# those with a new place, and the names of the `using` and `import` lines that
+# its apply did, which a look at the program does not find, and the look at the modules of the program at the start of the session
+# (`changes_look`), or `nothing` for a session that did not look. `set` holds
+# the globals that the apply set (`list_set_globals`), for the load in a
+# holder (`install_with_keep!`). `redefined` holds the methods that the apply
+# defined again with the same code and kept (`rc_method_filter`): their callers
+# ended. A meaning of a name is of the session when its
+# first world is `first_world` or later: a holder loaded other files of changes
+# before, and the meanings that they gave are in no image.
 mutable struct ChangesSession
     mod::Module
     moves::Vector{Any}
     removals::Vector{Any}
     doc_removals::Vector{Any}
+    doc_moves::Vector{Any}
     imports::Vector{Any}
     look::Union{ChangesLook, Nothing}
+    set::Vector{Any}
+    recursions::Vector{Any}
+    redefined::Vector{Method}
+    first_world::UInt
 end
 const CHANGES_SESSION = Ref{Union{ChangesSession, Nothing}}(nothing)
 
@@ -198,22 +212,30 @@ function changes_begin!(out::String)
             const MOVES = Any[]
             const DOCS = Any[]
             const DOC_REMOVALS = Any[]
+            const DOC_MOVES = Any[]
             const COUNTERS = Any[]
+            const SET = Any[]
+            const RECURSIONS = Any[]
         end))
     finally
         changes_set_option!(:outputji, C_NULL)
         changes_set_option!(:incremental, 0)
     end
-    session = ChangesSession(mod, Any[], Any[], Any[], Any[], nothing)
+    session = ChangesSession(mod, Any[], Any[], Any[], Any[], Any[], nothing, Any[], Any[], Method[], UInt(0))
     CHANGES_SESSION[] = session
     return session
 end
 
-# The apply moved a method (`rc_move_place!`) or removed a name
-# (`rc_remove_name!`): the session keeps it for the file.
+# The apply moved a method (`rc_move_place!`), gave a kept method its places (`rc_take_places!`), kept a
+# method that it defined again or removed a name (`rc_remove_name!`): the session keeps it.
 function changes_record_move!(method::Method, field::Symbol, place)
     session = CHANGES_SESSION[]
     session === nothing || !changes_in_image(method) || push!(session.moves, (method, field, place))
+    return nothing
+end
+function changes_record_redefined!(method::Method)
+    session = CHANGES_SESSION[]
+    session === nothing || push!(session.redefined, method)
     return nothing
 end
 function changes_record_removal!(mod::Module, name::Symbol, how::Symbol)
@@ -238,6 +260,13 @@ end
 function changes_record_doc_removal!(mod::Module, binding, @nospecialize(sig))
     session = CHANGES_SESSION[]
     session === nothing || push!(session.doc_removals, (mod, binding, sig))
+    return nothing
+end
+
+# The apply gave a docstring another place: its line and its file (`rc_move_doc!`).
+function changes_record_doc_move!(mod::Module, binding, @nospecialize(sig), line::Int, path::String)
+    session = CHANGES_SESSION[]
+    session === nothing || push!(session.doc_moves, (mod, binding, sig, line, path))
     return nothing
 end
 
@@ -266,7 +295,7 @@ changes_shown(mod::Module) = Dict{Symbol, Symbol}(name => changes_shows(mod, nam
 "The look at the modules `mods` of the program now: the answer is a `ChangesLook`."
 function changes_look(mods)
     look = ChangesLook(IdDict{Module, Vector{Any}}(), IdDict{Module, Dict{Symbol, Symbol}}(), Base.IdSet{Method}(),
-                       IdDict{Module, UInt32}(), IdDict{Module, Vector{UInt}}(), Base.IdSet{Method}())
+                       IdDict{Module, UInt32}(), IdDict{Module, Vector{UInt}}(), Base.IdSet{Method}(), changes_closed())
     for mod in mods
         look.used[mod] = ccall(:jl_module_usings, Any, (Any,), mod)::Vector{Any}
         look.shown[mod] = changes_shown(mod)
@@ -448,6 +477,17 @@ function changes_method_state(m::Method)
     return found.method.sig == m.sig ? :replaced : :deleted
 end
 
+# The methods whose entry in the method table a deletion closed. Julia keeps the entry of a replaced
+# method open, and dispatch finds that method again when the method in its place is deleted. The apply
+# closes the entry of each method that an edit replaces.
+function changes_closed()
+    closed = Base.IdSet{Method}()
+    rc_visit_entries(Core.methodtable.defs) do entry
+        entry.max_world == typemax(UInt) || push!(closed, entry.func)
+    end
+    return closed
+end
+
 """
     changes_stale() -> Vector{Any}
 
@@ -583,10 +623,13 @@ What the session of this process changed in the program of its images, for the
 modules `mods` of the program:
 
 - `methods`: the current methods of the modules that no image holds;
-- `deleted`: the methods of the modules in an image that dispatch does not
-  find, that have no method with the same signature in their place, and that
-  dispatch found at `look` (`look.gone` does not hold them): the program of
-  the image does not have a method that its writer deleted;
+- `deleted`: the methods of the modules in an image that the session took out of
+  the program: those that dispatch does not find, that have no method with the
+  same signature in their place, and that dispatch found at `look` (`look.gone`
+  does not hold them), because the program of the image does not have a method
+  that its writer deleted; and those that have another method in their place and
+  whose entry was open at `look` and is closed now. A replaced method with an
+  open entry comes back when the method in its place goes (`changes_closed`);
 - `usings`: the used modules of the modules that `look` does not list, the
   answer of `changes_look` at the start of the session, as
   `(module, used module)`; none when `look` is `nothing`;
@@ -620,16 +663,19 @@ modules `mods` of the program:
 """
 function changes_select(mods, before = Any[], look::Union{ChangesLook, Nothing} = nothing)
     known = Base.IdSet{Any}(before)
+    session = CHANGES_SESSION[]
+    first_world = session === nothing ? UInt(0) : session.first_world
     methods = Any[]
     deleted = Any[]
     code = Any[]
     foreign = Any[]
+    closed = look === nothing ? Base.IdSet{Method}() : setdiff!(changes_closed(), look.closed)
     Base.visit(Core.methodtable) do m
         program = m.module in mods
         if program
             state = changes_method_state(m)
             if changes_in_image(m)
-                state === :deleted && !(look !== nothing && m in look.gone) && push!(deleted, m)
+                (state === :deleted ? !(look !== nothing && m in look.gone) : m in closed) && push!(deleted, m)
             elseif state === :current
                 push!(methods, m)
             else
@@ -669,7 +715,7 @@ function changes_select(mods, before = Any[], look::Union{ChangesLook, Nothing} 
         binding = convert(Core.Binding, GlobalRef(mod, name))
         isdefined(binding, :partitions) || continue
         partition = binding.partitions
-        (changes_in_image(partition) || partition.max_world != typemax(UInt)) && continue
+        (changes_in_image(partition) || partition.max_world != typemax(UInt) || partition.min_world < first_world) && continue
         kind = Base.binding_kind(partition)
         if kind == Base.PARTITION_KIND_CONST || kind == Base.PARTITION_KIND_CONST_IMPORT ||
            kind == Base.PARTITION_KIND_EXPLICIT || kind == Base.PARTITION_KIND_IMPORTED
@@ -679,7 +725,6 @@ function changes_select(mods, before = Any[], look::Union{ChangesLook, Nothing} 
             push!(changes_hidden_name(name) ? hidden : left, (mod, name))
         end
     end
-    session = CHANGES_SESSION[]
     if session !== nothing && !isempty(session.imports)
         listed = Set{Tuple{Module, Symbol}}((entry[1]::Module, entry[2]::Symbol) for entry in names)
         for (mod, name) in session.imports
@@ -687,7 +732,7 @@ function changes_select(mods, before = Any[], look::Union{ChangesLook, Nothing} 
             binding = ccall(:jl_get_module_binding_or_nothing, Any, (Any, Any), mod, name)
             binding isa Core.Binding && isdefined(binding, :partitions) || continue
             partition = binding.partitions
-            (changes_in_image(partition) || partition.max_world != typemax(UInt)) && continue
+            (changes_in_image(partition) || partition.max_world != typemax(UInt) || partition.min_world < first_world) && continue
             kind = Base.binding_kind(partition)
             (kind == Base.PARTITION_KIND_EXPLICIT || kind == Base.PARTITION_KIND_IMPORTED ||
              kind == Base.PARTITION_KIND_CONST_IMPORT) || continue
@@ -723,13 +768,15 @@ end
 Give Julia the changes of the session and set the options of a package build:
 the exit of this process with the code 0 then writes the package file of the
 module of the changes into `out` (`$CHANGES_HEADER` and `$CHANGES_OBJECTS`).
-Answer `false`, and set nothing, when the session changed nothing.
+Answer `false`, and set nothing, when the session changed nothing. With
+`always`, a session that changed nothing writes a file too: the caller marks
+calls, and the file holds their code.
 """
-function changes_write!(out::String, selection)
+function changes_write!(out::String, selection; always::Bool = false)
     session = CHANGES_SESSION[]::ChangesSession
-    isempty(selection.methods) && isempty(selection.deleted) && isempty(selection.usings) && isempty(selection.names) &&
+    !always && isempty(selection.methods) && isempty(selection.deleted) && isempty(selection.usings) && isempty(selection.names) &&
         isempty(selection.shown) && isempty(selection.code) && isempty(selection.docs) && isempty(session.moves) &&
-        isempty(session.removals) && isempty(session.doc_removals) && return false
+        isempty(session.removals) && isempty(session.doc_removals) && isempty(session.doc_moves) && return false
     mod = session.mod
     append!(empty!(Base.invokelatest(getglobal, mod, :METHODS)::Vector{Any}), selection.methods)
     append!(empty!(Base.invokelatest(getglobal, mod, :DELETED)::Vector{Any}), selection.deleted)
@@ -741,7 +788,10 @@ function changes_write!(out::String, selection)
     append!(empty!(Base.invokelatest(getglobal, mod, :MOVES)::Vector{Any}), session.moves)
     append!(empty!(Base.invokelatest(getglobal, mod, :DOCS)::Vector{Any}), selection.docs)
     append!(empty!(Base.invokelatest(getglobal, mod, :DOC_REMOVALS)::Vector{Any}), session.doc_removals)
+    append!(empty!(Base.invokelatest(getglobal, mod, :DOC_MOVES)::Vector{Any}), session.doc_moves)
     append!(empty!(Base.invokelatest(getglobal, mod, :COUNTERS)::Vector{Any}), selection.counters)
+    append!(empty!(Base.invokelatest(getglobal, mod, :SET)::Vector{Any}), session.set)
+    append!(empty!(Base.invokelatest(getglobal, mod, :RECURSIONS)::Vector{Any}), session.recursions)
     empty!(CHANGES_NEW_CODE)
     ccall(:jl_set_newly_inferred, Cvoid, (Any,), CHANGES_NEW_CODE)
     ccall(:jl_tag_newly_inferred_enable, Cvoid, ())
@@ -853,6 +903,38 @@ function changes_next_base!(app::String, base::String, next::String, out::String
     return (status = :applied, reason = "", apply = apply, again = again, compiled = compiled.compiled, files = length(files))
 end
 
+# Write what `rc_image_results` answered, the results of the image of this process
+# and the record of each form when its Julia records uses, into the folder `base`
+# (`$CHANGES_RESULTS`, `$CHANGES_RECORD`). Answer the count of the forms with a
+# record and of the open ones.
+function changes_write_results!(base::String, found)
+    file = joinpath(base, CHANGES_RESULTS)
+    draft = file * ".draft"
+    open(draft, "w") do io
+        println(io, "results ", CHANGES_IMAGE[])
+        for key in sort!(collect(keys(found.results)))
+            expansion, value = found.results[key]
+            println(io, string(key; base = 16), " ", string(expansion; base = 16), " ", string(value; base = 16))
+        end
+    end
+    mv(draft, file; force = true)
+    forms, open_forms = 0, 0
+    isempty(found.record) && return forms, open_forms
+    file = joinpath(base, CHANGES_RECORD)
+    draft = file * ".draft"
+    open(draft, "w") do io
+        println(io, "record ", CHANGES_IMAGE[])
+        for line in found.record
+            println(io, line)
+            parts = split(line, ' ')
+            parts[1] == "done" && ((forms, open_forms) = (parse(Int, parts[2]), parse(Int, parts[3])))
+            parts[1] == "replay" && println("rc: results: the replay of the shown names: ", SubString(line, 8))
+        end
+    end
+    mv(draft, file; force = true)
+    return forms, open_forms
+end
+
 """
     changes_results(base::String, out::String) -> NamedTuple
 
@@ -900,30 +982,7 @@ function changes_results(base::String, out::String)
                              joinpath(out, "results.log"))
     found === nothing && return failed(string("the copy of the process gave no results, see ", joinpath(out, "results.log")))
     progress_report("results_process", 0, 0, "write the results")
-    draft = file * ".draft"
-    open(draft, "w") do io
-        println(io, "results ", CHANGES_IMAGE[])
-        for key in sort!(collect(keys(found.results)))
-            expansion, value = found.results[key]
-            println(io, string(key; base = 16), " ", string(expansion; base = 16), " ", string(value; base = 16))
-        end
-    end
-    mv(draft, file; force = true)
-    # The record of each form, when the Julia of this process records uses.
-    forms, open_forms = 0, 0
-    if !isempty(found.record)
-        draft = record_file * ".draft"
-        open(draft, "w") do io
-            println(io, "record ", CHANGES_IMAGE[])
-            for line in found.record
-                println(io, line)
-                parts = split(line, ' ')
-                parts[1] == "done" && ((forms, open_forms) = (parse(Int, parts[2]), parse(Int, parts[3])))
-                parts[1] == "replay" && println("rc: results: the replay of the shown names: ", SubString(line, 8))
-            end
-        end
-        mv(draft, record_file; force = true)
-    end
+    forms, open_forms = changes_write_results!(base, found)
     # The forms that an edit evaluates as a statement. The expansions of the
     # macro calls run in this process, so this is its last work.
     progress_report("results_process", 0, 0, "list the forms of the kind other")
@@ -1023,6 +1082,77 @@ function changes_release_start_handles!()
 end
 
 """
+    changes_apply!(out, old_files, old_roots, old_copies, old_reads, files, roots, reads_out) -> NamedTuple
+
+Apply the sources of now, `files` with the module paths `roots`, against the
+sources of the program of this process: `old_files` with `old_roots`, their
+copies `old_copies` and the listing `old_reads` of the files that their
+evaluation read. The folder `out` gets the request, the log (`apply.log`) and
+the listing of the changes, `reads_out` the listing of the files that were
+read. Answer `changes`, the count of the listed changes, and `status`:
+
+- `:applied`: the program is that of the sources of now;
+- `:nothing`: the edit changes nothing of the program;
+- `:whole`: the apply refused the edit, or a file of changes does not carry
+  one of its changes; `reason` says why.
+"""
+function changes_apply!(out::String, old_files::Vector{String}, old_roots::Vector{String}, old_copies::Vector{String},
+                        old_reads::String, files::Vector{String}, roots::Vector{String}, reads_out::String)
+    spec, refusal, trace = joinpath(out, "spec.toml"), joinpath(out, "refusal.txt"), joinpath(out, "trace.jl")
+    touch(trace)
+    _reactive_write_spec(spec, old_files, old_roots, old_copies, files, roots, old_reads, reads_out, refusal, trace)
+    try
+        open(joinpath(out, "apply.log"), "w") do io
+            redirect_stdout(() -> rc_apply_request(spec), io)
+        end
+    catch e
+        e isa RcRefusal || rethrow()
+        return (status = :whole, changes = 0,
+                reason = string(CHANGES_REFUSED, ": ", isfile(refusal) ? first(split(read(refusal, String), '\n')) : ""))
+    end
+    isempty(RC_WRITTEN_VALUES) ||
+        return (status = :whole, changes = 0,
+                reason = string("the evaluation of a change writes into the value of ", join(unique(RC_WRITTEN_VALUES), ", "),
+                                " in place, and a file of changes does not carry that"))
+    listing = joinpath(dirname(reads_out), "changes.txt")
+    ids = isfile(listing) ? String[String(first(split(line, '\t'))) for line in eachline(listing) if !isempty(line)] : String[]
+    session = CHANGES_SESSION[]::ChangesSession
+    # An apply that only moves lines lists no change.
+    isempty(ids) && isempty(session.moves) && isempty(session.removals) && isempty(session.doc_removals) && isempty(session.doc_moves) &&
+        return (status = :nothing, changes = 0, reason = "")
+    # A change that a file does not carry by its kind, with its id of the
+    # catalog and its place. The file carries such a change of a checked kind
+    # when the check of the written pages accepted each word that the
+    # evaluations of the apply wrote.
+    other = unique!(String[join(first(split(line, '\t'), 2), ' ') for line in eachline(listing)
+                           if !isempty(line) && !changes_carries(first(split(line, '\t')))])
+    if !isempty(other)
+        verdict = PAGES_VERDICT[]
+        checked = all(id -> changes_carries(id) || id in PAGES_CHECKED_IDS, ids)
+        if !(checked && verdict !== nothing && verdict.accepted)
+            why = !checked ? "" : verdict === nothing ? "; the check of the written pages did not run" :
+                  string("; ", verdict.reason)
+            return (status = :whole, changes = length(ids),
+                    reason = string("a change that a file of changes does not carry: ", join(other, ", "), why))
+        end
+    end
+    return (status = :applied, changes = length(ids), reason = "")
+end
+
+# Why a file of changes can not carry what the session changed (`changes_select`), or "".
+function changes_not_carried(selection)
+    isempty(selection.left) ||
+        return string("a global variable with a new declaration: ", join((string(m, ".", n) for (m, n) in selection.left), ", "))
+    isempty(selection.foreign) ||
+        return string("a method of a module that is not of the program: ",
+                      join((string(m.module, ".", m.name) for m in first(selection.foreign, 5)), ", "))
+    isempty(selection.flags) ||
+        return string("a used module that gives its names on: ",
+                      join((string(m, " uses ", target) for (m, target) in first(selection.flags, 5)), ", "))
+    return ""
+end
+
+"""
     changes_build(app::String, base::String, out::String) -> NamedTuple
 
 The work of the process of a file of changes, which started from the first
@@ -1050,75 +1180,36 @@ function changes_build(app::String, base::String, out::String)
     files = String[abspath(file) for (file, _) in now]
     roots = String[root for (_, root) in now]
     (CHANGES_SESSION[]::ChangesSession).look = changes_look(changes_program_modules(files, roots))
-    spec, refusal, trace = joinpath(out, "spec.toml"), joinpath(out, "refusal.txt"), joinpath(out, "trace.jl")
-    touch(trace)
-    _reactive_write_spec(spec, String.(state["files"]), String.(state["roots"]), String.(state["copies"]), files, roots,
-                         String(state["reads"]), joinpath(out, "reads.txt"), refusal, trace)
-    refused = false
     RC_STORED[] = changes_read_results(base)
     # The record of the image spares a candidate only with a stored result.
     RC_RECORD[] = RC_STORED[] === nothing ? nothing : changes_read_record(base)
     PAGES_ARMED[] = joinpath(base, PAGES_MAP)
     progress_report("changes_process", 0, 0, "apply the edit")
+    applied = nothing
     apply = @elapsed try
-        open(joinpath(out, "apply.log"), "w") do io
-            redirect_stdout(() -> rc_apply_request(spec), io)
-        end
-    catch e
-        e isa RcRefusal || rethrow()
-        refused = true
+        applied = changes_apply!(out, String.(state["files"]), String.(state["roots"]), String.(state["copies"]),
+                                 String(state["reads"]), files, roots, joinpath(out, "reads.txt"))
     finally
         PAGES_ARMED[] = nothing
     end
-    refused && return (status = :whole, reason = string(CHANGES_REFUSED, ": ",
-                                                        isfile(refusal) ? first(split(read(refusal, String), '\n')) : ""),
-                       apply = apply, again = 0.0, select = 0.0)
-    listing = joinpath(out, "changes.txt")
-    ids = isfile(listing) ? String[String(first(split(line, '\t'))) for line in eachline(listing) if !isempty(line)] : String[]
+    applied.status === :applied ||
+        return (status = applied.status, reason = applied.reason, apply = apply, again = 0.0, select = 0.0)
     session = CHANGES_SESSION[]::ChangesSession
-    # An apply that only moves lines lists no change.
-    isempty(ids) && isempty(session.moves) && isempty(session.removals) && isempty(session.doc_removals) &&
-        return (status = :nothing, reason = "", apply = apply, again = 0.0, select = 0.0)
-    # A change that a file does not carry by its kind, with its id of the
-    # catalog and its place. The file carries such a change of a checked kind
-    # when the check of the written pages accepted each word that the
-    # evaluations of the apply wrote.
-    other = unique!(String[join(first(split(line, '\t'), 2), ' ') for line in eachline(listing)
-                           if !isempty(line) && !changes_carries(first(split(line, '\t')))])
-    if !isempty(other)
-        verdict = PAGES_VERDICT[]
-        checked = all(id -> changes_carries(id) || id in PAGES_CHECKED_IDS, ids)
-        if !(checked && verdict !== nothing && verdict.accepted)
-            why = !checked ? "" : verdict === nothing ? "; the check of the written pages did not run" :
-                  string("; ", verdict.reason)
-            return (status = :whole, reason = string("a change that a file of changes does not carry: ", join(other, ", "), why),
-                    apply = apply, again = 0.0, select = 0.0)
-        end
-    end
     progress_report("changes_process", 0, 0, "compile the code again")
     again = @elapsed compiled = Base.invokelatest(changes_compile_again!, before)
     mods = Base.invokelatest(changes_program_modules, files, roots)
     progress_report("changes_process", 0, 0, "select the code")
     select = @elapsed selection = Base.invokelatest(changes_select, mods, before, session.look)
-    isempty(selection.left) || return (status = :whole, reason = string("a global variable with a new declaration: ",
-                                                                        join((string(m, ".", n) for (m, n) in selection.left), ", ")),
-                                       apply = apply, again = again, select = select)
-    isempty(selection.foreign) ||
-        return (status = :whole, reason = string("a method of a module that is not of the program: ",
-                                                 join((string(m.module, ".", m.name) for m in first(selection.foreign, 5)), ", ")),
-                apply = apply, again = again, select = select)
-    isempty(selection.flags) ||
-        return (status = :whole, reason = string("a used module that gives its names on: ",
-                                                 join((string(m, " uses ", target) for (m, target) in first(selection.flags, 5)), ", ")),
-                apply = apply, again = again, select = select)
+    reason = changes_not_carried(selection)
+    isempty(reason) || return (status = :whole, reason = reason, apply = apply, again = again, select = select)
     progress_report("changes_process", 0, 0, "write the file")
     written = changes_write!(out, selection)
     return (status = written ? :written : :nothing, reason = "", apply = apply, again = again, select = select,
-            changes = length(ids), compiled = compiled.compiled, methods = length(selection.methods),
+            changes = applied.changes, compiled = compiled.compiled, methods = length(selection.methods),
             deleted = length(selection.deleted), usings = length(selection.usings), names = length(selection.names),
             shown = length(selection.shown), settled = length(selection.settled), code = length(selection.code),
             moves = length(session.moves), removals = length(session.removals), docs = length(selection.docs),
-            doc_removals = length(session.doc_removals), hidden = length(selection.hidden))
+            doc_removals = length(session.doc_removals), doc_moves = length(session.doc_moves), hidden = length(selection.hidden))
 end
 
 """
@@ -1147,7 +1238,7 @@ function changes_main(args::Vector{String})
     if r.status === :written
         print(io, " changes ", r.changes, " compiled ", r.compiled, " methods ", r.methods, " deleted ", r.deleted, " usings ",
               r.usings, " names ", r.names, " shown ", r.shown, " settled ", r.settled, " code ", r.code, " moves ", r.moves,
-              " removals ", r.removals, " docs ", r.docs, " doc_removals ", r.doc_removals, " hidden ", r.hidden)
+              " removals ", r.removals, " docs ", r.docs, " doc_removals ", r.doc_removals, " doc_moves ", r.doc_moves, " hidden ", r.hidden)
     end
     isempty(r.reason) || print(io, " reason: ", r.reason)
     println(io)
@@ -1229,18 +1320,69 @@ function changes_put(out::String, image::String)
     return folder
 end
 
+# Add the methods in the list of the module `mod` of its own methods that read
+# one of its names. Julia ends the code of these methods when the name changes.
+function changes_listed!(found::Base.IdSet{Method}, mod::Module)
+    for i in 1:ccall(:jl_module_scanned_methods_length, Csize_t, (Any,), mod)
+        push!(found, ccall(:jl_module_scanned_methods_getindex, Any, (Any, Csize_t), mod, i)::Method)
+    end
+    return found
+end
+
+# The mark of a method that is in the list of its module (`changes_listed!`).
+const CHANGES_LISTED = 0x02
+
+# Let the stock check of loaded code put each method of a file of changes into
+# the list of its module. `internal` holds the objects of the file. The process
+# that wrote the file listed the method in its own module and marked it. The
+# mark is in the file, and the module is not. So the mark goes from each
+# method that its module does not list, and the scan of the stock check then
+# lists the method.
+function changes_unmark_methods!(internal::Vector{Any})
+    listed = Base.IdDict{Module, Base.IdSet{Method}}()
+    for x in internal
+        (x isa Method && !iszero(x.did_scan_source & CHANGES_LISTED)) || continue
+        found = get(listed, x.module, nothing)
+        found === nothing && (found = listed[x.module] = changes_listed!(Base.IdSet{Method}(), x.module))
+        x in found || (@atomic x.did_scan_source &= ~CHANGES_LISTED)
+    end
+    return nothing
+end
+
 # The methods that a replace of the binding `binding` of the module `mod` can
 # mark: the methods of the module that Julia scanned, and the methods that
 # read the name from another module.
 function changes_readers!(found::Base.IdSet{Method}, mod::Module, binding::Core.Binding)
-    for i in 1:ccall(:jl_module_scanned_methods_length, Csize_t, (Any,), mod)
-        push!(found, ccall(:jl_module_scanned_methods_getindex, Any, (Any, Csize_t), mod, i)::Method)
-    end
+    changes_listed!(found, mod)
     for i in 1:ccall(:jl_binding_backedges_length, Csize_t, (Any,), binding)
         edge = ccall(:jl_binding_backedges_getindex, Any, (Any, Csize_t), binding, i)
         edge isa Method && push!(found, edge)
     end
     return found
+end
+
+# The garbage that an install leaves before it collects it.
+const CHANGES_GARBAGE_LIMIT = 16 * 1024 * 1024
+
+# When a name of a module gets another meaning, Julia unpacks the source of each method of the module to
+# find its readers. That is about 14 MB for a module with 320 methods, for each name, and a process
+# keeps the pages of its garbage. A holder pays for them with memory of its own.
+changes_collect_garbage!() = (Base.gc_num().allocd > CHANGES_GARBAGE_LIMIT && GC.gc(false); nothing)
+
+# Take the number of the generated name `name` in the module `mod`. Julia gives
+# the type of a closure in the function `f` the name `#f##N` or `#g#f##N`, where
+# `N` is the smallest number with no binding `f##N` in the module, and it makes
+# that binding, which gets no value. A file of changes carries the type and not
+# that binding. With no such binding, the next definition of `f` gives its
+# closures the names of those of the file. Each name then gets a new meaning, and
+# a method of the file that makes such a closure makes the new one.
+function changes_reserve_name!(mod::Module, name::Symbol)
+    text = String(name)
+    startswith(text, '#') || return nothing
+    for taken in eachmatch(r"[^#]+##[0-9]+", text)
+        convert(Core.Binding, GlobalRef(mod, Symbol(taken.match)))
+    end
+    return nothing
 end
 
 """
@@ -1249,9 +1391,10 @@ end
 Do again, in the program that restored the module `mod` of a file of changes,
 what the data of the module lists: move the counter of the generated names of
 each module forward, delete the methods, give each module its new used
-modules, give each name its new meaning, remove the names, show each name as
-its module shows it now, move the methods, take the docstrings that left out
-of the stores of their modules, and put the new docstrings in.
+modules, give each name its new meaning, take the numbers of the names of the
+closures (`changes_reserve_name!`), remove the names, show each name as its
+module shows it now, move the methods, take the docstrings that left out of the
+stores of their modules, and put the new docstrings in.
 
 A name gets its meaning with the stock replace of a binding, which makes the
 code that read the old meaning invalid. The code of the file was compiled with
@@ -1313,14 +1456,18 @@ function changes_install!(mod::Module)
             end
             now = Base.isexported(m, name) ? :export : Base.ispublic(m, name) ? :public : :none
             now === visibility || Base.set_binding_visibility!(m, name, visibility)
+            changes_reserve_name!(m, name)
+            changes_collect_garbage!()
         end
         for entry in removals
             m, name, how = entry[1]::Module, entry[2]::Symbol, entry[3]::Symbol
             how === :exported ? Base.set_binding_visibility!(m, name, :none) : Base.delete_binding(m, name)
+            changes_collect_garbage!()
         end
         for entry in shown
             m, name, how = entry[1]::Module, entry[2]::Symbol, entry[3]::Symbol
             changes_shows(m, name) === how || Base.set_binding_visibility!(m, name, how)
+            changes_collect_garbage!()
         end
         # Julia computes the meaning of a settled name now, from the used
         # modules and the exports of now.
@@ -1342,12 +1489,19 @@ function changes_install!(mod::Module)
         end
     end
     for entry in moves
-        rc_move_place!(entry[1]::Method, entry[2]::Symbol, entry[3])
+        if entry[2] === :places
+            rc_take_places!(entry[1]::Method, entry[3]::Tuple)
+        else
+            rc_move_place!(entry[1]::Method, entry[2]::Symbol, entry[3])
+        end
     end
     # The docstrings that left go before the new ones come: an expression that
     # the edit replaces loses its docstring and its new text gives one again.
     for entry in Base.invokelatest(getglobal, mod, :DOC_REMOVALS)::Vector{Any}
         rc_remove_doc!(entry[1]::Module, entry[2], entry[3])
+    end
+    for entry in Base.invokelatest(getglobal, mod, :DOC_MOVES)::Vector{Any}
+        rc_move_doc!(entry[1]::Module, entry[2], entry[3], entry[4]::Int, entry[5]::String)
     end
     for entry in Base.invokelatest(getglobal, mod, :DOCS)::Vector{Any}
         changes_install_doc!(entry[1]::Module, entry[2], entry[3], entry[4])
@@ -1423,6 +1577,7 @@ function changes_install_restored!(restored::Core.SimpleVector)
     for x in internal
         x isa Core.CodeInstance && x.min_world < world && (@atomic x.min_world = world)
     end
+    changes_unmark_methods!(internal)
     Base.ReinferUtils.insert_backedges_typeinf(internal)
     code = count(x -> x isa Core.CodeInstance, internal)
     valid = count(x -> x isa Core.CodeInstance && x.max_world == typemax(UInt), internal)
@@ -1504,6 +1659,7 @@ function changes_warm()
     precompile(changes_install_restored!, (Core.SimpleVector,))
     precompile(changes_install!, (Module,))
     precompile(changes_readers!, (Base.IdSet{Method}, Module, Core.Binding))
+    precompile(changes_collect_garbage!, ())
     precompile(changes_build, (String, String, String))
     precompile(changes_main, (Vector{String},))
     precompile(rc_in_copy, (Any, String))
@@ -1526,10 +1682,11 @@ function changes_warm()
     precompile(changes_install_doc!, (Module, Any, Any, Any))
     precompile(rc_docs_at, (Module, String, UnitRange{Int}))
     precompile(rc_remove_doc!, (Module, Any, Any))
+    precompile(rc_move_doc!, (Module, Any, Any, Int, String))
     precompile(rc_remove_docs_at!, (Module, String, UnitRange{Int}))
     precompile(changes_method_state, (Method,))
     precompile(rc_reach, (RcEvaluation, Vector{RcCandidate}))
-    precompile(rc_reach_missing, (RcReach, RcEvaluation, RcChange, Int, Vector{Method}, UInt))
+    precompile(rc_reach_missing, (RcReach, RcEvaluation, RcChange, Vector{Core.Binding}, Vector{Method}, UInt))
     # The functions of the trial: its copy compiles nothing, so a function
     # with no machine code runs there in the interpreter.
     precompile(changes_results, (String, String))
@@ -1537,7 +1694,7 @@ function changes_warm()
     precompile(changes_read_results, (String,))
     precompile(rc_image_results, (Vector{String}, Vector{Vector{Symbol}}, Vector{String}, String))
     for recorder in (Nothing, RcRecorder)
-        precompile(rc_results!, (IOBuffer, RcEvaluation, Vector{RcCandidate}, recorder))
+        precompile(rc_results!, (IOBuffer, RcEvaluation, Vector{RcCandidate}, recorder, Set{UInt}))
     end
     precompile(rc_record_start!, (RcRecorder,))
     precompile(rc_record_stop!, (RcRecorder,))
@@ -1567,7 +1724,8 @@ function changes_warm()
     precompile(changes_read_record, (String,))
     precompile(rc_read_record, (SubArray{String, 1, Vector{String}, Tuple{UnitRange{Int}}, true},))
     precompile(rc_image_object, (Int,))
-    precompile(rc_trial_sparing, (Vector{RcCandidate}, Dict{Int, UInt}, Bool))
+    precompile(rc_recorded_forms, (Vector{RcCandidate}, Dict{Int, UInt}))
+    precompile(rc_trial_sparing, (Dict{Int, Vector{Int32}},))
     precompile(rc_sparing, (RcRecord, Dict{Int, Vector{Int32}}))
     precompile(rc_names_print, (Module,))
     precompile(rc_meaning_ended, (Core.Binding, UInt))
@@ -1583,11 +1741,35 @@ function changes_warm()
     precompile(rc_is_query, (RcSparing, Int))
     precompile(rc_use_text, (Any, Ptr{Cvoid}))
     precompile(rc_code_made_here, (Core.MethodInstance, Ptr{Cvoid}))
-    precompile(rc_has_image_code, (Core.MethodInstance,))
+    precompile(rc_image_code, (Core.MethodInstance,))
+    precompile(rc_add_uses!, (RcRecorder, Vector{Int}, Vector{RcUseEntry}))
+    precompile(rc_runs_inference, (RcRecorder, Core.MethodInstance))
+    precompile(rc_is_inference, (Core.MethodInstance,))
+    precompile(rc_names_inference, (Core.Binding, UInt))
+    precompile(rc_inference_question, (Core.MethodInstance,))
+    precompile(rc_question_entries!, (Vector{RcUseEntry}, Any, UInt, RcRecorder))
+    precompile(rc_instance_entries!, (Vector{RcUseEntry}, Core.MethodInstance, UInt, RcRecorder))
     precompile(rc_is_type_egal, (Any,))
     precompile(rc_is_made_since, (Any, UInt, UInt))
     precompile(rc_spare_removals!, (RcSparing, RcEvaluation))
-    precompile(rc_spare_change!, (RcSparing, RcChange, Vector{Method}, Vector{Method}))
+    precompile(rc_spare_change!, (RcSparing, RcEvaluation, RcChange, Vector{Method}, Vector{Method}, Vector{Core.Binding}, Vector{Module}, UInt))
+    precompile(rc_declares, (RcItem, Module))
+    precompile(rc_is_declaration, (Any,))
+    precompile(rc_has_new_meaning, (Module, UInt))
+    precompile(rc_touch_values!, (RcSparing, Vector{Core.Binding}, Vector{Module}))
+    precompile(rc_watch, (RcEvaluation, Vector{RcCandidate}))
+    precompile(rc_watch_start!, (RcWatch, RcChange))
+    precompile(rc_watch_end!, (RcWatch, RcChange))
+    precompile(rc_watch_report!, (IOBuffer, RcWatch))
+    precompile(rc_changed_values!, (RcWatch,))
+    precompile(rc_value_print, (Any,))
+    precompile(rc_writable_value, (Core.Binding,))
+    precompile(rc_plain_print, (Any, UInt))
+    precompile(rc_means, (Core.Binding, Core.Binding))
+    precompile(rc_bindings_of, (Core.Binding, Vector{Module}))
+    precompile(rc_end_readers!, (Vector{Core.Binding},))
+    precompile(rc_module_names, (Module,))
+    precompile(rc_definitions_print, (RcPrinter, Module, Vector{Method}, RcModuleNames, Set{Symbol}))
     precompile(rc_is_spared!, (RcSparing, RcCandidate))
     precompile(rc_is_spared!, (RcSparing, Int))
     precompile(rc_sparing_report!, (IOBuffer, RcSparing))
@@ -1598,9 +1780,9 @@ function changes_warm()
     precompile(rc_trial!, (IOBuffer, RcEvaluation, Vector{RcCandidate}, Bool))
     precompile(rc_trial_parts!, (IOBuffer, RcEvaluation, Vector{RcCandidate}, Bool))
     for sparing in (Nothing, RcSparing)
-        precompile(rc_trial_evaluate!, (IOBuffer, RcEvaluation, RcReach, IdDict{RcItem, Int}, sparing))
+        precompile(rc_trial_evaluate!, (IOBuffer, RcEvaluation, RcReach, IdDict{RcItem, Int}, sparing, RcWatch))
         precompile(rc_run_differences, (Vector{RcCandidate}, Int, Any, Set{Int}, Dict{Int, Tuple{UInt, UInt}}, RcEvaluation,
-                                        Vector{String}, sparing))
+                                        Vector{String}, sparing, RcWatch))
     end
     for filter in (Nothing, typeof(rc_method_filter))
         precompile(rc_candidate_start, (RcCandidate, Module, filter, Vector{String}))
@@ -1617,6 +1799,29 @@ function changes_warm()
     precompile(rc_print, (RcPrinter, Any))
     precompile(rc_evaluate_at, (Module, RcItem, Expr))
     precompile(rc_order_check!, (IOBuffer, RcEvaluation, Vector{RcCandidate}, Vector{String}))
+    precompile(rc_order, (RcLoadOrder, RcItem))
+    precompile(rc_first_places, (Vector{RcItem}, Vector{Vector{Symbol}}, RcLoadOrder))
+    precompile(rc_places, (RcEvaluation,))
+    precompile(rc_is_after, (RcPlaces, Method, RcPlace))
+    for thing in (Core.MethodInstance, Core.Binding, Module, Any)
+        precompile(rc_note_use!, (RcUseWalk, thing))
+    end
+    precompile(rc_later_uses, (RcPlaces, RcPlace, Vector{Any}, UInt))
+    precompile(rc_note_method!, (RcUseWalk, Method))
+    precompile(rc_note_name!, (RcUseWalk, Module, Symbol))
+    precompile(rc_note_binding!, (RcUseWalk, Core.Binding))
+    precompile(rc_note_instance!, (RcUseWalk, Core.MethodInstance))
+    precompile(rc_note_query!, (RcUseWalk, Any))
+    precompile(rc_note_edges!, (RcUseWalk, Core.SimpleVector))
+    precompile(rc_note_code!, (RcUseWalk, Core.MethodInstance))
+    for known in (Nothing, RcModuleNames)
+        precompile(rc_ordered_prints, (RcPlaces, RcCandidate, Module, RcPlace, Set{Symbol}, known, Vector{String}))
+    end
+    precompile(rc_hide!, (RcPlaces, Vector{Method}, Vector{RcBindingName}))
+    precompile(rc_hide_after!, (RcPlaces, RcPlace))
+    precompile(rc_prints_at_place!, (RcPlaces, RcOrdered, Vector{String}))
+    precompile(rc_long_prints_at_place!, (RcPlaces, RcOrdered, Vector{String}))
+    precompile(rc_is_early, (RcOrdered, Tuple{UInt, UInt}, Vector{String}))
     precompile(rc_module_path, (Vector{Vector{Symbol}}, RcItem))
     precompile(changes_new_counters, (Base.IdSet{Module}, ChangesLook))
     # The replay of the shown names, in the results process and in the trial.

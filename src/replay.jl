@@ -82,8 +82,9 @@
 # An object of the system image has its place in the image as its number (an
 # odd number): each process from one image gives it the same number, so a
 # print of one process compares with a print of another (the results of the
-# image, `rc_results!`). An object that the process made, or that a package
-# image holds, has a number of the process (an even number).
+# image, `rc_results!`). An object that the process made has a number of the
+# process (an even number), and so does an object of a package image, except in
+# a tree (`RC_IN_TREE`).
 const RC_IDENTITIES = IdDict{Any, Int}()
 const RC_MADE = Ref(0)
 
@@ -96,13 +97,21 @@ function rc_identity(@nospecialize(x))
     return number
 end
 
+# Whether this process is one of a tree of holders (`holder.jl`). Each process of a
+# tree is a fork of one root, so each image has the same address in all of them.
+# The heap of a holder is frozen, so a collection in a fork reads only what the
+# fork made.
+const RC_IN_TREE = Ref(false)
+
 # The place of the object in the system image, as an odd number: its distance
 # from the module `Core`, which each system image holds. 0 for an object that
-# the system image does not hold.
+# the system image does not hold. In a tree (`RC_IN_TREE`), an object of a
+# package image has a place too.
 function rc_image_place(@nospecialize(x))
     ccall(:jl_object_in_image, UInt8, (Any,), x) != 0 || return 0
     ccall(:jl_object_in_image, UInt8, (Any,), Core) != 0 || return 0
-    ccall(:jl_external_blob_index, Csize_t, (Any,), x) == ccall(:jl_external_blob_index, Csize_t, (Any,), Core) || return 0
+    RC_IN_TREE[] ||
+        ccall(:jl_external_blob_index, Csize_t, (Any,), x) == ccall(:jl_external_blob_index, Csize_t, (Any,), Core) || return 0
     distance = Int(UInt(ccall(:jl_value_ptr, Ptr{Cvoid}, (Any,), x))) - Int(UInt(ccall(:jl_value_ptr, Ptr{Cvoid}, (Any,), Core)))
     return (distance << 1) | 1
 end
@@ -175,11 +184,26 @@ end
 const RcPlainNumber = Union{Bool, Int8, Int16, Int32, Int64, Int128, UInt8, UInt16, UInt32, UInt64, UInt128,
                             Float16, Float32, Float64, Char}
 
-function rc_plain_print(values::Union{Array{T}, Memory{T}}, print::UInt) where {T}
-    for index in eachindex(values)
-        print = hash(@inbounds(values[index]), print)
+# The print of the elements of `x`, an array or a memory of plain numbers: the
+# hash of its bytes. It reads the fields with no method call, so one machine
+# code serves each element type.
+function rc_plain_print(@nospecialize(x), print::UInt)
+    type = typeof(x)::DataType
+    if x isa Memory
+        count = getfield(x, :length)::Int
+        address = getfield(x, :ptr)::Ptr{Cvoid}
+        element = type.parameters[2]
+    else
+        size = getfield(x, :size)
+        count = 1
+        for index in 1:nfields(size)
+            count *= getfield(size, index)::Int
+        end
+        address = getfield(getfield(x, :ref), :ptr_or_offset)::Ptr{Cvoid}
+        element = type.parameters[1]
     end
-    return print
+    bytes = count * Core.sizeof(element::DataType)
+    return GC.@preserve x hash(ccall(:memhash_seed, UInt64, (Ptr{Cvoid}, Csize_t, UInt32), address, bytes, print % UInt32), print)
 end
 
 # The print of `x`: equal for two values of the same structure. The walk reads
@@ -429,6 +453,12 @@ end
 const RC_STORED = Ref{Union{Nothing, Dict{UInt, Tuple{UInt, UInt}}}}(nothing)
 const RC_STORED_CHECK = Ref(false)
 
+# The results of the image that the last trial of this process ended: the keys of
+# the forms whose record the edit touched, or `nothing` for each form. A
+# process that applies a later edit on top of this one must not take them
+# (`rc_forget_results!`).
+const RC_ENDED_RESULTS = Ref{Union{Nothing, Set{UInt}}}(nothing)
+
 const RC_SEED_FORM = 0x666f726d % UInt
 
 # The print of a parsed expression with its lines: each process gives the same
@@ -579,10 +609,20 @@ function rc_expansion_calls!(found::Vector{Any}, @nospecialize(e))
     elseif e.head === :(=)
         e.args[1] isa Symbol && rc_runs_call(e.args[2]) && push!(found, e.args[2])
     elseif e.head === :call
-        push!(found, e)
+        # The value of the call that stores a docstring is always the name that
+        # the docstring is for.
+        e.args[1] === Base.Docs.doc! || push!(found, e)
     end
     return found
 end
+
+# The names of a module at one time: those that it shows, and all of them.
+struct RcModuleNames
+    shown::Set{Symbol}
+    all::Set{Symbol}
+end
+rc_module_names(mod::Module) =
+    RcModuleNames(Set{Symbol}(Base.invokelatest(names, mod)), Set{Symbol}(Base.invokelatest(names, mod; all = true)))
 
 # Start the prints of the candidate in the module `mod`: the print of the
 # expansion of its expression, and the evaluation of its initializer, which
@@ -590,9 +630,12 @@ end
 # of the list to `rc_candidate_finish`). A statement is evaluated and printed
 # here, under a filter that records its methods; `filter` is the filter of the
 # trial, which is installed again after it. The print of the definitions of a
-# statement leaves out the names of `left_out`.
+# statement leaves out the names of `left_out`. `known` holds the names of the
+# module of before the statement, or `nothing` for those of now: a second
+# evaluation of one statement binds nothing new, so it takes the names of
+# before the first one.
 function rc_candidate_start(candidate::RcCandidate, mod::Module, filter, problems::Vector{String};
-                            left_out::Set{Symbol} = Set{Symbol}())
+                            left_out::Set{Symbol} = Set{Symbol}(), known::Union{Nothing, RcModuleNames} = nothing)
     item = candidate.item
     what = string(rc_where(item), " ", rc_what(item))
     expansion = UInt(0)
@@ -620,10 +663,11 @@ function rc_candidate_start(candidate::RcCandidate, mod::Module, filter, problem
         # statement stays in the program.
         waiting = RC_WAITING[]
         RC_WAITING[] = nothing
+        names_before = known === nothing ? rc_module_names(mod) : known
         try
             value = rc_recorded_evaluation(mod, item, item.entry.expr, rc_record_and_keep_method, filter)
             rc_take_kept!()
-            result = value isa Some ? rc_guarded_print(printer -> rc_definitions_print(printer, mod, copy(RC_DEFINED), left_out),
+            result = value isa Some ? rc_guarded_print(printer -> rc_definitions_print(printer, mod, copy(RC_DEFINED), names_before, left_out),
                                                        RcPrinter(copy(RC_DEFINED)), problems, what) :
                      hash(rc_identity(typeof(value)), RC_SEED_ERROR)
             return RcStarted(expansion, nothing, 0, result, calls)
@@ -672,12 +716,12 @@ end
 # The prints of the candidate in the module `mod`, with a walk of the method
 # table of its own (`rc_candidate_start`, `rc_candidate_finish`).
 function rc_candidate_prints(candidate::RcCandidate, mod::Module, filter, problems::Vector{String};
-                             left_out::Set{Symbol} = Set{Symbol}())
+                             left_out::Set{Symbol} = Set{Symbol}(), known::Union{Nothing, RcModuleNames} = nothing)
     outer = RC_WAITING[]
     waiting = RcWaiting[]
     RC_WAITING[] = waiting
     started = try
-        rc_candidate_start(candidate, mod, filter, problems; left_out = left_out)
+        rc_candidate_start(candidate, mod, filter, problems; left_out = left_out, known = known)
     finally
         RC_WAITING[] = outer
     end
@@ -701,21 +745,22 @@ function rc_recorded_evaluation(mod::Module, item::RcItem, e, record, filter)
     end
 end
 
-# The print of what a statement defined in `mod`: its methods, the names that
-# the module exports, and the names that it binds, except the names of
-# `left_out`. A name that Julia generates is left out: each evaluation of a
+# The print of what a statement defined in `mod`: its methods, and each name
+# that the module shows or holds now and did not before the evaluation
+# (`before`), except the names of `left_out`. A name of another expression is
+# no part of it. A name that Julia generates is left out: each evaluation of a
 # top-level `->` binds a new one.
-function rc_definitions_print(printer::RcPrinter, mod::Module, methods::Vector{Method},
+function rc_definitions_print(printer::RcPrinter, mod::Module, methods::Vector{Method}, before::RcModuleNames,
                               left_out::Set{Symbol} = Set{Symbol}())
     print = RC_SEED_DEFINED
     for method in methods
         print = hash(rc_print(printer, method.sig), print)
     end
     for name in Base.invokelatest(names, mod)
-        name in left_out || (print = hash(rc_name_print(name), print))
+        name in before.shown || name in left_out || (print = hash(rc_name_print(name), hash(1, print)))
     end
     for name in Base.invokelatest(names, mod; all = true)
-        '#' in String(name) || name in left_out || (print = hash(rc_name_print(name), print))
+        '#' in String(name) || name in before.all || name in left_out || (print = hash(rc_name_print(name), hash(2, print)))
     end
     return print
 end
@@ -750,8 +795,8 @@ end
 #   'e'  the expansion gives other code
 #   'v'  the initializer gives another value
 #   'c'  a call that the expansion runs at its top level gives another value
-#   's'  the statement defines a method of other code, or binds or exports
-#        another name; the trial keeps what the statement did
+#   's'  the statement defines a method of other code, or it binds or exports
+#        a name that the module did not have; the trial keeps what it did
 #   'g'  a generator runs in the world of its method, so a method that a
 #        change made is new to it
 # The trial names one more, for a moved expression (`rc_moved_difference`):
@@ -763,11 +808,12 @@ function rc_candidate_difference(candidate::RcCandidate, before::Dict{Int, Tuple
     mod === nothing && return nothing
     old = get(before, candidate.index, nothing)
     if old !== nothing
-        now = rc_candidate_prints(candidate, mod, rc_method_filter, problems)
+        known = candidate.statement ? rc_module_names(mod) : nothing
+        now = rc_candidate_prints(candidate, mod, rc_method_filter, problems; known = known)
         if now != old
             # A result that differs between two evaluations of the same world is
             # no result of the edit: a counter, a clock, a random number.
-            if rc_candidate_prints(candidate, mod, rc_method_filter, problems) != now
+            if rc_candidate_prints(candidate, mod, rc_method_filter, problems; known = known) != now
                 push!(problems, string(rc_where(item), " ", rc_what(item),
                                        " gives another result at each evaluation; it stays as it is"))
                 return nothing
@@ -787,10 +833,11 @@ end
 # of them. A statement stays in the program, so it ends the run before it, and
 # it is a run of its own. A candidate that the record of the image spares
 # (`rc_is_spared!` of `sparing`) is not compared; with the check of the record
-# it is.
+# it is. An evaluation of a candidate can write into a value of the program, so
+# the prints of `watch` are then not those of now.
 function rc_run_differences(candidates::Vector{RcCandidate}, next::Int, @nospecialize(limit), active::Set{Int},
                             before::Dict{Int, Tuple{UInt, UInt}}, evaluation::RcEvaluation, problems::Vector{String},
-                            sparing)
+                            sparing, watch)
     queue = evaluation.queue
     order = queue.order
     is_in_run(candidate::RcCandidate) = limit === nothing || rc_order(order, candidate.item) < limit
@@ -799,7 +846,11 @@ function rc_run_differences(candidates::Vector{RcCandidate}, next::Int, @nospeci
                                           (!rc_is_spared!(sparing, candidate) || RC_RECORD_CHECK[])
     first_candidate = candidates[next]
     if first_candidate.statement
-        how = is_compared(first_candidate) ? rc_candidate_difference(first_candidate, before, evaluation, problems) : nothing
+        how = nothing
+        if is_compared(first_candidate)
+            watch.is_current = false
+            how = rc_candidate_difference(first_candidate, before, evaluation, problems)
+        end
         return next + 1, how === nothing ? nothing : (first_candidate, how)
     end
     last = next
@@ -816,6 +867,7 @@ function rc_run_differences(candidates::Vector{RcCandidate}, next::Int, @nospeci
             is_compared(candidate) || continue
             mod = Base.invokelatest(rc_module_or_nothing, rc_module_path(evaluation.roots, candidate.item))
             mod === nothing && continue
+            watch.is_current = false
             push!(started, (index, candidate, mod, rc_candidate_start(candidate, mod, rc_method_filter, problems)))
         end
     finally
@@ -901,11 +953,11 @@ end
 # the queue as the apply does, and each item that differs, so it runs in a copy
 # and never in the process that writes an image.
 #
-# A candidate has a print of before the changes when the edit can reach it
-# (`rc_reach`), and a change comes before it in the load order or the apply
-# removes a method: no other candidate can differ. A line `problem <text>` names a candidate that the trial can not
-# compare, and a line `stopped <text>` the error or the refusal that ends the
-# trial early; the apply of the process meets the same one. A line
+# A candidate has a print of before the changes when it has a record or when the
+# edit can reach it (`rc_reach`), and when a change comes before it in the load
+# order or the apply removes a method: no other candidate can differ. A line
+# `problem <text>` names a candidate that the trial can not compare, and a line
+# `stopped <text>` the error or the refusal that ends the trial early; the apply of the process meets the same one. A line
 # `refuse <text>` is the refusal of the check of the statement group, or of a
 # statement that can export a name that leaves an export line, which
 # the apply of the process takes as its own. A line `again <index> <id>` names
@@ -999,17 +1051,23 @@ end
 # print, and a line `done <candidates> <results> <seconds>` ends the report.
 # With `recorder`, a recorder that runs (`rc_record_start!`), the evaluation of
 # each candidate has its record of uses, and the report holds the record of
-# each form (`rc_record_report!`).
-function rc_results!(report::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate}, recorder = nothing)
+# each form (`rc_record_report!`). With `known`, the keys of the forms that have a
+# record, it evaluates only the other candidates.
+function rc_results!(report::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate}, recorder = nothing,
+                     known::Set{UInt} = Set{UInt}())
     return rc_with_empty_task_storage() do
         rc_with_fresh_log_ids() do
             problems = String[]
             before = Dict{Int, Tuple{UInt, UInt}}()
-            active = Set{Int}(candidate.index for candidate in candidates)
             form_keys = rc_form_keys(candidates, evaluation.roots)
+            active = Set{Int}(candidate.index for candidate in candidates
+                              if !(get(form_keys, candidate.index, nothing) in known))
             # The names that the image shows, before a statement runs again.
             image_shown = recorder === nothing ? nothing : Base.invokelatest(rc_shown_names, rc_program_paths(evaluation))
-            seconds = @elapsed rc_first_half!(before, candidates, active, evaluation, problems, nothing, form_keys, recorder)
+            # With an empty table of results, each statement runs first, as in
+            # the process that has none of them.
+            seconds = @elapsed rc_first_half!(before, candidates, active, evaluation, problems, Dict{UInt, Tuple{UInt, UInt}}(),
+                                              form_keys, recorder)
             rc_record_stop!(recorder)
             results = 0
             for candidate in candidates
@@ -1032,7 +1090,7 @@ function rc_results!(report::IO, evaluation::RcEvaluation, candidates::Vector{Rc
                     println(report, "use replay open ", first(split(sprint(showerror, e), '\n')))
                 end
             end
-            println(report, "done ", length(candidates), " ", results, " ", round(seconds; digits = 2))
+            println(report, "done ", length(active), " ", results, " ", round(seconds; digits = 2))
             return nothing
         end
     end
@@ -1047,14 +1105,16 @@ end
 # Evaluate the next change of the queue in the trial. Answer `:ok`, `:stopped`
 # for a refusal, or `:wide` when the evaluation gave a name that the rule of the
 # reach did not touch (`rc_reach_missing`): the trial then ends, and it runs
-# again with each candidate. `reach` is the `RcReach` of the trial and
-# `sparing` its `RcSparing` or `nothing`, types of the files that come after
-# this one: the sparing gets the methods that the change defined and replaced.
-function rc_trial_evaluate!(report::IO, evaluation::RcEvaluation, reach, indices::IdDict{RcItem, Int}, sparing)
+# again with each candidate. `reach` is the `RcReach` of the trial, `sparing` its
+# `RcSparing` or `nothing`, and `watch` its `RcWatch`, types of the files that
+# come after this one. The watch finds the values that the change wrote, and the
+# sparing gets them with the methods that the change defined and replaced.
+function rc_trial_evaluate!(report::IO, evaluation::RcEvaluation, reach, indices::IdDict{RcItem, Int}, sparing, watch)
     queue = evaluation.queue
     change = queue.changes[queue.cursor + 1]
     rc_is_evaluated_again(evaluation, change) && haskey(indices, change.item) &&
         println(report, "again ", indices[change.item], " ", change.id)
+    rc_watch_start!(watch, change)
     world = Base.get_world_counter()
     defined = Method[]
     RC_REACH_DEFINED[] = defined
@@ -1073,9 +1133,10 @@ function rc_trial_evaluate!(report::IO, evaluation::RcEvaluation, reach, indices
     now = Base.get_world_counter()
     is_live(method::Method) = (match = Base._which(method.sig; world = now, raise = false);
                                match === nothing || match.method === method)
-    rc_spare_change!(sparing, change, filter(is_live, defined), change.old_methods)
+    changed = rc_watch_end!(watch, change)
+    rc_spare_change!(sparing, evaluation, change, filter(is_live, defined), change.old_methods, changed, watch.modules, world)
     reach.whole && return :ok
-    missing = rc_reach_missing(reach, evaluation, change, get(indices, change.item, 0), defined, world)
+    missing = rc_reach_missing(reach, evaluation, change, changed, defined, world)
     missing === nothing && return :ok
     println(report, "wide ", missing)
     return :wide
@@ -1105,23 +1166,27 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
     before = Dict{Int, Tuple{UInt, UInt}}()
     staged = Dict{Int, Tuple{Vector{Core.MethodInstance}, UInt}}()
     active = Set{Int}()
-    # The candidates that the edit can reach (`rc_reach`). With the check of
-    # the rule, the trial compares each candidate, and `unreached` holds the
-    # ones that the rule left out.
-    reach = whole ? rc_reach_whole("the trial runs again") : rc_reach(evaluation, candidates)
+    form_keys = RC_STORED[] === nothing ? Dict{Int, UInt}() : rc_form_keys(candidates, evaluation.roots)
+    recorded = rc_recorded_forms(candidates, form_keys)
+    # The candidates with no record that the edit can reach (`rc_reach`). With
+    # the check of the rule, the trial compares each candidate, and `unreached`
+    # holds the ones that the rule left out.
+    is_bounded(candidate::RcCandidate) = haskey(recorded, candidate.index) || objectid(candidate.item) in queue.queued
+    reach = whole ? rc_reach_whole("the trial runs again") :
+            all(is_bounded, candidates) ? rc_reach_whole("each one has a record") : rc_reach(evaluation, candidates)
     check = RC_REACH_CHECK[]
     unreached = Set{Int}()
-    is_reached(candidate::RcCandidate) = reach.whole || candidate.index in reach.candidates ||
+    is_reached(candidate::RcCandidate) = reach.whole || haskey(recorded, candidate.index) ||
+                                         candidate.index in reach.candidates ||
                                          (check && (push!(unreached, candidate.index); true))
     first_change = isempty(queue.changes) ? nothing : minimum(change -> rc_order(order, change.item), queue.changes)
     for candidate in candidates
-        isempty(evaluation.removals) && isempty(evaluation.names) &&
+        isempty(evaluation.removals) && isempty(evaluation.names) && isempty(evaluation.unwritten) &&
             (first_change === nothing || rc_order(order, candidate.item) < first_change) && continue
         objectid(candidate.item) in queue.queued && continue
         is_reached(candidate) && push!(active, candidate.index)
     end
     taken, stored_differing = 0, Int[]
-    form_keys = RC_STORED[] === nothing ? Dict{Int, UInt}() : rc_form_keys(candidates, evaluation.roots)
     t_before = @elapsed begin
         taken, stored_differing = rc_first_half!(before, candidates, active, evaluation, problems, RC_STORED[], form_keys)
         # The bodies of the generated methods of before the changes, for each
@@ -1145,15 +1210,16 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
     # apply (`rc_with_empty_task_storage`, `rc_with_fresh_log_ids`).
     current_task().storage = nothing
     empty!(Base.CoreLogging._log_record_ids)
-    # The candidates that the record of the image spares (`rc_trial_sparing`), from
+    # The candidates that the record of the image spares (`rc_is_spared!`), from
     # the program of before the changes. A record that can not be read spares
     # none.
     sparing = try
-        rc_trial_sparing(candidates, form_keys, reach.whole)
+        rc_trial_sparing(recorded)
     catch e
         push!(problems, string("the record of the image is not used: ", first(split(sprint(showerror, e), '\n'))))
         nothing
     end
+    watch = rc_watch(evaluation, candidates)
     stopped = false
     # The replay of the shown names of an edit that takes a name out of an
     # export line (`rc_shown_start!`), or `nothing`.
@@ -1174,7 +1240,7 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
                 # candidates after it see that change.
                 limit = change === nothing ? nothing : rc_order(order, change.item)
                 first_of_run = candidate
-                next, found = rc_run_differences(candidates, next, limit, active, before, evaluation, problems, sparing)
+                next, found = rc_run_differences(candidates, next, limit, active, before, evaluation, problems, sparing, watch)
                 if rc_shown_given_back!(replay)
                     # A candidate that is no statement leaves nothing in the
                     # program of the apply, so the apply would not show the
@@ -1221,7 +1287,7 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
                 how == 's' && rc_spare_end!(sparing, "a statement gives another result")
                 how == 's' || rc_enqueue!(queue, rc_replay_change(candidate.item, how))
             else
-                if rc_trial_evaluate!(report, evaluation, reach, indices, sparing) !== :ok
+                if rc_trial_evaluate!(report, evaluation, reach, indices, sparing, watch) !== :ok
                     stopped = true
                     break
                 end
@@ -1251,7 +1317,7 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
             end
             found || break
             while queue.cursor < length(queue.changes)
-                if rc_trial_evaluate!(report, evaluation, reach, indices, sparing) !== :ok
+                if rc_trial_evaluate!(report, evaluation, reach, indices, sparing, watch) !== :ok
                     stopped = true
                     break
                 end
@@ -1281,191 +1347,16 @@ function rc_trial_parts!(report::IO, evaluation::RcEvaluation, candidates::Vecto
     for index in stored_differing
         println(report, "stored ", index)
     end
+    rc_watch_report!(report, watch)
     rc_sparing_report!(report, sparing)
+    rc_ended_report!(report, sparing, UInt[form_keys[candidate.index] for candidate in candidates
+                                           if objectid(candidate.item) in queue.queued && haskey(form_keys, candidate.index)])
     println(report, "done ", length(candidates), " ", length(active), " ", differs, " ",
             round(t_before; digits = 2), " ", round(t_trial; digits = 2), " ", length(evaluation.moved), " ", taken)
     return nothing
 end
 
-# ── the text of the edit at its place in the load order ─────────────────────
-
-# The candidates that a change of the queue evaluates with a text of the edit
-# or at a new place of the load order, with the id of the change: an item that
-# the edit changes, a new one, or one that moved (H4). A
-# generated method has no result at its evaluation, because its generator runs
-# at a call.
-function rc_edited_candidates(evaluation::RcEvaluation, candidates::Vector{RcCandidate})
-    ids = IdDict{RcItem, String}()
-    for change in evaluation.queue.changes
-        change.item === nothing && continue
-        rc_is_evaluated_again(evaluation, change) || (ids[change.item] = change.id)
-    end
-    return Tuple{RcCandidate, String}[(candidate, ids[candidate.item]) for candidate in candidates
-                                      if haskey(ids, candidate.item) &&
-                                         (candidate.expands || candidate.initializer !== nothing || candidate.statement)]
-end
-
-# The kinds of the items whose name the check of the load order takes out.
-const RC_HIDDEN_KINDS = (:const, :global, :type)
-
-# The first place in the load order of each name that an item of a kind of
-# `RC_HIDDEN_KINDS` gives its module, by the path of the module and the name.
-rc_first_places(evaluation::RcEvaluation) = rc_first_places(evaluation.items, evaluation.roots, evaluation.queue.order)
-function rc_first_places(items::Vector{RcItem}, roots::Vector{Vector{Symbol}}, order::RcLoadOrder)
-    first = Dict{Tuple{Vector{Symbol}, Symbol}, Tuple{Vararg{Int}}}()
-    for item in items
-        item.kind in RC_HIDDEN_KINDS && item.name !== nothing || continue
-        key = (rc_module_path(roots, item), item.name::Symbol)
-        place = rc_order(order, item)
-        haskey(first, key) && first[key] <= place || (first[key] = place)
-    end
-    return first
-end
-
-# Take out of the program each method that an item after `place` in the load
-# order defined, and each name that such an item gives its module when no item
-# at or before `place` gives it (`first_places`). A name leaves as the name of
-# an expression that left does: the module is then as one that never bound
-# the name. Each method and each name leaves by itself.
-# `hidden` and `hidden_names` hold what is out; a method that the table holds
-# no more stays as it is.
-function rc_hide_after!(evaluation::RcEvaluation, place, hidden::Base.IdSet{Method},
-                        first_places::Dict{Tuple{Vector{Symbol}, Symbol}, Tuple{Vararg{Int}}},
-                        hidden_names::Set{Tuple{Vector{Symbol}, Symbol}})
-    order = evaluation.queue.order
-    leaving = Dict{Vector{Symbol}, Vector{Any}}()
-    disabled = Any[]
-    for item in evaluation.items
-        rc_order(order, item) > place || continue
-        for method in item.methods
-            method in hidden && continue
-            push!(hidden, method)
-            push!(disabled, method)
-        end
-        item.kind in RC_HIDDEN_KINDS && item.name !== nothing || continue
-        key = (rc_module_path(evaluation.roots, item), item.name::Symbol)
-        key in hidden_names && continue
-        first_places[key] > place || continue
-        push!(hidden_names, key)
-        push!(get!(() -> Any[], leaving, key[1]), key[2])
-    end
-    # Stock Julia has no batch: each method leaves by its own deletion, which
-    # leaves a disabled one as it is. This runs only in the process of a check,
-    # which writes nothing.
-    for method in disabled
-        try
-            Base.delete_method(method)
-        catch
-        end
-    end
-    for (path, names) in leaving
-        mod = Base.invokelatest(rc_module_or_nothing, path)
-        mod === nothing && continue
-        own = Any[name for name in names if Base.invokelatest(Base.binding_kind, mod, name) in RC_OWN_KINDS]
-        # Stock Julia has no batch of names: each one leaves by
-        # `Base.delete_binding`, which invalidates the code that names it.
-        for name in own
-            Base.delete_binding(mod, name)
-        end
-    end
-    return nothing
-end
-
-# Whether the code `x` names one of the bindings `names` of the module `mod`.
-rc_names_any(@nospecialize(x), mod::Module, names::Set{Symbol}) =
-    x isa GlobalRef ? x.mod === mod && x.name in names :
-    x isa Expr ? any(argument -> rc_names_any(argument, mod, names), x.args) :
-    x isa Union{Core.ReturnNode, Core.GotoIfNot, Core.PiNode} ?
-        any(i -> isdefined(x, i) && rc_names_any(getfield(x, i), mod, names), 1:nfields(x)) : false
-
-# Invalidate the code of the methods of `mod` that names one of the bindings
-# `bindings` of it, as the invalidation of each binding does it
-# (`invalidate_method_for_globalref!` of the compiler), in one pass over the
-# methods of the module whose code names a binding of it: each code instance
-# of a method whose source names one of them, and each code instance with an
-# edge to one of them.
-function rc_invalidate_named!(mod::Module, bindings::Vector{Any}, world::UInt)
-    isempty(bindings) && return 0
-    names = Set{Symbol}(binding.globalref.name for binding in bindings)
-    set = Base.IdSet{Any}(bindings)
-    invalidated = 0
-    for i in 1:ccall(:jl_module_scanned_methods_length, Csize_t, (Any,), mod)
-        method = ccall(:jl_module_scanned_methods_getindex, Any, (Any, Csize_t), mod, i)::Method
-        all = false
-        if isdefined(method, :source) && method.source isa Union{Core.CodeInfo, String}
-            all = any(statement -> rc_names_any(statement, mod, names), Base._uncompressed_ir(method).code)
-        end
-        for mi in Base.specializations(method)
-            mi isa Core.MethodInstance && isdefined(mi, :cache) || continue
-            ci = mi.cache
-            while true
-                if ci.max_world > world &&
-                   (all || isdefined(ci, :edges) && any(i -> isassigned(ci.edges, i) && ci.edges[i] in set, eachindex(ci.edges)))
-                    ccall(:jl_invalidate_code_instance, Cvoid, (Any, UInt), ci, world)
-                    invalidated += 1
-                end
-                isdefined(ci, :next) || break
-                ci = ci.next
-            end
-        end
-    end
-    return invalidated
-end
-
-# The check of each candidate that the apply evaluates with a text of the
-# edit, at the end of the trial: write to `report` a line `early <index> <id>`
-# for each one whose result in a program that holds no method and no name of
-# the items after it is not its result in the whole program, and a line
-# `ordered <count> <differ> <methods> <seconds> <names>` at the end, or a line
-# `unordered <text>` for a check that fails. The candidates go from the last
-# one to the first one, so each method leaves the program one time. A result
-# that differs between two evaluations of the same program is no result of the
-# load order. The check ends the trial: the copy holds a part of the program
-# after it.
-function rc_order_check!(report::IO, evaluation::RcEvaluation, candidates::Vector{RcCandidate},
-                         problems::Vector{String})
-    edited = rc_edited_candidates(evaluation, candidates)
-    isempty(edited) && return nothing
-    order = evaluation.queue.order
-    try
-        module_of(candidate) = Base.invokelatest(rc_module_or_nothing, rc_module_path(evaluation.roots, candidate.item))
-        # The names that the items after a candidate give its module: the check
-        # takes them out, and a whole build has none of them at the place of the
-        # candidate, so the print of a statement leaves them out in both
-        # programs.
-        first_places = rc_first_places(evaluation)
-        later_names(candidate) = (path = rc_module_path(evaluation.roots, candidate.item);
-                                  place = rc_order(order, candidate.item);
-                                  Set{Symbol}(key[2] for (key, first) in first_places if key[1] == path && first > place))
-        whole = Dict{Int, Tuple{UInt, UInt}}()
-        left_out = Dict{Int, Set{Symbol}}()
-        for (candidate, _) in edited
-            mod = module_of(candidate)
-            mod === nothing && continue
-            left_out[candidate.index] = candidate.statement ? later_names(candidate) : Set{Symbol}()
-            whole[candidate.index] = rc_candidate_prints(candidate, mod, nothing, problems;
-                                                         left_out = left_out[candidate.index])
-        end
-        hidden = Base.IdSet{Method}()
-        hidden_names = Set{Tuple{Vector{Symbol}, Symbol}}()
-        differ = 0
-        seconds = @elapsed for (candidate, id) in Iterators.reverse(edited)
-            haskey(whole, candidate.index) || continue
-            mod = module_of(candidate)
-            rc_hide_after!(evaluation, rc_order(order, candidate.item), hidden, first_places, hidden_names)
-            alone = rc_candidate_prints(candidate, mod, nothing, problems; left_out = left_out[candidate.index])
-            alone == whole[candidate.index] && continue
-            rc_candidate_prints(candidate, mod, nothing, problems; left_out = left_out[candidate.index]) == alone || continue
-            differ += 1
-            println(report, "early ", candidate.index, " ", id)
-        end
-        println(report, "ordered ", length(edited), " ", differ, " ", length(hidden), " ", round(seconds; digits = 2), " ",
-                length(hidden_names))
-    catch e
-        println(report, "unordered ", first(split(sprint(showerror, e), '\n')))
-    end
-    return nothing
-end
+# ── the expressions of before the edit ───────────────────────────────────────
 
 # Whether the change evaluates an item with the text of before at its place of
 # before: a dependent, a candidate whose result differs, a moved expression.
@@ -1799,7 +1690,7 @@ end
 # of Julia are redirected, and the descriptors with them. The fork starts with
 # the collector off: it does not have the threads of the collector, and it ends
 # after its answer. A replay of the shown names turns the collector on
-# (`rc_collect_in_copy!`). The fork leaves through `_exit`: it never comes back
+# (`rc_collect_in_copy!`), and so does each fork of a tree. The fork leaves through `_exit`: it never comes back
 # into the caller, and it runs no exit hook of the process. The fork leaves the
 # output mode when the ids of the objects allow it (`rc_leave_output_mode!`),
 # and it ends with this process (`rc_end_with_parent!`).
@@ -1828,6 +1719,7 @@ function rc_in_fork(@nospecialize(produce), output::String, handle::Cint)
             redirect_stdout(log)
             redirect_stderr(log)
             try
+                RC_IN_TREE[] && rc_collect_in_copy!()
                 io = IOBuffer()
                 produce(io)
                 rc_write_all(pipe[2], String(take!(io)))
@@ -1997,6 +1889,9 @@ function rc_replay!(evaluation::RcEvaluation, log::String)
         report === nothing && return string("the trial ended with no answer, see ", log, ".whole")
     end
     again = Tuple{Int, String}[]
+    # With no line `bounded`, the trial ended the results of each form.
+    RC_ENDED_RESULTS[] = nothing
+    empty!(RC_WRITTEN_VALUES)
     # The names of export lines that stay and the shown names that leave, by
     # the replay of the shown names of the trial (`rc_shown_start!`).
     kept, taken = RcShown[], RcShown[]
@@ -2031,9 +1926,13 @@ function rc_replay!(evaluation::RcEvaluation, log::String)
                                               "place in the load order"))
         elseif parts[1] == "ordered"
             numbers = split(line, ' ')
-            println("rc: replay: ", numbers[2], " expressions of the edit were evaluated again with no method and no ",
-                    "name of what comes after them (", numbers[4], " methods, ", numbers[6], " names), ", numbers[3],
-                    " differ; ", numbers[5], " s")
+            println("rc: replay: ", numbers[2], " expressions of the edit have their place checked, ", numbers[3],
+                    " of them use something that comes after it (", numbers[5], " methods and ", numbers[6],
+                    " names left the program), ", numbers[4], " differ; ", numbers[7], " s")
+        elseif parts[1] == "misordered"
+            item = evaluation.items[parse(Int, parts[2])]
+            println("rc: replay: ORDER MISS: ", rc_where(item), " ", rc_what(item),
+                    " has another answer when each later method and name leaves the program")
         elseif parts[1] == "unordered"
             push!(evaluation.refusals, string("the check of the load order of the expressions of the edit failed: ",
                                               SubString(line, 11), "; see ", log))
@@ -2063,6 +1962,17 @@ function rc_replay!(evaluation::RcEvaluation, log::String)
                     numbers[4], " forms of the image are open), ", numbers[6], " entries touched, ", numbers[7], " s",
                     numbers[2] == "1" ? "" : string("; the rule ended: ", numbers[8]),
                     RC_RECORD_CHECK[] ? "; the check compared each spared candidate" : "")
+        elseif parts[1] == "bounded"
+            RC_ENDED_RESULTS[] = Set{UInt}()
+        elseif parts[1] == "ended"
+            push!(RC_ENDED_RESULTS[]::Set{UInt}, parse(UInt, parts[2]; base = 16))
+        elseif parts[1] == "values"
+            numbers = split(line, ' '; limit = 4)
+            println("rc: replay: ", numbers[3], " values that can change in place, compared ", numbers[2], " times, ", numbers[4], " s")
+        elseif parts[1] == "written"
+            name = SubString(line, 9)
+            push!(RC_WRITTEN_VALUES, name)
+            println("rc: replay: the evaluation of a change wrote into the value of ", name)
         elseif parts[1] == "touched"
             println("rc: replay: record: touched, in ", parts[2], " candidates: ", parts[3])
         elseif parts[1] == "stored"
@@ -2088,10 +1998,12 @@ end
 # the key of each form: the sources are the files `files`, read from their
 # copies `copies`, which are the sources of the image of the process. A copy
 # of the process evaluates the candidates (`rc_results!`), with its output in
-# the file `log`. Answer the results, the count of the candidates and the
+# the file `log`. Only the candidates with no record in `known` are evaluated
+# (`rc_results!`). Answer the results, the count of the evaluated candidates and the
 # seconds of the evaluations; or `nothing` when the process can not fork, or
 # when its copy failed.
-function rc_image_results(files::Vector{String}, roots::Vector{Vector{Symbol}}, copies::Vector{String}, log::String)
+function rc_image_results(files::Vector{String}, roots::Vector{Vector{Symbol}}, copies::Vector{String}, log::String;
+                          known::Set{UInt} = Set{UInt}())
     handle = rc_fork_handle()
     handle < 0 && return nothing
     # The record of uses runs from here to the end of the copy, when Julia has
@@ -2108,14 +2020,14 @@ function rc_image_results(files::Vector{String}, roots::Vector{Vector{Symbol}}, 
         evaluation = RcEvaluation(items, roots, Set(files), queue, RcChange[], String[], nothing, RcMoved[], RcNameRemoval[])
         evaluation.whole_ledger = true
         candidates = rc_candidates(items, queue.order)
-        rc_in_fork(io -> rc_results!(io, evaluation, candidates, recorder), log, handle)
+        rc_in_fork(io -> rc_results!(io, evaluation, candidates, recorder, known), log, handle)
     finally
         rc_record_stop!(recorder)
     end
     report === nothing && return nothing
     results = Dict{UInt, Tuple{UInt, UInt}}()
     record = String[]
-    seconds = 0.0
+    evaluated, seconds = 0, 0.0
     done = false
     for line in split(report, '\n'; keepempty = false)
         parts = split(line, ' ')
@@ -2126,10 +2038,10 @@ function rc_image_results(files::Vector{String}, roots::Vector{Vector{Symbol}}, 
         elseif parts[1] == "problem"
             println("rc: results: ", SubString(line, 9))
         elseif parts[1] == "done"
-            seconds = parse(Float64, parts[4])
+            evaluated, seconds = parse(Int, parts[2]), parse(Float64, parts[4])
             done = true
         end
     end
     done || return nothing
-    return (results = results, record = record, candidates = length(candidates), seconds = seconds)
+    return (results = results, record = record, candidates = evaluated, seconds = seconds)
 end

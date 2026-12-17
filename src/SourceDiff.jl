@@ -85,6 +85,16 @@ function file_entries(text::AbstractString, path::AbstractString)
     return entries
 end
 
+# A source file with a text that is no Julia code.
+struct UnparsedSource <: Exception
+    path::String
+    line::Int
+    failure::Any    # what the parser gives
+end
+Base.showerror(io::IO, failure::UnparsedSource) =
+    print(io, failure.path, ':', failure.line, " does not parse: ",
+          failure.failure isa Exception ? sprint(showerror, failure.failure) : string(failure.failure))
+
 # The arguments of a top level or of a module body alternate a
 # `LineNumberNode` and an expression: the node before an expression gives its
 # first line, the node after it ends it.
@@ -96,7 +106,7 @@ function collect_entries!(entries, args::Vector{Any}, module_path, last_line, pa
             continue
         end
         e isa Expr && e.head in (:error, :incomplete) &&
-            error("SourceDiff: $path:$line does not parse: ", e.args...)
+            throw(UnparsedSource(path, line, isempty(e.args) ? "" : first(e.args)))
         stop = last_line
         for later in args[index + 1:end]
             if later isa LineNumberNode

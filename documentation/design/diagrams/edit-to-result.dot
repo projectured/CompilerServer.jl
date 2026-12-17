@@ -1,0 +1,40 @@
+digraph edit_to_result {
+  rankdir=LR;
+  graph [fontname="Helvetica", fontsize=11, bgcolor="white", nodesep=0.28, ranksep=0.55, pad=0.2, compound=true];
+  node  [fontname="Helvetica", fontsize=10, margin="0.10,0.06", shape=box, style="rounded,filled"];
+  edge  [fontname="Helvetica", fontsize=9, color="#444444"];
+
+  subgraph cluster_disk {
+    label="disk: cheap, stays after a restart"; color="#7fbf8a"; style=dashed;
+    node [shape=cylinder, style=filled, fillcolor="#e9f7e4"];
+    sources [label="the files of the worktree"];
+    changes [label="one file of changes\nfor each state that was tested\n(methods and machine code)"];
+    uses    [label="the recorded calls\nof each test part"];
+    results [label="results of the test parts"];
+  }
+
+  subgraph cluster_shared {
+    label="shared memory: stays while a worktree needs it"; color="#9ab0d0"; style=dashed;
+    node [fillcolor="#dbe9ff"];
+    root    [label="root\nthe whole program\nat one commit of main"];
+    commit  [label="holder of a base\n+ the changes of main"];
+    tree    [label="holder of a worktree\n+ the changes of the branch"];
+    root -> commit -> tree [label="fork"];
+  }
+
+  subgraph cluster_private {
+    label="memory of its own: ends with the process"; color="#d9a760"; style=dashed;
+    node [fillcolor="#ffe9c9"];
+    child [label="compiler child\n1 compare the files\n2 apply the difference\n3 keep the code that stays correct\n4 infer the calls with no code\n5 exit: machine code, package file"];
+    parts [label="one fork for each test part"];
+  }
+
+  tree -> child [label="fork"];
+  sources -> child [label="reads"];
+  uses -> child [label="calls to compile"];
+  child -> changes [label="writes"];
+  changes -> tree [label="load", constraint=false, penwidth=2];
+  tree -> parts [label="fork"];
+  parts -> results [label="writes", constraint=false];
+  parts -> uses [label="calls that it compiled", constraint=false];
+}

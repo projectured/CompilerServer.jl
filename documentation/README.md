@@ -46,6 +46,7 @@ In the order of the chain.
 | [julia-changes.md](design/julia-changes.md) | reference | Which changes of Julia does the package need, and which can go upstream? |
 | [shared-compile.md](design/shared-compile.md) | decision | How can the processes of a machine share one compile: one store, a process for each source tree, and one code process? An analysis in discussion, nothing decided. |
 | [information-flow.md](design/information-flow.md) | design | What is computed from what, between a change of the source and a test result, what can two versions share, and what is the smallest work that a change needs? A map with no process, storage or image; in discussion. |
+| [edit-to-result.md](design/edit-to-result.md) | design | How does the tree of holders bring a saved edit to a test result: which process does each step, where does each result stay and for how long, what do real edits need, what checks the result, and what does it cost? |
 | [probe/README.md](study/probe/README.md) | study | Which scripts measured the check of the written pages and the start of a process (sections 11.6 and 11.7 of the architecture)? |
 | [probes/changes/README.md](study/probes/changes/README.md) | study | How did the probe of a file of changes beside the image of the first build work? |
 | [copy-writes/README.md](study/copy-writes/README.md) | study | What does a copy of a process by `fork` write while it runs a test part, by kind, and which of these writes can be avoided? |

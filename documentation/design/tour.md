@@ -71,7 +71,7 @@ result. After an edit, the last test result of a sample of 10 test parts comes a
 logic.** The requirements ask for few changes of Julia, and for changes that upstream can take.
 So a change of Julia is made only where the runtime alone can do the work.
 
-- **The modified Julia** is a chain of five branches on the tag `v1.14.0-beta2` of upstream.
+- **The modified Julia** is a chain of ten branches on the tag `v1.14.0-beta2` of upstream.
   Each branch adds entry points or one rule to the runtime. A package file and an image keep
   the stock format, and the stock loader reads them. No branch changes what the compiler infers.
 - **CompilerServer.jl** is a Julia package. It decides what to compile, what to reuse, and what
@@ -79,8 +79,9 @@ So a change of Julia is made only where the runtime alone can do the work.
 
 ![The chain of the branches of Julia](diagrams/tour-branches.svg)
 
-Each branch stands on the branch at its left. The package of today needs the first branch only.
-The tree of holders needs the next two. The stop of a change needs the last two.
+Each branch stands on the branch at its left. A build needs the first branch only. The tree of
+holders needs the whole chain. The picture ends at `current-code`; five small branches follow it,
+and the table below names each of them.
 
 ## The whole in one picture
 
@@ -126,6 +127,10 @@ Memory is shared down the tree, because a fork shares each page that its parent 
 | the test and the application as a fork | a child of `fork` with its own event loop, signal thread and JIT memory, and with threads | `fork-threads` |
 | the stop at an equal summary | a record in each code instance of what it took from each callee | `read-trace` |
 | the stop at an equal summary | a caller of the current world never runs a replaced body | `current-code` |
+| the stop at an equal summary | the record names each callee that a pass of LLVM can copy, and what each generator gave | `atomic-copies`, `generated-bodies` |
+| the compiler child | each function of an image gets its own level of optimization | `image-levels` |
+| the apply of an edit in a holder | a method knows the top-level expression that defined it | `definition-places` |
+| the stop at an equal summary | the record names each global that the inference read | `complete-record` |
 
 ## The result in numbers
 
@@ -148,19 +153,19 @@ and each step that leads to it.
 
 ## What is a product and what is a study
 
-**The lower two mechanisms are code of the package. The upper three are a study: probes that
-measure the design before the package gets it.**
+**All five mechanisms are code of the package.** The upper three were a study first: probes that
+measured the design. The study stays as the record of those measures.
 
 | mechanism | state |
 | --- | --- |
 | the code part, the store, the writers that take parts | in `src/`, with tests; builds use it |
 | the file of changes, the apply of an edit, the one build command | in `src/`, with tests; builds use it |
 | equal bytes | in the branch `compiler-server-1.14`, with a guard in the tests |
-| the tree of holders | a study with scripts and records in `documentation/study/one-server/`; the branches `gc-freeze` and `fork-threads` |
-| the stop at an equal summary | a study in the same folder; the branches `read-trace` and `current-code`; **the proof that the kept code is correct is open** |
+| the tree of holders | in `src/`, with tests; it runs the suites of the kernel and the platform of projectured-julia ([edit-to-result.md](edit-to-result.md)) |
+| the stop at an equal summary | in `src/` (`keep.jl`, `rounds.jl`), with tests; **the proof that the kept code is correct is open** |
 
-The branches `fork-threads`, `read-trace` and `current-code` are local branches. No part of the
-study is in `src/`.
+The default Julia of the package has only the first branch. The tree needs a Julia of the whole
+chain, and its last two branches, `definition-places` and `complete-record`, are local.
 
 ## Where the details are
 
@@ -172,5 +177,6 @@ study is in `src/`.
 | What is computed from what, with no process and no file? | [information-flow.md](information-flow.md) |
 | What does a forked copy write? | [copy-writes](../study/copy-writes/README.md) |
 | Where does the runtime keep the version, and which forms can hold many versions? | [one-server](../study/one-server/README.md) |
-| What did the tree of holders measure? | [holder-tree](../study/one-server/holder-tree/README.md) |
+| How does the tree of holders work, from a saved edit to a test result? | [edit-to-result.md](edit-to-result.md) |
+| What did the first probe of the tree measure? | [holder-tree](../study/one-server/holder-tree/README.md) |
 | How does a change stop at an equal summary, and what is not proved? | [equal-summary](../study/one-server/equal-summary/README.md) |

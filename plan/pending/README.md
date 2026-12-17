@@ -101,6 +101,22 @@
   part takes 2.4 to 2.6 s, each part gives the same result, and the last result of the medium and
   the large change comes 3.2 to 3.7 s earlier. The text is in the study `holder-tree`, "The waits
   of a workload".
+- `plan/done/the-record-of-a-code-names-all-that-the-compiler-used.md`: done (2026-12-15). The
+  compiler records each thing that it used and that an edit can change, and the keep of correct code
+  decides from that record only. It repaired the four faults that stopped step T1 of the next plan.
+  The load of a file of changes takes up to 15 % more time, which the owner accepted.
+- The plan of the tree of holders in daily work is done (2026-12-17):
+  `plan/done/the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md`. It brought the tree from the
+  study into the package, and `tool/run-tests.jl --tree` of projectured-julia uses it in the edit loop and before
+  a land, for the suites of the kernel and the platform. With three worktrees, the last result comes 26 s after an
+  edit in the median, in place of 111 s, and a run before a land takes 95 s in place of 640 s. It is better than the
+  cycle of today in each measure, and the counts are the same. After a new root, the first requests are slower than
+  today. Its map is `documentation/design/edit-to-result.md`.
+- The plan of the faster apply is done (2026-12-16): `plan/done/the-apply-evaluates-only-what-an-edit-touched.md`.
+  The first work after an edit evaluated 1,921 expressions again, and took 10 to 165 s. With the rule "the top
+  level of the sources only declares", a record of what each expression used is enough, so an edit evaluates only
+  the expressions that it touched. The work takes 1.5 to 3.6 s for the four edits of the study, and 6.5 s in the
+  median for real commits.
 - The rule of the sources of projectured and of omnet, "the top level only declares", has its
   plans in those repositories: `plan/pending/the-top-level-of-the-sources-only-declares.md` in
   projectured-julia and in omnet-julia. The overview holds the part of this package in its
