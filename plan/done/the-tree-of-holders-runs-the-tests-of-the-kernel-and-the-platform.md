@@ -761,6 +761,57 @@ quieter hour. So these times are upper values and no measure of the repairs. Thr
 Julia files, `b7de62806` 97 and `a4194d15b` 93. In one apply of `2c01c3d70`, the trial took 60 of 118 s, and 25 s of it was one step:
 the compare of the 494 values that can change in place, 218 times. I did not change this step. It is the first candidate of a next plan.
 
+#### T5: the time after a new root (2026-12-17)
+
+A change of `src/` or of Julia makes a new root, and so did 3 of the 21 commits. All recorded calls (67,152) then compile again. The
+runs above start with that code, so I ran the measure one more time with none of it. **The first try was far worse than today:** the
+median from the edit to the last result was 431 s, against 111 s, and the run did not end in two hours. Two faults caused this, and
+both are repaired (`b8164e5`):
+
+- **A worktree kept the holder that started before its base had the code.** Each of its parts compiled what it called, at each request,
+  and one client waited 1,247 s while the tree compiled all 66,000 calls in the holder of its worktree. Now a worktree gets a new fork of
+  its base at its next request, when the base took a file after the last fork.
+- **The base loaded each file only while no client worked.** So 12 minutes of compile became 1.5 hours. Now the base goes on beside the
+  clients of its worktrees, because it has no client of its own.
+
+The same measure after the repairs, with the final code of `b8164e5`:
+
+| | Today, run 2 | New root, before | New root, after |
+| --- | --- | --- | --- |
+| first request of each worktree (ten parts) | 97 to 124 s | 400 to 414 s | 591 to 648 s |
+| first edit | 112 to 168 s | 354 to 460 s | 90 s |
+| the later edits | 41 to 140 s | 302 to 724 s | 12 to 54 s |
+| median of all requests after an edit | 111 s | 431 s | 28 s |
+| peak of Pss in the first requests | 10,008 MB | 15,656 MB | 19,958 MB |
+| peak of Pss in the ten edits | 16,074 MB | 17,877 MB | 10,683 MB |
+
+- **What stays worse than today: the first request after a new root.** It takes about 10 minutes, and it has the highest peak of all,
+  because three worktrees and the base compile at the same time.
+- With no client, the base took all calls in 15 minutes, with 8 processors at the most.
+- The second edit waited 11 minutes for room on the machine, and the base compiled in this time. With no such wait, the second edit is
+  slower than the table says.
+- Each of the 30 requests and each of the 390 parts of the three land runs gave the counts of today, but for `test_build_editor`
+  and `test_supervised_runs` of the table above.
+
+**One more repair (`b629200`):** the stop of two clients during the load of the same new base counted as two failures of that base, and
+it got a new root. The failure of a client that ended does not count now.
+
+**The last run, with this final code and a base that has its calls, holds the bar in each measure:**
+
+| Measure, three worktrees | Today, the better of two runs | Tree, final code |
+| --- | --- | --- |
+| edit to last result, median of 30 | 111 s | 26 s |
+| the longest | 168 s | 58 s |
+| land run | 640, 656, 665 s | 95, 96, 96 s |
+| Pss at rest, at the base and after ten edits | 7,521 and 14,320 MB | 3,417 and 4,287 MB |
+| peak of Pss in the ten edits | 16,074 MB | 10,497 MB |
+| peak of Pss in the land runs | 14,514 MB | 10,349 MB |
+| processor time of the ten edits | 4,068 s | 1,674 s |
+| processor time of a land run, median | 2,251 s | 205 s |
+
+All 30 requests gave the counts of today, and 388 of the 390 parts did in each land run. The two others are `test_build_editor` and
+`test_supervised_runs`, as above.
+
 ## 5. The stop
 
 The work stops and I report, with no repair that this plan does not name, when:

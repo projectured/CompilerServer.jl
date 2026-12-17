@@ -184,7 +184,7 @@ record names.
 - The tree needs Linux, and a Julia whose process can fork and give the fork threads.
 - No part that opens a window or a database of its own ran in a fork yet.
 - During the first compile of the recorded calls, a part can take minutes, because it compiles
-  what it calls. This happens one time for each root.
+  what it calls. This happens one time for each root, and section 8 has the numbers.
 
 ## 8. The measures
 
@@ -211,6 +211,9 @@ times, and other programs used the machine too.
 | processor time of the ten edits in three worktrees | 4,632 and 4,068 s | 1,724 and 1,516 s |
 | processor time of one run of both suites | 2,018 to 2,403 s | 208 to 370 s |
 
+A third run of the tree with the final code gave a median of 26 s, 58 s for the longest one, 95 s for each run of
+both suites, and at most 10.3 GB.
+
 The memory is the sum of Pss of all processes of the way. The processor time of the tree has the work
 with no client in it. The time of an edit starts when the command starts.
 
@@ -226,6 +229,11 @@ machine does not have, a time limit of a frame, and a race in the stop of a task
 - **A very wide edit is slow.** A file of changes carried 18 of the 21 commits of one week, in 36 s in
   the median. A commit of 93 to 198 files took 2.7 to 4.4 minutes, on a loaded machine. The other 3
   commits got a new root, in 1.1 to 3.7 minutes.
+- **The first requests after a new root are slow.** A new Julia, a new version of the tree or a commit that no file carries
+  makes a new root, and all 67,000 recorded calls compile again. This takes about 15 minutes with no other work. The first
+  request of each of the three worktrees took 10 minutes in this time, and all processes together had 19.5 GB at
+  the most. Today, the first request takes 1.6 to 5 minutes, with at most 9.8 GB. The edits after it took 12 to 90 s, and 41 to
+  277 s today.
 - **The first whole run on a machine** has no recorded calls, so no fork shares the code that another
   one compiled. It took 55 minutes in place of 11 to 18. The tree then compiled the calls in 12 minutes.
 - **When three worktrees ask at the same moment**, an edit of a low package took 45 to 49 s in one of the

@@ -102,11 +102,13 @@
   compiler records each thing that it used and that an edit can change, and the keep of correct code
   decides from that record only. It repaired the four faults that stopped step T1 of the next plan.
   The load of a file of changes takes up to 15 % more time, which the owner accepted.
-- `the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md`: approved by the
-  owner (2026-12-15). T1 is done (2026-12-16): of the real commits that count, a file of changes takes 62 of 77.
-  It brings the tree of holders from the study into the package, so that
-  `tool/run-tests.jl` of projectured-julia uses it in the edit loop and before a land, for the
-  suites of the kernel and the platform. Its map is `documentation/design/edit-to-result.md`.
+- The plan of the tree of holders in daily work is done (2026-12-17):
+  `plan/done/the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md`. It brought the tree from the
+  study into the package, and `tool/run-tests.jl --tree` of projectured-julia uses it in the edit loop and before
+  a land, for the suites of the kernel and the platform. With three worktrees, the last result comes 26 s after an
+  edit in the median, in place of 111 s, and a run before a land takes 95 s in place of 640 s. It is better than the
+  cycle of today in each measure, and the counts are the same. After a new root, the first requests are slower than
+  today. Its map is `documentation/design/edit-to-result.md`.
 - The plan of the faster apply is done (2026-12-16): `plan/done/the-apply-evaluates-only-what-an-edit-touched.md`.
   The first work after an edit evaluated 1,921 expressions again, and took 10 to 165 s. With the rule "the top
   level of the sources only declares", a record of what each expression used is enough, so an edit evaluates only

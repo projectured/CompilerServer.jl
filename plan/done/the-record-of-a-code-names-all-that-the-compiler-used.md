@@ -8,7 +8,7 @@
 > change) when the code was compiled?", and then said "yes, write the plan for the complete record".
 
 This plan belongs to step T1 of
-[the tree of holders runs the tests](../pending/the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md).
+[the tree of holders runs the tests](the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md).
 T1 stopped because the tree gave wrong results. When this plan is done, T1 continues.
 
 ## 1. The goal

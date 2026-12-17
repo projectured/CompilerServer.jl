@@ -10,7 +10,7 @@
 > level. See the other agents' work".
 
 This plan belongs to
-[the tree of holders runs the tests](../pending/the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md).
+[the tree of holders runs the tests](the-tree-of-holders-runs-the-tests-of-the-kernel-and-the-platform.md).
 Its step T5 compares the tree with the cycle of today. With the apply of today, the tree loses that
 comparison.
 
