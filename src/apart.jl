@@ -420,8 +420,8 @@ function apart_value(key::ApartKey)
         mi isa Core.MethodInstance || return nothing
         world = Base.get_world_counter()
         ci = apart_cached(mi, world)
-        ci === nothing && (ci = Base.Compiler.typeinf_ext(Base.Compiler.NativeInterpreter(world), mi,
-                                                          Base.Compiler.SOURCE_MODE_NOT_REQUIRED))
+        ci === nothing && (ci = Base.invoke_in_typeinf_world(Base.Compiler.typeinf_ext, Base.Compiler.NativeInterpreter(world), mi,
+                                                                       Base.Compiler.SOURCE_MODE_NOT_REQUIRED))
         return ci isa Core.CodeInstance ? ci : nothing
     end
     return key.a

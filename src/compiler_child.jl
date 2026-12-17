@@ -38,13 +38,14 @@ struct InferWork
 end
 
 # One interpreter for each instance, as the JIT has: an interpreter keeps the local results of each
-# inference that it ran.
+# inference that it ran. The compiler runs in its own world, as in the JIT: a package can end the code that
+# Julia has of the compiler for the newest world, and then each child compiles the compiler again for 3 s.
 function (work::InferWork)()
     while true
         index = Threads.atomic_add!(work.next, 1)
         index > length(work.marked) && return nothing
         interpreter = Base.Compiler.NativeInterpreter(work.world)
-        Base.Compiler.typeinf_ext(interpreter, work.marked[index], Base.Compiler.SOURCE_MODE_GET_SOURCE)
+        Base.invoke_in_typeinf_world(Base.Compiler.typeinf_ext, interpreter, work.marked[index], Base.Compiler.SOURCE_MODE_GET_SOURCE)
     end
 end
 

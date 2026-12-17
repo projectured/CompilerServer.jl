@@ -267,7 +267,7 @@ function infer_for_exit!(marked::Vector{Core.MethodInstance}, code::Vector{Any},
         push!(compiled, item)
     end
     ccall(:jl_set_type_infer_preserve_ir, Cvoid, (Int8,), 1)
-    Base.Compiler.typeinf_ext_toplevel(compiled, UInt[world], Base.Compiler.TRIM_NO, true)
+    Base.invoke_in_typeinf_world(Base.Compiler.typeinf_ext_toplevel, compiled, UInt[world], Base.Compiler.TRIM_NO, true)
     ccall(:jl_set_type_infer_preserve_ir, Cvoid, (Int8,), 0)
     return nothing
 end
