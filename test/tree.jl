@@ -70,11 +70,12 @@ function start_test_root(work::TreeWork, base::String, socket::String, store::St
 end
 
 # Start the tree in a task of this process.
-function start_test_tree(work::TreeWork; holder_kb::Int = 2^20, memory_kb::Int = 2^24, new_calls::Int = 1000)
+function start_test_tree(work::TreeWork; holder_kb::Int = 2^20, memory_kb::Int = 2^24, new_calls::Int = 1000, take_memory = () -> true,
+                         give_memory = () -> nothing)
     host = CompilerServer.TreeHost(; start_root = (words...) -> start_test_root(work, words...), open_sandbox = folder -> open_test_sandbox(work, folder),
                                    open_base = base -> joinpath(work.work, "bases", base), close_base = _ -> nothing,
                                    is_newer = (base, other) -> parse(Int, base) > parse(Int, other),
-                                   read_inputs = folder -> read(joinpath(folder, "inputs.txt"), String), log = work.log)
+                                   read_inputs = folder -> read(joinpath(folder, "inputs.txt"), String), take_memory, give_memory, log = work.log)
     socket = joinpath(find_store(work), "tree.socket")
     rm(socket; force = true)
     tree = errormonitor(@async CompilerServer.serve_tree(host, find_store(work); version = "1", limits = CompilerServer.TreeLimits(holder_kb, memory_kb, new_calls, 300)))
@@ -329,11 +330,18 @@ end
 # A client does not wait for a compile that no client waits for. The compiler child of this test waits for a line of a
 # pipe, so it works until the test lets it go on.
 function test_clients_during_the_work(work::TreeWork)
-    tree = start_test_tree(work)
+    has_room, taken = Ref(false), Ref(0)
+    tree = start_test_tree(work; take_memory = () -> (taken[] += has_room[]; has_room[]), give_memory = () -> taken[] -= 1)
     make_base(work, "1", Int[])
     worktree, other = make_worktree(work, "first", [1]), make_worktree(work, "second", [4])
-    test_worktree(work, worktree, "1")
-    test_later(holders -> holders["1"]["is_prepared"] == "true", work)
+    @testset "the work waits for memory, and a client does not" begin
+        test_worktree(work, worktree, "1")
+        sleep(1)
+        @test first(read_state(work))["1"]["is_prepared"] == "false"
+        has_room[] = true
+        test_later(holders -> holders["1"]["is_prepared"] == "true", work)
+        @test taken[] == 0
+    end
     idle, pipe = joinpath(find_store(work), "idle.client"), joinpath(work.work, "pipe")
     text = read(idle, String)
     run(`mkfifo $pipe`)

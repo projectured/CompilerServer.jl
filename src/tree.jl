@@ -39,7 +39,7 @@
 using Sockets: Sockets
 
 """
-    TreeHost(; start_root, open_sandbox, open_base, close_base, is_newer, read_inputs, log = stdout)
+    TreeHost(; start_root, open_sandbox, open_base, close_base, is_newer, read_inputs, take_memory, give_memory, log = stdout)
 
 What a tree asks the program that starts it:
 
@@ -50,6 +50,8 @@ What a tree asks the program that starts it:
 - `open_base(base)` answers a folder with the sources of `base`, and `close_base(base)` ends it.
 - `is_newer(base, other)` tells whether `base` came after `other`.
 - `read_inputs(folder)` answers the text of the inputs that no file of changes carries, such as a manifest.
+- `take_memory()` asks for the memory of one compiler child that no client waits for, and answers whether there is room now. Without
+  room, the tree asks again later. `give_memory()` gives it back after the child.
 
 The tree writes what it does into `log`.
 """
@@ -60,6 +62,8 @@ Base.@kwdef struct TreeHost
     close_base::Any
     is_newer::Any
     read_inputs::Any
+    take_memory::Any = () -> true
+    give_memory::Any = () -> nothing
     log::IO = stdout
 end
 
@@ -298,7 +302,15 @@ function compile_file(tree::Tree, root::TreeRoot, holder::TreeHolder, out::Strin
     count = length(holder.files)
     unlock(tree.lock)
     answer = try
-        ask()
+        while !tree.host.take_memory()
+            tree.is_stopping && return nothing
+            sleep(5)
+        end
+        try
+            ask()
+        finally
+            tree.host.give_memory()
+        end
     finally
         lock(tree.lock)
     end
