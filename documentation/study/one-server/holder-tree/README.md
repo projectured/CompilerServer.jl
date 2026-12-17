@@ -620,66 +620,23 @@ peak, nearly all in its compiler child.
 
 ## How to run
 
-The driver runs the way, the sampler and the changes, and writes the changes back at the end.
+**The scripts that ran the tree are at the commit `d99123b` of this repository,** in this folder, with
+the commands in this section of their README. They left the study, because the package has the tree now
+([edit-to-result.md](../../../design/edit-to-result.md)):
 
-```bash
-S=documentation/study/one-server/holder-tree
-# the stock way: outside a sandbox, in a job with no limit of cores
-bounded-run start h6-stock --memory 1G --time 45m -- python3 $S/drive.py stock $S/config-kernel.json OUT
-# the server way: in the sandbox of the worktree at main, with the Julia of fork-threads
-bounded-run start h6-server --memory 18G --cores 18 --time 30m -- \
-  env JULIA_WORKTREE_JULIA=.../julia-fork-threads/usr/bin/julia \
-  JULIA_LOAD_PATH=":RECORDED-ENV:WORKTREE/environment/build-compiler-server" \
-  julia-worktree run WORKTREE -- python3 $S/drive.py server $S/config-kernel.json OUT
-python3 $S/analyze.py OUT...
-```
+| Script of the study | What replaced it |
+| --- | --- |
+| `holder_tree.jl`: the holder, the compiler child, the part, and the trial of the reach | `src/holder.jl`, `src/compiler_child.jl`, `src/tree.jl` |
+| `stop.jl`: the stop of a change at an equal summary | `src/keep.jl`, `src/rounds.jl` |
+| `check_rules.jl`: a check of the rules of the stop on small cases | `test/holder.jl`, which compares the program after each edit with that of a new process |
+| `drive.py` and the files `config-*.json`: the driver of both ways | the runner of the tests of projectured-julia, with `--tree` |
 
-`RECORDED-ENV` is an environment whose preference file sets `precompile_calls = "recorded"` for
-`ProjecturedKernelTest`, as in H1. The platform sample needs no such environment: its load path is
-`":WORKTREE/environment/build-compiler-server"`, and its config is `config-platform-parts.json`.
-Before its first run, make the sample and the record of its calls in the same sandbox:
-
-```bash
-J="julia --startup-file=no --threads=1 --gcthreads=1,0 --project=environment/all $S/holder_tree.jl"
-O="--package ProjecturedPlatformTest --suite test_platform"
-$J list /var/tmp/h6/platform-parts.txt $O        # then take the sample into platform-sample.txt
-$J record /var/tmp/h6/calls-platform $O --parts-file /var/tmp/h6/platform-sample.txt
-```
- The folders `/var/tmp/h6/points/B0`, `B1` and `B2` hold
-`package/ProjecturedKernel` and `source/kernel` of each point: a compiler child compares them.
-
-The runs of the improvements use plain folders in place of worktrees, and options of the driver:
-
-```bash
-# the folders of the points and of the worktrees, from the commits of the points
-for n in 0 1 2; do git -C projectured-julia archive COMMIT-B$n package/ProjecturedKernel source/kernel | tar -x -C /var/tmp/h8/points/B$n; done
-for n in 0 1 2; do cp -a /var/tmp/h8/points/B$n /var/tmp/h8/work/W$n; done
-# one run; each --set gives one key of the config
-... python3 $S/drive.py server $S/config-platform-folders.json OUT \
-  --set 'store="/var/tmp/h8/store"' --set 'only_reached=true' --set 'parts_at_a_time=10' --set 'rest_seconds=2' \
-  --set 'serve_args=["--prepare","parts","--calls","/var/tmp/h8/calls-platform","--infer-threads","16","--opt-level","1"]'
-```
-
-A run of the stop adds `"--stop"` (or `"--check-stop"`) to `serve_args`, and runs on the Julia
-of the branch `generated-bodies` with
-`JULIA_WORKTREE_JULIA=.../julia-generated-bodies/usr/bin/julia`. With `"--refuse-jumps"` in
-`serve_args` as well, a holder writes no jump, and each old entry takes the way back. The first
-run with a new build of Julia compiles the package files of the depot again, so its setup takes
-longer. The check of the rules runs in one process with the same Julia:
-
-```bash
-bounded-run start check-rules --memory 4G --time 10m -- \
-  .../julia-generated-bodies/usr/bin/julia --startup-file=no $S/check_rules.jl
-```
+A line of `stop.jl` that a document of the study names is a line at that commit. The probes
+`equal-summary/trace/generator_stop_probe/` and `equal-summary/trace/atomic_copy_probe/` (its mode
+`stop`) use `stop.jl`, so they run at that commit.
 
 ## The files
 
-- `holder_tree.jl`: the holder, the compiler child, the part, and the trial of the reach.
-- `stop.jl`: the stop of a change at an equal summary, for the options `--stop`,
-  `--check-stop` and `--refuse-jumps`.
-- `check_rules.jl`: a check of the rules of the list of the stop, of the rule of the generators
-  and its compare of two bodies, of the rule of N6, of the compare of a refined result as an
-  object, and of the compare of the form of the entry, on small cases, in one process.
 - `level_probe.jl`: the probe of the levels: the JIT compile and the run of five test functions
   of the platform sample at level 1, at level 0 and in the interpreter.
 - `workload_probe.jl`: probe 1 of the waits of a workload: where the time of the steps of
@@ -688,12 +645,7 @@ bounded-run start check-rules --memory 4G --time 10m -- \
   and with `--plain` the time of each real workload.
 - `code_check.jl` and `code_check.py`: the check of the compiled code of the workloads, for the
   sides `before`, `after`, `wait`, `pointer` and `apart`.
-- `drive.py`: the driver of both ways, the sampler, and the changes.
-- `analyze.py`: the measures of runs.
-- `config-kernel.json`: the points, the worktrees, the changes, the parts and the limits.
-  `config-kernel-parts.json` is the same with the rule of H7 for the holders.
-  `config-platform-parts.json` is the platform sample, with the rule of H7 and inference on 16
-  threads.
+- `analyze.py`: the measures of runs, from the files of a run in `record/`.
 - `record/stock-1`, `stock-2`, `server-1`, `server-2`: the rows of each run (`events.tsv`,
   `parts.tsv`, `samples.tsv`, `processes.tsv`, `summary.json`), the facts of each compiler child
   (`facts-*.tsv`), and the logs of the holders or of the sessions.
@@ -705,8 +657,6 @@ bounded-run start check-rules --memory 4G --time 10m -- \
   its log.
 - `record/stock-p1`, `stock-p2`, `server-p1`, `server-p2`: the runs of the platform sample, in
   the form of the runs above. `record/analysis-platform.md`: their tables.
-- `config-platform-folders.json`: the platform sample with plain folders for the worktrees, for
-  the runs of the improvements.
 - `record/less-time-and-memory`: the runs of the improvements, in the form of the runs above,
   with the reached parts of each worktree (`reached-*.tsv`), the calls with no entry point
   (`lacking.txt`), the facts of the new record of the calls, and the tables of the runs
@@ -757,5 +707,4 @@ bounded-run start check-rules --memory 4G --time 10m -- \
   side `after`, `missing-SIDE.txt` for the others) and adds (`only-SIDE.txt`), and the times of the runs (`halves.log`). `workload-a` and
   `workload-b` are the runs of the tree, in the form of the runs of the stop.
 - `record/calls-platform`: the facts of the record of each platform part (`PART.tsv`), its log,
-  the list of the fast parts and the sample. The calls themselves (16 MB) are not in the study:
-  `holder_tree.jl record` makes them again.
+  the list of the fast parts and the sample. The calls themselves (16 MB) are not in the study.
