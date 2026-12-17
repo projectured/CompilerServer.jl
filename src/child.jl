@@ -631,13 +631,21 @@ function rc_resolved(mod::Module, name::Symbol)
     return Base.binding_module(mod, name)
 end
 
-# What each name is for `mod` (`rc_resolved`).
-function rc_resolution(mod::Module, names)
+# What each name is for `mod` (`rc_resolved`). `known` holds the names that were looked up already, and gets the others:
+# the expressions of a module share most of their names.
+function rc_resolution(mod::Module, names, known::Dict{Symbol, Any} = Dict{Symbol, Any}())
     resolution = Dict{Symbol, Any}()
     for name in names
-        resolution[name] = rc_resolved(mod, name)
+        resolution[name] = get!(() -> rc_resolved(mod, name), known, name)
     end
     return resolution
+end
+
+# Look up the names of `known` again, and answer whether one of them is something else for `mod` now.
+function rc_update_resolution!(known::Dict{Symbol, Any}, mod::Module)
+    moved = Pair{Symbol, Any}[name => now for (name, now) in (name => rc_resolved(mod, name) for name in keys(known)) if now !== known[name]]
+    foreach(((name, now),) -> known[name] = now, moved)
+    return !isempty(moved)
 end
 
 rc_content_hash(path) = string(hash(read(path, String)); base = 16)
@@ -1684,7 +1692,8 @@ end
 
 # The state of the evaluation of the changes of one apply: the new ledger, the
 # queue and the removals, the refusals that the evaluation finds, how the
-# names of the modules with a changed `using` resolve, the method instances of
+# names of the modules with a changed `using` resolve, for each expression and
+# for each module, the method instances of
 # the old methods of the evaluated changes, the count of the methods that the
 # filter kept, the statements whose effect the apply takes back, the moved
 # expressions that hold a macro call, the names that the edit removes, and the
@@ -1704,6 +1713,7 @@ mutable struct RcEvaluation
     removals::Vector{RcChange}
     refusals::Vector{String}
     resolutions::Dict{UInt, Dict{Symbol, Any}}
+    known_names::Dict{Vector{Symbol}, Dict{Symbol, Any}}
     replaced::Vector{Core.MethodInstance}
     kept::Int
     group::Union{RcStatementGroup, Nothing}
@@ -1717,7 +1727,7 @@ mutable struct RcEvaluation
     unwritten::Vector{Method}
 end
 RcEvaluation(items, roots, tracked, queue, removals, refusals, group, moved, names, unwritten = Method[]) =
-    RcEvaluation(items, roots, tracked, queue, removals, refusals, Dict{UInt, Dict{Symbol, Any}}(),
+    RcEvaluation(items, roots, tracked, queue, removals, refusals, Dict{UInt, Dict{Symbol, Any}}(), Dict{Vector{Symbol}, Dict{Symbol, Any}}(),
                  Core.MethodInstance[], 0, group, moved, names,
                  Set{Tuple{Vector{Symbol}, Symbol}}((removal.path, removal.name) for removal in names
                                                     if removal.how === :replaced),
@@ -1915,16 +1925,19 @@ function rc_record_resolutions!(evaluation::RcEvaluation)
         isempty(names) && continue
         mod = get!(() -> rc_module_or_nothing(path), modules, path)
         mod === nothing && continue
-        evaluation.resolutions[objectid(item)] = Base.invokelatest(rc_resolution, mod, names)
+        evaluation.resolutions[objectid(item)] = Base.invokelatest(rc_resolution, mod, names,
+                                                                      get!(Dict{Symbol, Any}, evaluation.known_names, path))
     end
     return nothing
 end
 
 # C3: each expression whose names resolve in another way than at the last
 # record joins the queue: the expressions of the module at `module_path` other
-# than `except`, or those of every module when `module_path` is nothing.
+# than `except`, or those of every module when `module_path` is nothing. A
+# module whose names are all as they were has no such expression.
 function rc_enqueue_resolved_differently!(evaluation::RcEvaluation, module_path, except)
     modules = Dict{Vector{Symbol}, Union{Module, Nothing}}()
+    is_moved = Dict{Vector{Symbol}, Bool}()
     for dependent in evaluation.items
         dependent === except && continue
         before = get(evaluation.resolutions, objectid(dependent), nothing)
@@ -1933,10 +1946,11 @@ function rc_enqueue_resolved_differently!(evaluation::RcEvaluation, module_path,
         module_path === nothing || path == module_path || continue
         mod = get!(() -> Base.invokelatest(rc_module_or_nothing, path), modules, path)
         mod === nothing && continue
-        after = Base.invokelatest(rc_resolution, mod, keys(before))
-        moved = sort!(Symbol[name for (name, what) in after if before[name] !== what])
+        now = evaluation.known_names[path]
+        get!(() -> Base.invokelatest(rc_update_resolution!, now, mod), is_moved, path) || continue
+        moved = sort!(Symbol[name for (name, what) in before if now[name] !== what])
         isempty(moved) && continue
-        evaluation.resolutions[objectid(dependent)] = after
+        foreach(name -> before[name] = now[name], moved)
         rc_enqueue!(evaluation.queue, RcChange("C3", dependent, string("resolves ", join(moved, ", "), " differently")))
     end
     return nothing
