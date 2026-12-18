@@ -17,8 +17,11 @@
 #
 # The steps: the last N commits up to PROJECTURED_BASE that change a file under `source/` or
 # `package/`, and each commit up to OMNET_BASE that changes such a file at or after the time of
-# the first of them. Step 0 builds the state before them: projectured at the parent of its first
+# the first of them. The commits are those of the first-parent line, the states that a worktree
+# that follows `main` sees: a merge is one step, with each change of its branch, compared with its
+# first parent. Step 0 builds the state before them: projectured at the parent of its first
 # commit, omnet at the parent of its first commit (or at OMNET_BASE when no omnet commit is a step).
+# The parent of a commit is its first parent.
 #
 # Each build runs in the sandbox of `julia-worktree run OMNET --with PROJECTURED`, so the omnet
 # worktree finds the projectured worktree as its sibling, and with no JULIA_LOAD_PATH, as a build
@@ -77,7 +80,7 @@ read_git(folder, arguments...) = readchomp(`git -C $folder $arguments`)
 
 function read_commits(folder, base, paths...; count = nothing)
     limit = count === nothing ? String[] : ["-n", string(count)]
-    text = read_git(folder, "log", "--no-merges", "--first-parent", limit..., "--format=%H%x09%ct%x09%s", base,
+    text = read_git(folder, "log", "--first-parent", limit..., "--format=%H%x09%ct%x09%s", base,
                     "--", paths...)
     steps = Step[]
     for line in split(text, '\n'; keepempty = false)

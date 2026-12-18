@@ -1,7 +1,8 @@
 # The way of each real edit is measured
 
-> **Status (2026-12-10):** the owner approved the measure and its frame (section 2). Step 1 is
-> done, step 2 is done, and step 3 waits for the land of the plans of the sources.
+> **Status (2026-12-18):** the owner approved the measure and its frame (section 2). Step 1 is
+> done, step 2 is done, and step 3 runs on the branch `real-history-after`, on the commits that
+> the owner chose on 2026-12-18 (step 3).
 
 ## 1. The ask
 
@@ -73,6 +74,29 @@ Proposed by the assistant:
 3. [ ] The series of after, when the plans of the sources are landed: the first 50 commits after
    the last land, with the same build tool, the same compiler server and the same manifest of the
    app folder; the comparison in section 4.
+
+   **Changed by the owner, 2026-12-18.** The plans of the sources landed on 2026-12-17, and no
+   50 commits came after the land. A new run of the 54 steps of before can not show the effect of
+   the removed loops, because it builds the sources of before, which hold them. The assistant
+   proposed the commits after the removal of the loops (step 4 of the plan of the sources of
+   projectured, `8982cf753`, 2026-12-10 22:27), and the owner said "Yes". The frame of the run:
+   - The bases are `main` of 2026-12-18: projectured `c680aa61c`, omnet `3c52b57e3`. With
+     `--count 27` the list holds each commit of projectured after `8982cf753` that changes a
+     source, so 40 steps: 27 of projectured, from 2026-12-14 12:23 to 2026-12-17 19:23 (UTC),
+     and 13 of omnet. The start state is projectured `49a634f91` and omnet `8ddfb715a`.
+   - **A merge is a step.** The history of before had no merge, and the driver left merges out.
+     Since 2026-12-17, three merges of projectured change sources (`b7de62806`, `83b28f815`,
+     `f3a8d01dd`), and the omnet commits after them were written against them. So the driver
+     now lists each commit of the first-parent line, merges too: the states that a worktree that
+     follows `main` sees. The list of the series of before does not change (checked: the same
+     54 steps and the same start state).
+   - The build tool is that of today (D3): the files of the build tool at the bases. The compiler
+     server is CompilerServer.jl `45d0847`, which the build environments of both repositories
+     name on 2026-12-18; it holds the fast way of a declaring macro call. So the series differs
+     from the series of before in the sources, the build tool and the compiler server, and the
+     reason of each whole image names its cause.
+   - The manifest of the app folder is the one of the series of before. It is equal to the one of
+     the main checkout of omnet-julia of 2026-12-18 (161 packages, the same versions).
 
 ## 4. The results
 
