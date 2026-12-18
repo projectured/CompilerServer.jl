@@ -1,0 +1,42 @@
+step	repository	commit	time	way	seconds	wall	peak	exit	reason
+0	start	49a634f91		first	740.31	748.5	10144	0	no first build
+1	projectured	2079dfebc	2026-12-14 12:23:57	changes	28.1	32.0	2870	0	
+2	projectured	fb0c1ed7e	2026-12-14 12:47:08	changes	26.76	28.5	2858	0	
+3	projectured	d52268c98	2026-12-14 14:18:46	changes	26.32	28.1	2838	0	
+4	projectured	a580a03a0	2026-12-16 14:49:17	changes	26.3	28.1	2847	0	
+5	projectured	055285e36	2026-12-16 14:49:17	whole	198.97	200.7	6179	0	a change that a file of changes does not carry: H2 IntentModule.jl:1 IntentModule
+6	projectured	2c01c3d70	2026-12-16 14:49:17	changes	304.2	309.5	24945	0	
+7	projectured	78237f99f	2026-12-16 14:49:17	changes	474.89	487.8	36930	0	
+8	projectured	0cc53d7cd	2026-12-16 14:49:17	changes	414.55	423.6	38264	0	
+9	projectured	a4194d15b	2026-12-16 14:49:17	whole	833.53	839.5	39811	0	the process of the changes failed with the exit code 1, see build/omnet_ide.build/changes/process.log; the process from the image of before wrote no image: the process failed: rc: the edit is not applied, because its trial stopped: the trial ended with no answer, see build/omnet_ide.build/next-image/refusal.txt.replay.log; see build/omnet_ide.build/next-image/refusal.txt.replay.log
+10	projectured	1322f91e7	2026-12-16 14:49:17	changes	11.64	15.4	1516	0	
+11	projectured	fd5271c8c	2026-12-16 15:10:23	whole	186.46	188.1	7635	0	a change that a file of changes does not carry: H2 McpLogModule.jl:1 McpLogModule
+12	projectured	7c925a692	2026-12-16 15:21:00	changes	72.49	79.6	5126	0	
+13	projectured	f62156982	2026-12-16 15:32:23	changes	110.28	113.4	6740	0	
+14	projectured	c7f45848f	2026-12-16 15:46:41	changes	83.96	86.1	7022	0	
+15	projectured	8375561f0	2026-12-16 15:51:19	changes	68.9	71.2	7088	0	
+16	omnet	8f4511ed7	2026-12-16 16:41:29	changes	73.16	75.4	7099	0	
+17	omnet	3eb1d4d71	2026-12-16 22:16:39	whole	466.54	468.4	11515	0	the apply refused the edit: C3 LegacyTestRunnerToWidget.jl:31 using: FontFileMeasure leaves its module, and a used module exports it
+18	projectured	b7de62806	2026-12-17 00:15:26	changes	189.53	196.2	15885	0	
+19	projectured	9c692ac9e	2026-12-17 00:37:50	whole	604.81	606.6	18001	0	the apply refused the edit: D1 CodeExecution.jl:518 run_julia_expression!: its evaluation in the program of before the edit defines other methods than the program holds for it; only a whole build evaluates it at its place in the load order
+20	projectured	b5a9abaec	2026-12-17 00:37:50	changes	85.28	89.0	6944	0	
+21	projectured	dcfc0fc9d	2026-12-17 00:37:50	changes	104.82	107.1	9465	0	
+22	projectured	c7af7141f	2026-12-17 00:37:50	changes	101.82	104.1	9495	0	
+23	projectured	4e2f7b44a	2026-12-17 04:10:41	changes	98.81	101.0	9526	0	
+24	projectured	e23de799b	2026-12-17 04:10:41	changes	218.77	222.9	19166	0	
+25	projectured	b261459a5	2026-12-17 04:52:11	whole	455.01	458.6	19157	0	a change that a file of changes does not carry: X JsonView.jl:193 other; an evaluation wrote the word +99d0128 of the image, the object of the type Base.RefValue{Union{Nothing, Base.LoadingCache}} at the global Base.LOADING_CACHE, and 718 more words
+26	projectured	147c2b0b9	2026-12-17 04:52:11	whole	469.89	471.6	11154	0	the apply refused the edit: D1 FileCut.jl:452 save_file_text!: its evaluation in the program of before the edit defines other methods than the program holds for it; only a whole build evaluates it at its place in the load order
+27	omnet	67b358eac	2026-12-17 06:18:14	changes	9.05	13.1	1321	0	
+28	omnet	578b1f439	2026-12-17 10:33:43	changes	8.57	10.5	1341	0	
+29	projectured	83b28f815	2026-12-17 13:27:04	whole	522.14	523.9	18416	0	a change that a file of changes does not carry: H2 CellModule.jl:1 CellModule
+30	omnet	82fec7a58	2026-12-17 14:15:03	changes	9.42	13.1	2072	0	
+31	projectured	f3a8d01dd	2026-12-17 15:54:47	whole	182.62	184.4	7389	0	a change that a file of changes does not carry: H2 ClipboardModule.jl:1 ClipboardModule, H2 TerminalModule.jl:1 TerminalModule
+32	omnet	df2d1ffff	2026-12-17 16:14:16	nothing	1.92	5.6	1066	0	
+33	omnet	98e33951c	2026-12-17 16:47:32	nothing	1.92	3.7	1066	0	
+34	omnet	743e1986d	2026-12-17 17:08:47	changes	70.81	72.7	6749	0	
+35	omnet	67a7cd901	2026-12-17 17:09:00	changes	64.34	66.2	7678	0	
+36	omnet	b07048567	2026-12-17 17:36:01	changes	64.63	66.5	7661	0	
+37	omnet	31dd1b097	2026-12-17 17:36:11	changes	151.1	153.9	14879	0	
+38	omnet	42bd0ec41	2026-12-17 17:36:11	changes	141.23	144.0	14873	0	
+39	omnet	7b949e280	2026-12-17 19:01:59	changes	133.29	137.9	14894	0	
+40	projectured	e2b8b628e	2026-12-17 19:23:32	changes	137.46	142.1	14923	0	

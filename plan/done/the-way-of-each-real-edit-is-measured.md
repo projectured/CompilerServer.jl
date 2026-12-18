@@ -1,7 +1,8 @@
 # The way of each real edit is measured
 
-> **Status (2026-12-10):** the owner approved the measure and its frame (section 2). Step 1 is
-> done, step 2 is done, and step 3 waits for the land of the plans of the sources.
+> **Status (2026-12-18): done.** The owner approved the measure and its frame (section 2), and
+> chose the commits of the series of after on 2026-12-18 (step 3). Each step is done; the results
+> are in section 4.
 
 ## 1. The ask
 
@@ -70,9 +71,34 @@ Proposed by the assistant:
    subject of a commit, because the omnet repository is private. The manifest of the app folder
    that both series take is `bench/record/real-history-app-manifest.toml`: the one of the main
    checkout of omnet-julia of 2026-12-10.
-3. [ ] The series of after, when the plans of the sources are landed: the first 50 commits after
+3. [x] The series of after, when the plans of the sources are landed: the first 50 commits after
    the last land, with the same build tool, the same compiler server and the same manifest of the
    app folder; the comparison in section 4.
+
+   **Changed by the owner, 2026-12-18.** The plans of the sources landed on 2026-12-17, and no
+   50 commits came after the land. A new run of the 54 steps of before can not show the effect of
+   the removed loops, because it builds the sources of before, which hold them. The assistant
+   proposed the commits after the removal of the loops (step 4 of the plan of the sources of
+   projectured, `8982cf753`, 2026-12-10 22:27), and the owner said "Yes". The frame of the run:
+   - The bases are `main` of 2026-12-18: projectured `c680aa61c`, omnet `3c52b57e3`. With
+     `--count 27` the list holds each commit of projectured after `8982cf753` that changes a
+     source, so 40 steps: 27 of projectured, from 2026-12-14 12:23 to 2026-12-17 19:23 (UTC),
+     and 13 of omnet. The start state is projectured `49a634f91` and omnet `8ddfb715a`.
+   - **A merge is a step.** The history of before had no merge, and the driver left merges out.
+     Since 2026-12-17, three merges of projectured change sources (`b7de62806`, `83b28f815`,
+     `f3a8d01dd`), and the omnet commits after them were written against them. So the driver
+     now lists each commit of the first-parent line, merges too: the states that a worktree that
+     follows `main` sees. The list of the series of before does not change (checked: the same
+     54 steps and the same start state).
+   - The build tool is that of today (D3): the files of the build tool at the bases. The compiler
+     server is CompilerServer.jl `45d0847`, which the build environments of both repositories
+     name on 2026-12-18; it holds the fast way of a declaring macro call. So the series differs
+     from the series of before in the sources, the build tool and the compiler server, and the
+     reason of each whole image names its cause.
+   - The manifest of the app folder is the one of the series of before. It is equal to the one of
+     the omnet main checkout of 2026-12-18 (161 packages, the same versions).
+   - Done 2026-12-18; the rows are `bench/record/real-history-after.tsv`, in the form of the rows of
+     before; the comparison is in section 4.
 
 ## 4. The results
 
@@ -114,6 +140,57 @@ The setting: one run, one job of `bounded-run` with 8 cores, the omnet IDE, Comp
   96.4 s, against 7.8 to 9.1 s on projectured (section 3.4 of the overview). In steps 21 to 36,
   after the whole image of step 20, it took 57.3 to 96.4 s, and its largest process was 13.7 to
   14.4 GiB.
+
+### The series of after (2026-12-18, 09:54 to 13:21)
+
+The setting: the frame of step 3, two runs of the driver, each one job of `bounded-run` with 8
+cores.
+
+- The main run (09:54 to 12:08, a cap of 24 GiB) built steps 0 to 40. In steps 6 and 7 the kernel
+  stopped processes of the job for lack of memory (10:14, 10:16, 10:25, 10:27): the trial of the
+  file of changes, and then the trial of the process from the image of before. So these two steps
+  took the whole image because of the cap. The load average of one minute was 0.7 to 36.6,
+  median 4.1.
+- A second run (12:35 to 13:21, a cap of 40 GiB) built steps 6 to 11 again (`--steps 6:11`), from a
+  whole image at step 5. Step 11 takes the whole image in both runs, so each step after it starts
+  from the same state. The load average was 1.7 to 7.2, median 2.6.
+- The rows take steps 6 to 11 from the second run and each other step from the main run.
+
+| way | builds | time of a build | sum | largest process |
+|---|---|---|---|---|
+| the first build (step 0) | 1 | 740.3 s | 740.3 s | 9.9 GiB |
+| a file of changes | 29 | 8.6 to 474.9 s, median 84.0 s | 3,310.5 s | 1.3 to 37.4 GiB |
+| the whole image, from the image of before | 9 | 182.6 to 833.5 s, median 466.5 s | 3,920.0 s | 6.0 to 38.9 GiB |
+| nothing changed | 2 | 1.9 s | 3.8 s | 1.0 GiB |
+
+- **9 of the 40 edits (22 %) took the whole image, and they took 54 % of the build time of the
+  40 edits** (3,920.0 of 7,234.3 s). Before: 9 of 54 (17 %) and 57 %.
+- **No whole image comes from a loop or from a declaring macro call**, the two causes of before.
+- **The cause of each whole image** (the reason in `builds.txt`):
+  - 4 builds (steps 5, 11, 29, 31): H2, a change of only the docstring of a module
+    (`IntentModule`, `McpLogModule`, `CellModule`, `ClipboardModule` and `TerminalModule`).
+    CompilerServer.jl `7eedfe3` on `main` carries such a change in a file of changes; `45d0847`,
+    which the build environments name, does not.
+  - 2 builds (steps 19, 26): D1, a definition whose evaluation in the program of before defines
+    other methods than the program holds (`CodeExecution.jl:518`, `FileCut.jl:452`).
+  - 1 build (step 17): C3, a `using` whose name leaves its module (`LegacyTestRunnerToWidget.jl:31`).
+  - 1 build (step 25): X, a top-level form of the kind other (`JsonView.jl:193`) whose evaluation
+    wrote the global `Base.LOADING_CACHE`.
+  - 1 build (step 9): the trial of the file of changes needed more than the cap of 40 GiB, and the
+    kernel stopped it at 13:06 and at 13:09.
+- **A file of changes grows with large edits.** It carries each change since the last whole
+  image, and most commits of this series are the parts of step 5 of the plans of the sources, which
+  change many files each. After the whole image of step 5, the largest process took 24.4 GiB in
+  step 6 (304.2 s), 36.1 GiB in step 7 (474.9 s) and 37.4 GiB in step 8 (414.6 s), and the trial of
+  step 9 passed 40 GiB. A whole image other than step 9 took 182.6 to 604.8 s with 6.0 to 18.7 GiB.
+  So after many large edits a file of changes costs more time and much more memory than the whole
+  image, and the build does not see this before it starts.
+- **A small edit stays fast.** 17 files of changes had a largest process under 8 GiB: 8.6 to
+  110.3 s, median 64.3 s. Just after a whole image, an edit took 8.6 to 11.6 s (steps 10, 27, 28,
+  30), and at the start of the series 26.3 to 28.1 s (steps 1 to 4).
+- The two series differ in the sources, the build tool and the compiler server, and the commits of
+  after are larger than those of before. So the comparison is by the causes of the whole images, not
+  by the times.
 
 ## Not in this plan
 
